@@ -45,7 +45,7 @@ describe('a model at the dealer', () => {
   });
 
   it('can be bought or leased, with the money that is due at once', () => {
-    const html = (balance: number) => renderToStaticMarkup(<CarrierDeal model={all[1]!} all={all} lines={{ lines: [{ ...line, carriers: [carrier] }] } as Lines} taken={['Rosie']} balance={balance} speed={4} onNew={nobody} />);
+    const html = (balance: number) => renderToStaticMarkup(<CarrierDeal models={[all[1]!]} all={all} lines={{ lines: [{ ...line, carriers: [carrier] }] } as Lines} taken={['Rosie']} balance={balance} speed={4} onNew={nobody} />);
     expect(html(20_000_000)).toMatch(/Rail 1.*New train.*For most days.*Buy it for €120,000.*Lease it for €1,500.*Where shall it stand.*Uhříněves.*Its name.*Price.*Buy Bruno/s);
     expect(html(3_000_000)).toMatch(/Deposit and first payment.*€29,000.*Lease Bruno/s);
     expect(html(100_000)).toMatch(/You need €28,000 more/);

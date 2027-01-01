@@ -173,5 +173,5 @@ function NextStep({ line, now }: { line: Line; now: number }) {
   );
 }
 
-/** The tabs beside "Truck loads" and "Van loads": one for each line on which the company has something. */
+/** The lines on which the company has something. Beside "Truck loads" and "Van loads", there is one tab for each kind of them. */
 export const tabsOf = (lines: Lines | null): Line[] => lines?.lines.filter((l) => l.carriers.length > 0 || l.orders.some((o) => o.state === 'taken') || firstStep(l) === null) ?? [];

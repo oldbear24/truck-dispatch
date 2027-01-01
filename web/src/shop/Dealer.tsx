@@ -87,9 +87,9 @@ export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, h
     </>
   );
   return (
-    <Split id="trucks" list={list} about={wagon ? wagonName[wagon.wagons.kind] : carrier ? carrier.name : trailer ? trailerName[trailer.kind] : model ? nameOf(model.id) : 'Models'} isChosen={chosen !== undefined} back="All models">
-      {carrier && carriers && lines ? <CarrierDeal key={carrier.id} model={carrier} all={carriers.models} lines={lines} taken={fleet.map((t) => t.name)} balance={balance} speed={speed} onNew={onNewCarrier} />
-        : wagon ? <WagonDeal key={wagon.wagons.kind} {...wagon} balance={balance} onSay={onSay} />
+    <Split id="trucks" list={list} about={wagon ? wagonName[wagon[0]!.wagons.kind] : carrier ? carrier.name : trailer ? trailerName[trailer.kind] : model ? nameOf(model.id) : 'Models'} isChosen={chosen !== undefined} back="All models">
+      {carrier && carriers && lines ? <CarrierDeal key={carrier.id} models={carriers.models.filter((m) => m.id === carrier.id)} all={carriers.models} lines={lines} taken={fleet.map((t) => t.name)} balance={balance} speed={speed} onNew={onNewCarrier} />
+        : wagon ? <WagonDeal key={wagon[0]!.wagons.kind} all={wagon} balance={balance} onSay={onSay} />
         : trailer ? <TrailerDeal key={trailer.kind} offer={trailer} fleet={fleet} market={market} homeCity={homeCity} balance={balance} speed={speed} onNew={onNewTrailer} />
         : model ? <Details key={model.id} model={model} all={all} fleet={fleet} balance={balance} crew={crew} speed={speed} onNew={onNew} />
         : waits || waitsForWagon ? <div className="scroll"><p className="hint" role="status">Opening the gate of the dealer…</p></div>

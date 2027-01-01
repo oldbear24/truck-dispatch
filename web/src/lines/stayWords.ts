@@ -65,6 +65,8 @@ const stayText: Record<string, (stay: Stay) => string> = {
   oncoming: ({ where, by }) => `Lets ${by?.isPlayer ? 'a boat of another company' : 'another boat'} pass in the narrow bend near ${where}`,
   bridge: ({ where }) => `Takes in water, so that it fits below the bridge near ${where}`,
   berth: ({ where }) => `Waits for a free crane at ${where}`,
+  lockQueue: ({ where }) => `Waits for a free chamber before the lock in ${where}`,
+  chamber: ({ where }) => `Is in the lock in ${where}`,
   lock: ({ where }) => `Goes through the lock in ${where}, because the water is low`,
 };
 /** A reason that the page does not know yet is only a wait. */

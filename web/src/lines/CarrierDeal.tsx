@@ -1,4 +1,4 @@
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, Fragment, useId, useState } from 'react';
 import { useNames } from '../cities';
 import { Failed } from '../Failed';
 import { money } from '../format';
@@ -13,9 +13,9 @@ import { Ways } from '../shop/Ways';
 import type { Lines } from './api';
 import { CarrierShow } from './CarrierShow';
 import { type CarrierHow, getCarrier, type OfferedCarrier } from './dealerApi';
-import { aboutCarrier, adviceText, besideOwn, carrierFacts, dueFor, halfRule, halfText, halfTitle, numbersOf } from './dealerWords';
+import { aboutCarrier, adviceText, besideOwn, byModel, carrierFacts, dueFor, halfRule, halfText, halfTitle, numbersOf } from './dealerWords';
 import './lines.css';
-import { kindOf, nameOf } from './words';
+import { kindOf, laneOf, nameOf } from './words';
 
 /** A new one, as it comes from the factory. */
 const lookOf = ({ type, id, usual }: OfferedCarrier): CarrierLook => ({ ...plainLook[type], model: modelIn(type, id), main: usual.main, second: usual.second, scheme: usual.scheme, extras: usual.extras, name: '', company: '', registration: '' });
@@ -26,7 +26,7 @@ export function CarrierModels({ models, chosen, balance }: { models: readonly Of
     <section key={kind} className="models" aria-label={`${kindOf[kind].name}s`}>
       <h3>{kindOf[kind].name}s</h3>
       <ul>
-        {models.filter((m) => m.type === kind).toSorted((a, b) => a.price - b.price).map((m) => {
+        {byModel(models).map(([m]) => m!).filter((m) => m.type === kind).toSorted((a, b) => a.price - b.price).map((m) => {
           const isInReach = missing(m.price, balance) === 0 || (m.lease !== null && missing(dueFor(m, 'lease'), balance) === 0) || (!!m.half && missing(m.half.now, balance) === 0);
           return (
             <li key={m.id}>
@@ -46,7 +46,8 @@ export function CarrierModels({ models, chosen, balance }: { models: readonly Of
 }
 
 interface DealProps {
-  model: OfferedCarrier;
+  /** This model on each line where it can go. */
+  models: readonly OfferedCarrier[];
   all: readonly OfferedCarrier[];
   lines: Lines;
   /** The names of all own vehicles. */
@@ -57,9 +58,15 @@ interface DealProps {
 }
 
 /** One model with everything about it, and the way to get it. It is the page of a truck at the dealer, with other numbers. */
-export function CarrierDeal({ model, all, lines, taken, balance, speed, onNew }: DealProps) {
+export function CarrierDeal({ models, all, lines, taken, balance, speed, onNew }: DealProps) {
   const names = useNames();
-  const line = lines.lines.find((l) => l.id === model.line);
+  const [wished, setStop] = useState<string | undefined>(undefined);
+  // The place where it shall stand says on which line it goes. First those lines on which the company has something.
+  const places = models.flatMap((m) => lines.lines.filter((l) => l.id === m.line).map((l) => ({ line: l, model: m, stops: l.stops.filter((s) => m.stops.includes(s.id)) })))
+    .sort((a, b) => Number(b.line.carriers.length > 0) - Number(a.line.carriers.length > 0));
+  const place = places.find((p) => p.stops.some((s) => s.id === wished)) ?? places[0];
+  const model = place?.model ?? models[0]!;
+  const line = place?.line;
   const { id, lease, half, advice, price, type } = model;
   const { low } = kindOf[type];
   // Proposed as soon as the company is known. After that nothing changes under the player's hand.
@@ -68,9 +75,7 @@ export function CarrierDeal({ model, all, lines, taken, balance, speed, onNew }:
   if (wish === null && balance !== null) setHow(how);
   const own = [...taken, ...lines.lines.flatMap((l) => l.carriers.flatMap((c) => c.name ?? []))];
   const [name, setName] = useState(() => nextName(own));
-  const stops = line?.stops.filter((s) => model.stops.includes(s.id)) ?? [];
-  const [wished, setStop] = useState<string | undefined>(undefined);
-  const stop = wished ?? stops[0]?.id;
+  const stop = wished ?? place?.stops[0]?.id;
   const { run, isBusy, failure, clear } = useDecision('dealer');
   const field = useId();
   const due = dueFor(model, how);
@@ -97,7 +102,7 @@ export function CarrierDeal({ model, all, lines, taken, balance, speed, onNew }:
         <div className="plan-side"><CarrierShow look={lookOf(model)} /></div>
         <div className="plan-facts">
           <dl className="load">
-            {line && <><dt>Line</dt><dd>{names.city(line.stops[0].city)} to {names.city(line.stops[1].city)}</dd></>}
+            {line && <><dt>Line</dt><dd>{laneOf(line, names)}</dd></>}
             {numbersOf(model).map((n) => <div key={n.name} className="pair"><dt>{n.name}</dt><dd>{n.text}</dd></div>)}
           </dl>
           <ul className="pros">
@@ -116,7 +121,12 @@ export function CarrierDeal({ model, all, lines, taken, balance, speed, onNew }:
           {advice && how === 'buy' && <p className="dealer-word" role="note"><b>A word from the dealer</b>{adviceText(advice, low)}</p>}
           <fieldset className="stop-choice" disabled={isBusy}>
             <legend>Where shall it stand?</legend>
-            {stops.map((s) => <label key={s.id}><input type="radio" name={`${field}-stop`} className="sr-only" checked={s.id === stop} onChange={() => { setStop(s.id); clear(); }} /><b>{names.city(s.city)}</b><span>{s.name}</span></label>)}
+            {places.map((p) => (
+              <Fragment key={p.line.id}>
+                {places.length > 1 && <p className="stop-line">{laneOf(p.line, names)}</p>}
+                {p.stops.map((s) => <label key={s.id}><input type="radio" name={`${field}-stop`} className="sr-only" checked={s.id === stop} onChange={() => { setStop(s.id); clear(); }} /><b>{names.city(s.city)}</b><span>{s.name}</span></label>)}
+              </Fragment>
+            ))}
           </fieldset>
           <div className="fields">
             <label htmlFor={field}>Its name</label>

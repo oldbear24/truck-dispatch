@@ -53,11 +53,19 @@ export const groupsOf: readonly { name: string; roles: readonly Role[] }[] = [
 ];
 /** Where somebody of this job sits. */
 const seatsOf: Record<Role, readonly Seat[]> = { engineDriver: ['driver1', 'driver2'], captain: ['captain'], firstOfficer: ['firstOfficer'], skipper: ['skipper', 'skipper2'], deckhand: ['deckhand', 'deckhand2'] };
-export const lineOfRole: Record<Role, Line['id']> = { engineDriver: 'rail', captain: 'air', firstOfficer: 'air', skipper: 'river', deckhand: 'river' };
+const kindOfRole: Record<Role, Line['kind']> = { engineDriver: 'train', captain: 'plane', firstOfficer: 'plane', skipper: 'boat', deckhand: 'boat' };
+/** The lines on which somebody of this job can work, those with own ones first. */
+export const linesOfRole = (lines: readonly Line[], role: Role): Line[] =>
+  lines.filter((l) => l.kind === kindOfRole[role]).sort((a, b) => Number(b.carriers.length > 0) - Number(a.carriers.length > 0));
+/** The line on which somebody works now. Whoever is free gets the first one. */
+export const lineOfMember = (lines: readonly Line[], { role, carrier }: Pick<Member, 'role' | 'carrier'>): Line | undefined => {
+  const all = linesOfRole(lines, role);
+  return all.find((l) => l.carriers.some((c) => c.id === carrier)) ?? all[0];
+};
 
 /** Seats with a hired person, on carriers that stand without a plan. Somebody who is free can take one. */
-export const freeSeats = (line: Line, role: Role): { carrier: Line['carriers'][number]; seat: Seat }[] =>
-  line.carriers.flatMap((carrier) => (carrier.trip ? [] : seatsOf[role].flatMap((seat) => (carrier.crew?.some((s) => s.seat === seat && s.member === null) ? [{ carrier, seat }] : []))));
+export const freeSeats = (lines: readonly Line[], role: Role): { carrier: Line['carriers'][number]; seat: Seat }[] =>
+  lines.flatMap((l) => l.carriers).flatMap((carrier) => (carrier.trip ? [] : seatsOf[role].flatMap((seat) => (carrier.crew?.some((s) => s.seat === seat && s.member === null) ? [{ carrier, seat }] : []))));
 
 /** What stands on the paper in the canteens. */
 export const advertText: Record<Role, string> = {

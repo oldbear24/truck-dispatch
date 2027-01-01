@@ -10,7 +10,7 @@ import { adviceText, dueFor, halfText, newCarrierText } from './dealerWords';
 const half = { now: 6_000_000, payment: 198_750, everyDays: 7, payments: 32, fee: 360_000 };
 const model = { id: 'rail_1', type: 'train', line: 'rail', name: 'Rail 1', price: 12_000_000, valueAfterYear: 9_000_000, isUsed: false, upkeepPerKm: 30, lease: { deposit: 2_750_000, payment: 150_000, everyDays: 7 }, energyPer100Km: { amount: 1400, unit: 'kWh' }, maxLoads: 20, maxTonnes: 720, slowKmh: 60, fastKmh: 90, tank: null, leastCm: null, stops: ['a'], usual: { main: '#5fa23f', second: '#f3e6c3', scheme: 'band', extras: [] }, half } as OfferedCarrier;
 const line = { id: 'rail', kind: 'train', stops: [{ id: 'a', name: 'East terminal', city: 'prague' }, { id: 'b', name: 'West terminal', city: 'hamburg' }], carriers: [], orders: [], models: [] } as unknown as Line;
-const deal = (more: Partial<OfferedCarrier>, balance: number) => renderToStaticMarkup(<CarrierDeal model={{ ...model, ...more }} all={[model]} lines={{ lines: [line] }} taken={[]} balance={balance} speed={4} onNew={() => {}} />);
+const deal = (more: Partial<OfferedCarrier>, balance: number) => renderToStaticMarkup(<CarrierDeal models={[{ ...model, ...more }]} all={[model]} lines={{ lines: [line] }} taken={[]} balance={balance} speed={4} onNew={() => {}} />);
 
 describe('the third way to pay', () => {
   it('says what it costs now, each payment with its rhythm, and how much more it is in all', () => {
@@ -25,7 +25,7 @@ describe('the third way to pay', () => {
     expect(small).toMatch(/Half of the price.*€60,000/s);
     expect(small).toMatch(/you can pay the rest sooner.*Nobody takes the train away\./);
     const { half: _, ...old } = model;
-    expect(renderToStaticMarkup(<CarrierDeal model={old} all={[model]} lines={{ lines: [line] }} taken={[]} balance={20_000_000} speed={4} onNew={() => {}} />)).not.toMatch(/[Pp]ay(ing)? half/);
+    expect(renderToStaticMarkup(<CarrierDeal models={[old]} all={[model]} lines={{ lines: [line] }} taken={[]} balance={20_000_000} speed={4} onNew={() => {}} />)).not.toMatch(/[Pp]ay(ing)? half/);
   });
 
   it('comes with a friendly word only for somebody who wants to buy, and only from the server', () => {

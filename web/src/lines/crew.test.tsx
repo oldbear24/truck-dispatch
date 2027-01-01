@@ -46,9 +46,9 @@ describe('the people of a carrier', () => {
   });
 
   it('can take a seat with a hired person, if it stands without a plan', () => {
-    expect(freeSeats(line, 'engineDriver').map((s) => [s.carrier.id, s.seat])).toEqual([[3, 'driver1']]);
-    expect(freeSeats({ ...line, carriers: [{ ...carrier, trip: {} as Carrier['trip'] }] }, 'engineDriver')).toEqual([]);
-    expect(freeSeats(line, 'skipper')).toEqual([]);
+    expect(freeSeats([line], 'engineDriver').map((s) => [s.carrier.id, s.seat])).toEqual([[3, 'driver1']]);
+    expect(freeSeats([{ ...line, carriers: [{ ...carrier, trip: {} as Carrier['trip'] }] }], 'engineDriver')).toEqual([]);
+    expect(freeSeats([line], 'skipper')).toEqual([]);
   });
 
   it('are counted in the menu until somebody has read what they say', () => {
@@ -59,7 +59,7 @@ describe('the people of a carrier', () => {
   it('stand in one list, each job in one group', () => expect(groupsOf.flatMap((g) => g.roles)).toEqual([...roles]));
 
   it('have a page like a driver', () => {
-    const html = (m: Partial<Member>, messages: CrewMessage[] = []) => renderToStaticMarkup(<CrewMember member={{ ...marta, ...m }} line={line} messages={messages} now={now} onGone={() => {}} />);
+    const html = (m: Partial<Member>, messages: CrewMessage[] = []) => renderToStaticMarkup(<CrewMember member={{ ...marta, ...m }} line={line} all={[line]} messages={messages} now={now} onGone={() => {}} />);
     expect(html({ traits: [{ id: 'saver', text: 'Lets it roll.' }] }, [{ id: 1, at: now, text: 'We are there!' } as CrewMessage])).toMatch(/Marta, 40.*Engine driver, at home in.*€17\.50 per hour.*12, 9 with Klara.*What you know about Marta.*Lets it roll\..*Klara.*Works on Klara.*What Marta says.*We are there!.*Part ways.*Let Marta go/s);
     expect(html({ carrier: null, seat: null, city: 'prague' })).toMatch(/A hired person sits there now.*Work on Klara/s);
     expect(html({ wasDriver: 5 })).toMatch(/Back to the trucks.*Send Marta back to the trucks/s);
