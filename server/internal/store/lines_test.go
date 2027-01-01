@@ -1,6 +1,8 @@
 package store_test
 
 import (
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -27,7 +29,13 @@ const firstLines = `
 
 // They go on as if nothing had happened, and get what they did not have.
 func TestCarriersOfTheFirstLinesGoOn(t *testing.T) {
-	db := upgraded(t, 36, firstLines)
+	files, err := filepath.Glob("migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// That test world had no plan for the day, which comes only now.
+	files = slices.DeleteFunc(files, func(f string) bool { return filepath.Base(f)[:3] == "036" || filepath.Base(f)[:3] > "038" })
+	db := upgradedFrom(t, files, firstLines)
 	ctx, now := t.Context(), time.Date(2027, 1, 4, 12, 30, 0, 0, time.UTC)
 	g, err := game.New(ctx, db, fakeRouter{}, game.Config{Now: func() time.Time { return now }, Cities: testdb.SmallMap, Lines: game.LinesOn})
 	if err != nil {

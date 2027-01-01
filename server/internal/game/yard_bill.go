@@ -54,7 +54,7 @@ func (g *Game) money(s sums) (earns, costs sim.Money) {
 // bills.
 func rate(y *yard, percent yardLevels) (r sums) {
 	for _, b := range y.buildings {
-		t := b.terms()
+		t := percent.of(b.Kind, b.Level)
 		r.earns += int64(t.Earns+b.tickets()) * percent.earnings / 100
 		r.costs += int64(t.Costs) * percent.costs / 100
 	}

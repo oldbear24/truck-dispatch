@@ -287,10 +287,12 @@ func (g *Game) SetStands(ctx context.Context, companyID, yardID int64, stands []
 			wanted[*id] = &all[i]
 		}
 		y := &yard{id: yardID, city: city}
-		var in, out []candidate
+		var in, out, stay []candidate
 		for _, c := range all {
 			isIn := c.yard != nil && *c.yard == yardID
 			switch {
+			case wanted[c.ID] != nil && isIn:
+				stay = append(stay, c)
 			case wanted[c.ID] != nil && !isIn:
 				if in = append(in, c); c.Type == sim.Truck.ID {
 					others--
@@ -303,14 +305,30 @@ func (g *Game) SetStands(ctx context.Context, companyID, yardID int64, stands []
 		}
 		slices.SortFunc(in, func(a, b candidate) int { return int(a.ID - b.ID) })
 		slices.SortFunc(out, func(a, b candidate) int { return int(a.ID - b.ID) })
-		for _, c := range in {
+		// An admin can have moved one of them a moment ago, so only what is read with its lock counts.
+		at := map[int64]whereabouts{}
+		both := slices.Concat(in, out, stay)
+		slices.SortFunc(both, func(a, b candidate) int { return int(a.ID - b.ID) })
+		for _, c := range both {
 			w, err := locate(ctx, tx, companyID, c.ID)
 			if err != nil {
 				return 0, err
 			}
+			at[c.ID] = w
+		}
+		for _, c := range stay {
+			if !at[c.ID].isShown {
+				return 0, inOtherCity
+			}
+			// A guest that stands in another city is from version 0.20.1 or before, where this
+			// moment was missed. It stays until the company takes it out.
+		}
+		for _, c := range in {
+			w := at[c.ID]
 			if w.onTrip || w.stop != nil {
 				return 0, onTheRoad
 			}
+			c.city = &w.city
 			if no := c.whyNot(y, others); no != nil {
 				return 0, no
 			}
@@ -330,7 +348,7 @@ func (g *Game) SetStands(ctx context.Context, companyID, yardID int64, stands []
 			}
 		}
 		for _, c := range out {
-			if err := comeOut(ctx, tx, c.ID, city); err != nil {
+			if err := comeOut(ctx, tx, c.ID, at[c.ID].city); err != nil {
 				return 0, err
 			}
 			changed = append(changed, c.ID)

@@ -20,6 +20,7 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/account"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
 )
 
@@ -371,6 +372,22 @@ func TestPlayersChoose(t *testing.T) {
 		t.Errorf("urgency = %q for a truck that needs nothing", d.header.Get("Urgency"))
 	}
 	w.arrive() // and now it waits, which the player does not want to know
+	w.want()
+
+	// Whoever has a plan for it does not hear that it waits, also if it rests first.
+	p.change(func(o *Settings) { o.Waiting = true })
+	p.drive(p.truck, "prague")
+	draft, err := w.game.SaveDraft(t.Context(), p.company, p.truck, 0, []game.DraftStep{{Kind: game.StepRest, Until: w.clock.now().Add(40 * time.Hour).UnixMilli()}, {Kind: game.StepDrive, To: "berlin"}})
+	w.must(err)
+	w.must(w.game.BookDraft(t.Context(), p.company, p.truck, draft.Version, []sim.Money{0, 0}, "00000000-0000-4000-8000-0000000000d1"))
+	w.arrive()
+	w.want("Božena has arrived in Prague | It goes on to Berlin. | /trucks/" + strconv.FormatInt(p.truck, 10))
+	step := ""
+	w.must(w.db.QueryRow(t.Context(), `SELECT idempotency_key::text FROM booking WHERE state = 'waiting'`).Scan(&step))
+	w.must(w.game.CancelStep(t.Context(), p.company, p.truck, step, 0))
+	p.change(func(o *Settings) { o.Waiting = false })
+	p.drive(p.truck, "berlin")
+	w.arrive()
 	w.want()
 
 	// Late, too cheap, and both. An empty trip is no trouble, although it costs money.

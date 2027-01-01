@@ -99,7 +99,7 @@ func (g *Game) giveSign(ctx context.Context, tx pgx.Tx, l line, id int64, home s
 // lockSigns is for everybody who gives a sign, so that two do not take the same one at a moment. It comes
 // after that of the lines of a company, and nobody asks for another one of those while having it.
 func lockSigns(ctx context.Context, tx pgx.Tx) error {
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, int32(linesLock), int32(0))
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, int32(signsLock), int32(0))
 	return err
 }
 

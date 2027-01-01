@@ -18,7 +18,7 @@ import { typeName } from '../vehicles';
 import { type View, middle } from './MapView';
 import { landOf, type OnLand } from './land';
 import { isNear } from './near';
-import { spotOf } from './spotOf';
+import { stayOf } from './spotOf';
 import { Pin } from './Pin';
 import { type LngLat, drawRoads } from './style';
 
@@ -137,9 +137,9 @@ export function Traffic(props: Props) {
         const isDriving = onRoad && stand?.shift[0] === 0 && stand.shift[1] === 0;
         // At a ramp, on a parking place or in a yard, its sign is there too. From further away, the signs stand in a row.
         const isHome = land?.isSeen === true && land.isAtHome(truck.id);
-        const spot = land?.isSeen && !isHome ? spotOf(truck, t) : null;
+        const stay = land?.isSeen && !isHome ? stayOf(truck, t) : null;
         const parked = land?.isSeen && map.getZoom() > signsApart ? land.standAt(truck.id) : null;
-        const hall = land?.isSeen ? (isHome ? land.homeOf(truck.id) : spot !== null ? land.spotAt(spot) : null) : null;
+        const hall = land?.isSeen ? (isHome ? land.homeOf(truck.id) : stay ? land.spotAt(stay.spot) : null) : null;
         if (parked) put(pin, parked, 0, -30);
         else if (hall && stand) put(pin, hall, ...stand.shift);
         else if (stand) put(pin, stand.at, stand.shift[0], stand.shift[1] - (land?.isSeen && isDriving ? 30 : 0));
@@ -148,7 +148,7 @@ export function Traffic(props: Props) {
           const isMine = truck.companyId === companyId;
           const vehicle = () => vehicleOf(truck);
           const behind = () => pulledAt(truck, vehicle(), leavesOf(truck, trailers, isMine), t);
-          onLand.push({ id: truck.id, at: (later) => (onRoad && positionAt(truck.trip!, roads, t + later)) || place, isMine, vehicle, trailer: behind, look: lookOf(truck, truck.trip ? stageAt(truck.trip.segments, t) : -1), spot });
+          onLand.push({ id: truck.id, at: (later) => (onRoad && positionAt(truck.trip!, roads, t + later)) || place, isMine, vehicle, trailer: behind, look: lookOf(truck, truck.trip ? stageAt(truck.trip.segments, t) : -1), stay });
         }
       }
       land?.show(onLand);
