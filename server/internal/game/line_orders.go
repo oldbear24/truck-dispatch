@@ -308,7 +308,16 @@ func (g *Game) hire(o lineOrder, on legOf) (sim.Money, time.Duration, int64) {
 	return price, g.clock.Real(takes), meters
 }
 
-const mostLineLoads = 100 // in one command
+// mostLineLoads is how many there can be in one command: as many as the largest of all models takes. Until
+// 1 January 2027, it was 100, and nobody could fill the large boat with its 110 places.
+var mostLineLoads = func() (most int) {
+	for _, l := range allLines {
+		for _, m := range l.kind.Models {
+			most = max(most, m.MaxLoads)
+		}
+	}
+	return max(most, 100)
+}()
 
 func checkLoads(ids []int64) error {
 	sorted := slices.Sorted(slices.Values(ids))

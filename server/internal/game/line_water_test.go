@@ -375,3 +375,32 @@ func TestAFullBoatStaysSmall(t *testing.T) {
 		t.Errorf("too much")
 	}
 }
+
+// The largest boat can be filled to its last place, in one plan.
+func TestTheLargestBoatCanBeFull(t *testing.T) {
+	w := newRiver(t, LinesOn)
+	ctx := t.Context()
+	w.gift(w.ours, 1_000_000*sim.Euro)
+	w.luck = luckIs(false, 0.5)
+	id := w.buysBoat(dresden)
+	w.exec(`UPDATE carrier SET model = 'river_2' WHERE id = $1`, id)
+	most := sim.Boat.Models[2].MaxLoads
+	var all []int64
+	w.bigOrder(dresden, most-50, 1, 1)
+	w.bigOrder(dresden, 50, 1, 5)
+	w.bigOrder(dresden, 1, 1, 9)
+	for _, o := range w.river().Orders {
+		all = append(all, ids(o, "inStore")...)
+	}
+	if len(all) != most+1 {
+		t.Fatalf("%d loads are there, want %d", len(all), most+1)
+	}
+	if p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{Loads: all}); err == nil && p.Why == nil {
+		t.Error("it takes one more than it has places")
+	}
+	full := w.leavesAs(id, CarrierOrder{Loads: all[:most]}, 20)
+	if x := w.river().Carriers[0].Trip; x == nil || len(x.Loads) != most || full.Why != nil {
+		t.Errorf("the trip = %+v", x)
+	}
+	w.wantBooksInOrder()
+}
