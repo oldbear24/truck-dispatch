@@ -1,4 +1,4 @@
-/// <reference types="node" />
+// @ts-expect-error There are no types for Node in this project.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import places from './places.json';
