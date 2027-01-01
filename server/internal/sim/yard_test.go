@@ -313,7 +313,8 @@ type weekly struct {
 	calls [3]float64                     // of strangers, by the number of service trucks
 }
 
-func (p player) builds(trucks, worlds int) (w weekly) {
+// It plays only for some kinds of buildings, and for the full yards if it has to.
+func (p player) builds(trucks, worlds int, hasFull bool, kinds ...sim.BuildingKind) (w weekly) {
 	const days = 28
 	run := func(prepare func(*firm)) outcome { return p.run(trucks, worlds, days, prepare) }
 	w = weekly{none: run(func(*firm) {}), gains: map[sim.BuildingKind][]float64{}, full: map[string]float64{}, alone: map[string]float64{}}
@@ -328,10 +329,7 @@ func (p player) builds(trucks, worlds int) (w weekly) {
 		return run(build(levels)).perTruck*7*float64(trucks) - usual
 	}
 	const bills = 4
-	for _, k := range sim.BuildingKinds {
-		if k == sim.Museum {
-			continue // see museum_test.go
-		}
+	for _, k := range kinds {
 		for i, l := range k.Levels() {
 			byBill := bills * float64(l.Earns-l.Costs) / float64(sim.Euro)
 			if k == sim.Wash || k == sim.FuelStation || k == sim.Office && p.reach == 0 {
@@ -345,6 +343,9 @@ func (p player) builds(trucks, worlds int) (w weekly) {
 		"workshop, warehouse and office":       {sim.Workshop: 2, sim.Depot: 2, sim.Office: 2},
 		"workshop, warehouse and fuel station": {sim.Workshop: 2, sim.Depot: 2, sim.FuelStation: 1},
 	} {
+		if !hasFull {
+			break
+		}
 		g := gain(levels)
 		w.full[name], w.alone[name] = 100*(g+w.calls[1])/usual, 100*g/usual
 	}
@@ -353,10 +354,44 @@ func (p player) builds(trucks, worlds int) (w weekly) {
 
 // Every building pays for itself after some real weeks for a company with three trucks,
 // none of them in a few days, and a full small yard is a help and no gold mine.
+//
+// With two worlds, chance decided about level 2 of the workshop. With so many as now, all of it
+// takes an hour on GitHub, so each part of it has a job of its own there, see ci.yml.
 func TestBuildingsPayForThemselves(t *testing.T) {
-	const trucks, worlds = 3, 2
-	simple, wise := average.builds(trucks, worlds), average.with(wise).builds(trucks, worlds)
-	// A dispatcher who books all loads.
+	const trucks, worlds = 3, 24
+	both := func(hasFull bool, kinds ...sim.BuildingKind) (weekly, weekly) {
+		return average.builds(trucks, worlds, hasFull, kinds...), average.with(wise).builds(trucks, worlds, hasFull, kinds...)
+	}
+	for _, part := range []struct {
+		name  string
+		kinds []sim.BuildingKind
+	}{
+		{"workshop", []sim.BuildingKind{sim.Workshop, sim.Wash, sim.FuelStation}}, // the other two follow from their bills
+		{"warehouse", []sim.BuildingKind{sim.Depot}},
+		{"office", []sim.BuildingKind{sim.Office}},
+	} {
+		t.Run(part.name, func(t *testing.T) {
+			simple, wise := both(false, part.kinds...)
+			for _, k := range part.kinds {
+				simple.wantPaid(t, wise, k)
+			}
+		})
+	}
+	t.Run("full yard", func(t *testing.T) {
+		simple, wise := both(true)
+		for name := range simple.full {
+			t.Logf("a full small yard with %s brings %.1f%% more for a simple player, and %.1f%% for a wise one. Without any calls, it is %.1f%% and %.1f%%", name, simple.full[name], wise.full[name], simple.alone[name], wise.alone[name])
+			if simple.full[name] < 7 || simple.full[name] > 20 || wise.full[name] < 5 || wise.full[name] > 15 {
+				t.Errorf("a full small yard with %s brings %.1f%% and %.1f%%", name, simple.full[name], wise.full[name])
+			}
+		}
+	})
+}
+
+// wantPaid checks all levels of a building for this simple player, for a wise one, and for the
+// simple one with a dispatcher who books all loads.
+func (simple weekly) wantPaid(t *testing.T, wise weekly, k sim.BuildingKind) {
+	t.Helper()
 	saves := func(l sim.BuildingLevel) float64 {
 		if l.PerLoad == 0 {
 			return 0
@@ -364,35 +399,24 @@ func TestBuildingsPayForThemselves(t *testing.T) {
 		loads := float64(simple.none.trips) / float64(simple.none.companies) / 4
 		return loads * float64(sim.DispatcherPerLoad-l.PerLoad) / float64(sim.Euro)
 	}
-	for _, k := range sim.BuildingKinds {
-		if k == sim.Museum {
-			continue // see museum_test.go
-		}
-		before := [3]float64{}
-		for i, l := range k.Levels() {
-			gains := [3]float64{simple.gains[k][i], wise.gains[k][i], simple.gains[k][i] + saves(l)}
-			best := math.Inf(1)
-			var weeks [3]float64
-			for j, g := range gains {
-				weeks[j] = math.Inf(1)
-				if g > before[j] {
-					weeks[j] = float64(l.Price) / float64(sim.Euro) / (g - before[j])
-				}
-				best = min(best, weeks[j])
+	before := [3]float64{}
+	for i, l := range k.Levels() {
+		gains := [3]float64{simple.gains[k][i], wise.gains[k][i], simple.gains[k][i] + saves(l)}
+		best := math.Inf(1)
+		var weeks [3]float64
+		for j, g := range gains {
+			weeks[j] = math.Inf(1)
+			if g > before[j] {
+				weeks[j] = float64(l.Price) / float64(sim.Euro) / (g - before[j])
 			}
-			t.Logf("%-9s level %d costs %6d EUR. It brings %5.0f EUR in a real week for a simple player, %5.0f for a wise one and %5.0f with a dispatcher, and has paid for itself after %.1f, %.1f and %.1f weeks",
-				k, i+1, l.Price/sim.Euro, gains[0], gains[1], gains[2], weeks[0], weeks[1], weeks[2])
-			if best < 3.5 || best > 11 { // 4 to 10, and what chance does in so few worlds
-				t.Errorf("level %d of the %s pays for itself after %.1f real weeks for whoever it is best for", i+1, k, best)
-			}
-			before = gains
+			best = min(best, weeks[j])
 		}
-	}
-	for name := range simple.full {
-		t.Logf("a full small yard with %s brings %.1f%% more for a simple player, and %.1f%% for a wise one. Without any calls, it is %.1f%% and %.1f%%", name, simple.full[name], wise.full[name], simple.alone[name], wise.alone[name])
-		if simple.full[name] < 7 || simple.full[name] > 20 || wise.full[name] < 5 || wise.full[name] > 15 {
-			t.Errorf("a full small yard with %s brings %.1f%% and %.1f%%", name, simple.full[name], wise.full[name])
+		t.Logf("%-9s level %d costs %6d EUR. It brings %5.0f EUR in a real week for a simple player, %5.0f for a wise one and %5.0f with a dispatcher, and has paid for itself after %.1f, %.1f and %.1f weeks",
+			k, i+1, l.Price/sim.Euro, gains[0], gains[1], gains[2], weeks[0], weeks[1], weeks[2])
+		if best < 3.5 || best > 11 { // 4 to 10, and what chance does in so few worlds
+			t.Errorf("level %d of the %s pays for itself after %.1f real weeks for whoever it is best for", i+1, k, best)
 		}
+		before = gains
 	}
 }
 

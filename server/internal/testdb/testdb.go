@@ -82,9 +82,9 @@ func (s *stack) pop() (name string, ok bool) {
 // It starts its own server, which can take a minute on Windows. To save that
 // time, TEST_POSTGRES can be the address of a running one that is only for tests,
 // such as postgres://postgres@localhost:5434/. See cmd/testpg.
-func Main(m *testing.M) { os.Exit(run(m)) }
+func Main(m interface{ Run() int }) { os.Exit(run(m)) }
 
-func run(m *testing.M) int {
+func run(m interface{ Run() int }) int {
 	if url := os.Getenv("TEST_POSTGRES"); url != "" {
 		serverURL = url
 		// Not the server, but only these go away with its tests.
@@ -130,6 +130,9 @@ func admin(ctx context.Context, sql string) error {
 	_, err = conn.Exec(ctx, sql)
 	return err
 }
+
+// Tracer sees all statements of the databases that a package gets from then on. Set it before Main.
+var Tracer pgx.QueryTracer
 
 // New returns an empty, migrated database for one test. An earlier test may have had
 // it, see empty.
@@ -224,6 +227,14 @@ func open(t *testing.T, name string) *pgxpool.Pool {
 	db, err := store.Open(t.Context(), serverURL+name)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if Tracer != nil {
+		config := db.Config()
+		db.Close()
+		config.ConnConfig.Tracer = Tracer
+		if db, err = pgxpool.NewWithConfig(t.Context(), config); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Cleanup(func() { // another test can have it now
 		err := empty(context.Background(), db)

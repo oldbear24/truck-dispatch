@@ -7,7 +7,7 @@ import { Cities, isNotOpen, useCityName, useNames, usePlaceName } from '../citie
 import { countryOf } from '../country';
 import { usePostcards } from '../cards/postcards';
 import { isSpecial } from '../cards/special';
-import { fitOf, emptyGoals, endOf, nextLoads } from '../fleet';
+import { fitOf, emptyGoals, endOf, stepsOf, waitsForStep } from '../fleet';
 import { clock, kilometres, money, perKm, plural } from '../format';
 import { type Sorting, goodsText, payPerKm, sortFreight } from '../freight';
 import type { Market } from '../hooks/useMarket';
@@ -66,7 +66,7 @@ export function Freight({ address, market, notes, cities, fleet, speed, onDone }
   const others = from ? [] : visible.filter((c) => !has(c) && market.byCity.get(c)?.some((f) => f.vehicle === vehicle));
   const cityLoads = (city: string) => (
     <CityLoads key={city} city={city} vehicle={vehicle} market={market} held={held} sorting={sorting} notes={notes} fleet={fleet} chosen={address.offer} from={from} onLight={setPointed}>
-      {own.filter((t) => t.cityId === city).slice(0, 1).map((t) => (
+      {own.filter((t) => t.cityId === city && !waitsForStep(t)).slice(0, 1).map((t) => (
         <Link key={t.id} to={{ panel: 'freight', isEmpty: true, from, vehicle }} className="quiet" data-choice="empty">Drive empty to another city</Link>
       ))}
     </CityLoads>
@@ -238,7 +238,7 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
           return (
             <p key={t.id}>
               <TruckSign number={t.number} type={t.type} />
-              <span><VehicleName vehicle={t} /> {t.trip ? `arrives ${clock(at)}` : 'is here'}{place !== null && `, ${shortPlaceName(place)}`}</span>
+              <span><VehicleName vehicle={t} /> {t.trip || waitsForStep(t) ? `arrives ${clock(at)}` : 'is here'}{place !== null && `, ${shortPlaceName(place)}`}</span>
             </p>
           );
         })}
@@ -259,7 +259,7 @@ const nearest = 8;
 /** Beside the list, before the player has chosen a load: where the vehicles of one type are, and the trips without a load. */
 function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Props, 'fleet' | 'cities' | 'notes'> & { vehicle: VehicleType; from?: string; loads: Offer[]; pointed: Look | null }) {
   const names = useNames();
-  const parked = fleet.filter((t) => t.cityId || (t.at && !t.at.load));
+  const parked = fleet.filter((t) => (t.cityId && !waitsForStep(t)) || (t.at && !t.at.load));
   const late = parked.filter((t) => (t.own?.looksLaterUntil ?? 0) > Date.now());
   const goals = emptyGoals(cities.filter((c) => !isNotOpen(c)), parked);
   const { places, data } = usePostcards();
@@ -278,7 +278,7 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
     <div className="scroll plan">
       <section className="plan-head for-loads">
         <h2>Choose a load to plan the trip</h2>
-        <p className="hint">The plan shows the road, the costs and what is left for you. A {vehicle} on the road can already have two next loads, and goes on by itself.{vehicle === 'truck' && ' A truck can also fetch a load from another city that you see, but nobody pays for the way there.'}</p>
+        <p className="hint">The plan shows the road, the costs and what is left for you. A {vehicle} on the road can already have {fleet.some((t) => t.steps) ? 'three' : 'two'} next loads, and goes on by itself.{vehicle === 'truck' && ' A truck can also fetch a load from another city that you see, but nobody pays for the way there.'}</p>
         <ul className="where">
           {fleet.map((t) => <li key={t.id}><TruckSign number={t.number} type={t.type} /><span><b><VehicleName vehicle={t} /></b>: {whereNext(t, names)}</span></li>)}
         </ul>
@@ -322,15 +322,15 @@ function Start({ fleet, vehicle, cities, notes, from, loads, pointed }: Pick<Pro
 /** The vehicles that could go to a city now, for a player who looks at one without freight in sight. */
 export function SendTruck({ city, fleet }: { city: string; fleet: Truck[] }) {
   const names = useNames();
-  const parked = fleet.filter((t) => t.cityId || (t.at && !t.at.load));
-  const coming = fleet.filter((t) => nextLoads(t).some((l) => l.to === city));
+  const parked = fleet.filter((t) => (t.cityId && !waitsForStep(t)) || (t.at && !t.at.load));
+  const coming = fleet.filter((t) => stepsOf(t).some((l) => l.to === city));
   const there = useContext(Cities).get(city);
   const closedText = useClosedText();
   if (isNotOpen(there)) return <p>{closedText([there!])} You can send vehicles here when it is open.</p>;
   return (
     <>
       <p>Send a truck or a van here to see the freight.</p>
-      {coming.map((t) => <p key={t.id} className="hint"><VehicleName vehicle={t} /> comes here with its next load.</p>)}
+      {coming.map((t) => <p key={t.id} className="hint"><VehicleName vehicle={t} /> comes here {stepsOf(t).some((s) => s.to === city && s.kind === 'load') ? 'with its next load' : 'by its plan'}.</p>)}
       {parked.map((t) => (
         <div key={t.id} className="empty-trip">
           <TruckSign number={t.number} type={t.type} />

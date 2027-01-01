@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Segment, Trip, Truck } from '../api';
-import { spotOf } from './spotOf';
+import { spotOf, stayOf } from './spotOf';
 
 const stop = { id: 'n1', kind: 'parking', name: '', near: 'Brno', fuel: false, lon: 16, lat: 49 } as const;
 const step = (kind: Segment['kind'], leg: number, startsAt: number, driveFrom: number, driveTo = driveFrom, more: Partial<Segment> = {}): Segment => ({ kind, leg, startsAt, endsAt: startsAt + 10, driveFrom, driveTo, ...more });
@@ -17,6 +17,15 @@ describe('where a vehicle stands', () => {
   it('is the place at the end of an empty drive when it loads there', () => {
     const early = { ...trip, segments: [step('drive', 0, 0, 0, 5), step('load', 0, 10, 5)] } as Trip;
     expect(spotOf(truck({ trip: early }), 15)).toBe('b');
+  });
+  it('says how long it is there and how long it stays, over several stages', () => {
+    const both = { ...trip, segments: [step('drive', 0, 0, 0, 5), step('load', 1, 10, 0), step('rest', 1, 20, 0, 0, { stop: { ...stop, id: 'b' } }), step('drive', 1, 30, 0, 9), step('unload', 1, 40, 9)] } as Trip;
+    expect(stayOf(truck({ trip: both }), 13)).toEqual({ spot: 'b', since: 3, left: 17 });
+    expect(stayOf(truck({ trip: both }), 25)).toEqual({ spot: 'b', since: 15, left: 5 });
+    // After the trip, it stands where it has unloaded.
+    expect(stayOf(truck({ trip: both }), 45)).toEqual({ spot: 'c', since: 5, left: Infinity });
+    // Before the trip, it was at its place already.
+    expect(stayOf(truck({ trip: { ...trip, segments: [step('load', 1, 0, 0), step('drive', 1, 10, 0, 9)] } as Trip }), 5)).toEqual({ spot: 'b', since: Infinity, left: 5 });
   });
   it('is its place in the city or the stop where it was stopped', () => {
     expect(spotOf(truck({ placeId: 'a' }), 0)).toBe('a');

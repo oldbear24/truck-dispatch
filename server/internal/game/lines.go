@@ -84,6 +84,7 @@ const (
 	lineTruck  = "line_truck"  // a hired truck arrives
 
 	linesLock = 7_283_005 // any constant, together with the id of a company
+	signsLock = 7_283_006 // the same for all companies
 )
 
 // lockLines lets only one transaction at a time change the carriers, orders and stored loads of a

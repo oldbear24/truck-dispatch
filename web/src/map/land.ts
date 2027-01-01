@@ -8,6 +8,7 @@ import type { Outside } from '../yard/outside';
 import type { YardSize } from '../yard/plan';
 import type { PlotView } from '../yard/plots';
 import type { Parked } from '../yard/vehicle';
+import type { Stay } from './spotOf';
 import type { LngLat } from './style';
 
 // The land in 3D below the signs of the map. It is large, so it is only loaded when somebody wants it, and everything else knows no more than this.
@@ -22,8 +23,8 @@ export interface OnLand {
   trailer: () => Vehicle | null;
   /** Its model is made again when this changes. */
   look: string;
-  /** The place to load or the stop where it stands now. There it gets a free ramp or parking place. */
-  spot: string | null;
+  /** The place to load or the stop where it stands now. There it gets a free ramp or parking place, and drives in and out. */
+  stay: Stay | null;
 }
 /** A yard at its real place. */
 export interface YardOnLand {

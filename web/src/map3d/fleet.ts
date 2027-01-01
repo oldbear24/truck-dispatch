@@ -1,8 +1,10 @@
-import { Group } from 'three';
+import { Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { Model } from '../garage/models/model';
 import type { OnLand } from '../map/land';
+import type { Stay } from '../map/spotOf';
 import { middleOfTruck } from '../yard/plan';
-import type { Bay } from './spots';
+import { isCalm } from '../motion';
+import { type Bay, fromRoad } from './spots';
 
 // The real vehicles of the game on their roads, with their own paint. A model is only there from near by, because from far away one sees no more than its sign.
 
@@ -12,26 +14,49 @@ const [seenFrom, most] = [2600, 14];
 const [ahead, behind] = [4, -9.5];
 
 interface Spot { x: number; z: number; y: number }
-interface Shown { look: string; group: Group; parts: Model[]; /** How far each of its three points stands beside the way of the planner, and on which road. */ beside: { x: number; z: number; road: object | null }[]; turns: [number, number] }
+interface Shown { /** Whether it is in the shadows of the land, which are only drawn now and then. */ casts: boolean; shade: Mesh; look: string; group: Group; parts: Model[]; /** How far each of its three points stands beside the way of the planner, and on which road. */ beside: { x: number; z: number; road: object | null }[]; turns: [number, number] }
 export interface Places {
   toLand: (at: readonly [number, number]) => { x: number; z: number };
   /** The lane of a road at a place, for somebody who drives in a direction. */
   laneAt: (x: number, z: number, dx: number, dz: number, last: object | null) => { x: number; z: number; deck: number; road: object } | null;
   heightAt: (x: number, z: number) => number | null;
-  /** The ramp or the parking place of a vehicle that stands. */
-  bayOf: (id: number) => Bay | null;
+  /** The ramp or the parking place of a vehicle that stands, or the way to it. */
+  poseOf: (id: number, share: number, road: { x: number; z: number }) => Bay | null;
   base: { x: number; z: number };
   camera: { x: number; y: number; z: number };
   lamps: number;
   seconds: number;
 }
 
+/** The time from the gate into a place, in real milliseconds. */
+const drivesIn = 8000;
+/** How far it is on its way in or out: 1 in its place, 0 at the gate, and less on the way from the road. A short stay has a quick way. */
+function shareOf({ since, left }: Stay): number {
+  if (isCalm()) return 1;
+  const time = Math.min(drivesIn, (since + left) * 0.3);
+  return Math.min(1, (Math.min(since, left) / time) * (1 + fromRoad) - fromRoad);
+}
+
 export class Fleet {
   readonly group = new Group();
   private shown = new Map<number, Shown>();
+  /** The shadow of a vehicle that moves. It lies flat below it and drives along. */
+  private dark = { shape: new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material: new MeshBasicMaterial({ color: '#10161c', transparent: true, opacity: 0.34, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) };
+  private isChanged = false;
 
-  show(vehicles: readonly OnLand[], { toLand, laneAt, heightAt, bayOf, base, camera, lamps, seconds }: Places): void {
-    const near = vehicles.flatMap((v) => { const at = v.at(0); if (!at) return []; const bay = bayOf(v.id); const p = bay ?? toLand(at); return [{ v, p, bay, far: Math.hypot(p.x - base.x - camera.x, p.z - base.z - camera.z, camera.y) }]; })
+  /** Those that stand are in the shadows of the land. Of one that moves, the shadow would stay behind. */
+  private cast(shown: Shown, casts: boolean): void {
+    shown.shade.visible = !casts;
+    if (shown.casts === casts) return;
+    shown.casts = casts;
+    for (const part of shown.parts) part.group.traverse((o) => { o.castShadow = casts; });
+    this.isChanged = true;
+  }
+
+  /** Says whether the shadows of the land have to be drawn again. */
+  show(vehicles: readonly OnLand[], { toLand, laneAt, heightAt, poseOf, base, camera, lamps, seconds }: Places): boolean {
+    this.isChanged = false;
+    const near = vehicles.flatMap((v) => { const at = v.at(0); if (!at) return []; const road = toLand(at); const bay = v.stay && poseOf(v.id, shareOf(v.stay), road); const p = bay ?? road; return [{ v, p, bay, far: Math.hypot(p.x - base.x - camera.x, p.z - base.z - camera.z, camera.y) }]; })
       .filter(({ far }) => far < seenFrom).sort((a, b) => a.far - b.far).slice(0, most);
     const ids = new Set(near.map(({ v }) => v.id));
     for (const [id, shown] of this.shown) if (!ids.has(id)) this.forget(id, shown);
@@ -48,7 +73,13 @@ export class Fleet {
         const parts = [Model.of(v.vehicle()), ...(trailer ? [Model.of(trailer, null, true)] : [])];
         const group = new Group();
         group.add(...parts.map((m) => m.group));
-        this.shown.set(v.id, shown = { look: v.look, group, parts, beside: [0, 1, 2].map(() => ({ x: 0, z: 0, road: null })), turns: [0, 0] });
+        for (const part of parts) part.group.traverse((o) => { o.castShadow = false; });
+        const shade = new Mesh(this.dark.shape, this.dark.material);
+        shade.scale.set(trailer ? 13 : 6.4, 1, 2.7);
+        shade.position.set(trailer ? -middleOfTruck : 0, 0.05, 0);
+        // It turns with the last part, so that it lies below the trailer.
+        parts.at(-1)!.group.add(shade);
+        this.shown.set(v.id, shown = { casts: false, shade, look: v.look, group, parts, beside: [0, 1, 2].map(() => ({ x: 0, z: 0, road: null })), turns: [0, 0] });
         this.group.add(group);
       }
       const { beside, turns, parts, group } = shown;
@@ -57,7 +88,8 @@ export class Fleet {
         group.visible = true;
         group.position.set(bay.x + Math.cos(bay.turn) * ahead - base.x, bay.y, bay.z - Math.sin(bay.turn) * ahead - base.z);
         turns[0] = turns[1] = bay.turn;
-        for (const part of parts) { part.group.rotation.set(0, bay.turn, 0, 'YZX'); part.setLamps(0); }
+        this.cast(shown, !v.stay || shareOf(v.stay) >= 1);
+        for (const part of parts) { part.group.rotation.set(0, bay.turn, 0, 'YZX'); part.setLamps(v.stay && shareOf(v.stay) < 1 ? lamps : 0); }
         for (const old of beside) Object.assign(old, { x: 0, z: 0, road: null });
         continue;
       }
@@ -81,6 +113,7 @@ export class Fleet {
         const y = lane && !Number.isNaN(lane.deck) ? lane.deck : heightAt(x, z);
         return y === null ? null : { x, z, y };
       });
+      this.cast(shown, false);
       const [front, middle, back] = spots;
       group.visible = !!middle;
       if (!front || !middle || !back) continue;
@@ -90,15 +123,20 @@ export class Fleet {
       group.position.set(middle.x - base.x, middle.y + 0.12, middle.z - base.z);
       parts.forEach((part, i) => { part.group.rotation.set(0, i ? turns[1] : turns[0], isMoving ? (i ? tiltTo(middle, back) : tiltTo(front, middle)) : 0, 'YZX'); part.setLamps(lamps); });
     }
+    return this.isChanged;
   }
 
-  private forget(id: number, { group, parts }: Shown): void {
+  private forget(id: number, { group, parts, shade, casts }: Shown): void {
     group.removeFromParent();
+    shade.removeFromParent();
+    if (casts) this.isChanged = true;
     for (const part of parts) part.dispose();
     this.shown.delete(id);
   }
 
   dispose(): void {
     for (const [id, shown] of this.shown) this.forget(id, shown);
+    this.dark.shape.dispose();
+    this.dark.material.dispose();
   }
 }

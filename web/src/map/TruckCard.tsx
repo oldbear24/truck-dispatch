@@ -1,6 +1,6 @@
 import type { Truck } from '../api';
 import { useNames, usePlaceName } from '../cities';
-import { cityOf, placeOf } from '../fleet';
+import { cityOf, placeOf, stepsOf } from '../fleet';
 import { clock, duration } from '../format';
 import { cargoName } from '../freight';
 import { TankFact } from '../fuel/Tank';
@@ -29,7 +29,9 @@ interface Props {
 /** What a truck on the map is doing. Of a rival, only what is written on the truck. */
 export function TruckCard({ truck, isMine, now, balance, isFollowing, onFollow, onClose }: Props) {
   const names = useNames();
-  const { trip, next, type, name, number } = truck;
+  const { trip, type, name, number } = truck;
+  // The plan can begin with an empty drive, and that is no load.
+  const hasPlan = stepsOf(truck).length > 0;
   const placeName = usePlaceName();
   const place = placeName(placeOf(truck));
   // A normal trailer is nothing to talk about.
@@ -53,7 +55,7 @@ export function TruckCard({ truck, isMine, now, balance, isFollowing, onFollow, 
             {trip && <><dt>Arrives</dt><dd>{clock(trip.arrivesAt)}{now < trip.arrivesAt && `, in ${duration(trip.arrivesAt - now)}`}</dd></>}
             {trip?.dueAt != null && <><dt>Deliver by</dt><dd><Due dueAt={trip.dueAt} arrivesAt={trip.arrivesAt} /></dd></>}
             <TankFact truck={truck} now={now} />
-            {next && <><dt>Next</dt><dd>{goalsText(truck, names)}</dd></>}
+            {hasPlan && <><dt>Next</dt><dd>{goalsText(truck, names)}</dd></>}
           </dl>
         </>
       ) : (
@@ -69,7 +71,7 @@ export function TruckCard({ truck, isMine, now, balance, isFollowing, onFollow, 
         {!isMine && <Link to={{ panel: 'home', visit: truck.companyId }} className="plain">Visit the yard</Link>}
         {isMine && <StopTrip truck={truck} balance={balance} now={now} />}
         {isMine && truck.at && <Link to={{ panel: 'trucks', truck: truck.id }} className="action">Give it something to do</Link>}
-        {isMine && !next && !truck.at && <Link to={{ panel: 'freight', from: cityOf(truck)!, vehicle: type }} className="plain">{trip ? 'Find next load' : 'Find a load'}</Link>}
+        {isMine && !hasPlan && !truck.at && <Link to={{ panel: 'freight', from: cityOf(truck)!, vehicle: type }} className="plain">{trip ? 'Find next load' : 'Find a load'}</Link>}
       </div>
     </section>
   );

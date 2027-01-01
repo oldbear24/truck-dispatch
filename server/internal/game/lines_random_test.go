@@ -92,7 +92,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			return
 		}
 		v, k, twice := views[r.IntN(len(views))], nextKey(), 1+r.IntN(3)/2 // now and then a double click
-		if r.IntN(3) == 0 { // and something with the crews on top
+		if r.IntN(3) == 0 {                                                // and something with the crews on top
 			w.actWithCrew(g, r, company, views, nextKey(), twice, note)
 		}
 		var orders []LineOrderView

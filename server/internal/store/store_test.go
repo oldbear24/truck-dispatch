@@ -25,6 +25,17 @@ func TestMain(m *testing.M) { testdb.Main(m) }
 // migrations, filled with some rows, and that this version then opened.
 func upgraded(t *testing.T, known int, rows string) *pgxpool.Pool {
 	t.Helper()
+	files, err := filepath.Glob("migrations/*.sql")
+	if err != nil || len(files) <= known {
+		t.Fatalf("migrations = %v, %v", files, err)
+	}
+	return upgradedFrom(t, files[:known], rows)
+}
+
+// upgradedFrom is the same for a world that has just these migrations. That of a branch can have a later
+// one before an earlier one of another branch.
+func upgradedFrom(t *testing.T, files []string, rows string) *pgxpool.Pool {
+	t.Helper()
 	db := testdb.Bare(t)
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -33,11 +44,7 @@ func upgraded(t *testing.T, known int, rows string) *pgxpool.Pool {
 		}
 	}
 	exec(`CREATE TABLE schema_migration (name text PRIMARY KEY)`)
-	files, err := filepath.Glob("migrations/*.sql")
-	if err != nil || len(files) <= known {
-		t.Fatalf("migrations = %v, %v", files, err)
-	}
-	for _, file := range files[:known] {
+	for _, file := range files {
 		sql, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)

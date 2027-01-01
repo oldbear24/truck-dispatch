@@ -371,6 +371,10 @@ func (g *Game) welcomeCompany(ctx context.Context, tx pgx.Tx, companyID int64) (
 		FROM company c WHERE id = $1`, companyID).Scan(&city, &founded, &before); err != nil || before {
 		return 0, err
 	}
+	// The truck may get another place below, and comes before the market.
+	if _, err := tx.Exec(ctx, `SELECT FROM truck WHERE company_id = $1 AND is_inherited ORDER BY id FOR NO KEY UPDATE`, companyID); err != nil {
+		return 0, err
+	}
 	if err := lockMarket(ctx, tx, city); err != nil {
 		return 0, err
 	}

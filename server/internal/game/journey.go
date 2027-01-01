@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -469,7 +470,7 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 	views, now := g.views(p), by.UnixMilli()
 	// Nothing has begun yet if the driver is still on the way to the vehicle.
 	if at, ok := r.now(); !ok || r.current >= len(views) || r.current > 0 && at.StartsAt > now {
-		return plan{}, fmt.Errorf("trip %d is at stage %d of %d already: %w", r.id, r.current, len(r.stages), errPast)
+		return plan{}, fmt.Errorf("trip %d is at stage %d of %d already, which begins at %d, now is %d, and the new plan has %d (%s): %w", r.id, r.current, len(r.stages), at.StartsAt, now, len(views), bothPlans(r.stages, views), errPast)
 	}
 	for i, s := range r.stages {
 		if s.StartsAt >= now {
@@ -478,7 +479,7 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 		// A stage that is over stays as it was, and the one of now does not end before now.
 		if i >= len(views) || views[i].StartsAt != s.StartsAt || views[i].Kind != s.Kind || views[i].Leg != s.Leg || views[i].DriveFrom != s.DriveFrom ||
 			s.EndsAt <= now && views[i].EndsAt != s.EndsAt || views[i].EndsAt < min(s.EndsAt, now) {
-			return plan{}, fmt.Errorf("trip %d, stage %d: %w", r.id, i, errPast)
+			return plan{}, fmt.Errorf("trip %d, stage %d, and it is at %d, now is %d (%s): %w", r.id, i, r.current, now, bothPlans(r.stages, views), errPast)
 		}
 	}
 	if err := g.store(ctx, tx, r.id, p, views); err != nil {
@@ -507,6 +508,18 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 	// The stage that runs now can end at another time. The event for the old end
 	// finds nothing to do.
 	return p, schedule(ctx, tx, time.UnixMilli(views[r.current].EndsAt), segmentEnd, segmentEndPayload{r.id, r.current})
+}
+
+// bothPlans is only for the log, to find out why two plans of a trip do not fit together.
+func bothPlans(old, now []SegmentView) string {
+	var text strings.Builder
+	for i, list := range [][]SegmentView{old, now} {
+		fmt.Fprint(&text, []string{"old", "; new"}[i])
+		for n, s := range list {
+			fmt.Fprintf(&text, " %d:%s/%d %d-%d", n, s.Kind, s.Leg, s.StartsAt, s.EndsAt)
+		}
+	}
+	return text.String()
 }
 
 // moveQuestions gives the open questions about trouble and checks a new end, because

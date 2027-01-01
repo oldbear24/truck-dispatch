@@ -1,6 +1,6 @@
 import type { BlockId } from '../address';
 import type { Leg, NextLoad, Segment, Stop, Trip, Truck } from '../api';
-import { nextLoads } from '../fleet';
+import { type Planned, stepsOf } from '../fleet';
 import { delayTexts } from '../road/delays';
 
 /** What a part of a trip looks like. An empty drive earns nothing, so it does not look like a drive with a load. */
@@ -20,8 +20,8 @@ interface Shared {
   refuel: { stop: Stop | null; isOwn: boolean } | null;
 }
 
-/** One trip in the row of a vehicle. */
-export type Block = Shared & ({ id: 'now'; load: Trip } | { id: number; load: NextLoad });
+/** One trip in the row of a vehicle. A load has its own number, and an empty drive that of its step. */
+export type Block = Shared & ({ id: 'now'; load: Trip } | { id: Exclude<BlockId, 'now'>; load: Planned });
 
 function lookOf({ kind, leg }: Segment, legs: Leg[]): PartLook {
   if (kind === 'drive') return legs[leg]?.loaded ? 'drive' : 'empty';
@@ -48,17 +48,28 @@ function refuelOf({ segments = [], fuel }: Pick<NextLoad, 'segments' | 'fuel'>):
   return stage ? { stop: stage.stop ?? null, isOwn: fuel?.stop?.at === 'yard' } : null;
 }
 
-const shared = (load: Trip | NextLoad, startsAt: number): Shared => ({
+const shared = (load: Trip | Planned, startsAt: number): Shared => ({
   startsAt, endsAt: load.arrivesAt, parts: partsOf(load.segments, load.legs, startsAt, load.arrivesAt),
-  lateBy: load.dueAt === null ? 0 : Math.max(0, load.arrivesAt - load.dueAt), byDispatcher: load.byDispatcher === true, delays: delayTexts(load), refuel: refuelOf(load),
+  // An empty drive cannot be late.
+  lateBy: load.dueAt === null || load.cargo === null ? 0 : Math.max(0, load.arrivesAt - load.dueAt), byDispatcher: load.byDispatcher === true, delays: delayTexts(load), refuel: refuelOf(load),
 });
 
-/** The running trip of a vehicle and its next loads. */
+/** Where the driver rests by plan, before a step. */
+export function restsOf(truck: Truck, now: number): { startsAt: number; endsAt: number }[] {
+  let free = truck.trip?.arrivesAt ?? now;
+  return stepsOf(truck).flatMap(({ restsUntil, departsAt, arrivesAt }) => {
+    const rest = { startsAt: free, endsAt: Math.min(restsUntil ?? 0, departsAt) };
+    free = arrivesAt;
+    return rest.endsAt > rest.startsAt ? [rest] : [];
+  });
+}
+
+/** The running trip of a vehicle and its next steps. */
 export function blocksOf(truck: Truck): Block[] {
   const { trip } = truck;
   return [
     ...(trip ? [{ id: 'now' as const, load: trip, ...shared(trip, trip.departedAt) }] : []),
-    ...nextLoads(truck).map((load) => ({ id: load.freightId, load, ...shared(load, load.departsAt) })),
+    ...stepsOf(truck).map((load) => ({ id: load.kind === 'drive' ? `step-${load.step ?? ''}` as const : load.freightId, load, ...shared(load, load.departsAt) })),
   ];
 }
 

@@ -249,7 +249,7 @@ func endTrailerLease(ctx context.Context, tx pgx.Tx, companyID, id int64, l agre
 // its truck stands still.
 func sendTrailersBack(ctx context.Context, tx pgx.Tx, truckID int64, at time.Time) error {
 	rows, err := tx.Query(ctx, `SELECT r.id FROM lease l JOIN trailer r ON r.id = l.trailer_id LEFT JOIN truck k ON k.id = r.truck_id
-		WHERE l.missed >= $2 AND r.company_id = (SELECT company_id FROM truck WHERE id = $1) AND (r.city_id IS NOT NULL OR k.city_id IS NOT NULL OR k.at_stop IS NOT NULL AND NOT EXISTS (SELECT FROM trip p WHERE p.truck_id = k.id AND p.state = 'paused'))
+		WHERE l.missed >= $2 AND r.company_id = (SELECT company_id FROM truck WHERE id = $1) AND (r.city_id IS NOT NULL OR k.city_id IS NOT NULL AND NOT EXISTS (SELECT FROM booking n WHERE n.truck_id = k.id AND n.state = 'waiting') OR k.at_stop IS NOT NULL AND NOT EXISTS (SELECT FROM trip p WHERE p.truck_id = k.id AND p.state = 'paused'))
 			AND NOT EXISTS (SELECT FROM booking b WHERE b.trailer_id = r.id AND b.state = 'waiting')
 			AND NOT EXISTS (SELECT FROM trip t WHERE t.fetches = r.id AND t.state = 'active' AND r.city_id IS NOT NULL) ORDER BY r.id`, truckID, sim.MissedPayments)
 	if err != nil {

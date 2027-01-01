@@ -61,7 +61,7 @@ func TestNextLoadAndReport(t *testing.T) {
 	// minutes. The second trip has a short drive before that, for one more hour.
 	arrival, end := start.Add(45*time.Minute).UnixMilli(), start.Add(105*time.Minute).UnixMilli()
 	anna.want(200, fmt.Sprintf(`"departsAt":%d,"arrivesAt":%d`, arrival, end), "POST", "/api/quotes", next)
-	anna.want(422, "only freight can be booked ahead", "POST", "/api/quotes", map[string]any{"truckId": 1, "to": "rostock", "next": true})
+	anna.want(422, "only a load or an empty drive", "POST", "/api/quotes", map[string]any{"truckId": 1, "next": true})
 	bob.want(404, "not found", "POST", "/api/quotes", next)
 	bob.want(404, "not found", "POST", "/api/bookings", booking)
 	bob.want(404, "not found", "DELETE", url, nil)
@@ -81,14 +81,16 @@ func TestNextLoadAndReport(t *testing.T) {
 		t.Fatalf("message = %+v, want the booked load", m)
 	} else {
 		loads, drives, unloads := start.Add(60*time.Minute).UnixMilli(), start.Add(75*time.Minute).UnixMilli(), start.Add(90*time.Minute).UnixMilli()
-		wantJSON(t, m.Trucks[0].Next, fmt.Sprintf(`{"freightId":%d,"from":"kiel","to":"rostock","legs":%s,"detours":[],
+		wantJSON(t, m.Trucks[0].Next, fmt.Sprintf(`{"step":"00000000-0000-4000-8000-000000000002","kind":"load","restsUntil":null,
+			"time":{"spareMs":80100000,"parts":{"emptyMs":900000,"loadingMs":1800000,"drivingMs":900000,"breaksMs":0,"restsMs":0,"workshopMs":0,"otherMs":0},"reason":null},"opensMarket":true,
+			"freightId":%d,"from":"kiel","to":"rostock","legs":%s,"detours":[],
 			"segments":[{"kind":"drive","leg":0,"startsAt":%[4]d,"endsAt":%[6]d,"driveFrom":0,"driveTo":3600000,"detour":null,"stop":null,"cause":null},
 				{"kind":"load","leg":1,"startsAt":%[6]d,"endsAt":%[7]d,"driveFrom":0,"driveTo":0,"detour":null,"stop":null,"cause":null},
 				{"kind":"drive","leg":1,"startsAt":%[7]d,"endsAt":%[8]d,"driveFrom":0,"driveTo":3600000,"detour":null,"stop":null,"cause":null},
 				{"kind":"unload","leg":1,"startsAt":%[8]d,"endsAt":%[5]d,"driveFrom":3600000,"driveTo":3600000,"detour":null,"stop":null,"cause":null}],
 			"cargo":"steel","tonnes":24,"meters":2000,
 			"reward":123400,"income":123400,"costs":{"fuel":90,"tolls":40,"wages":5600,"upkeep":10,"dispatcher":0,"service":0,"fines":0},"profit":117660,
-			"dueAt":%[3]d,"departsAt":%[4]d,"arrivesAt":%[5]d,"byDispatcher":false,"cancelFee":5000,"trailer":{"id":1,"number":1,"kind":"curtain","takes":false,"leaves":null},"tooHeavy":0,"check":null,"fetches":null,
+			"dueAt":%[3]d,"departsAt":%[4]d,"arrivesAt":%[5]d,"byDispatcher":false,"cancelFee":5000,"cancelFees":[{"freightId":%[1]d,"fee":5000,"why":"first"}],"feeFallsAt":null,"feeFallsTo":null,"trailer":{"id":1,"number":1,"kind":"curtain","takes":false,"leaves":null},"tooHeavy":0,"check":null,"fetches":null,
 			"fuel":{"start":600,"burns":1,"end":599,"tank":600,"price":150,"stop":null,"extra":null,"chosen":false},"wear":null}`,
 			second, legs, start.Add(24*time.Hour).UnixMilli(), arrival, end, loads, drives, unloads))
 	}
