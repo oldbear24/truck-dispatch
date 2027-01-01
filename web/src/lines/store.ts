@@ -11,6 +11,16 @@ export interface Pile {
   waiting: number;
 }
 
+const byDue = (a: Pile, b: Pile) => (a.order.dueAt ?? 0) - (b.order.dueAt ?? 0);
+
+/** What has landed at the other airport of a line and still has to go to this goal. */
+export function strandedAt({ orders }: Pick<Line, 'orders'>, stop: string, goal: string): Pile[] {
+  return orders.filter((o) => o.state === 'taken' && o.to === goal)
+    .map((order) => ({ order, ready: order.items.filter((l) => l.state === 'inFarStore' && l.stop === stop).map((l) => l.id), coming: [], waiting: 0 }))
+    .filter((p) => p.ready.length > 0)
+    .sort(byDue);
+}
+
 /** What stands in the store of a stop or is on its way there, first the order that has to arrive first. */
 export function pilesAt({ orders }: Pick<Line, 'orders'>, stop: string): Pile[] {
   return orders.filter((o) => o.state === 'taken' && o.from === stop)
@@ -21,7 +31,7 @@ export function pilesAt({ orders }: Pick<Line, 'orders'>, stop: string): Pile[] 
       waiting: order.items.filter((l) => l.state === 'atCustomer').length,
     }))
     .filter((p) => p.ready.length + p.coming.length + p.waiting > 0)
-    .sort((a, b) => (a.order.dueAt ?? 0) - (b.order.dueAt ?? 0));
+    .sort(byDue);
 }
 
 /** The loads that are there before a train closes: first those in the store, then those whose truck comes in time. */

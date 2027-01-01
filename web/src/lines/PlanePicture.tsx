@@ -1,4 +1,5 @@
 import { paintOf } from './carrier';
+import './flight.css';
 import type { Wagon } from './TrainPicture';
 
 /** The plane from the side: its hold with the loads, and the tank in the wing, as full as it is. */

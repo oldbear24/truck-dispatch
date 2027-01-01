@@ -67,13 +67,56 @@ describe('the page of a line', () => {
     const emergency = { kind: 'locomotive', at: now - min, decideUntil: now + 4 * min, meters: 200_000, choices: [{ id: 'wait', price: 40_000, lasts: 8 * min }, { id: 'hire', price: 180_000, lasts: 2 * min }], safe: 'wait', chosen: null, goesOnAt: null };
     const l = line({ carriers: [carrier({ emergency }), { ...carrier(null), id: 4, number: 2 }] });
     for (const html of [page(l), page(l, { open: 4 })]) {
-      for (const text of ['Train 1 has broken down', '200 km from East terminal', 'Wait for the repair', 'It goes on in 2 min', '€1,800', 'You have 4 min to decide', 'and that costs €400']) expect(html).toContain(text);
+      for (const text of ['Train 1 has broken down', '200 km from East terminal', 'Wait for the repair', 'It goes on in 2 min', '€1,800', 'You have 4 min to decide', 'Without an answer, it does this: Wait for the repair, €400']) expect(html).toContain(text);
     }
     expect(page(line({ carriers: [carrier({ emergency: { ...emergency, chosen: 'hire', goesOnAt: now + min } })] }))).not.toContain('What shall it do?');
   });
 
   it('shows what an order has paid', () => {
     expect(page(line({ orders: [order(1, 'delivered', { state: 'done', paid: 355_000, penalty: 89_000 })] }))).toMatch(/1 finished order.*€3,550.*€890 less because it was late/s);
+  });
+});
+
+describe('the page of a plane', () => {
+  const air = (more: Partial<Line> = {}): Line => line({
+    id: 'air', kind: 'plane', vehicle: 'van', departures: [], alternate: { id: 'brno-airport', place: 'brno-airport', city: 'brno', name: 'Brno airport', at: [0, 0] },
+    models: [{ id: 'm', name: 'Plane', price: 18_000_000, maxLoads: 8, maxTonnes: 3.6, emptyTonnes: 0, fastKmh: 370, slowKmh: 370, air: { emptyTonnes: 5, tankKg: 1600, kgPerMinute: 20 } }], ...more,
+  });
+  const inBrno = (o: LineOrder) => ({ ...o, hire: { ...o.hire, brno: { price: 20_300, meters: 1, lasts: 48 * min } }, items: o.items.map((l) => ({ ...l, stop: 'brno-airport' })) });
+
+  it('speaks of vans and flights', () => {
+    expect(page(air())).toMatch(/Buy your first plane.*Loads and fuel together can have 3\.6 t.*let vans bring its loads/s);
+    const html = page(air({ carriers: [carrier(null)], orders: [order(1, 'atCustomer')] }));
+    for (const text of ['Plan a flight', 'Hire 2 vans for €210', 'On a van', 'On the plane']) expect(html).toContain(text);
+    expect(html).not.toMatch(/ truck/);
+  });
+
+  it('says where it circles, and where it goes then', () => {
+    expect(page(air({ carriers: [carrier({ hold: { kind: 'fog', since: now, until: now + 15 * min } })] }))).toMatch(/Circles over West terminal with 2 loads, because there is fog\. Its fuel for waiting lasts until <b>12:15<\/b>\. If the weather is not better by then, it lands at Brno airport/);
+    expect(page(air({ carriers: [carrier({ endsAt: 'brno-airport' })] }))).toMatch(/Flies to Brno airport with 2 loads, and not to West terminal/);
+  });
+
+  it('brings loads from the other airport, by van or with the next flight', () => {
+    const l = air({ carriers: [carrier(null, 'brno-airport')], orders: [inBrno(order(1, 'inFarStore'))] });
+    const html = page(l);
+    for (const text of ['Stands at Brno airport. 2 loads wait there', 'The plane has landed at Brno airport. 2 loads have to go from there to', 'Hire 2 vans for €406', 'Or take them along when the plane flies on.']) expect(html).toContain(text);
+    expect(page(l, { open: 3 })).toMatch(/Where shall it fly\?.*Loads at Brno airport/s);
+  });
+
+  it('cannot leave while it is repaired', () => {
+    const html = page(air({ carriers: [{ ...carrier(null), busyUntil: now + 45 * min }] }));
+    expect(html).toContain('It is being repaired until 12:45.');
+    expect(html).not.toContain('Plan a flight');
+  });
+
+  it('asks what to do when an engine is on fire', () => {
+    const emergency = { kind: 'engineFire', at: now, decideUntil: now + 2 * min, meters: 100, choices: [{ id: 'back', price: 90_000, lasts: 5 * min, endsAt: 'a' }, { id: 'brno', price: 90_000, lasts: 8 * min, endsAt: 'brno-airport' }, { id: 'goOn', price: 250_000, lasts: 14 * min, endsAt: 'b' }], safe: 'back', chosen: null, goesOnAt: null };
+    const html = page(air({ carriers: [carrier({ emergency })] }));
+    for (const text of ['An engine of plane 1 is on fire', 'Nobody is hurt', 'Fly back to East terminal', 'Land at Brno airport', 'Go on with one engine', '€2,500', 'Without an answer, it does this: Fly back to East terminal, €900']) expect(html).toContain(text);
+  });
+
+  it('has a tab beside the train', () => {
+    expect(page({ lines: [line({ carriers: [carrier({})] }), air()] })).toMatch(/aria-current="page"[^>]*>.*Train.*1 train, 1 on the way.*Plane.*no plane yet/s);
   });
 });
 

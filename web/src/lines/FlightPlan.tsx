@@ -8,12 +8,11 @@ import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { type Carrier, type FlightQuote, type Line, type Outlook, planTrip } from './api';
 import { paintOf } from './carrier';
-import './flight.css';
 import { landsOf, outlookText, riskTexts, troubleAtGoal, waitChoices } from './flightWords';
 import './load.css';
 import { Piles } from './Piles';
 import { PlanePicture } from './PlanePicture';
-import { type Choice, chosenLoads, fill, pilesAt } from './store';
+import { type Choice, chosenLoads, countBy, countOf, fill, pilesAt, strandedAt } from './store';
 import { useQuote } from './useQuote';
 
 interface Props {
@@ -29,6 +28,7 @@ const tonnes = (kg: number) => `${(kg / 1000).toLocaleString('en-GB', { maximumF
 /** The plan for a flight: loads and fuel share what the plane can lift, and the weather says how much fuel is wise. All numbers come from the server. */
 export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const names = useNames();
+  const field = useId();
   const [choice, setChoice] = useState<Choice>(new Map());
   /** Null for the least fuel. */
   const [fuelKg, setFuelKg] = useState<number | null>(null);
@@ -36,13 +36,18 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const [at, setAt] = useState<number | null>(null);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
-  const stop = line.stops.find((s) => s.id === carrier.stop);
-  const goal = line.stops.find((s) => s.id !== carrier.stop);
-  const piles = stop ? pilesAt(line, stop.id) : [];
+  /** After bad weather or a fire, it stands at the other airport, and can fly to both stops from there. */
+  const isAlternate = carrier.stop !== null && carrier.stop === line.alternate?.id;
+  const [to, setTo] = useState<string | null>(null);
+  const stop = isAlternate ? line.alternate! : line.stops.find((s) => s.id === carrier.stop);
+  /** Where most of the loads there want to go. */
+  const first = isAlternate ? line.stops.toSorted((a, b) => countBy(strandedAt(line, carrier.stop!, b.id), 0) - countBy(strandedAt(line, carrier.stop!, a.id), 0))[0] : undefined;
+  const goal = isAlternate ? line.stops.find((s) => s.id === to) ?? first : line.stops.find((s) => s.id !== carrier.stop);
+  const piles = !stop || !goal ? [] : isAlternate ? strandedAt(line, stop.id, goal.id) : pilesAt(line, stop.id);
   const closesAt = at === null ? Infinity : at - line.closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
-  const wish = { loads, departsAt: at, fuelKg };
-  const { quote, error, isBusy } = useQuote<FlightQuote>(carrier.id, wish, line);
+  const wish = { loads, departsAt: at, fuelKg, ...(isAlternate && goal && { to: goal.id }) };
+  const { quote, error, isBusy } = useQuote<FlightQuote>(carrier.id, goal ? wish : null, line);
   if (!stop || !goal || !model?.air) return null;
 
   const orderOf = new Map(piles.flatMap((p) => [...p.ready, ...p.coming.map((c) => c.id)].map((id) => [id, p.order] as const)));
@@ -53,8 +58,13 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
     if (await run([wish, quote.cost], (key) => planTrip(carrier.id, wish, quote.cost, key)) !== undefined) onPlanned();
   };
   const kg = fuelKg ?? quote?.fuel.leastKg ?? 0;
+  const freightKg = Math.round(onBoard.reduce((sum, l) => sum + l.tonnes * 1000, 0));
   /** What is left for loads and fuel together. */
   const lifts = quote ? Math.round((quote.weight.most - model.air.emptyTonnes) * 1000) : 0;
+  const tooHeavy = Math.max(0, freightKg + kg - lifts);
+  /** So much fuel as the loads leave room for, if that is enough to fly. */
+  const fits = quote && lifts - freightKg >= quote.fuel.leastKg ? Math.floor((lifts - freightKg) / 10) * 10 : null;
+  const last = piles.findLast((p) => countOf(p, choice, closesAt) > 0);
   const cities = { start: names.city(stop.city), goal: names.city(goal.city), other: line.alternate ? names.city(line.alternate.city) : 'another city' };
   const trouble = quote && troubleAtGoal(quote);
   const lands = trouble ? landsOf(trouble) : 100;
@@ -62,8 +72,15 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
     <section className="load-train flight-plan" aria-label={`Flight plan for plane ${carrier.number}`} aria-busy={isBusy}>
       <header>
         <h2>Flight plan for plane {carrier.number}</h2>
-        <p className="hint">{stop.name} to {goal.name}, {kilometres(line.meters)}</p>
+        <p className="hint">{stop.name} to {goal.name}{!isAlternate && `, ${kilometres(line.meters)}`}</p>
       </header>
+
+      {isAlternate && (
+        <fieldset className="stop-choice">
+          <legend>Where shall it fly?</legend>
+          {line.stops.map((s) => <label key={s.id}><input type="radio" name={field} className="sr-only" checked={s.id === goal.id} onChange={() => { setTo(s.id); setChoice(new Map()); }} /><b>{names.city(s.city)}</b><span>{plural(countBy(strandedAt(line, stop.id, s.id), 0), 'load')} here for it</span></label>)}
+        </fieldset>
+      )}
 
       <TakeOff at={at} soon={at === null ? quote?.departsAt : undefined} now={now} onChange={setAt} />
 
@@ -71,6 +88,12 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
         <div className="train-stand">
           <PlanePicture paint={paint} loads={onBoard} places={model.maxLoads} tank={kg / model.air.tankKg} />
           {quote && <Lift lifts={lifts} loads={onBoard} kg={kg} leastKg={quote.fuel.leastKg} tankKg={model.air.tankKg} onFuel={setFuelKg} />}
+          {quote && tooHeavy > 0 && (
+            <div className="fuel-choices too-heavy">
+              {fits !== null && <button type="button" className="action" onClick={() => setFuelKg(fits === quote.fuel.leastKg ? null : fits)}>Less fuel, only {fits.toLocaleString('en-GB')} kg</button>}
+              {last && <button type="button" className="plain" onClick={() => setChoice(new Map(choice).set(last.order.id, countOf(last, choice, closesAt) - 1))}>Take one load off</button>}
+            </div>
+          )}
           {quote && (
             <div className="fuel-choices" role="group" aria-label="Fuel for waiting">
               <button type="button" className="plain" aria-pressed={kg === quote.fuel.leastKg} onClick={() => setFuelKg(null)}>Least fuel</button>

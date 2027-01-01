@@ -55,7 +55,7 @@ import { gameTime } from './progress';
 import { panelName } from './text';
 import { LinesPanel } from './lines/LinesPanel';
 import { forgetLines, linesChanged, useLines } from './lines/useLines';
-import { lineNews, questions } from './lines/words';
+import { lineNews, linesName, questions } from './lines/words';
 import { paintOfCompany } from './panels/landYards';
 import { Trailers } from './trailers/trailers';
 import { callsToAnswer } from './service/service';
@@ -230,7 +230,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   return (
     <Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}><Borders value={borders}><PostcardsOf world={world} trigger={`${whereabouts(driving)} ${messageCount?.unread} ${Math.floor(tick / looksForLoads)}`}>
       <div className="layout">
-        <Bar panels={all} current={panel} news={{ ...news, lines: lines ? questions(lines.lines).length : 0, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
+        <Bar panels={all} current={panel} names={lines ? { lines: linesName(lines.lines) } : undefined} news={{ ...news, lines: lines ? questions(lines.lines).length : 0, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
           before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
           after={<><MailButton open={mail.open} unread={mail.unread} /><GameClock time={time} day={calendarAt(world, time)} /></>}
           onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />

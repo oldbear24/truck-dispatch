@@ -4,7 +4,8 @@ import { useDecision } from '../hooks/useDecision';
 import { Link } from '../Link';
 import { cancelTrip, type Carrier, type Line } from './api';
 import { whereIs } from './carrier';
-import { countBy, pilesAt } from './store';
+import { PlanePicture } from './PlanePicture';
+import { countBy, pilesAt, strandedAt } from './store';
 import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
 import { isOpenQuestion, kindOf, stopName } from './words';
@@ -19,16 +20,21 @@ export function CarrierCard({ line, carrier, paint, now }: { line: Line; carrier
   const wagons = trip?.loads.map((id) => known.get(id) ?? { cargo: '', isComing: false }) ?? [];
   const coming = wagons.filter((w) => w.isComing).length;
   const { meters, isMoving, isBack } = whereIs(carrier, line, now);
-  const piles = carrier.stop ? pilesAt(line, carrier.stop) : [];
+  const isPlane = line.kind === 'plane';
+  const isAlternate = carrier.stop !== null && carrier.stop === line.alternate?.id;
+  const piles = isAlternate ? line.stops.flatMap((s) => strandedAt(line, carrier.stop!, s.id)) : carrier.stop ? pilesAt(line, carrier.stop) : [];
   const ready = countBy(piles, 0);
   const onRoad = piles.flatMap((p) => p.coming.map((c) => c.at));
   const store = ready > 0 ? `${plural(ready, 'load')} ${ready === 1 ? 'waits' : 'wait'} there` : 'The store there is empty';
   const more = onRoad.length ? `, and ${plural(onRoad.length, 'load')} ${onRoad.length === 1 ? 'comes' : 'come'} until ${clock(Math.max(...onRoad))}` : '';
+  const isBusyUntil = carrier.busyUntil && carrier.busyUntil > now ? carrier.busyUntil : null;
   const broken = trip?.emergency;
   const isAway = trip !== null && now >= trip.departsAt;
   const load = trip?.loads.length ? plural(trip.loads.length, 'load') : 'nothing';
   const goesOnAt = broken?.goesOnAt ?? 0;
   const isUnloading = isAway && now >= (trip.parts.at(-1)?.endsAt ?? Infinity);
+  /** After a fire, or when the fuel for waiting is used up, a plane goes somewhere else. */
+  const goal = trip ? trip.endsAt ?? trip.to : null;
   const cancel = async () => {
     if (await run(trip!.id, (key) => cancelTrip(carrier.id, key)) !== undefined) void reloadLines();
   };
@@ -37,19 +43,22 @@ export function CarrierCard({ line, carrier, paint, now }: { line: Line; carrier
       <div className="carrier-head">
         <div>
           <h3>{name} {carrier.number}</h3>
-          {!trip && <p>Stands at {stopName(line, carrier.stop)}. {store}{more}.</p>}
+          {!trip && <p>Stands at {stopName(line, carrier.stop)}. {store}{more}.{isBusyUntil && ` It is being repaired until ${clock(isBusyUntil)}.`}</p>}
           {trip && !isAway && <p>Leaves {stopName(line, trip.from)} at <b>{clock(trip.departsAt)}</b>, in {duration(trip.departsAt - now)}, with {load}. It is at {stopName(line, trip.to)} at {clock(trip.arrivesAt)}.{coming > 0 && ` ${coming} of the loads ${coming === 1 ? 'is' : 'are'} still on ${coming === 1 ? 'its' : 'their'} way to the ${low}.`}</p>}
-          {trip && isUnloading && <p>Is at {stopName(line, trip.to)} and is being unloaded. You can load it again from <b>{clock(trip.arrivesAt)}</b>.</p>}
-          {trip && isAway && !isUnloading && <p>On its way to {stopName(line, trip.to)} with {load}. {isOpenQuestion(broken) ? 'It has broken down.' : <>It is there at <b>{clock(trip.arrivesAt)}</b>, in {duration(trip.arrivesAt - now)}.{!isMoving && goesOnAt > now && ` It stands still until ${clock(goesOnAt)}.`}</>}</p>}
+          {trip && isUnloading && <p>Is at {stopName(line, goal)} and is being unloaded. You can load it again from <b>{clock(trip.arrivesAt)}</b>.</p>}
+          {trip && isAway && !isUnloading && (trip.hold
+            ? <p>Circles over {stopName(line, trip.to)} with {load}, because there is {trip.hold.kind === 'fog' ? 'fog' : 'a thunderstorm'}. Its fuel for waiting lasts until <b>{clock(trip.hold.until)}</b>. If the weather is not better by then, it lands at {line.alternate?.name ?? 'another airport'}.</p>
+            : <p>{goal === trip.to ? 'On its way' : 'Flies'} to {stopName(line, goal)} with {load}{goal !== trip.to && `, and not to ${stopName(line, trip.to)}`}. {isOpenQuestion(broken) ? 'It needs your decision.' : <>It is there at <b>{clock(trip.arrivesAt)}</b>, in {duration(trip.arrivesAt - now)}.{!isPlane && !isMoving && goesOnAt > now && ` It stands still until ${clock(goesOnAt)}.`}</>}</p>)}
         </div>
         <div className="buttons">
-          {!trip && <Link to={{ panel: 'lines', line: line.id, carrier: carrier.id }} className={ready + onRoad.length > 0 ? 'action' : 'plain'} data-choice={`carrier-${carrier.id}`}>{ready + onRoad.length > 0 ? `Load ${low} ${carrier.number}` : 'Plan an empty trip'}</Link>}
+          {!trip && !isBusyUntil && <Link to={{ panel: 'lines', line: line.id, carrier: carrier.id }} className={ready + onRoad.length > 0 ? 'action' : 'plain'} data-choice={`carrier-${carrier.id}`}>{isPlane ? `Plan a flight` : ready + onRoad.length > 0 ? `Load ${low} ${carrier.number}` : 'Plan an empty trip'}</Link>}
           {trip && !isAway && <button type="button" className="plain" aria-disabled={isBusy} onClick={() => { if (!isBusy) void cancel(); }}>{isBusy ? 'One moment…' : `Cancel this trip, ${money(trip.cost)} back`}</button>}
           <Link to={{ panel: 'map', carrier: carrier.id }} className="plain">Show on the map</Link>
         </div>
       </div>
       <Failed failure={failure} />
       {line.kind === 'train' && <TrainPicture paint={paint} loads={wagons} wagons={model?.maxLoads ?? 0} />}
+      {isPlane && <PlanePicture paint={paint} loads={wagons} places={model?.maxLoads ?? 0} tank={(trip?.fuelKg ?? 0) / (model?.air?.tankKg ?? 1)} />}
       {isAway && (
         <div className="way" role="img" aria-label={`It has driven ${kilometres(isBack ? line.meters - meters : meters)} of ${kilometres(line.meters)}`}>
           <span>{line.stops[0].name}</span>

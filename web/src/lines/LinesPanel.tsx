@@ -17,7 +17,7 @@ import { LoadTrain } from './LoadTrain';
 import { DoneLine, Offer, OrderCard } from './Order';
 import { rowsOf } from './store';
 import { reloadLines } from './useLines';
-import { kindOf, questions } from './words';
+import { kindOf, linesName, questions, stateText } from './words';
 
 interface Props { address: Address; lines: Lines; fleet: Truck[]; balance: number | null; paint: string; now: number }
 
@@ -28,7 +28,7 @@ export function LinesPanel({ address, lines, fleet, balance, paint, now }: Props
   const carrier = line?.carriers.find((c) => c.id === address.carrier && c.trip === null);
   const onPlanned = () => { void reloadLines(); leave({ panel: 'lines', line: line?.id }); };
   return (
-    <section className="panel lines-panel" aria-label="Train" data-panel="lines" tabIndex={-1}>
+    <section className="panel lines-panel" aria-label={linesName(lines.lines)} data-panel="lines" tabIndex={-1}>
       <div className="lines-page">
         {questions(lines.lines).map((q) => <Broken key={`${q.carrier.id}-${q.emergency.at}`} {...q} now={now} />)}
         {line && carrier && (
@@ -55,7 +55,16 @@ function LinePage({ lines, line, fleet, balance, paint, now }: { lines: readonly
   const over = line.orders.filter((o) => o.state === 'done' || o.state === 'givenBack');
   return (
     <>
-      {lines.length > 1 && <nav className="line-tabs" aria-label="Lines">{lines.map((l) => <Link key={l.id} to={{ panel: 'lines', line: l.id }} className="plain" aria-current={l === line ? 'page' : undefined}>{kindOf[l.kind].name}</Link>)}</nav>}
+      {lines.length > 1 && (
+        <nav className="line-tabs" aria-label="Trains and planes">
+          {lines.map((l) => (
+            <Link key={l.id} to={{ panel: 'lines', line: l.id }} aria-current={l === line ? 'page' : undefined}>
+              <Icon name={l.kind === 'plane' ? 'plane' : 'rail'} />
+              <span><b>{kindOf[l.kind].name}</b><small>{names.city(l.stops[0].city)} to {names.city(l.stops[1].city)}{`, ${stateText(l)}`}</small></span>
+            </Link>
+          ))}
+        </nav>
+      )}
       <header>
         <h2>{name} from {names.city(line.stops[0].city)} to {names.city(line.stops[1].city)} and back</h2>
         <p className="hint">{line.stops[0].name} and {line.stops[1].name}, {kilometres(line.meters)}.</p>
