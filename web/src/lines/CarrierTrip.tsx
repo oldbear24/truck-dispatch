@@ -4,13 +4,14 @@ import { cargoName } from '../freight';
 import { useDecision } from '../hooks/useDecision';
 import { cancelTrip, type Carrier, type Line } from './api';
 import { BoatPicture } from './BoatPicture';
-import { paintOf, whereIs } from './carrier';
+import { paintOf, wagonFor, whereIs } from './carrier';
 import './load.css';
 import type { Paint } from './look';
 import { PlanePicture } from './PlanePicture';
 import { goesOnAt, hasCome, isInAir, partNow } from './phase';
 import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
+import { WagonPart } from './WagonPart';
 import { needs } from './waterWords';
 import { bringerOf, isOpenQuestion, kindOf, stopName } from './words';
 
@@ -46,8 +47,8 @@ export function CarrierTripPart({ line, carrier, paint, now }: { line: Line; car
   const { trip } = carrier;
   if (!trip) return null;
   const model = line.models.find((m) => m.id === carrier.model);
-  const known = new Map(line.orders.flatMap((o) => o.items.map((l) => [l.id, { cargo: o.cargo, isComing: l.state === 'toStop' }] as const)));
-  const wagons = trip.loads.map((id) => known.get(id) ?? { cargo: '', isComing: false });
+  const known = new Map(line.orders.flatMap((o) => o.items.map((l) => [l.id, { cargo: o.cargo, isComing: l.state === 'toStop', kind: wagonFor(o) }] as const)));
+  const wagons = trip.loads.map((id) => known.get(id) ?? { cargo: '', isComing: false, kind: undefined });
   const aboard = new Set(trip.loads);
   const loads = line.orders.map((o) => ({ order: o, count: o.items.filter((l) => aboard.has(l.id)).length })).filter((l) => l.count > 0);
   const isPlanned = now < trip.departsAt;
@@ -78,6 +79,7 @@ export function CarrierTripPart({ line, carrier, paint, now }: { line: Line; car
         <dt>The trip costs</dt><dd>{money(trip.cost)}</dd>
       </dl>
       {loads.length > 0 && <ul className="aboard" aria-label="On board">{loads.map(({ order: o, count }) => <li key={o.id}><i className="box" style={{ background: paintOf(o.cargo) }} /><span>{cargoName(o.cargo)}, {plural(count, 'load')} of {o.tonnes} t</span></li>)}</ul>}
+      <WagonPart wagons={trip.wagons} />
       {trip.goOn && loads.length > 0 && <p className="hint">Hired {bringerOf(line)}s go on with the loads by themselves.</p>}
       {isPlanned && <button type="button" className="plain" aria-disabled={isBusy} onClick={() => void cancel()}>{isBusy ? 'One moment…' : `Cancel this trip, ${money(trip.cost)} back`}</button>}
       <Failed failure={failure} />

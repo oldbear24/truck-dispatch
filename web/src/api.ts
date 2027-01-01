@@ -776,7 +776,7 @@ export interface Transaction {
   id: number;
   at: number;
   kind: 'capital' | 'freight' | 'trip_costs' | 'correction' | 'vehicle' | 'sale' | 'lease' | 'deposit' | 'decoration' | 'advert' | 'school' | 'dispatcher' | 'cancel_fee' | 'land' | 'building' | 'yard' | 'service_job' | 'plate' | 'penalty' | 'repair' | 'inspection' | 'barn'
-    | 'carrier' | 'line_trip' | 'line_trip_back' | 'line_emergency' | 'hired_truck' | 'line_order' | 'line_fee' | 'line_payment';
+    | 'carrier' | 'line_trip' | 'line_trip_back' | 'line_emergency' | 'hired_truck' | 'line_order' | 'line_fee' | 'line_payment' | 'wagons';
   /** Cities of the trip, if there was one. */
   from: string | null;
   to: string | null;

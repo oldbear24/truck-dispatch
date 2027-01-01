@@ -6,7 +6,7 @@ import { cruise, heightAt as flightAt, leanOf, noseAt } from '../lines/flight';
 import { buildWagon, createCarrier } from '../garage/carriers/build';
 import { type CarrierLook, heldOn } from '../garage/carriers/look';
 import { bridgeLift } from '../garage/carriers/river';
-import { wagonPaint } from '../garage/carriers/wagons';
+import { type WagonKind, wagonPaint } from '../garage/carriers/wagons';
 import type { Model } from '../garage/models/model';
 import { join } from '../ride/scene/shapes';
 import { Ride } from './seat';
@@ -16,8 +16,13 @@ import { carPaint, carsOf, Others, paintOf } from './others';
 // The own trains, boats and planes of the game on their lines, with the models that their pages show. Wagons and containers are simpler, because there are many.
 
 const box = (w: number, h: number, d: number, x: number, y: number, z = 0) => new BoxGeometry(w, h, d).toNonIndexed().translate(x, y + h / 2, z);
+const empty = (kind: WagonKind) => (): BufferGeometry => buildWagon({ kind, paint: wagonPaint[kind], load: null, number: '' }, true).body.build();
 const shapes = {
-  flat: (): BufferGeometry => buildWagon({ kind: 'container', paint: wagonPaint.container, load: null, number: '' }, true).body.build(),
+  flat: empty('container'), open: empty('open'), closed: empty('closed'), cooled: empty('cooled'),
+  /** What lies in an open wagon, as a low hill. */
+  heap: (): BufferGeometry => join([[box(14.2, 0.95, 2.5, 0, 1.6), '#ffffff'], [box(12, 0.35, 1.9, 0, 2.55), '#f2f2f2'], [box(8.5, 0.25, 1.2, 0.6, 2.9), '#ffffff']]),
+  /** A sign with the colour of the freight on both sides of a closed one. */
+  label: (): BufferGeometry => join([[box(2.2, 0.9, 2.86, -3, 2.3), '#ffffff']]),
   load: (): BufferGeometry => join([[box(13.4, 2.7, 2.5, 0, 1.4), '#ffffff'], [box(13.45, 0.12, 2.54, 0, 1.38), '#c9ced2'], [box(13.45, 0.16, 2.54, 0, 3.98), '#c9ced2'], ...[-5.4, -2.7, 0, 2.7, 5.4].map((x): [BufferGeometry, string] => [box(0.12, 2.6, 2.56, x, 1.42), '#d9dde0'])]),
 };
 /** What a plane looks like from straight below: the nose, the right wing, the tail, and the same on the left. One piece, so that nothing in it is darker. */
@@ -27,7 +32,9 @@ const outline = (): BufferGeometry => {
   return new ShapeGeometry(new Shape(all.map(([x, z]) => new Vector2(x, z)))).rotateX(-Math.PI / 2);
 };
 /** So many trains with 20 wagons can be seen at once, and from so far away, in metres. */
-const [mostTrains, seenFrom] = [3, 9000];
+const [mostTrains, mostWagons, seenFrom] = [3, 32, 9000];
+/** A wagon on the map: what stands on the rails, and what shows its freight. */
+const wagonShapes: Partial<Record<WagonKind, readonly [keyof typeof shapes, keyof typeof shapes]>> = { container: ['flat', 'load'], open: ['open', 'heap'], closed: ['closed', 'label'], cooled: ['cooled', 'label'] };
 /** So many planes have a shadow. */
 const mostShades = 20;
 /** From far away a plane would be a dot, so it is larger than in reality. */
@@ -101,7 +108,7 @@ export class OwnTrains {
       this.group.add(mesh);
       return mesh;
     };
-    this.meshes = { flat: many('flat', mostTrains * 20), load: many('load', mostTrains * 20) };
+    this.meshes = Object.fromEntries((Object.keys(shapes) as (keyof typeof shapes)[]).map((kind) => [kind, many(kind, mostTrains * mostWagons)])) as Record<keyof typeof shapes, InstancedMesh>;
     this.others = new Others(material);
     this.group.add(this.others.group);
     this.shade = new InstancedMesh(outline(), new MeshBasicMaterial({ color: '#10161c', transparent: true, opacity: 0.28, depthWrite: false }), mostShades);
@@ -112,7 +119,7 @@ export class OwnTrains {
 
   /** Puts them on their rails, and says where they are, so that barriers close and no other train drives there. The first spots are ahead of a train that moves. */
   show(trains: readonly TrainOnLand[], { toLand, heightAt, deckAt, base, middle, high, lamps, berthAt, seconds }: Rails): { x: number; z: number }[] {
-    const counts = { flat: 0, load: 0 };
+    const counts = Object.fromEntries(Object.keys(shapes).map((kind) => [kind, 0])) as Record<keyof typeof shapes, number>;
     this.isBusy = false;
     this.others.begin();
     for (const own of this.models.values()) own.isUsed = false;
@@ -137,7 +144,7 @@ export class OwnTrains {
     let shades = 0;
     const rows = new Map<string, number>();
     const spots: { x: number; z: number }[] = [];
-    for (const { id, kind, way, head, isBack, look, loads, berths, other } of trains) {
+    for (const { id, kind, way, head, isBack, look, loads, wagons, berths, other } of trains) {
       let corners = this.ways.get(way);
       if (!corners) this.ways.set(way, corners = way.points.map(toLand));
       const on = corners;
@@ -260,8 +267,9 @@ export class OwnTrains {
       if (spot) stand(`train ${id}`, look, false, spot);
       spots.push(first);
       cars.slice(1).forEach((meters, i) => {
-        put('flat', meters, wagonLong * 0.33, '#ffffff');
-        put('load', meters, wagonLong * 0.33, loads[i]!);
+        const [wagon, freight] = wagonShapes[wagons?.[i] ?? 'container'] ?? wagonShapes.closed!;
+        put(wagon, meters, wagonLong * 0.33, '#ffffff');
+        put(freight, meters, wagonLong * 0.33, loads[i]!);
         spots.push(at(meters));
       });
     }

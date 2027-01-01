@@ -6,6 +6,7 @@ import { clock, duration, kilometres, money, plural } from '../format';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { useHeldList } from './useHeldList';
+import { needsText } from './wagonWords';
 import { Lane } from '../panels/Places';
 import { Split } from '../panels/Split';
 import { type Line, type LineOrder, type Lines } from './api';
@@ -109,17 +110,18 @@ function OfferPage({ line, order, now }: { line: Line; order: LineOrder; now: nu
   const at = (place: string) => { const city = cityOf(place); return [names.place(place)?.name, city && names.city(city)].filter(Boolean).join(', '); };
   const [from, to] = [line.stops.find((s) => s.id === order.from), line.stops.find((s) => s.id === order.to)];
   const van = line.vehicle ?? 'truck';
+  const needs = needsText([order]);
   return (
     <section className="order-page">
       <h2>{goodsOf(order)}</h2>
       <p className="order-sum"><strong>{money(order.pay)}</strong> when all of it is delivered, {money(order.pay / order.loads)} for each load</p>
       <ol className="order-way">
         <li><Icon name="warehouse" /><span>{at(order.fromPlace)}</span></li>
-        <li className="is-leg"><Icon name={van === 'van' ? 'van' : 'trucks'} /><span>Own or hired {van}s</span></li>
+        <li className="is-leg"><Icon name={van === 'van' ? 'van' : 'trucks'} /><span>Own or hired {van}s{needs && <small>{needs}</small>}</span></li>
         <li><Icon name={kindOf[line.kind].icon} /><span>{from?.name}</span></li>
         <li className="is-leg"><Icon name={kindOf[line.kind].icon} /><span>Your {low}, {kilometres(line.meters)}</span></li>
         <li><Icon name={kindOf[line.kind].icon} /><span>{to?.name}</span></li>
-        <li className="is-leg"><Icon name={van === 'van' ? 'van' : 'trucks'} /><span>Own or hired {van}s</span></li>
+        <li className="is-leg"><Icon name={van === 'van' ? 'van' : 'trucks'} /><span>Own or hired {van}s{needs && <small>{needs}</small>}</span></li>
         <li><Icon name="warehouse" /><span>{at(order.toPlace)}</span></li>
       </ol>
       <dl className="load">
