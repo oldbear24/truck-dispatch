@@ -28,6 +28,8 @@ interface Props {
 
 /** Half the width of the longest mark with some air, in pixels. */
 const markRoom = 64;
+/** The tabs are above it. */
+const markHigh = 60;
 const key = 'truck-dispatch-home-3d';
 const keyOf = (slot: HomeSlot, room: FlatRoom) => `${slot} ${room}`;
 
@@ -134,7 +136,7 @@ export function FlatView({ look, memories, room, free, isPaused = false, onSelec
       })}
       {!onSelectSlot && marks.filter((m) => isHere(m.slot)).map(({ slot, text, onOpen }) => {
         const at = spotOf(slot, true);
-        return at && <button key={text} type="button" className="flat-mark" style={{ left: Math.max(left + markRoom, Math.min(at[0], right - markRoom)), top: at[1] }} onClick={onOpen}>{text}</button>;
+        return at && <button key={text} type="button" className="flat-mark" style={{ left: Math.max(left + markRoom, Math.min(at[0], right - markRoom)), top: Math.max(top + markHigh, at[1]) }} onClick={onOpen}>{text}</button>;
       })}
     </div>
   );
