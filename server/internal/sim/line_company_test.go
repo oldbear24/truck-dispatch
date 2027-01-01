@@ -203,8 +203,7 @@ func (l *ownLine) openTo(stop int, isOwn bool) (n int) {
 
 // newOwn lets the customers of the shed come, as those of a warehouse do.
 func (l *ownLine) newOwn(now time.Duration) {
-	o := l.usual.Orders
-	o.Loads[1] = o.Loads[0] // only small ones
+	o := l.usual.Orders.OfShed()
 	for ; l.own <= now; l.own += sim.NewOwnLoads {
 		for l.openTo(0, true) < l.does(0, sim.GoodsShed).Orders {
 			x := lineOffer{first: l.road(), last: l.road(), isOwn: true}

@@ -107,3 +107,15 @@ func (k LandKind) Level(n int) LandLevel {
 	}
 	return landBuildings[k][n-1]
 }
+
+// shedLoads is the most in an order of the own shed. The smallest usual one of a boat has 10 loads, and with so
+// many, a shed would pay for itself in two weeks.
+const shedLoads = 4
+
+// OfShed are the orders that the customers of an own shed bring: small ones, and otherwise as usual. They pay
+// OwnLoadPay times as much.
+func (o LineOrders) OfShed() LineOrders {
+	n := min(o.Loads[0], shedLoads)
+	o.Loads = [2]int{n, n}
+	return o
+}
