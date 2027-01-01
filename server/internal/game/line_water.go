@@ -258,7 +258,7 @@ func (g *Game) planWater(r river, p *CarrierPlan, hinder func(error)) (speed flo
 // addWaterRisks tells everything that can happen on a trip of a boat, always all three things.
 func (g *Game) addWaterRisks(r river, p *CarrierPlan) {
 	e, leaves := p.line.kind.Emergency, g.clock.Day(p.departs)
-	crosses := p.departs.Add(time.Duration(float64(p.drive) * p.line.shallow(p.from)))
+	crosses := g.afterMoving(p.Crew.atAnchor, p.departs, time.Duration(float64(p.drive)*p.line.shallow(p.from)))
 	needs, start := r.rules.Needs(p.Tonnes), r.at(leaves)
 
 	trouble := Risk{Kind: e.Kind, Chance: int(math.Round(100 / float64(e.OneOf)))}
@@ -324,9 +324,12 @@ func (g *Game) crossShallow(ctx context.Context, tx pgx.Tx, l line, t *carrierTr
 	}
 	t.hold, t.clears = new(lowWater), new(at.Add(g.clock.Real(l.kind.Water.SecondBoat)).Truncate(time.Millisecond))
 	if t.strikes != nil && t.asked == nil { // that is still to come, at the same place as before
-		t.strikes = new(t.strikes.Add(t.clears.Sub(at)))
+		t.strikes = new(g.afterMoving(t.atAnchor, *t.clears, t.strikes.Sub(at)-g.nights(t.atAnchor, at, *t.strikes)).Truncate(time.Millisecond))
 	}
 	if err := g.saveLineTrip(ctx, tx, l, t); err != nil {
+		return err
+	}
+	if err := g.crewWrites(ctx, tx, l, *t, lowWater, at); err != nil {
 		return err
 	}
 	return bookAll(ctx, tx, t.companyID, at, "line_emergency", about{carrier: &t.carrierID, what: lowWater}, nil, entry{"lines", -l.kind.Water.Lighten(tonnes, cm)})

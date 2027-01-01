@@ -54,14 +54,17 @@ type carrierTrip struct {
 	hold    *string    // the weather that keeps the goal closed
 	clears  *time.Time // secret until isClear
 	isClear bool
+
+	atAnchor bool          // a boat rests in the nights
+	stood    time.Duration // in those before the emergency
 }
 
-const carrierTripRow = `t.id, t.carrier_id, c.company_id, c.line, t.from_stop, t.to_stop, t.state, t.departs_at, t.drive_ms, t.unload_ms, t.arrives_at, t.tonnes, t.cost, t.strikes_at, t.asked_at, t.decide_until, t.choice, t.goes_on_at, t.ends_at, t.why, t.fuel_kg, t.wait_ms, t.near_at, t.hold_kind, t.clears_at, t.is_clear`
+const carrierTripRow = `t.id, t.carrier_id, c.company_id, c.line, t.from_stop, t.to_stop, t.state, t.departs_at, t.drive_ms, t.unload_ms, t.arrives_at, t.tonnes, t.cost, t.strikes_at, t.asked_at, t.decide_until, t.choice, t.goes_on_at, t.ends_at, t.why, t.fuel_kg, t.wait_ms, t.near_at, t.hold_kind, t.clears_at, t.is_clear, t.at_anchor, t.stood_ms`
 
 func scanCarrierTrip(row pgx.CollectableRow) (t carrierTrip, err error) {
-	var drive, unload, cost, wait int64
-	err = row.Scan(&t.id, &t.carrierID, &t.companyID, &t.line, &t.from, &t.to, &t.state, &t.departs, &drive, &unload, &t.arrives, &t.tonnes, &cost, &t.strikes, &t.asked, &t.until, &t.choice, &t.goesOn, &t.endsAt, &t.why, &t.fuel, &wait, &t.near, &t.hold, &t.clears, &t.isClear)
-	t.drive, t.unload, t.cost, t.wait = ms(drive), ms(unload), sim.Money(cost), ms(wait)
+	var drive, unload, cost, wait, stood int64
+	err = row.Scan(&t.id, &t.carrierID, &t.companyID, &t.line, &t.from, &t.to, &t.state, &t.departs, &drive, &unload, &t.arrives, &t.tonnes, &cost, &t.strikes, &t.asked, &t.until, &t.choice, &t.goesOn, &t.endsAt, &t.why, &t.fuel, &wait, &t.near, &t.hold, &t.clears, &t.isClear, &t.atAnchor, &stood)
+	t.drive, t.unload, t.cost, t.wait, t.stood = ms(drive), ms(unload), sim.Money(cost), ms(wait), ms(stood)
 	return t, err
 }
 
@@ -116,6 +119,7 @@ type CarrierOrder struct {
 	DepartsAt *int64  `json:"departsAt"` // null for as soon as everything is on board, only on a line without fixed times
 	FuelKg    *int    `json:"fuelKg"`    // null for the least, only for a plane
 	To        string  `json:"to"`        // only from a place beside the line, where both stops are possible
+	AtAnchor  bool    `json:"atAnchor"`  // only for a boat: it rests in the nights instead of hiring a second crew
 }
 
 // CarrierPlan is a trip as it would be. If it is not possible, it has the numbers that can be worked
@@ -137,6 +141,8 @@ type CarrierPlan struct {
 
 	Water *WaterPlan `json:"water"` // only for a boat
 	Risks []Risk     `json:"risks"` // null for a train
+
+	Crew *CrewPlan `json:"crew"`
 
 	problem error
 	line    line
@@ -170,6 +176,9 @@ func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID 
 	kind := p.line.kind
 	if order.FuelKg != nil && kind.Air == nil {
 		return p, Invalid("only a plane takes fuel")
+	}
+	if order.AtAnchor && kind.Water == nil {
+		return p, Invalid("only a boat can lie at anchor")
 	}
 	hinder := func(why error) {
 		if p.problem == nil {
@@ -287,21 +296,32 @@ func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID 
 	p.Tonnes, p.Cost = math.Round(m.Weight(tonnes)*100)/100, kind.Cost(p.line.way.Meters, len(known))
 	speed := m.Speed(p.Tonnes)
 	game := time.Duration(float64(p.line.way.Meters) / 1000 / speed * float64(time.Hour))
+	var water river
+	usual := game // how long it moves without the habits of anybody
+	if kind.Air != nil {
+		usual = kind.Air.Flight(p.meters())
+	} else if kind.Water != nil {
+		if water, err = g.riverOn(ctx, q, p.line, g.clock.Day(now)); err != nil {
+			return p, err
+		}
+		speed, game = g.planWater(water, &p, hinder)
+		if usual = game; g.isLineTest {
+			usual *= quickTestBoats
+		}
+	}
+	if p.Crew, err = g.planCrew(ctx, q, p.line, c.ID, p.departs, usual, order.AtAnchor); err != nil {
+		return p, err
+	}
 	if kind.Air != nil {
 		game = g.planFlight(&p, order.FuelKg, hinder)
 	} else if p.Tonnes > m.MaxTonnes {
 		hinder(Invalid(fmt.Sprintf("this is %.0f tonnes, and it can take %.0f", p.Tonnes, m.MaxTonnes)))
 	}
-	var water river
-	if kind.Water != nil {
-		if water, err = g.riverOn(ctx, q, p.line, g.clock.Day(now)); err != nil {
-			return p, err
-		}
-		speed, game = g.planWater(water, &p, hinder)
-	}
+	game = p.withCrew(game)
 	p.drive = max(g.clock.Real(game).Truncate(time.Millisecond), time.Millisecond)
 	p.unload = g.clock.Real(kind.Unload).Truncate(time.Millisecond)
-	p.arrives = p.departs.Add(p.drive + p.unload)
+	p.arrives = g.afterMoving(order.AtAnchor, p.departs, p.drive).Add(p.unload)
+	p.Crew.AtAnchorMs = (p.arrives.Sub(p.departs) - p.drive - p.unload).Milliseconds()
 	p.Kmh = int(math.Round(speed))
 	if n := sim.Money(len(known)); n > 0 {
 		p.PerLoad = new((p.Cost + n/2) / n)
@@ -361,8 +381,11 @@ func (g *Game) PlanCarrierTrip(ctx context.Context, companyID, carrierID int64, 
 		if p.Fuel != nil {
 			fuel = &p.Fuel.Kg
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO carrier_trip (carrier_id, from_stop, to_stop, departs_at, drive_ms, unload_ms, arrives_at, tonnes, cost, fuel_kg, wait_ms)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`, carrierID, p.from, p.to, p.departs, p.drive.Milliseconds(), p.unload.Milliseconds(), p.arrives, p.Tonnes, int64(p.Cost), fuel, p.wait.Milliseconds()).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO carrier_trip (carrier_id, from_stop, to_stop, departs_at, drive_ms, unload_ms, arrives_at, tonnes, cost, fuel_kg, wait_ms, at_anchor)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`, carrierID, p.from, p.to, p.departs, p.drive.Milliseconds(), p.unload.Milliseconds(), p.arrives, p.Tonnes, int64(p.Cost), fuel, p.wait.Milliseconds(), o.AtAnchor).Scan(&id); err != nil {
+			return 0, err
+		}
+		if err := p.Crew.store(ctx, tx, id); err != nil {
 			return 0, err
 		}
 		for i, l := range p.loads {
@@ -539,7 +562,7 @@ func (g *Game) departCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierT
 		return err
 	}
 	if part, does := l.kind.Emergency.Strikes(g.luck, isFirst); does {
-		t.strikes = new(t.departs.Add(time.Duration(part * float64(t.drive))).Truncate(time.Millisecond))
+		t.strikes = new(g.afterMoving(t.atAnchor, t.departs, time.Duration(part*float64(t.drive))).Truncate(time.Millisecond))
 	}
 	if _, err := tx.Exec(ctx, `UPDATE line_load SET trip_id = NULL, place = NULL WHERE trip_id = $1 AND state <> 'aboard'`, t.id); err != nil {
 		return err
@@ -548,15 +571,26 @@ func (g *Game) departCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierT
 	if err := g.saveLineTrip(ctx, tx, l, t); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE carrier SET stop = NULL, busy_until = NULL WHERE id = $1`, t.carrierID)
-	return err
+	if _, err = tx.Exec(ctx, `UPDATE carrier SET stop = NULL, busy_until = NULL WHERE id = $1`, t.carrierID); err != nil {
+		return err
+	}
+	return g.planCrewNews(ctx, tx, l, *t, t.departs)
 }
 
 // askCarrier begins the emergency. As long as nobody has chosen, the arrival counts with the safe
 // choice at the last moment.
 func (g *Game) askCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip) error {
 	t.asked, t.until = t.strikes, new(t.strikes.Add(g.asksFor(l.kind.Emergency)).Truncate(time.Millisecond))
-	return g.saveLineTrip(ctx, tx, l, t)
+	if t.atAnchor {
+		t.stood = g.nightsBefore(*t)
+		if _, err := tx.Exec(ctx, `UPDATE carrier_trip SET stood_ms = $2 WHERE id = $1`, t.id, t.stood.Milliseconds()); err != nil {
+			return err
+		}
+	}
+	if err := g.saveLineTrip(ctx, tx, l, t); err != nil {
+		return err
+	}
+	return g.crewWrites(ctx, tx, l, *t, l.kind.Emergency.Kind, *t.asked)
 }
 
 func (g *Game) decideCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip, c sim.LineChoice, at time.Time) error {
@@ -618,6 +652,9 @@ func (g *Game) arriveCarrier(ctx context.Context, tx pgx.Tx, l line, t carrierTr
 		ends = *t.endsAt
 	}
 	if _, err := tx.Exec(ctx, `UPDATE carrier_trip SET state = 'done' WHERE id = $1`, t.id); err != nil {
+		return err
+	}
+	if err := g.crewIsBack(ctx, tx, l, t); err != nil {
 		return err
 	}
 	var busy *time.Time

@@ -342,6 +342,12 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			onLine, err = g.stepOnLine(ctx, tx, p)
+		case lineCrew:
+			var p lineCrewPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.crewNews(ctx, tx, p)
 		case lineTruck:
 			var p lineTruckPayload
 			if err := json.Unmarshal(payload, &p); err != nil {

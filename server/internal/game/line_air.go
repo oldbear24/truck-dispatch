@@ -97,12 +97,12 @@ func (g *Game) outlook(ctx context.Context, q querier, l line, stop string, at t
 // time.
 func (g *Game) planFlight(p *CarrierPlan, wish *int, hinder func(error)) time.Duration {
 	a, freight := p.line.kind.Air, p.Tonnes
-	way := float64(p.line.way.Meters)
-	if !slices.Contains(p.line.stops[:], p.from) {
-		way = straight(p.line.position(p.from), p.line.position(p.to))
-	}
+	way := p.meters()
 	f := &FuelPlan{MostKg: a.Most(freight), KgPerMinute: a.KgPerMinute * g.clock.Speed}
 	f.WayKg, f.ReserveKg = a.Fuel(way, straight(p.line.position(p.to), p.line.position(p.line.alternate.ID)))
+	usual := f.WayKg
+	f.WayKg = a.Kg(float64(usual) * p.Crew.factors.Energy)
+	p.Crew.energy = a.PerKg * sim.Money(f.WayKg-usual)
 	f.LeastKg = f.WayKg + f.ReserveKg
 	if f.Kg = f.LeastKg; wish != nil {
 		f.Kg = *wish
@@ -195,7 +195,10 @@ func (g *Game) nearCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierTri
 	if closed := sim.ClosedBy(g.luck, sky); closed > 0 && !isFirst { // the first one in a test game has enough to do with the fire
 		t.hold, t.clears = new(string(sky)), new(at.Add(g.clock.Real(closed)).Truncate(time.Millisecond))
 	}
-	return g.saveLineTrip(ctx, tx, l, t)
+	if err := g.saveLineTrip(ctx, tx, l, t); err != nil || t.hold == nil {
+		return err
+	}
+	return g.crewWrites(ctx, tx, l, *t, *t.hold, at)
 }
 
 // landElsewhere is for a plane that cannot wait any longer.
