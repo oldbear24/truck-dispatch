@@ -69,6 +69,8 @@ import { standingIn, useTrailers } from '../trailers/trailers';
 import { typeName, vehicleTypes } from '../vehicles';
 import type { Season } from '../yard/outside';
 import { SitePanel } from '../yards/SitePanel';
+import { HomeSign } from '../home/HomeSign';
+import { useHome } from '../home/useHome';
 import { type Wish, useFreeSites, useYardMap } from '../yards/sites';
 import { CityLoads, SendTruck, useHeld } from './Freight';
 import { Seen } from './Notebook';
@@ -153,6 +155,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const land = useFreeSites(wish?.city ?? null, yardMap);
   const everyYard = useYardMap(yardMap);
   const shownYard = isShown && !wish && address.yard !== undefined ? everyYard.find((y) => y.id === address.yard) : undefined;
+  const home = useHome(isShown, false)?.address;
+  const isHomeShown = isShown && address.flat !== undefined;
   const pick = (site: string) => go({ panel: 'map', landIn, moves, site });
   const openYard = (y: YardOnMap) => {
     const isHome = yards?.find((own) => own.id === y.id)?.isHome;
@@ -220,7 +224,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   useEffect(() => {
     if (!camera || !isShown) return;
     if (city) camera.reveal([[city.lon, city.lat]]);
-    else if (landIn === undefined && moves === undefined && address.yard === undefined && address.carrier === undefined && !address.isCar && address.other === undefined && address.water === undefined) camera.settle();
+    else if (landIn === undefined && moves === undefined && address.yard === undefined && address.flat === undefined && address.carrier === undefined && !address.isCar && address.other === undefined && address.water === undefined) camera.settle();
   }, [camera, isShown, city, isPhone]);
   // All free places of the city first, and then the chosen one if it is not in sight.
   const hasSites = Boolean(land.sites?.length);
@@ -230,6 +234,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const chosenSite = land.sites?.find((s) => s.id === siteId);
   useEffect(() => { if (camera && chosenSite) camera.reveal([[chosenSite.lon, chosenSite.lat]]); }, [camera, chosenSite?.id]);
   useEffect(() => { if (camera && shownYard) camera.goClose([shownYard.site.lon, shownYard.site.lat]); }, [camera, shownYard?.id, shownYard?.site.id]);
+  useEffect(() => { if (camera && isHomeShown && home) camera.goClose([home.lon, home.lat]); }, [camera, isHomeShown, home?.id]);
   const wayOfCarrier = riverLine ?? (isShown ? lines?.lines.find((l) => l.carriers.some((c) => c.id === address.carrier)) : undefined);
   useEffect(() => { if (camera && wayOfCarrier) camera.showAll(wayOfCarrier.points); }, [camera, address.carrier, address.water, wayOfCarrier?.id]);
   const isOtherKnown = other !== undefined;
@@ -330,6 +335,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
             <>
               <Signs map={map} cities={cities} marks={marks} trailers={standing} own={own} dry={dry} offers={market.usable} lit={pointed} chosen={city?.id} isBare={wish !== null} onSelect={(id) => { if (!wish) go({ panel: 'map', city: id }); }} />
               <YardSigns map={map} cities={cities} list={everyYard} companyId={companyId} chosen={shownYard?.id} onSelect={wish ? null : openYard} />
+              {home && !wish && <HomeSign map={map} at={home} isChosen={isHomeShown} />}
               {wish && land.sites && <SiteSigns map={map} sites={land.sites} chosen={siteId} left={free.left} onSelect={pick} />}
               {/* Whoever looks for a place sees only what matters for it. */}
               {!wish && <>

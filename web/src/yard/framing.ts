@@ -6,7 +6,7 @@ import { type Kind, type Measures, type Place, plans, plotSize, sizes, yard, typ
 export interface Free { left: number; top: number; right: number; bottom: number }
 export interface Size { width: number; height: number }
 export type Spot = [x: number, y: number];
-type Vec = [x: number, y: number, z: number];
+export type Vec = [x: number, y: number, z: number];
 
 export interface Frame {
   /** Direction of the camera: degrees around the yard, and above the ground. */
@@ -87,12 +87,16 @@ export const frameForLand = (size: Size, free: Free, corners: [number, number, n
   return fit(size, free, [(Math.min(...xs) + Math.max(...xs)) / 2, 1.5, (Math.min(...zs) + Math.max(...zs)) / 2 + 2], corners, 1);
 };
 
-function fit(size: Size, free: Free, target: Vec, corners: Vec[], share: number): Frame {
+/** From where one looks. Without it, the camera stands as for a yard. */
+export interface From { around: number; above: number; /** The camera never comes nearer than this. In metres. */ nearest: number }
+
+/** Brings some corners into the free part of the screen. `share` is how much of it they may fill. */
+export function fit(size: Size, free: Free, target: Vec, corners: Vec[], share: number, from?: From): Frame {
   const [width, height] = [free.right - free.left, free.bottom - free.top];
   // On a narrow screen the camera looks along the yard, which is wider than deep.
   const narrow = clamp((1.5 - width / height) / 0.9, 0, 1);
-  const frame: Frame = { around: 116 + narrow * 34, above: 33 + narrow * 7, distance: farthest, target, shift: [0, 0] };
-  let [low, high] = [nearest, farthest];
+  const frame: Frame = { around: from?.around ?? 116 + narrow * 34, above: from?.above ?? 33 + narrow * 7, distance: farthest, target, shift: [0, 0] };
+  let [low, high] = [from?.nearest ?? nearest, farthest];
   for (let i = 0; i < 20; i++) {
     const distance = (low + high) / 2;
     const box = boxOf(corners.map((c) => project({ ...frame, distance }, size, c)));

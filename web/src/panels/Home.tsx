@@ -1,6 +1,6 @@
 import { CarRow } from '../car/CarPage';
 import { useCar } from '../car/useCar';
-import { Activity, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, memo, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountCard, CodeHint } from '../account/NewCode';
 import { DisasterCards, WeatherCard } from '../almanac/AlmanacCards';
 import { regionOf } from '../almanac/almanac';
@@ -29,9 +29,17 @@ import { keyOf } from '../barn/api';
 import { BarnCard, vehicleOf as findVehicle } from '../barn/BarnFind';
 import { type Finds, findOf, inYard } from '../barn/useFinds';
 import { guestsIn } from '../museum/words';
-import type { Address } from '../address';
+import { type Address, type FlatRoom, flatRooms } from '../address';
 import type { Notes } from '../notebook';
 import { NewsCard } from '../news/NewsCard';
+import { FlatView, type RoomMark } from '../home/FlatView';
+import { dressedHome, FlatCard, flatHome, MemoriesCard, PrivateCard, WageCard } from '../home/HomeCards';
+import type { HomeLook, HomeSlot } from '../home/decor/catalogue';
+import { isHomeSlot, roomName, roomOf } from '../home/rooms';
+import type { OwnHome } from '../home/api';
+import { useHome } from '../home/useHome';
+import { WagePanel } from '../home/WagePanel';
+import { inRoom, placeOf } from '../home/words';
 import type { ServerNews } from '../news/useServerNews';
 import { listText, tripEnds } from '../names';
 import { isWithoutDriver } from '../people/crew';
@@ -149,11 +157,14 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const yard = yards?.find((y) => y.id === last.current.yard) ?? yards?.find((y) => y.isHome) ?? null;
   const guest = useVisit(isShown ? visit : undefined, last.current.yard);
   const visited = visit === undefined ? null : guest.yard;
+  const flat = useHome(isShown, isShown && last.current.flat !== undefined);
+  /** The room that is open, or nothing while a yard is there. */
+  const room = flat ? last.current.flat : undefined;
   const lands = useMemo(() => ownLands(cards.lines?.lines), [cards.lines]);
-  const own = visit === undefined ? lands.find((o) => o.stop.id === last.current.stop) ?? null : null;
+  const own = visit === undefined && !room ? lands.find((o) => o.stop.id === last.current.stop) ?? null : null;
   // The yard takes long to build, so nobody builds it only until the lines are there.
   // Without a balance, the live connection has not said anything yet. A world without lines never gets any.
-  const isComing = visit === undefined && last.current.stop !== undefined && !cards.lines && (balance === null || areLinesComing());
+  const isComing = (flat === undefined && last.current.flat !== undefined) || visit === undefined && last.current.stop !== undefined && !cards.lines && (balance === null || areLinesComing());
   const openSpot = (!isDecor && own?.land.places.find((p) => p.place === last.current.spot)) || null;
   const [trySpot, setTrySpot] = useState<{ kind: string; level: BuildingLevel; site: null } | null>(null);
   const city = visited?.city ?? own?.stop.city ?? yard?.city ?? homeCity;
@@ -198,17 +209,31 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const spots = own ? own.land.places.map((p) => ({ place: p.place, ...(trySpot && p === openSpot ? trySpot : { kind: p.kind, level: p.level, site: viewOf({ ...p, plot: 0, kind: null }, now).site }) })) : [];
   const atLand = own ? own.line.carriers.filter((c) => c.stop === own.stop.id).map((c) => ({ id: c.id, name: nameOf(own.line.kind, c), look: firstLook(own.line, c, { name: company.name, main: company.colours[0], second: company.colours[1] }, { cityName }), isInside: c.inWorks === true })) : [];
   const landDraft = own && (drafts.get(`land-${own.land.id}`) ?? own.land.look);
+  /** What the player tries in the flat. */
+  const [flatDraft, setFlatDraft] = useState<HomeLook | null>(null);
+  const paints = useMemo(() => new Map(fleet.map((t) => [t.model as string, vehicleOf(t)] as const).map(([model, v]) => [model, { ...modelOf(v.model).paint, ...v.paint }.main])), [fleet]);
+  const inFlat = useMemo(() => flat && inRoom(flat.memories, paints, company.colours[0]), [flat, paints, company]);
+  const letterBox = useRef<HTMLDivElement>(null);
+  const toLetters = () => { letterBox.current?.scrollIntoView({ block: 'nearest' }); letterBox.current?.querySelector('button')?.focus(); };
+  const marks: RoomMark[] = flat && inFlat ? [
+    ...(inFlat.letters ? [{ slot: placeOf('letters', flat.look)!, text: 'Letters', onOpen: toLetters }] : []),
+    ...(inFlat.postcards && placeOf('postcards', flat.look) ? [{ slot: placeOf('postcards', flat.look)!, text: 'Postcards', onOpen: () => go({ panel: 'notebook', isCards: true }) }] : []),
+    ...(inFlat.models.length && placeOf('models', flat.look) ? [{ slot: placeOf('models', flat.look)!, text: 'Small models', onOpen: () => go({ panel: 'trucks' }) }] : []),
+  ] : [];
   const at = { panel: 'home', ...(yard && !yard.isHome && { yard: yard.id }) } as const;
   const news = visit === undefined && yard ? yardNews.find((n) => n.yard === yard.id && n.what === 'building') : undefined;
   // On a phone, not all of them fit.
   const row = useRef<HTMLElement>(null);
-  const current = own?.stop.id ?? yard?.id;
+  const current = room ? 'flat' : own?.stop.id ?? yard?.id;
   useEffect(() => { if (isShown) row.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [current, isShown]);
-  const tabs = visit === undefined && yards && yards.length + lands.length > 1;
+  const tabs = visit === undefined && yards && yards.length + lands.length + (flat ? 1 : 0) > 1;
   return (
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
       {/* Only one of them is there, because both have the same lamps, the same weather and the same workers. */}
-      {isComing ? <div className="yard" style={{ background: ground(lightFor(hourOf(gameTime), outside)) }} /> : own ? (
+      {isComing ? <div className="yard" style={{ background: ground(lightFor(hourOf(gameTime), outside)) }} /> : room && flat && inFlat ? (
+        <FlatView look={isDecor ? flatDraft ?? flat.look : flat.look} memories={inFlat} room={room} free={free} isPaused={!isShown} marks={marks} openSlot={isDecor && isHomeSlot(slot) ? slot : null}
+          {...(isDecor && { onSelectSlot: (s: HomeSlot) => go({ ...flatHome(roomOf(s, room)), isDecor: true, slot: s }) })} />
+      ) : own ? (
         <LandView key={own.land.id} kind={own.line.kind} size={own.land.size} gameTime={gameTime} outside={outside} free={free} company={company} isPaused={!isShown} openSpot={openSpot?.place ?? null} spots={spots} standing={atLand} look={(isDecor ? landDraft : own.land.look) ?? undefined} openSlot={isDecor && slot && slot in decorSlots ? (slot as DecorSlot) : null}
           {...(isDecor && { onSelectSlot: (s: DecorSlot) => go({ ...landHome(own.stop.id), isDecor: true, slot: s }) })}
           onSelect={(spot) => go({ ...landHome(own.stop.id), ...(openSpot?.place !== spot && { spot }) })} onCarrier={(carrier) => go({ panel: 'trucks', line: own.line.id, carrier })} />
@@ -225,13 +250,23 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
       )}
       <Activity mode={isShown ? 'visible' : 'hidden'}>
         {tabs && (
-          <nav ref={row} className="yard-tabs" aria-label={lands.length ? 'Your yards and land' : 'Your yards'}>
-            {yards.map((y) => <Link key={y.id} to={{ panel: 'home', ...(!y.isHome && { yard: y.id }), ...(isDecor && { isDecor }) }} aria-current={y === yard && !own ? 'page' : undefined}>{cityName(y.city)}{yardNews.some((n) => n.yard === y.id) && <i className="dot" title="News" />}</Link>)}
+          <nav ref={row} className="yard-tabs" aria-label={flat ? 'Your yards, your land and your flat' : lands.length ? 'Your yards and land' : 'Your yards'}>
+            {yards.map((y) => <Link key={y.id} to={{ panel: 'home', ...(!y.isHome && { yard: y.id }), ...(isDecor && { isDecor }) }} aria-current={y === yard && !own && !room ? 'page' : undefined}>{cityName(y.city)}{yardNews.some((n) => n.yard === y.id) && <i className="dot" title="News" />}</Link>)}
             {lands.map((o) => <Link key={o.stop.id} to={{ ...landHome(o.stop.id), ...(isDecor && { isDecor }) }} aria-current={o === own ? 'page' : undefined}>{o.stop.name}{yardNews.some((n) => n.yard === `land-${o.land.id}`) && <i className="dot" title="News" />}</Link>)}
+            {flat && <Link to={{ ...flatHome(), ...(isDecor && { isDecor }) }} aria-current={room ? 'page' : undefined}>Your flat</Link>}
+          </nav>
+        )}
+        {room && (
+          <nav className="yard-tabs is-rooms" aria-label="Rooms">
+            {flatRooms.map((r: FlatRoom) => <Link key={r} to={{ ...flatHome(r), ...(isDecor && { isDecor }) }} aria-current={r === room ? 'page' : undefined}>{roomName[r]}</Link>)}
           </nav>
         )}
         <div ref={column} className="cards">
           {visit !== undefined ? <Visited guest={guest} vehicles={everybody.filter((t) => t.companyId === visit && t.cityId === city && !t.isShown)} />
+            : room && flat ? (
+              last.current.isWage ? <WagePanel home={flat} room={room} speed={speed} />
+                : isDecor ? <DecorPanel yard={dressedHome(flat, room, cityName(flat.city))} look={flatDraft ?? flat.look} onLook={setFlatDraft} slot={isHomeSlot(slot) ? slot : null} balance={flat.money} onDone={() => { setFlatDraft(null); leave(flatHome(room)); }} />
+                : <FlatCards home={flat} room={room} unreadLetters={cards.unreadLetters} now={now} letterBox={letterBox} onLetters={toLetters} />)
             : isLand && yards ? <LandPanel yards={yards} lines={cards.lines?.lines} notes={notes} balance={balance} speed={speed} now={now} />
             : isDecor && own ? <DecorPanel key={`land-${own.land.id}`} yard={dressedLand(own)} look={landDraft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(`land-${own.land.id}`, next))} slot={slot && landSlots(own.land.size).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(landHome(own.stop.id))} />
             : own && openSpot ? <LandPlot own={own} place={openSpot} balance={balance} speed={speed} now={now} onPreview={setTrySpot} />
@@ -259,6 +294,23 @@ function Visited({ guest: { name, yards, yard, error, reload, setChosen }, vehic
       {error ? <Trouble what="This yard" isOld={false} error={error} onRetry={reload} /> : <p className="hint" role="status">On the way there…</p>}
       <button type="button" className="quiet" onClick={() => leave({ panel: 'home' })}>Back to your yard</button>
     </section>
+  );
+}
+
+/** The cards beside the own flat. Its letters are those of the first page. */
+function FlatCards({ home, room, unreadLetters, now, letterBox, onLetters }: { home: OwnHome; room: FlatRoom; unreadLetters: number | null; now: number; letterBox: RefObject<HTMLDivElement | null>; onLetters: () => void }) {
+  const { letters, markRead } = useLetters(unreadLetters);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = letters.find((l) => l.id === openId);
+  return (
+    <>
+      {open && <Sheet letter={open} onClose={() => setOpenId(null)} />}
+      <FlatCard home={home} room={room} />
+      <WageCard home={home} room={room} now={now} />
+      <MemoriesCard home={home} room={room} onLetters={onLetters} />
+      <PrivateCard home={home} />
+      <div ref={letterBox}>{letters.length > 0 && <LetterBox letters={letters} onOpen={(l) => { setOpenId(l.id); markRead(l); }} />}</div>
+    </>
   );
 }
 

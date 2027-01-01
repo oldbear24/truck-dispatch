@@ -58,6 +58,7 @@ import { newCarrierText } from './lines/dealerWords';
 import { unread } from './lines/crewWords';
 import { useCrew } from './lines/useCrew';
 import { forgetCar } from './car/useCar';
+import { forgetHome } from './home/useHome';
 import { forgetLines, linesChanged, reloadLines, useLines } from './lines/useLines';
 import { lineNews, questions } from './lines/words';
 import { hourOf } from './yard/light';
@@ -99,7 +100,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   useFocus(address);
   useEffect(renewAddress, [wanted]);
   useEffect(() => () => { document.title = 'Truck Dispatch'; }, []);
-  useEffect(() => () => { forgetDecisions(); forgetDrafts(); forgetLines(); forgetCar(); }, []);
+  useEffect(() => () => { forgetDecisions(); forgetDrafts(); forgetLines(); forgetCar(); forgetHome(); }, []);
 
   // What the server tells
   const { messages, say, drop } = useMessages();
