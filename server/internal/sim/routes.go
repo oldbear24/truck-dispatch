@@ -17,6 +17,7 @@ type Route struct {
 
 	Airports  map[string]AirTraffic // both of a line in the air, and the one beside it
 	Elsewhere string                // the id of the choice in an emergency that leads to the airport beside the line
+	Tanks     map[string]int        // kg for the models that have a larger tank on this line, or they could not fly against the wind
 
 	Lock    WaySpot                  // on a river, that boats only need when the water is low
 	Bridge  string                   // the spot with a low bridge
@@ -145,6 +146,7 @@ var BerlinMunich = Route{
 		"leipzig-airport": {Movements{2, 4, 9}, Movements{2, 2, 4}},
 	},
 	Elsewhere: "elsewhere",
+	Tanks:     map[string]int{"air_0": 900, "air_old": 1_700},
 	Pays:      1.2, // it is a longer flight, with more fuel and fewer loads
 }.fromMap("air-2")
 

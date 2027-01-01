@@ -539,7 +539,13 @@ func (w *world) wantLinesFit(ctx context.Context) {
 			if x.Air != nil {
 				land = x.Air.LandElsewhere
 			}
-			rows = append(rows, fmt.Sprintf("('%s', %d, %g, %d, %d)", m.ID, m.MaxLoads, x.Carries(), x.Machine.Energy.Tank, land))
+			tank := 0 // the largest one of all lines
+			for _, l := range allLines {
+				if l.kind.ID == k.ID {
+					tank = max(tank, l.kind.With(m.ID).Machine.Energy.Tank)
+				}
+			}
+			rows = append(rows, fmt.Sprintf("('%s', %d, %g, %d, %d)", m.ID, m.MaxLoads, x.Carries(), tank, land))
 		}
 	}
 	models := `(VALUES ` + strings.Join(rows, ", ") + `) m (id, loads, tonnes, tank, land)`
