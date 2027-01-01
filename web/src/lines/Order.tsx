@@ -15,7 +15,7 @@ import { reloadLines } from './useLines';
 import { bringerOf, countsOf, goodsOf, kindOf, lastAt, stageName, stages, stopName } from './words';
 
 /** "Malešice, Prague" */
-function usePlaceText() {
+export function usePlaceText() {
   const [place, cityOf, city] = [usePlaceName(), useCityOfPlace(), useCityName()];
   return (id: string) => { const at = cityOf(id); return [shortPlaceName(place(id) ?? 'a customer'), at && city(at)].filter(Boolean).join(', '); };
 }
@@ -46,6 +46,7 @@ export function OrderCard({ line, order, fleet, now }: { line: Line; order: Line
   const counts = countsOf(order);
   const isLate = order.dueAt !== null && now > order.dueAt;
   const [first, last] = [lastAt(order, 'toStop'), lastAt(order, 'toCustomer')];
+  const poor = order.items.filter((l) => l.waitsFor === 'money').length;
   return (
     <li className="line-card order-card">
       <div className="order-head">
@@ -62,6 +63,7 @@ export function OrderCard({ line, order, fleet, now }: { line: Line; order: Line
           </li>
         ))}
       </ol>
+      {poor > 0 && <p className="hint is-bad">{plural(poor, 'load')} {poor === 1 ? 'waits' : 'wait'} because there is not enough money. Hired {bringerOf(line)}s come by themselves as soon as there is.</p>}
       <Trucks line={line} order={order} loads={order.items.filter((l) => l.state === 'atCustomer')} hire={order.hire.first} goal={stopName(line, order.from)} fleet={fleet} />
       <Trucks line={line} order={order} loads={order.items.filter((l) => l.state === 'inFarStore' && !isStranded(l))} hire={order.hire.last} goal={placeText(order.toPlace)} fleet={fleet} />
       {order.hire.brno && line.alternate && <Trucks line={line} order={order} loads={order.items.filter(isStranded)} hire={order.hire.brno} goal={placeText(order.toPlace)} at={line.alternate} fleet={fleet} />}

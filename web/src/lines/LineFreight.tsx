@@ -2,22 +2,20 @@ import type { ReactNode } from 'react';
 import type { Address } from '../address';
 import type { Freight as Load, Truck } from '../api';
 import { useCityOfPlace, useNames } from '../cities';
-import { Failed } from '../Failed';
 import { clock, duration, kilometres, money, plural } from '../format';
-import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { useHeldList } from './useHeldList';
 import { Lane } from '../panels/Places';
 import { Split } from '../panels/Split';
-import { type Line, type LineOrder, type Lines, takeOrder } from './api';
+import { type Line, type LineOrder, type Lines } from './api';
 import { Broken } from './Broken';
 import { paintOf } from './carrier';
 import { FirstTrip, firstStep } from './FirstTrip';
 import { DoneLine, OrderCard } from './Order';
 import { countBy, pilesAt } from './store';
+import { TakeOrders } from './TakeOrders';
 import { worksText } from './stayWords';
-import { reloadLines } from './useLines';
 import { goodsOf, kindOf, nameOf, questions } from './words';
 
 /** Where the orders of a line are, and one of them. */
@@ -107,13 +105,11 @@ function Row({ line, order, now, chosen, isGone = false }: { line: Line; order: 
 /** An open order, its whole way, and the button that takes it. */
 function OfferPage({ line, order, now }: { line: Line; order: LineOrder; now: number }) {
   const [names, cityOf] = [useNames(), useCityOfPlace()];
-  const { run, isBusy, failure } = useDecision(`line-order-${order.id}`);
   const { name, low } = kindOf[line.kind];
   const at = (place: string) => { const city = cityOf(place); return [names.place(place)?.name, city && names.city(city)].filter(Boolean).join(', '); };
   const [from, to] = [line.stops.find((s) => s.id === order.from), line.stops.find((s) => s.id === order.to)];
   const most = Math.max(0, ...line.carriers.map((c) => line.models.find((m) => m.id === c.model)?.maxLoads ?? 0));
   const van = line.vehicle ?? 'truck';
-  const take = async () => { if (!isBusy && await run('take', (key) => takeOrder(order.id, key)) !== undefined) void reloadLines(); };
   return (
     <section className="order-page">
       <h2>{goodsOf(order)}</h2>
@@ -132,12 +128,7 @@ function OfferPage({ line, order, now }: { line: Line; order: LineOrder; now: nu
         <dt>Open for</dt><dd>{duration(order.expiresAt - now)}</dd>
         {most > 0 && order.loads > most && <><dt>{name}</dt><dd>It has {most} places, so this order needs more than one trip.</dd></>}
       </dl>
-      <div className="buttons">
-        {line.carriers.length > 0
-          ? <button type="button" className="action" aria-disabled={isBusy} onClick={() => void take()}>{isBusy ? 'One moment…' : 'Take this order'}</button>
-          : <Link to={{ panel: 'trucks', isDealer: true }} className="action">Get your first {low}</Link>}
-      </div>
-      <Failed failure={failure} />
+      <TakeOrders key={order.id} line={line} order={order} />
     </section>
   );
 }
