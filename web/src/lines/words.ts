@@ -44,8 +44,8 @@ export function lastAt({ items }: Pick<LineOrder, 'items'>, state: 'toStop' | 't
 
 export const goodsOf = ({ cargo, loads, tonnes }: Pick<LineOrder, 'cargo' | 'loads' | 'tonnes'>) => `${cargoName(cargo)}, ${plural(loads, 'load')} of ${tonnes} t`;
 
-/** What the switch in the bar says: "Train", "Train, plane", and with the boat there is no room for all. */
-export const linesName = (lines: readonly Pick<Line, 'kind'>[]): string => lines.length > 2 ? `${kindOf[lines[0]!.kind].name} & more` : lines.map((l, i) => (i ? kindOf[l.kind].low : kindOf[l.kind].name)).join(', ') || 'Train';
+/** What the switch in the bar says: "Train", and "Trains" as soon as there is more. With the switch of an admin, there is no room for a longer one. */
+export const linesName = ([first, ...more]: readonly Pick<Line, 'kind'>[]): string => `${kindOf[first?.kind ?? 'train'].name}${more.length ? 's' : ''}`;
 /** A few words about all of one kind, for the tab. */
 export function stateText({ kind, carriers }: Pick<Line, 'kind' | 'carriers'>): string {
   const { low } = kindOf[kind];
