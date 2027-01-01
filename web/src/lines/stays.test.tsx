@@ -1,9 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Line, LineQuote, WayQuote } from './api';
 import { inOrder, modeText, stayLine, weatherOfWay, whyItStands, worksText } from './stayWords';
 import { WayPart } from './WayPart';
 
+// What the tests say about the time of day holds only on this day: on every other one, the page writes the weekday, too.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
 const now = new Date(2027, 0, 1, 12, 0).getTime();
 const option = (id: string, cost: number) => ({ id, cost, arrivesAt: now, energy: 1, burns: 50_000 });
 const way: WayQuote = { mode: 'usual', options: [option('fast', 300_000), option('usual', 250_000), option('slow', 220_000)], stays: [{ kind: 'oncoming', where: 'Coswig', meters: 1, lasts: 120_000, price: 0 }], wind: null, slower: 'fog' };

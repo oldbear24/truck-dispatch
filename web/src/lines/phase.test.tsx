@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { clock } from '../format';
 import type { Carrier, Line, LineQuote } from './api';
 import { stagesOf } from './BoardRow';
@@ -13,6 +13,8 @@ import { rideFacts } from './rideWords';
 import { modeWhat, ordinal, stayLine, whyItStands } from './stayWords';
 import type { LinePart } from './way';
 
+// What the tests say about the time of day holds only on this day: on every other one, the page writes the weekday, too.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
 const t0 = new Date(2027, 0, 1, 12, 0).getTime();
 const min = 60_000;
 const stay = { kind: 'queue', where: 'Prague Airport' };

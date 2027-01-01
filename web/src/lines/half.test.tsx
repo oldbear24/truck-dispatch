@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Carrier, Line } from './api';
 import { CarrierDeal } from './CarrierDeal';
 import { CarrierOwnership } from './CarrierOwnership';
@@ -7,6 +7,8 @@ import { doingOf } from './doing';
 import type { OfferedCarrier } from './dealerApi';
 import { adviceText, dueFor, halfText, newCarrierText } from './dealerWords';
 
+// What the tests say about the time of day holds only on this day: on every other one, the page writes the weekday, too.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
 const half = { now: 6_000_000, payment: 198_750, everyDays: 7, payments: 32, fee: 360_000 };
 const model = { id: 'rail_1', type: 'train', line: 'rail', name: 'Rail 1', price: 12_000_000, valueAfterYear: 9_000_000, isUsed: false, upkeepPerKm: 30, lease: { deposit: 2_750_000, payment: 150_000, everyDays: 7 }, energyPer100Km: { amount: 1400, unit: 'kWh' }, maxLoads: 20, maxTonnes: 720, slowKmh: 60, fastKmh: 90, tank: null, leastCm: null, stops: ['a'], usual: { main: '#5fa23f', second: '#f3e6c3', scheme: 'band', extras: [] }, half } as OfferedCarrier;
 const line = { id: 'rail', kind: 'train', stops: [{ id: 'a', name: 'East terminal', city: 'prague' }, { id: 'b', name: 'West terminal', city: 'hamburg' }], carriers: [], orders: [], models: [] } as unknown as Line;
