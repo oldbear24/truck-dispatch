@@ -29,6 +29,8 @@ interface Props {
   areLampsOn?: boolean;
   /** The view turns there whenever this changes. Afterwards the player can turn it as always. */
   aim?: Aim | null;
+  /** How it looks at first, instead of the usual look at all of it. */
+  first?: Aim;
   /** The view is in the middle of a page that scrolls, so the wheel belongs to the page. */
   isInPage?: boolean;
 }
@@ -63,7 +65,7 @@ interface Scene { box: Box; anchors: ReadonlyMap<string, Vec>; stage: Stage | nu
  *
  *     <VehicleView vehicle={{ model: 'bozena', name: 'Božena' }} part={part} onSelectPart={setPart} isPaused={!isOpen} />
  */
-export function VehicleView({ vehicle, trailer = null, carrier = null, part = null, onSelectPart, isPaused = false, areLampsOn = true, aim = null, isInPage = false }: Props) {
+export function VehicleView({ vehicle, trailer = null, carrier = null, part = null, onSelectPart, isPaused = false, areLampsOn = true, aim = null, first, isInPage = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const flat = useRef<HTMLCanvasElement>(null);
@@ -73,7 +75,7 @@ export function VehicleView({ vehicle, trailer = null, carrier = null, part = nu
 
   const [level, setLevel] = useState<Level>(() => recallLevel() ?? 'full');
   const [scene, setScene] = useState<Scene | null>(null);
-  const [look, setLook] = useState(start);
+  const [look, setLook] = useState<Look>(first ?? start);
   /** The part that the camera comes near to. It stays the same after the choice is taken back. */
   const [focusId, setFocusId] = useState<string | null>(null);
   /** The same for a place that is not a part. */
@@ -214,6 +216,13 @@ export function VehicleView({ vehicle, trailer = null, carrier = null, part = nu
     travelTo(limitLook({ ...lookAtPart(from, facing(partId!, anchor, from), scene.box), zoom: Math.max(from.zoom, 1.45) }), scene.stage !== null);
     return stop;
   }, [partId, scene, stop, travelTo]);
+  // A very long one begins at a place that one should see first.
+  const begins = useRef(first);
+  useEffect(() => {
+    if (!scene || !begins.current) return;
+    setSpot(spotIn(scene.box, begins.current.at));
+    begins.current = undefined;
+  }, [scene]);
   const sceneNow = useRef(scene);
   sceneNow.current = scene;
   useEffect(() => {

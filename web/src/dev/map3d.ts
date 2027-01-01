@@ -5,6 +5,7 @@ import { Protocol } from 'pmtiles';
 import { styleFor } from '../map/style';
 import type { Season } from '../yard/outside';
 import { begins, Map3d, pitchAt, whole } from '../map3d/Map3d';
+import { plainLook } from '../garage/carriers/look';
 import { placeAt, wayOf } from '../lines/way';
 import { sampleSpots, sampleYards } from './yards3d';
 
@@ -84,7 +85,7 @@ async function run(kind: keyof typeof own, from: number, isStill = false): Promi
   const way = wayOf(line.points as [number, number][], line.meters);
   const began = performance.now();
   const head = (later: number) => (isStill ? from : Math.min(way.meters, from + (Math.max(0, performance.now() + later - began) / 1000) * speed));
-  land.ownTrains = [{ id: 1, kind, way, head, isBack: false, paint: '#ffb81c', loads: Array.from({ length: loads }, (_, k) => colours[k % colours.length]!) }];
+  land.ownTrains = [{ id: 1, kind, way, head, isBack: false, look: { ...plainLook[kind], dirt: 0.1 }, loads: Array.from({ length: loads }, (_, k) => colours[k % colours.length]!) }];
   map.jumpTo({ center: placeAt(way, Math.max(from, kind === 'train' ? 240 : 0) - (kind === 'train' ? 120 : 0)), zoom: kind === 'plane' ? 16.4 : 17.2 });
 }
 for (const [kind, label] of [['train', 'Own train'], ['boat', 'Own boat'], ['plane', 'Own plane']] as const) {

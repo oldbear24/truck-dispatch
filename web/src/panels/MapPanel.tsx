@@ -1,6 +1,6 @@
 import { LineSigns } from '../map/LineSigns';
 import { useLines } from '../lines/useLines';
-import { paintOfCompany, yardsOnLand } from './landYards';
+import { coloursOfCompany, yardsOnLand } from './landYards';
 import { hourOf } from '../yard/light';
 import { weatherAt } from '../ride/company';
 import { type ComponentProps, type CSSProperties, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -249,7 +249,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   })), [market.visible, market.usable]);
   const trailers = useTrailers();
   const standing = useMemo(() => standingIn(trailers), [trailers]);
-  const paint = paintOfCompany(fleet);
+  const company = coloursOfCompany(fleet);
   // The land in 3D gets a new list only when one can see something else, and not with every second.
   const built = yardsOnLand(yards, everyYard, fleet, trailers, companyId, now());
   const looks = built.map((y) => `${y.id} ${y.at.join()} ${y.key}`).join('\n');
@@ -289,7 +289,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
               <RadioSigns map={map} list={warnings} selected={heard} now={tick} onSelect={(id) => (id === address.radio ? leave() : go({ panel: 'map', radio: id }))} onClose={() => leave()} />
               <ServiceSigns map={map} isShown={isShown && !isRide} service={service} companyId={companyId} everybody={trucks} roads={roads} call={call} truck={helper} speed={speed} now={now} tick={tick}
                 onCall={(id) => (id === address.call ? leave() : go({ panel: 'map', call: id }))} onTruck={(id) => (id === address.service ? leave() : go({ panel: 'map', service: id }))} onClose={() => leave()} />
-              {lines && <LineSigns map={map} isShown={isShown && !isRide} lines={lines.lines} paint={paint} now={now} tick={tick} onSelect={(line) => go({ panel: 'lines', line })} />}
+              {lines && <LineSigns map={map} isShown={isShown && !isRide} lines={lines.lines} company={company} now={now} tick={tick} onSelect={(line) => go({ panel: 'lines', line })} />}
               <Traffic map={map} isShown={isShown && !isRide} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? helpRoad} selected={truck?.id ?? null}
                 isFollowing={followed !== null && followed === truck?.id} free={free} now={now} tick={tick} onSelect={select}
                 card={truck && !isRide && (

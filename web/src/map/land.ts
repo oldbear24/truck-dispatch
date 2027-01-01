@@ -2,6 +2,7 @@ import type { Map as MapLibre } from 'maplibre-gl';
 import { useEffect, useReducer } from 'react';
 import type { Vehicle } from '../garage/catalogue/vehicles';
 import { read, write } from '../storage';
+import type { CarrierLook } from '../garage/carriers/look';
 import type { Way } from '../lines/way';
 import type { SpotKind } from '../map3d/footprints';
 import type { Dress } from '../yard/models/yard';
@@ -36,7 +37,7 @@ export interface TrainOnLand {
   head: (later: number) => number;
   /** It drives to the first stop. */
   isBack: boolean;
-  paint: string;
+  look: CarrierLook;
   /** A colour for each wagon, or for each container. */
   loads: readonly string[];
 }

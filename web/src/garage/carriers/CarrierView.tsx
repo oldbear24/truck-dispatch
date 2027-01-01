@@ -17,6 +17,8 @@ interface Props {
   isInPage?: boolean;
 }
 
+/** A boat is so long that one begins at its bridge, and sees the rest when one zooms out or goes along it. */
+const firsts: Partial<Record<CarrierLook['kind'], Aim>> = { boat: { around: 52, above: 15, zoom: 2.5, at: [0.2, 0.55, 0.5] } };
 const words = { train: 'Locomotive', plane: 'Plane', boat: 'Boat' } as const;
 
 /**
@@ -31,7 +33,7 @@ export function CarrierView({ look, names, part = null, onSelectPart, ...rest }:
   const own = part === null ? undefined : known[part];
   const text = `${words[look.kind]}${look.name ? ` ${look.name}` : ''}, ${look.registration}, of ${look.company}`;
   return (
-    <VehicleView vehicle={wornAs(look)} carrier={{ look, parts, text }} part={own ? { of: 'vehicle', part: own } : null} {...rest}
+    <VehicleView vehicle={wornAs(look)} carrier={{ look, parts, text }} part={own ? { of: 'vehicle', part: own } : null} {...(firsts[look.kind] && { first: firsts[look.kind]! })} {...rest}
       {...(onSelectPart && names && { onSelectPart: (chosen) => onSelectPart(chosen ? Object.keys(known).find((id) => known[id] === chosen.part) ?? null : null) })} />
   );
 }
