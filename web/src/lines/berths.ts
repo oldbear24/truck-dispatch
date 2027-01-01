@@ -9,13 +9,16 @@ const reach = 620;
 export const berthId = (line: Line['id'], isBack: boolean): string => `berth ${line} ${isBack ? 1 : 0}`;
 
 /** The terminals and quays at both ends of the lines. Planes stand at their airport, which is there already. */
-export function berthsOf(lines: readonly Pick<Line, 'id' | 'kind' | 'points' | 'meters'>[]): SpotOnLand[] {
-  return lines.flatMap(({ id, kind, points, meters }): SpotOnLand[] => {
+/** `placeOf` tells where the trucks go at a stop, so that both are on the same side of the river. */
+export function berthsOf(lines: readonly (Pick<Line, 'id' | 'kind' | 'points' | 'meters'> & Partial<Pick<Line, 'stops'>>)[], placeOf: (place: string) => LngLat | undefined = () => undefined): SpotOnLand[] {
+  return lines.flatMap(({ id, kind, points, meters, stops }): SpotOnLand[] => {
     if (kind === 'plane' || points.length < 2) return [];
     const way = wayOf(points, meters);
     return [false, true].map((isBack) => {
       const along = firstPart(way, isBack);
-      return { id: berthId(id, isBack), kind: kind === 'train' ? 'terminal' : 'quay', at: along[0]!, along };
+      const stop = stops?.[isBack ? 1 : 0];
+      const near = stop && placeOf(stop.place);
+      return { id: berthId(id, isBack), kind: kind === 'train' ? 'terminal' : 'quay', at: along[0]!, along, ...(near && { near }) };
     });
   });
 }

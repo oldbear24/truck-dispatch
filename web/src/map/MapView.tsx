@@ -152,7 +152,7 @@ function useLand(map: MapLibre | null, cities: City[], airAt: Props['airAt'], ya
 async function spotsOf(cities: readonly City[]): Promise<SpotOnLand[]> {
   const lines = (await getLines().catch(() => null))?.lines ?? [];
   const all: { id: string; kind: PlaceKind | StopKind; lon: number; lat: number }[] = [...cities.flatMap((c) => c.places), ...(await allStops().catch(() => [])).map((s) => ({ ...s, kind: lookOf(s) }))];
-  return [...all.flatMap(({ id, kind, lon, lat }): SpotOnLand[] => (isSpot(kind) ? [{ id, kind, at: [lon, lat] }] : [])), ...berthsOf(lines)];
+  return [...all.flatMap(({ id, kind, lon, lat }): SpotOnLand[] => (isSpot(kind) ? [{ id, kind, at: [lon, lat] }] : [])), ...berthsOf(lines, (place) => { const own = all.find((p) => p.id === place); return own && [own.lon, own.lat]; })];
 }
 const noYards: readonly YardOnLand[] = [];
 const centreOf = (map: MapLibre): LngLat => { const { lng, lat } = map.getCenter(); return [lng, lat]; };
