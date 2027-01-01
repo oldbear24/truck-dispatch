@@ -24,7 +24,8 @@ describe('an own train', () => {
     expect(wagonsOf({ trip: null }, line)).toEqual([]);
   });
   it('gives every usual freight another colour', () => {
-    const all = cargoes.map(({ id }) => paintOf(id));
+    const forVans = ['small_parcels', 'flowers', 'bread', 'medicine', 'tools', 'spare_parts', 'ship_supplies'];
+    const all = [...cargoes.map(({ id }) => id), ...forVans].map(paintOf);
     expect(new Set(all).size).toBe(all.length);
     expect(paintOf('something_new')).toBe(paintOf('something_new'));
   });
