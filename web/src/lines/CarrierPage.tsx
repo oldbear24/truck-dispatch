@@ -42,7 +42,7 @@ export function CarrierPage({ line, carrier, company, balance, now }: { line: Li
       <ul className="line-list">
         <CarrierCard line={line} carrier={carrier} paint={paint} now={now} isOnPage hasOrders={line.orders.some((o) => o.state === 'taken')} onOrders={() => go({ panel: 'lines', line: line.id })} />
       </ul>
-        <CarrierShow look={firstLook(line, carrier, company, { loads: wagonsOf(carrier, line), cityName: names.city })} />
+        <CarrierShow look={firstLook(line, carrier, company, { loads: wagonsOf(carrier, line), cityName: names.city, isToday: true })} />
       </div>
       <div className="carrier-facts">
         <CareShort line={line} carrier={carrier} />

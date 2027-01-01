@@ -41,7 +41,7 @@ export function CarrierCare({ line, carrier, company, balance }: Props) {
   return (
     <section className="panel studio care" aria-label={`Care for ${name}`} data-panel="lines" tabIndex={-1}>
       <div className="studio-view">
-        <CarrierView look={{ ...firstLook(line, carrier, company, { cityName }), condition, dirt: (carrier.dirt ?? 0) / 100 }} names={partNames(line.kind)} part={part} onSelectPart={setPart} />
+        <CarrierView look={{ ...firstLook(line, carrier, company, { cityName, isToday: true }), condition }} names={partNames(line.kind)} part={part} onSelectPart={setPart} />
         <button type="button" className="plain with-icon way-out" title="Back (Escape)" onClick={() => leave()}><Icon name="back" />{name}</button>
         <p className="care-legend">{(['good', 'soon', 'worn'] as const).map((s) => <span key={s}><StateMark state={s} />{stateName[s]}</span>)}</p>
       </div>
