@@ -1,6 +1,6 @@
 import type { CarrierKind } from '../garage';
 import type { Effects, EnergyQuote, Line, LineCare, LineEnergy, LineQuote } from './api';
-import { money } from '../format';
+import { exactMoney, money } from '../format';
 
 /** What the parts are called and what they do, in the words of the trucks: short, and with a smile where there is room for it. */
 const parts: Record<CarrierKind, Record<string, { name: string; low: string; does: string; below: string }>> = {
@@ -57,7 +57,7 @@ export const energyAmount = (n: number, unit: LineEnergy['unit']): string => `${
 
 /** What the energy of a trip costs, and where it comes from. */
 export function energyText({ unit, needs, amount, buys, per100, price, left }: EnergyQuote): string {
-  const per = `${money(per100)} for 100 ${units[unit].unit}`;
+  const per = `${exactMoney(per100)} for 100 ${units[unit].unit}`;
   if (unit === 'kWh') return `It needs ${energyAmount(needs, unit)} for ${money(price)}, at ${per}.`;
   return `${buys > 0 ? `${energyAmount(amount - buys, unit)} are in the tank, and ${energyAmount(buys, unit)} are bought for ${money(price)}, at ${per}.` : 'The tank is full enough, so nothing has to be bought.'} After a quiet trip, ${energyAmount(left, unit)} are left.`;
 }

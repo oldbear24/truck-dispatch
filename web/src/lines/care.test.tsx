@@ -34,9 +34,9 @@ describe('the parts of a train, a plane and a boat', () => {
 
 describe('the energy of a trip', () => {
   it('says what is bought, and what is there already', () => {
-    expect(energyText(fuel)).toBe('360 kg are in the tank, and 230 kg are bought for €271, at €118 for 100 kg. After a quiet trip, 300 kg are left.');
+    expect(energyText(fuel)).toBe('360 kg are in the tank, and 230 kg are bought for €271, at €118.00 for 100 kg. After a quiet trip, 300 kg are left.');
     expect(energyText({ ...fuel, buys: 0, price: 0 })).toBe('The tank is full enough, so nothing has to be bought. After a quiet trip, 300 kg are left.');
-    expect(energyText({ ...fuel, unit: 'kWh', needs: 5_200, per100: 1_400, price: 72_800 })).toBe('It needs 5,200 kWh for €728, at €14 for 100 kWh.');
+    expect(energyText({ ...fuel, unit: 'kWh', needs: 5_200, per100: 1_400, price: 72_800 })).toBe('It needs 5,200 kWh for €728, at €14.00 for 100 kWh.');
   });
 
   it('is cheaper for a train at night', () => {
