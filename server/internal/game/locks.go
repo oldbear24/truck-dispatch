@@ -26,6 +26,7 @@ const (
 	lockTruck                      // together with its next steps
 	lockLinesOf                    // the trains, planes, boats, orders and stored loads of a company, see lockLines
 	lockSignsOf                    // for everybody who gives a sign to one of them, see lockSigns
+	lockTrafficOn                  // who has which place on a line, of all companies, see lockTraffic
 	lockTrailersOf                 // which trailer goes where, see lockTrailers
 	lockYard                       // with its tank, see lockYards, lockYardsOf and lockTank
 	lockBooks                      // what the yards of a company have earned until now
@@ -34,7 +35,7 @@ const (
 )
 
 func (k lockKind) String() string {
-	return []string{"world", "characters", "fleet", "trip", "truck", "lines", "signs", "trailers", "yard", "books", "market", "company"}[k]
+	return []string{"world", "characters", "fleet", "trip", "truck", "lines", "signs", "traffic", "trailers", "yard", "books", "market", "company"}[k]
 }
 
 // lockYardsOf locks the yards whose warehouses some loads come from. Most loads come from none.

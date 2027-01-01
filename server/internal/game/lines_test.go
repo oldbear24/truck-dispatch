@@ -30,7 +30,7 @@ func (w *world) calm() {
 	w.Game.lines = slices.Clone(w.Game.lines)
 	for i := range w.Game.lines {
 		l := &w.Game.lines[i]
-		l.kind.Way.Spots, l.kind.Way.Windy, l.kind.Way.Queue, l.kind.Way.Rush, l.nightStop = nil, 0, 0, 0, ""
+		l.kind.Way.Spots, l.kind.Way.Windy, l.kind.Way.HasOthers, l.nightStop = nil, 0, false, ""
 	}
 }
 
@@ -226,7 +226,7 @@ func TestTheWholeLoopOfATrain(t *testing.T) {
 		}
 		return *c[0].Trip
 	}
-	if x := trip(); x.State != "underway" || x.Emergency != nil || x.ArrivesAt != p.ArrivesAt || len(x.Parts) != 2 || x.Parts[0].FromMeters != 0 || x.Parts[0].ToMeters != v.Meters {
+	if x := trip(); x.State != "underway" || x.Emergency != nil || x.ArrivesAt != p.ArrivesAt || len(x.Parts) != 3 || x.Parts[0].Phase != phaseLoading || x.Parts[0].EndsAt != departs || x.Parts[1].FromMeters != 0 || x.Parts[1].ToMeters != v.Meters || x.Parts[2].Phase != phaseUnloading {
 		t.Errorf("the trip = %+v", x)
 	}
 	if err := w.CancelCarrierTrip(ctx, w.ours, id, key(13)); !errors.Is(err, ErrDeparted) {
