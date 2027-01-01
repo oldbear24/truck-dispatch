@@ -798,6 +798,8 @@ const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) 
     this.showers.dispose();
     this.routes.dispose();
     this.renderer.dispose();
+    // The browser gives a page only some of them, and does not know when nobody needs one any more.
+    this.renderer.forceContextLoss();
     this.canvas.remove();
   }
 }

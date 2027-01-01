@@ -140,7 +140,8 @@ export class OwnTrains {
       };
       const now = head(0);
       if (kind !== 'train') {
-        const here = at(now);
+        // A parked plane stands on the runway with its tail, too, and not with half of it in the grass.
+        const here = at(kind === 'plane' ? Math.max(Math.min(60, way.meters / 2), Math.min(way.meters - Math.min(60, way.meters / 2), now)) : now);
         const isRidden = this.ridden === `${kind} ${id}`;
         if (!isRidden && Math.hypot(here.x - middle.x, here.z - middle.z) > seenFrom) continue;
         const dirAt = (meters: number, reach: number) => {
