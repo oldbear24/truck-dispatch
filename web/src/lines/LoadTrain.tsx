@@ -17,7 +17,7 @@ import { type Choice, chosenLoads, countBy, countOf, fill, type Pile, pilesAt } 
 import { TrainPicture } from './TrainPicture';
 import { useQuote } from './useQuote';
 import { BusyHours } from './BusyHours';
-import { hasTraffic, seen } from './busy';
+import { hasTraffic, leavesAt, seen } from './busy';
 import { NextTime } from './NextTime';
 import { WayPart } from './WayPart';
 import { lowName } from './words';
@@ -107,7 +107,7 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
 
       <footer className="train-bill">
         <dl>
-          <div><dt>Leaves</dt><dd>{departsAt === undefined ? '…' : clock(departsAt)}</dd></div>
+          <div><dt>Leaves</dt><dd>{quote ? clock(leavesAt(quote)) : departsAt === undefined ? '…' : clock(departsAt)}</dd></div>
           <div><dt>Speed</dt><dd>{quote ? `${quote.kmh} km/h` : '…'}</dd></div>
           <div><dt>Arrives</dt><dd>{quote ? clock(quote.arrivesAt) : '…'}</dd></div>
           {quote && quote.late.length > 0 && <div><dt>Late</dt><dd className="is-bad">{plural(quote.late.length, 'order')}</dd></div>}

@@ -16,7 +16,7 @@ import type { Paint } from './look';
 import { type Choice, chosenLoads, countBy, fill, type Pile, pilesAt } from './store';
 import { useQuote } from './useQuote';
 import { BusyHours } from './BusyHours';
-import { hasTraffic, seen } from './busy';
+import { hasTraffic, leavesAt, seen } from './busy';
 import { NextTime } from './NextTime';
 import { WayPart } from './WayPart';
 import { becauseText, changeText, lastToLeave, levelName, mostOn, needs, riverTexts, sureText } from './waterWords';
@@ -90,7 +90,7 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
 
       <Days water={water} model={model.id} chosen={day} piles={piles} closesMs={line.closesMs} now={now} onChoose={(d) => { setDay(d); setAt(null); }} />
 
-      <BusyHours line={line} from={stop.id} to={goal.id} leavesAt={quote?.departsAt} comesAt={quote?.comesAt} hasTraffic={hasTraffic(quote)} now={now} />
+      <BusyHours line={line} from={stop.id} to={goal.id} leavesAt={quote ? leavesAt(quote) : undefined} comesAt={quote?.comesAt} hasTraffic={hasTraffic(quote)} now={now} />
 
       <div className="flight-heart">
         <div className="train-stand">
@@ -127,7 +127,7 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
 
       <footer className="train-bill">
         <dl>
-          <div><dt>Leaves</dt><dd>{quote ? clock(quote.departsAt) : '…'}</dd></div>
+          <div><dt>Leaves</dt><dd>{quote ? clock(leavesAt(quote)) : '…'}</dd></div>
           <div><dt>Arrives</dt><dd>{quote ? clock(quote.arrivesAt) : '…'}</dd></div>
           {quote && quote.late.length > 0 && <div><dt>Late</dt><dd className="is-bad">{plural(quote.late.length, 'order')}</dd></div>}
         </dl>

@@ -47,6 +47,7 @@ export function phaseText(kind: Line['kind'], part: LinePart | undefined, { star
     case 'landing': return `Lands at ${goal}`;
     case 'taxiIn': return `Drives to its place at ${goal}`;
     case 'unloading': return `Is unloaded at ${goal}`;
+    case 'shallow': return 'Waits in low water, and a second boat takes some loads';
     case 'anchor': return kind === 'boat' ? 'Lies at anchor for the night' : undefined;
     default: return undefined;
   }

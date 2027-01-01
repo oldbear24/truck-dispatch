@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { clock } from '../format';
 import type { Carrier, Line, LineQuote } from './api';
 import { stagesOf } from './BoardRow';
-import { busyText, hoursAt, isIn, seen } from './busy';
+import { busyText, hoursAt, isIn, leavesAt, seen } from './busy';
 import { tripText } from './CarrierTrip';
 import { doingOf } from './doing';
 import { NextTime } from './NextTime';
@@ -90,6 +90,13 @@ describe('the busy hours', () => {
     expect(busyText(hours.map((h, i) => ({ ...h, share: 0.5 + i / 50 })))).toBe('It is the same all the time.');
     expect(hoursAt([...hours.toReversed(), { ...hours[0]!, where: 'b' }], 'a')).toEqual(hours);
     expect([0, 1, 2].map((i) => isIn(hours, i, t0 + 15 * min))).toEqual([false, true, false]);
+  });
+
+  it('say when it really leaves, after the ice and the queue', () => {
+    const wait = (kind: string, from: number, lasts: number) => ({ kind, where: 'x', meters: 0, price: 0, startsAt: t0 + from * min, lasts: lasts * min });
+    const quote = (stays: object[]) => ({ departsAt: t0, way: { stays } }) as unknown as LineQuote;
+    expect(leavesAt(quote([wait('ice', 0, 2), wait('queue', 2, 1), wait('holding', 20, 3)]))).toBe(t0 + 3 * min);
+    expect([leavesAt(quote([wait('passing', 20, 3)])), leavesAt({ departsAt: t0 } as LineQuote), leavesAt(quote([{ kind: 'queue', where: 'x', meters: 0, lasts: min, price: 0 }]))]).toEqual([t0, t0, t0]);
   });
 
   it('send and offer nothing that an older server does not know', () => {

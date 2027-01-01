@@ -27,3 +27,10 @@ export function busyText(hours: readonly BusyHour[]): string {
 export const hasTraffic = (quote: Pick<LineQuote, 'nextAt'> | null): boolean => quote?.nextAt !== undefined;
 /** What the player has seen goes along with the plan. An older server does not know that field, and would refuse it. */
 export const seen = (quote: Pick<LineQuote, 'nextAt' | 'arrivesAt'>): { arrivesAt?: number } => (hasTraffic(quote) ? { arrivesAt: quote.arrivesAt } : {});
+
+/** When it really leaves: after everything that it waits for at the start, such as the queue for the runway. */
+export function leavesAt({ departsAt, way }: Pick<LineQuote, 'departsAt' | 'way'>): number {
+  let at = departsAt;
+  for (const s of way?.stays ?? []) if (s.startsAt !== undefined && s.startsAt <= at + 1000) at = Math.max(at, s.startsAt + s.lasts);
+  return at;
+}
