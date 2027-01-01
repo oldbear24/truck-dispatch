@@ -34,6 +34,8 @@ export interface OwnWagons {
 export interface WagonsOnTrip { kind: WagonKind; own: number; rented: number; saves: number }
 export interface Line {
   id: 'rail' | 'air' | 'river';
+  /** Only for planes, and only what is known already: now, or later. Missing on an older server. */
+  closedRunways?: ClosedRunway[];
   /** Own land beside its stops. Missing on an older server. */
   lands?: Land[];
   /** All kinds of wagons. Null for planes and boats, and missing on an older server. */
@@ -107,6 +109,8 @@ export interface CarrierTrip {
   crew?: SeatOnTrip[];
   /** Hired trucks bring its loads on as soon as it is there. */
   goOn?: boolean;
+  /** As in the quote, and planned before some runway was closed. */
+  elsewhere?: string | null;
   /** As in the quote. */
   ownCrane?: { from: boolean; to: boolean };
   /** Which wagons go along. Missing for a trip from before. */
@@ -147,6 +151,8 @@ export interface RiverQuote {
 export interface Outlook { kind: string; day: number; sure: 'now' | 'tomorrow' | 'later' }
 /** What can happen on a flight: how likely of 100, how likely it still lands at its goal then, and the most that it costs and how late it can get. */
 export interface Risk { kind: 'fog' | 'storm' | 'stormAtStart' | 'engineFire' | 'locomotive'; chance: number; lands: number | null; costsAtMost: number; lateAtMost: number }
+/** One runway of an airport that nobody uses for some time. All planes take the other one, if there is one. */
+export interface ClosedRunway { stop: string; /** In places.json. */ runway: string; /** Such as '12/30'. */ name: string; /** A newer server can know more. */ kind: 'maintenance' | 'broken' | 'snow' | (string & {}); /** Planes normally use this one. */ isUsual: boolean; startsAt: number; endsAt: number }
 /** What a flight plan has more than a quote for a train. */
 export interface AirQuote {
   fuel: { kg: number; leastKg: number; mostKg: number; wayKg: number; reserveKg: number; waitsMs: number; /** For a real minute of waiting. */ kgPerMinute: number };
@@ -303,6 +309,10 @@ export async function getLines(): Promise<Lines | null> {
 
 /** What a trip would be like. Asking changes nothing. */
 export interface LineQuote {
+  /** Those that matter for this flight. Missing on an older server, like `elsewhere`. */
+  closedRunways?: ClosedRunway[];
+  /** The stop where a plane lands if it cannot land at its goal. Its start, if the other airport is closed. Null for all but planes. */
+  elsewhere?: string | null;
   /** Whether it is loaded and unloaded at an own crane. Missing on an older server. */
   ownCrane?: { from: boolean; to: boolean };
   /** Null for planes and boats, and missing on an older server. */

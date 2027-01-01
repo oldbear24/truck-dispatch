@@ -16,6 +16,7 @@ import { FirstTrip, firstStep } from './FirstTrip';
 import { DoneLine, OrderCard } from './Order';
 import { countBy, pilesAt } from './store';
 import { TakeOrders } from './TakeOrders';
+import { ClosedRunways } from './ClosedRunways';
 import { worksText } from './stayWords';
 import { goodsOf, kindOf, nameOf, questions } from './words';
 
@@ -142,6 +143,7 @@ function OrdersPage({ line, taken, fleet, now, low }: { line: Line; taken: reado
       <FirstTrip line={line} />
       <h2>{taken.length ? 'Your orders' : 'Choose an order'}</h2>
       {taken.length === 0 && <p className="hint">Choose one from the list. Trucks bring its loads to the {kindOf[line.kind].stop}, your {low} takes them to the other side, and trucks bring them to the customer. It pays when all of its loads are there.</p>}
+      <ClosedRunways line={line} list={line.closedRunways} now={now} />
       {works.length > 0 && <ul className="stays" aria-label="Work on the line">{works.map((w) => <li key={`${w.startsAt}-${w.where}`}>{worksText(w, now)}</li>)}</ul>}
       <ul className="line-list">{taken.map((o) => <OrderCard key={o.id} line={line} order={o} fleet={fleet} now={now} />)}</ul>
       {taken.length > 0 && <NextStep line={line} now={now} />}
