@@ -50,3 +50,6 @@ export function lastToLeave({ next }: Pick<LineWater, 'next'>, now: number): num
   const [a, b] = [next[0]?.startsAt, next[1]?.startsAt];
   return a === undefined || b === undefined ? now : now + 2 * (b - a);
 }
+
+/** So much a boat of this model can carry on that day, without its own weight. */
+export const mostOn = ({ most, mostTonnes }: Pick<Water, 'most' | 'mostTonnes'>, model: string): number => most?.[model] ?? mostTonnes;

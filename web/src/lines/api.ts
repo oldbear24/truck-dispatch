@@ -66,6 +66,8 @@ export interface Water {
   level: 'low' | 'normal' | 'high';
   /** So much a boat can carry then, without its own weight. */
   mostTonnes: number;
+  /** The same for each model. Missing on an older server, which has only one. */
+  most?: Record<string, number>;
   sure: 'now' | 'tomorrow' | 'later';
   /** Why it is not as on the day before. */
   because?: 'rain' | 'melt' | 'drought' | 'usual' | null;

@@ -10,6 +10,7 @@ import type { Paint } from './look';
 import { PlanePicture } from './PlanePicture';
 import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
+import { mostOn } from './waterWords';
 import { bringerOf, kindOf } from './words';
 
 /** A new locomotive, plane or boat. It stands at one of the two stops then. */
@@ -17,9 +18,10 @@ export function BuyCarrier({ line, balance, paint, isFirst = false, onClose }: {
   const names = useNames();
   const field = useId();
   const [stop, setStop] = useState(line.stops[0].id);
-  const [chosen, setChosen] = useState(line.models[0]?.id);
+  const usual = line.models.find((m) => m.id.endsWith('_1')) ?? line.models[0];
+  const [chosen, setChosen] = useState(usual?.id);
   const { run, isBusy, failure } = useDecision(`line-buy-${line.id}`);
-  const model = line.models.find((m) => m.id === chosen) ?? line.models[0];
+  const model = line.models.find((m) => m.id === chosen) ?? usual;
   if (!model) return null;
   const { model: what, slot } = kindOf[line.kind];
   const lacks = missing(model.price, balance);
@@ -36,7 +38,7 @@ export function BuyCarrier({ line, balance, paint, isFirst = false, onClose }: {
       {isFirst && line.kind === 'plane' && <PlanePicture paint={paint} loads={[]} places={model.maxLoads} tank={1} />}
       {line.models.length > 1 && <p className="model-tabs">{line.models.map((m) => <button key={m.id} type="button" className="plain" aria-pressed={m === model} onClick={() => setChosen(m.id)}>{m.name}</button>)}</p>}
       <p>{isFirst && `Your own ${what} brings freight from ${names.city(line.stops[0].city)} to ${names.city(line.stops[1].city)} and back. `}{model.water
-        ? `It takes up to ${model.maxLoads} loads, much more than a train, but it is slow. The river decides how much it can carry: today ${line.water?.today.mostTonnes.toLocaleString('en-GB') ?? '…'} t.`
+        ? `It takes up to ${model.maxLoads} loads, much more than a train, but it is slow. The river decides how much it can carry: today ${line.water ? mostOn(line.water.today, model.id).toLocaleString('en-GB') : '…'} t.`
         : model.air
         ? `It takes up to ${model.maxLoads} light loads. Loads and fuel together can have ${Math.round((model.maxTonnes - model.air.emptyTonnes) * 10) / 10} t. It flies ${model.fastKmh} km/h, but fog and storms can keep it from landing.`
         : `It takes up to ${model.maxLoads} ${slot}s with one load each, and ${model.maxTonnes} t together. It drives ${model.fastKmh} km/h when it is empty, and ${model.slowKmh} km/h when it is full. The ${slot}s come with each trip.`}</p>

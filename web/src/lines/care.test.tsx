@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { carrierParts, type CarrierKind } from '../garage';
 import type { Carrier, EnergyQuote, Line } from './api';
-import { CareShort } from './CareShort';
+import { CareShort, TankPart } from './CareShort';
 import { effectTexts, energyText, hourText, partNames, partOf, workName } from './careWords';
 import { EnergyPart } from './EnergyPart';
 
@@ -24,9 +24,15 @@ describe('the parts of a train, a plane and a boat', () => {
     expect(effectTexts({ ...none, energy: 1, lessTonnes: 0.07 }, 'plane')).toEqual(['It needs 1% more fuel.', 'It may carry 0.07 t less.']);
   });
 
+  it('have a tank beside them, but not a locomotive', () => {
+    const html = (unit: 'kg' | 'kWh', tank: Carrier['tank']) => renderToStaticMarkup(<TankPart line={{ kind: 'plane', energy: { unit, prices: [], hours: null } } as unknown as Line} carrier={{ id: 3, tank } as Carrier} />);
+    expect(html('kg', { amount: 360, size: 1600 })).toMatch(/Tank.*Now.*360 kg.*A full tank is 1,600 kg\./s);
+    expect(html('kWh', null)).toBe('');
+  });
+
   it('wait for the player on the page', () => {
     const html = (more: Partial<Carrier>) => renderToStaticMarkup(<CareShort line={{ id: 'air', kind: 'plane', energy: { unit: 'kg', prices: [], hours: null } } as unknown as Line} carrier={{ id: 3, number: 1, model: 'm', stop: null, trip: null, parts: { left: 80, tyres: 38 }, tank: { amount: 360, size: 1600 }, ...more }} />);
-    expect(html({ due: ['tyres', 'check'], dirt: 70 })).toMatch(/Tyres and brakes and the check: please look at it\..*It is very dirty\..*360 kg of 1,600 kg/s);
+    expect(html({ due: ['tyres', 'check'], dirt: 70 })).toMatch(/Tyres and brakes and the check: please look at it\..*It is very dirty\./s);
     expect(html({})).toMatch(/All parts are good\..*It is clean\./s);
     expect(html({ parts: undefined })).toBe('');
   });
