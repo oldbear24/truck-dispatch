@@ -62,13 +62,13 @@ func (g *Game) Traffic(ctx context.Context, companyID int64, lineID string, from
 	}
 	v.Movements, v.Busy = []Movement{}, []BusyHour{}
 	err = pgx.BeginTxFunc(ctx, g.db, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
-		taken, err := g.takenOn(ctx, tx, l, 0)
+		slots, err := g.slotsOn(ctx, tx, l, 0)
 		if err != nil {
 			return err
 		}
 		if l.kind.Way.HasOthers {
-			v.Movements = append(v.Movements, g.othersBetween(l, from, to, taken)...)
-			v.Busy = append(v.Busy, g.busyOn(l, now, taken)...)
+			v.Movements = append(v.Movements, g.othersBetween(l, from, to, slots)...)
+			v.Busy = append(v.Busy, g.busyOn(l, now, slots.who)...)
 		}
 		rows, err := tx.Query(ctx, `SELECT `+carrierTripRow+` FROM carrier_trip t JOIN carrier c ON c.id = t.carrier_id WHERE c.line = $1 AND c.company_id <> $2 AND t.state IN ('planned', 'underway') ORDER BY t.id`, l.id, companyID)
 		if err != nil {
@@ -108,7 +108,7 @@ func partsBetween(parts []LinePart, from, to time.Time) (list []LinePart) {
 	return list
 }
 
-func (g *Game) othersBetween(l line, from, to time.Time, taken sim.Taken) (list []Movement) {
+func (g *Game) othersBetween(l line, from, to time.Time, slots lineSlots) (list []Movement) {
 	a, b := g.clock.Moment(from), g.clock.Moment(to)
 	add := func(o sim.Other, parts []LinePart) {
 		if parts = partsBetween(parts, from, to); len(parts) > 0 {
@@ -119,12 +119,12 @@ func (g *Game) othersBetween(l line, from, to time.Time, taken sim.Taken) (list 
 	case l.kind.Air != nil:
 		airports := append(slices.Clone(l.stops[:]), l.alternate.ID)
 		for _, airport := range airports {
-			for hour := int64(a/sim.Moment(time.Hour)) - 1; hour <= int64(b/sim.Moment(time.Hour))+1; hour++ {
+			for hour := int64(a/sim.Moment(time.Hour)) - 2; hour <= int64(b/sim.Moment(time.Hour))+1; hour++ {
 				if hour < 0 {
 					continue
 				}
 				for _, o := range g.planesIn(l, airport, hour) {
-					add(o, g.partsOfPlane(l, o, airport, taken))
+					add(o, g.partsOfPlane(l, o, airport, slots))
 				}
 			}
 		}
@@ -179,7 +179,7 @@ func (g *Game) partsOfOther(l line, o sim.Other, space sim.Space) (parts []LineP
 				if s.Stands[0] == p.Meters || s.Stands[1] == p.Meters {
 					x.Stay = &PartStay{Kind: sim.StayOncoming, Where: s.Name}
 					if p.By != nil {
-						x.Stay.By = &StayBy{p.By.ID, p.By.Kind, p.By.IsPlayer}
+						x.Stay.By = stayBy(p.By)
 					}
 					x.Ground = l.narrowWait(s.Name, o.IsBack)
 				}
@@ -204,9 +204,14 @@ func (l line) narrowWait(name string, isBack bool) *PartGround {
 	return &PartGround{Way: p.ID}
 }
 
-// partsOfPlane are those of a plane that takes off or lands. It comes from somewhere else, or goes there.
-func (g *Game) partsOfPlane(l line, o sim.Other, airport string, taken sim.Taken) (parts []LinePart) {
+// partsOfPlane are those of a plane that takes off or lands. It comes from somewhere else, or goes there. If it has made
+// room for somebody, it waits for its new slot where it is then: in a circle, or in the queue.
+func (g *Game) partsOfPlane(l line, o sim.Other, airport string, slots lineSlots) (parts []LinePart) {
 	slot := o.Starts()
+	goes := slot
+	if s, ok := slots.moved[o.Slots[0]]; ok {
+		goes = s.Starts()
+	}
 	stands := 0
 	for n := othersStand; ; n++ {
 		if _, ok := l.ground("out", airport, n); !ok {
@@ -248,16 +253,20 @@ func (g *Game) partsOfPlane(l line, o sim.Other, airport string, taken sim.Taken
 		const comes = 10 * time.Minute
 		now = slot.Add(-comes)
 		add(comes-3*time.Minute, 1, 0.25, phaseDescent, nil, nil)
+		if add(goes.Sub(slot), 0.25, 0.25, sim.StayHolding, nil, nil); goes > slot {
+			p := &parts[len(parts)-1]
+			p.Stay = &PartStay{Kind: sim.StayHolding, Where: airport, By: stayBy(slots.who(o.Slots[0]))}
+		}
 		add(2*time.Minute, 0.25, 0.02, phaseApproach, nil, nil)
 		add(time.Minute, 0.02, 0, phaseLanding, nil, nil)
-		now = slot
+		now = goes
 		add(taxi(way.Meters), 0, 0, phaseTaxiIn, &PartGround{way.ID, 0, way.Meters}, nil)
 		return parts
 	}
 	// Everybody who takes off in the minutes before it is in front of it.
 	var ups []sim.Moment
-	for c := slot.Add(-othersQueue); c < slot; c = c.Add(sim.Runway.Cell) {
-		if who := taken(sim.Slot{Place: sim.Runway.Name + " " + airport, Cell: int64(c / sim.Moment(sim.Runway.Cell))}); who != nil && who.IsGoing {
+	for c := slot.Add(-othersQueue); c < goes; c = c.Add(sim.Runway.Cell) {
+		if who := slots.who(sim.Slot{Place: sim.Runway.Name + " " + airport, Cell: int64(c / sim.Moment(sim.Runway.Cell))}); who != nil && who.IsGoing {
 			ups = append(ups, c.Add(sim.Runway.Cell))
 		}
 	}
@@ -271,13 +280,13 @@ func (g *Game) partsOfPlane(l line, o sim.Other, airport string, taken sim.Taken
 	now = slot.Add(-othersQueue)
 	for _, up := range ups {
 		add(up.Sub(now), 0, 0, sim.StayQueue, &PartGround{way.ID, place(before), place(before)}, new(before))
-		if before--; now.Add(rollTakes) < slot {
+		if before--; now.Add(rollTakes) < goes {
 			add(rollTakes, 0, 0, sim.StayQueue, &PartGround{way.ID, place(before + 1), place(before)}, new(before))
 		}
 	}
-	add(slot.Add(-rollTakes).Sub(now), 0, 0, sim.StayQueue, &PartGround{way.ID, place(before), place(before)}, new(before))
-	add(slot.Sub(now), 0, 0, sim.StayQueue, &PartGround{way.ID, place(before), way.Meters}, new(before))
-	now = slot
+	add(goes.Add(-rollTakes).Sub(now), 0, 0, sim.StayQueue, &PartGround{way.ID, place(before), place(before)}, new(before))
+	add(goes.Sub(now), 0, 0, sim.StayQueue, &PartGround{way.ID, place(before), way.Meters}, new(before))
+	now = goes
 	add(takeOffTakes, 0, 0.03, phaseTakeOff, nil, nil)
 	add(climbTakes, 0.03, 1, phaseClimb, nil, nil)
 	return parts

@@ -55,6 +55,7 @@ func (s *Service) deliver(ctx context.Context) error {
 			free <- struct{}{}
 			all.Go(func() {
 				defer func() { <-free }()
+				defer caught("message", j.id) // it belongs to this server for a minute, and then it comes again
 				a := s.send(ctx, j)
 				// Also while the server stops, or the message would come twice.
 				if err := s.settle(context.WithoutCancel(ctx), j, a); err != nil {

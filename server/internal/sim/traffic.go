@@ -83,11 +83,17 @@ type Slot struct {
 
 var spaces = []Space{Runway, Start, Track, Berth, Narrow, Stand}
 
-// Space is what the place of a cell is, with its stop and its number there.
+// Space is what the place of a cell is, with its stop and its number there. It is nothing for a name that nobody knows.
 func (s Slot) Space() (space Space, stop string, n int) {
 	name := strings.Fields(s.Place)
-	space, n = spaces[slices.IndexFunc(spaces, func(x Space) bool { return x.Name == name[0] })], 1
-	if space.Count > 1 {
+	if len(name) < 2 {
+		return space, "", 0
+	}
+	i := slices.IndexFunc(spaces, func(x Space) bool { return x.Name == name[0] })
+	if i < 0 || spaces[i].Count > 1 && len(name) < 3 {
+		return space, "", 0
+	}
+	if space, n = spaces[i], 1; space.Count > 1 {
 		n, _ = strconv.Atoi(name[2])
 	}
 	return space, name[1], n

@@ -384,7 +384,11 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	}
 	luck := rand.New(rand.NewPCG(seed, 9))
 	var taken sim.Money // what our company does not have for one round
+	holes := rand.New(rand.NewPCG(seed, 9))
 	for round := range rounds {
+		if holes.IntN(4) == 0 { // a road is stored without its points, as some in old worlds
+			w.exec(`UPDATE route_cache SET points = '[]' WHERE id = (SELECT id FROM route_cache ORDER BY id OFFSET $1 % (SELECT count(*) FROM route_cache) LIMIT 1)`, holes.Int64N(1000))
+		}
 		if taken > 0 {
 			w.gift(w.ours, taken)
 			taken = 0
