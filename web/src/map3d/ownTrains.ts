@@ -141,18 +141,21 @@ export class OwnTrains {
       const now = head(0);
       if (kind !== 'train') {
         // A parked plane stands on the runway with its tail, too, and not with half of it in the grass.
-        const here = at(kind === 'plane' ? Math.max(Math.min(60, way.meters / 2), Math.min(way.meters - Math.min(60, way.meters / 2), now)) : now);
+        const here = at(kind === 'plane' && !way.isGround ? Math.max(Math.min(60, way.meters / 2), Math.min(way.meters - Math.min(60, way.meters / 2), now)) : now);
         const isRidden = this.ridden === `${kind} ${id}`;
         if (!isRidden && Math.hypot(here.x - middle.x, here.z - middle.z) > seenFrom) continue;
         const dirAt = (meters: number, reach: number) => {
-          const [a, b] = [at(Math.max(0, meters - reach)), at(Math.min(way.meters, meters + reach))];
+          // While it is pushed back, its nose still points to its stand.
+          const isPushed = meters < (way.push ?? 0);
+          const [low, high] = [isPushed ? 0 : way.push ?? 0, isPushed ? way.push! : way.meters];
+          const [a, b] = [at(Math.max(low, meters - reach)), at(Math.min(high, meters + reach))];
           const long = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-          const way1 = isBack ? -1 : 1;
+          const way1 = isBack !== isPushed ? -1 : 1;
           return Math.atan2((-(b.z - a.z) / long) * way1, ((b.x - a.x) / long) * way1);
         };
         const ground = heightAt(here.x, here.z);
         if (ground === null) continue;
-        const reach = kind === 'boat' ? 60 : 250;
+        const reach = way.isGround ? 9 : kind === 'boat' ? 60 : 250;
         const turn = dirAt(now, reach);
         if (kind === 'boat') {
           // Near a stop, it comes to the quay there. The bow points to where it goes, or to where it goes next.
