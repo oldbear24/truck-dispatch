@@ -92,10 +92,11 @@ type CarrierView struct {
 	Lease *CarrierLeaseNow `json:"lease"` // null if it is not leased
 	Debt  *CarrierDebt     `json:"debt"`  // what is still to pay for it, null for nothing
 
-	BusyUntil *int64    `json:"busyUntil"` // it is being repaired
-	InWorks   bool      `json:"inWorks"`   // in the own ones at its stop
-	Last      *LastTrip `json:"last"`      // null before the first one has ended
-	Stand     *string   `json:"stand"`     // the taxiway from where a plane stands, null for all others and without a free stand
+	BusyUntil *int64    `json:"busyUntil"`          // it is being repaired
+	InWorks   bool      `json:"inWorks"`            // in the own ones at its stop
+	ClosesMs  *int64    `json:"closesMs,omitempty"` // with an own crane where it stands, otherwise it is that of the line
+	Last      *LastTrip `json:"last"`               // null before the first one has ended
+	Stand     *string   `json:"stand"`              // the taxiway from where a plane stands, null for all others and without a free stand
 }
 
 // TankNow is what is in a tank, in the unit of the line.
@@ -282,10 +283,16 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 				}
 				v.Models = append(v.Models, x)
 			}
-			for _, t := range g.departures(l.kind, lineDepartures) {
+			// An own crane still reaches some that the others cannot any more.
+			cranes, err := g.cranesOf(ctx, tx, companyID, l.id, l.stops[0], l.stops[1])
+			if err != nil {
+				return err
+			}
+			soon := l.kind
+			soon.Closes = sim.Sooner(soon.Closes, max(cranes[0], cranes[1]))
+			for _, t := range g.departures(soon, lineDepartures) {
 				v.Departures = append(v.Departures, t.UnixMilli())
 			}
-			var err error
 			if v.Water, err = g.lineWater(ctx, tx, l); err != nil {
 				return err
 			}
@@ -341,6 +348,15 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 		if n := stands[c.ID]; n > 0 && c.Stop != nil {
 			if way, ok := l.ground("out", *c.Stop, n); ok {
 				v.Stand = &way.ID
+			}
+		}
+		if c.Stop != nil {
+			crane, err := g.worksAt(ctx, q, companyID, c.Line, *c.Stop, sim.Crane)
+			if err != nil {
+				return nil, err
+			}
+			if crane > 0 {
+				v.ClosesMs = new(g.clock.Real(sim.Sooner(l.kind.Closes, crane)).Milliseconds())
 			}
 		}
 		if c.Busy != nil && c.Busy.After(g.now()) {

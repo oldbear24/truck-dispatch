@@ -812,3 +812,47 @@ func TestOwnOffice(t *testing.T) {
 	}
 	w.wantBooksInOrder()
 }
+
+// With an own crane, a train can still leave when all others have closed already. Without one, nothing is different.
+func TestACraneReachesALateTrain(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	w.gift(w.ours, 1_000_000*sim.Euro)
+	id, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", uhrineves, sim.Train.Usual().Price, key(1))
+	w.ok(err)
+	w.byHand()
+	next := w.rail(w.ours).Departures[0]
+	w.waitUntil(next - w.Game.clock.Real(40*time.Minute).Milliseconds())
+	usual := w.rail(w.ours)
+	if usual.Departures[0] <= next || usual.Carriers[0].ClosesMs != nil {
+		t.Fatalf("without a crane, the first one is %d of %d", usual.Departures[0], next)
+	}
+	w.hasBuilt("rail", billwerder, sim.Crane, 3)
+	if v := w.rail(w.ours); v.Departures[0] != next || v.Carriers[0].ClosesMs != nil || v.ClosesMs != usual.ClosesMs {
+		t.Errorf("with a crane at the other stop: %v, closes %v", v.Departures, v.Carriers[0].ClosesMs)
+	}
+	if p, err := w.QuoteCarrier(ctx, w.ours, id, leaves(nil, next)); err != nil || p.Why == nil {
+		t.Errorf("it leaves without a crane at its stop: %v", err)
+	}
+	w.hasBuilt("rail", uhrineves, sim.Crane, 3)
+	v := w.rail(w.ours)
+	if c := v.Carriers[0].ClosesMs; v.Departures[0] != next || c == nil || *c != usual.ClosesMs/2 || w.rail(w.rival).Departures[0] == next {
+		t.Errorf("with its own crane: %v, closes %v", v.Departures, c)
+	}
+	p, err := w.QuoteCarrier(ctx, w.ours, id, leaves(nil, next))
+	if err != nil || p.Why != nil {
+		t.Errorf("it cannot leave with its crane: %v, %v", p.Why, err)
+	}
+	_, err = w.PlanCarrierTrip(ctx, w.ours, id, leaves(nil, next), p.Cost, key(2))
+	w.ok(err)
+}
+
+// The page turns these words in the bank into the names for each kind of line.
+func TestWordsOfLandInTheBank(t *testing.T) {
+	want := map[sim.LandKind]string{sim.Crane: "Crane", sim.GoodsShed: "Goods shed", sim.Works: "Works", sim.LineOffice: "Office", sim.EnergyStore: "Energy store"}
+	for _, k := range sim.LandKinds {
+		if got := landLevelName(k, 2); got != want[k]+", level 2" {
+			t.Errorf("%s is called %q", k, got)
+		}
+	}
+}
