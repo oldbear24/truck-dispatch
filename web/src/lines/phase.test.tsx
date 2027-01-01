@@ -75,6 +75,16 @@ describe('the phases of a flight', () => {
     expect(rideFacts(waits, line, t0 + min, 4, null).way).toBe(doingOf(line, waits, t0 + min).state);
   });
 
+  it('look for the moment when it really moves, also if a night at anchor comes in between', () => {
+    const wait = { stay: { kind: 'oncoming', where: 'Coswig' } };
+    const night = [part('drive', 0, 5), part('oncoming', 5, 7, wait), part('anchor', 7, 15), part('oncoming', 15, 16, wait), part('drive', 16, 30), part('oncoming', 30, 31, wait), part('drive', 31, 40)];
+    expect([6, 10, 15.5, 30.5].map((m) => goesOnAt(night, t0 + m * min))).toEqual([16, 16, 16, 31].map((m) => t0 + m * min));
+    const boat = { ...line, kind: 'boat' } as Line;
+    expect([6, 10].map((m) => [doingOf(boat, plane(night), t0 + m * min).state, tripText(boat, plane(night), t0 + m * min)])).toEqual([
+      ['Lets another boat pass in the narrow bend near Coswig', `It goes on at ${clock(t0 + 16 * min)}.`], ['Lies at anchor for the night', `It goes on at ${clock(t0 + 16 * min)}.`],
+    ]);
+  });
+
   it('know that a plane in the queue is not in the air, and that it has come before it is unloaded', () => {
     expect([comesAt(parts), hasCome(parts, t0 + 25.5 * min), hasCome(parts, t0 + 26 * min)]).toEqual([t0 + 26 * min, false, true]);
     expect([0.5, 3.5, 23, 27].map((m) => isInAir(parts, t0 + m * min))).toEqual([false, true, true, false]);

@@ -24,12 +24,13 @@ export function isInAir(parts: readonly LinePart[], now: number): boolean {
   return !!part && !hasCome(parts, now) && !onGround.has(part.phase || part.stay?.kind || '');
 }
 
-/** When it goes on from where it stands. The queue for the runway has one part for each step forward. */
+const stands = (p: LinePart | undefined): boolean => !!p && (!!p.stay || p.phase === 'anchor');
+/** When it really moves on. The queue has one part for each step forward, and a night at anchor can lie in the middle of another wait. */
 export function goesOnAt(parts: readonly LinePart[], now: number): number | undefined {
   let i = parts.findIndex((p) => p.startsAt <= now && now < p.endsAt);
   const part = parts[i];
   if (!part) return undefined;
-  while (part.phase && parts[i + 1]?.phase === part.phase && parts[i + 1]!.stay?.where === part.stay?.where) i++;
+  while (part.phase && stands(part) && stands(parts[i + 1])) i++;
   return parts[i]!.endsAt;
 }
 
