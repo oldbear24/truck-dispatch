@@ -607,8 +607,8 @@ func TestTheYardOfAnOldWorld(t *testing.T) {
 		`{"price":1200000,"hours":96,"costs":13000,"does":{"earns":38000,"fewerBreakdowns":70,"minutes":30,"serviceTrucks":2},"paysBackDays":1050}]`; is != was {
 		t.Errorf("the workshop is %s\ninstead of %s", is, was)
 	}
-	for range 36 { // the bill comes after 34 and a half
-		w.clock.advance(time.Hour)
+	for range 3 { // the bill comes after 34 and a half hours
+		w.clock.advance(12 * time.Hour)
 		w.events()
 	}
 	if list := w.lines("yard"); len(list) != 1 || list[0].At != 1799215200000 || list[0].Parts["yard_income"] != 58_000 || list[0].Parts["yard"] != -16_000 {
