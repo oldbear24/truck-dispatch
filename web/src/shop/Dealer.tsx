@@ -9,7 +9,7 @@ import type { Market } from '../hooks/useMarket';
 import type { Crew } from '../hooks/usePeople';
 import { Icon } from '../Icon';
 import { CarrierDeal, CarrierModels } from '../lines/CarrierDeal';
-import { getCarrierDealer, type OfferedCarrier } from '../lines/dealerApi';
+import { type CarrierHow, getCarrierDealer, type OfferedCarrier } from '../lines/dealerApi';
 import { useLines } from '../lines/useLines';
 import { isCarrierModel } from '../lines/words';
 import { Link } from '../Link';
@@ -43,7 +43,7 @@ interface Props {
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
   onNewTrailer: (id: number, offer: OfferedTrailer, how: How) => void;
   /** A new train, plane or boat. */
-  onNewCarrier: (made: { id: number; name: string; stop: string }, model: OfferedCarrier, how: How) => void;
+  onNewCarrier: (made: { id: number; name: string; stop: string }, model: OfferedCarrier, how: CarrierHow) => void;
 }
 
 /** Where a company gets another vehicle: the models on the left, and everything about one of them on the right. */

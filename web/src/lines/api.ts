@@ -36,8 +36,27 @@ export interface Line {
 }
 export interface LineStop { id: string; place: string; city: string; name: string; at: LngLat }
 export interface CarrierModel { id: string; name: string; price: number; maxLoads: number; maxTonnes: number; emptyTonnes: number; fastKmh: number; slowKmh: number; /** Only for a plane. `emptyTonnes` above is 0 then. */ air?: { emptyTonnes: number; tankKg: number; kgPerMinute: number } | null; /** Only for a boat: how deep it lies when it is empty, and what each centimetre more carries. */ water?: { emptyCm: number; tonnesPerCm: number } | null }
-export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; /** The way on the ground where a plane stands, see ground.ts: at the beginning of one that leads out, or at the end of one that leads in. */ stand?: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null; /** How the trip before has ended. */ last?: LastTrip | null; /** What the player calls it. Null as long as it has only its number. Missing on an older server, like all that follows. */ name?: string | null; /** Its registration, such as "299 204" or "OK-NVT". */ sign?: string; isOwnSign?: boolean; /** The stop where it was bought. */ home?: string; look?: LineLook; /** What is in it belongs to it. Null for a locomotive, and missing on an older server, like all that follows. */ tank?: { amount: number; size: number } | null; /** The condition of each part, from 100 to 0. */ parts?: Record<string, number>; /** From 0 to 100. */ dirt?: number; /** Parts that wait for the player, the worst first, and 'check'. */ due?: string[]; /** Who sits in it. Missing on an older server, like what follows. */ crew?: SeatOf[]; /** What selling pays now. Null for a leased one. */ value?: number | null; lease?: CarrierLease | null }
+export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; /** The way on the ground where a plane stands, see ground.ts: at the beginning of one that leads out, or at the end of one that leads in. */ stand?: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null; /** How the trip before has ended. */ last?: LastTrip | null; /** What the player calls it. Null as long as it has only its number. Missing on an older server, like all that follows. */ name?: string | null; /** Its registration, such as "299 204" or "OK-NVT". */ sign?: string; isOwnSign?: boolean; /** The stop where it was bought. */ home?: string; look?: LineLook; /** What is in it belongs to it. Null for a locomotive, and missing on an older server, like all that follows. */ tank?: { amount: number; size: number } | null; /** The condition of each part, from 100 to 0. */ parts?: Record<string, number>; /** From 0 to 100. */ dirt?: number; /** Parts that wait for the player, the worst first, and 'check'. */ due?: string[]; /** Who sits in it. Missing on an older server, like what follows. */ crew?: SeatOf[]; /** What selling pays now. Null for a leased one. */ value?: number | null; lease?: CarrierLease | null; /** What is still to pay, if half of it was paid at first. Missing on an older server. */ debt?: CarrierDebt | null }
 /** As for a truck. `back` is what of the deposit comes back today. */
+/** What is still to pay. Nobody ever takes the carrier away for it. */
+export interface CarrierDebt {
+  payment: number;
+  everyDays: number;
+  nextAt: number;
+  /** Payments to go, with the late ones. */
+  left: number;
+  /** How many are late, and what those cost together. They have no fee. */
+  missed: number;
+  open: number;
+  /** What it costs to pay all of it today. */
+  sum: number;
+  /** What the company gets if it sells it today. */
+  back: number;
+  /** So much less it is worth than what is still to pay. Above 0, nobody can sell it. */
+  short: number;
+  /** Two or more are late: it finishes its trip and then stays. */
+  waits: boolean;
+}
 export interface CarrierLease { payment: number; everyDays: number; nextAt: number; deposit: number; missed: number; back: number }
 export interface LineLook { main: string; second: string; scheme: Scheme; extras: string[] }
 /** `why` is null if it came to its goal. With a storm at the start it never left. */

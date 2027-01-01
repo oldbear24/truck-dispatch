@@ -42,6 +42,7 @@ export function doingOf(line: Line, c: Carrier, now: number): Doing {
   const toFetch = line.orders.some((o) => o.state === 'taken' && o.from === stop && o.items.some((l) => l.state === 'atCustomer'));
   const orders: Address = { panel: 'freight', line: line.id };
   const load: Address = { ...page, isLoad: true };
+  if (c.debt?.waits && !busy) return { when: 'Needs you', isBad: true, state: `Waits at ${stopName(line, stop)}`, cargo: `${plural(c.debt.missed, 'payment')} are late`, share: null, next: { text: 'Pay what is late', to: page, isMain: true }, rank: 0 };
   const cargo = ready ? `${plural(ready, 'load')} ${ready === 1 ? 'waits' : 'wait'} beside it` : coming ? `${plural(coming, 'load')} ${coming === 1 ? 'is' : 'are'} on the way to it` : `Nothing waits at the ${place}`;
   const next = busy ? null : ready ? { text: line.kind === 'plane' ? 'Plan a flight' : `Load this ${low}`, to: load, isMain: true }
     : toFetch ? { text: 'Bring the loads', to: orders, isMain: true }

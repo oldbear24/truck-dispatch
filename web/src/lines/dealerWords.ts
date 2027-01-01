@@ -1,11 +1,11 @@
-import type { How } from '../api';
 import { exactMoney, money, plural, roundChange } from '../format';
+import { amount as exact } from '../shop/Bill';
 import type { Text } from '../happenings';
 import type { CarrierModelId } from '../garage/carriers/look';
-import { dueNow } from '../shop/words';
-import type { Carrier, Line } from './api';
+import { about, dueNow, realTime } from '../shop/words';
+import type { Carrier, CarrierDebt, Line } from './api';
 import { energyAmount, energyName } from './careWords';
-import type { OfferedCarrier } from './dealerApi';
+import type { Advice, CarrierHow, HalfNow, OfferedCarrier } from './dealerApi';
 import { kindOf, lowName, nameOf, stopName } from './words';
 
 /** For whom each model is good. One sentence says more than all the numbers below it. */
@@ -68,13 +68,36 @@ export function besideOwn(model: OfferedCarrier, own: OfferedCarrier | undefined
   return parts.length ? `Next to ${name}: ${parts.join(' and ')}.` : null;
 }
 
+/** What leaves the account at once, for all three ways. */
+export const dueFor = (model: Pick<OfferedCarrier, 'price' | 'lease' | 'half'>, how: CarrierHow): number => (how === 'half' ? model.half?.now ?? 0 : dueNow(model, how));
+
+/** The third way: what it costs now, each payment and how often, and how much dearer it is in all. */
+export const halfTitle = ({ now }: HalfNow): string => `Pay half now, ${money(now)}`;
+export const halfText = ({ payment, everyDays, payments, fee }: HalfNow, speed: number): string =>
+  `It is yours from the first day. Then come ${payments} payments of ${exact(payment)}, one every ${everyDays} game days. That is every ${about(realTime(everyDays, speed))} of real time. In all, it costs ${money(fee)} more.`;
+export const halfRule = ({ everyDays, payments }: HalfNow, speed: number, low: string): string =>
+  `All of it is paid after ${about(realTime(everyDays * payments, speed))}, and you can pay the rest sooner without that part of the fee. If there is not enough money for a payment, it waits without any fee, and is paid with the next one. Nobody takes the ${low} away.`;
+
+/** Late payments: one is only a note, and from two on, it stays where it is. */
+export const lateText = ({ missed, open, waits }: Pick<CarrierDebt, 'missed' | 'open' | 'waits'>): string => (waits
+  ? `${plural(missed, 'payment')} are late. It finishes its trip, and then it stays where it is until you have paid. Nobody takes it away, and there is no fee.`
+  : `${missed === 1 ? 'One payment' : plural(missed, 'payment')} of ${exact(open)} is late, because there was not enough money. That costs no fee, and it is paid with the next one.`);
+export const shortText = (short: number): string => `The dealer would pay ${exact(short)} less for it than what is still to pay, so you cannot sell it yet. That gets better with each payment.`;
+
+const wayOf = { lease: 'leasing it', half: 'paying half now' } as const;
+/** A friendly word before somebody pays too early. It forbids nothing. */
+export function adviceText({ trucks, weeks, better, betterWeeks }: Advice, low: string): string {
+  const then = betterWeeks === null ? '' : ` Then you are usually ahead after ${plural(betterWeeks, 'week')}${weeks === null ? '' : `, and not after ${weeks}`}.`;
+  return better === 'trucks' ? `You have ${plural(trucks, 'truck')}. A few more of them first, and then this ${low}, is usually the better way.${then}` : `With ${plural(trucks, 'truck')}, ${wayOf[better]} is the better way.${then}`;
+}
+
 const apartFrom = (id: number) => -1000 - id; // away from the numbers of the trucks, as in lineNews
-export function newCarrierText(line: Line, id: number, name: string, stop: string, model: OfferedCarrier, how: How): Text {
+export function newCarrierText(line: Line, id: number, name: string, stop: string, model: OfferedCarrier, how: CarrierHow): Text {
   const isLease = how === 'lease' && model.lease !== null;
   const { low } = kindOf[line.kind];
   return {
-    truck: apartFrom(id), title: `${name || `Your ${low}`} is ${isLease ? 'here' : 'yours'}`, amount: roundChange(-dueNow(model, how)),
-    detail: `The ${low} stands at ${stopName(line, stop)}. ${isLease ? 'You get the deposit back when you give it back. ' : ''}Now it needs an order.`,
+    truck: apartFrom(id), title: `${name || `Your ${low}`} is ${isLease ? 'here' : 'yours'}`, amount: roundChange(-dueFor(model, how)),
+    detail: `The ${low} stands at ${stopName(line, stop)}. ${isLease ? 'You get the deposit back when you give it back. ' : how === 'half' ? 'The other half is paid bit by bit, by itself. ' : ''}Now it needs an order.`,
     links: [{ text: 'Decorate it', to: { panel: 'trucks', line: line.id, carrier: id, isLook: true } }],
   };
 }

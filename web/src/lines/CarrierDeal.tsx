@@ -1,5 +1,4 @@
 import { type FormEvent, useId, useState } from 'react';
-import type { How } from '../api';
 import { useNames } from '../cities';
 import { Failed } from '../Failed';
 import { money } from '../format';
@@ -11,11 +10,10 @@ import { Link } from '../Link';
 import { Bill, missing } from '../shop/Bill';
 import { longestName, nextName } from '../shop/vehicle';
 import { Ways } from '../shop/Ways';
-import { dueNow } from '../shop/words';
 import type { Lines } from './api';
 import { CarrierShow } from './CarrierShow';
-import { getCarrier, type OfferedCarrier } from './dealerApi';
-import { aboutCarrier, besideOwn, carrierFacts, numbersOf } from './dealerWords';
+import { type CarrierHow, getCarrier, type OfferedCarrier } from './dealerApi';
+import { aboutCarrier, adviceText, besideOwn, carrierFacts, dueFor, halfRule, halfText, halfTitle, numbersOf } from './dealerWords';
 import './lines.css';
 import { kindOf, nameOf } from './words';
 
@@ -29,14 +27,14 @@ export function CarrierModels({ models, chosen, balance }: { models: readonly Of
       <h3>{kindOf[kind].name}s</h3>
       <ul>
         {models.filter((m) => m.type === kind).toSorted((a, b) => a.price - b.price).map((m) => {
-          const isInReach = missing(m.price, balance) === 0 || (m.lease !== null && missing(dueNow(m, 'lease'), balance) === 0);
+          const isInReach = missing(m.price, balance) === 0 || (m.lease !== null && missing(dueFor(m, 'lease'), balance) === 0) || (!!m.half && missing(m.half.now, balance) === 0);
           return (
             <li key={m.id}>
               <Link to={{ panel: 'trucks', isDealer: true, model: m.id }} data-choice={`model-${m.id}`} aria-current={m.id === chosen || undefined}>
                 <CarrierPicture carrier={lookOf(m)} width={104} height={66} alt="" />
                 <span className="called">{m.name}</span>
                 <span className="price">{money(m.price)}</span>
-                <span className="hint">{m.lease ? `Or lease it, with ${money(dueNow(m, 'lease'))} now` : 'Only to buy'}</span>
+                <span className="hint">{m.lease ? `Or lease it, with ${money(dueFor(m, 'lease'))} now` : m.half ? `Or pay half, ${money(m.half.now)} now` : 'Only to buy'}</span>
                 {!isInReach && <span className="hint">Not enough money yet</span>}
               </Link>
             </li>
@@ -55,18 +53,18 @@ interface DealProps {
   taken: readonly string[];
   balance: number | null;
   speed: number;
-  onNew: (made: { id: number; name: string; stop: string }, model: OfferedCarrier, how: How) => void;
+  onNew: (made: { id: number; name: string; stop: string }, model: OfferedCarrier, how: CarrierHow) => void;
 }
 
 /** One model with everything about it, and the way to get it. It is the page of a truck at the dealer, with other numbers. */
 export function CarrierDeal({ model, all, lines, taken, balance, speed, onNew }: DealProps) {
   const names = useNames();
   const line = lines.lines.find((l) => l.id === model.line);
-  const { id, lease, price, type } = model;
+  const { id, lease, half, advice, price, type } = model;
   const { low } = kindOf[type];
   // Proposed as soon as the company is known. After that nothing changes under the player's hand.
-  const [wish, setHow] = useState<How | null>(null);
-  const how = wish ?? (lease && missing(price, balance) > 0 ? 'lease' : 'buy');
+  const [wish, setHow] = useState<CarrierHow | null>(null);
+  const how = wish ?? (missing(price, balance) === 0 ? 'buy' : lease ? 'lease' : half ? 'half' : 'buy');
   if (wish === null && balance !== null) setHow(how);
   const own = [...taken, ...lines.lines.flatMap((l) => l.carriers.flatMap((c) => c.name ?? []))];
   const [name, setName] = useState(() => nextName(own));
@@ -75,7 +73,7 @@ export function CarrierDeal({ model, all, lines, taken, balance, speed, onNew }:
   const stop = wished ?? stops[0]?.id;
   const { run, isBusy, failure, clear } = useDecision('dealer');
   const field = useId();
-  const due = dueNow(model, how);
+  const due = dueFor(model, how);
   const lacks = missing(due, balance);
   const first = line?.carriers[0];
   const next = line && first && besideOwn(model, all.find((m) => m.id === first.model), nameOf(line.kind, first));
@@ -106,7 +104,16 @@ export function CarrierDeal({ model, all, lines, taken, balance, speed, onNew }:
             {next && <li className="is-own"><Icon name={kindOf[type].icon} />{next}</li>}
             {carrierFacts(model, all).map(({ isGood, text }) => <li key={text} className={isGood ? 'is-good' : undefined}><Icon name={isGood ? 'done' : 'out'} />{text}</li>)}
           </ul>
-          <Ways offer={model} what="vehicle" how={how} speed={speed} isBusy={isBusy} onChoose={(h) => { setHow(h); clear(); }} />
+          <Ways offer={model} what="vehicle" how={how} speed={speed} isBusy={isBusy} onChoose={(h) => { setHow(h); clear(); }}>
+            {half && (
+              <label>
+                <input type="radio" name="how" checked={how === 'half'} onChange={() => { setHow('half'); clear(); }} />
+                <span><b>{halfTitle(half)}</b>{halfText(half, speed)}</span>
+              </label>
+            )}
+          </Ways>
+          {how === 'half' && half && <p className="hint">{halfRule(half, speed, low)}</p>}
+          {advice && how === 'buy' && <p className="dealer-word" role="note"><b>A word from the dealer</b>{adviceText(advice, low)}</p>}
           <fieldset className="stop-choice" disabled={isBusy}>
             <legend>Where shall it stand?</legend>
             {stops.map((s) => <label key={s.id}><input type="radio" name={`${field}-stop`} className="sr-only" checked={s.id === stop} onChange={() => { setStop(s.id); clear(); }} /><b>{names.city(s.city)}</b><span>{s.name}</span></label>)}
@@ -123,10 +130,10 @@ export function CarrierDeal({ model, all, lines, taken, balance, speed, onNew }:
       </div>
       <div className="actions">
         <Failed failure={failure} />
-        {!isUnclear && lacks > 0 && <p className="notice">You need {money(Math.ceil(lacks / 100) * 100)} more.{how === 'buy' && lease && missing(dueNow(model, 'lease'), balance) === 0 && ' But you have enough to lease it.'}</p>}
+        {!isUnclear && lacks > 0 && <p className="notice">You need {money(Math.ceil(lacks / 100) * 100)} more.{how === 'buy' && (lease && missing(dueFor(model, 'lease'), balance) === 0 ? ' But you have enough to lease it.' : half && missing(half.now, balance) === 0 && ' But you have enough to pay half now.')}</p>}
         <div className="result">
-          {isUnclear ? <p><span>It is paid only once</span>{money(due)}</p> : <Bill what={how === 'buy' ? 'Price' : 'Deposit and first payment'} price={due} balance={balance} />}
-          <button type="submit" className="action" aria-disabled={isBusy || !canAgree}>{isBusy ? 'One moment…' : isUnclear ? 'Try again' : `${how === 'buy' ? 'Buy' : 'Lease'} ${name.trim() || 'it'}`}</button>
+          {isUnclear ? <p><span>It is paid only once</span>{money(due)}</p> : <Bill what={how === 'buy' ? 'Price' : how === 'half' ? 'Half of the price' : 'Deposit and first payment'} price={due} balance={balance} />}
+          <button type="submit" className="action" aria-disabled={isBusy || !canAgree}>{isBusy ? 'One moment…' : isUnclear ? 'Try again' : `${how === 'lease' ? 'Lease' : 'Buy'} ${name.trim() || 'it'}`}</button>
         </div>
       </div>
     </form>
