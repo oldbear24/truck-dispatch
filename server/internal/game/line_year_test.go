@@ -465,6 +465,15 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 			t.Logf("orders in two trips on %s: %d, and %d not because it would be too late. %d loads stayed here because of the weight", id, x.splits, x.tooLate, x.left)
 		}
 	}
+	// Which orders come late: from which stop, in how many trips, and how many loads they have. Hours are those of the game.
+	lates, err := w.db.Query(ctx, `SELECT format('%s from %s in %s trips: %s orders with %s loads on average, %s of them late, by %s h on average and %s h at most. They lose EUR %s of %s, and the slowest of those in time has %s h left',
+			line, from_stop, trips, count(*), round(avg(loads), 1), count(*) FILTER (WHERE late > 0), round(coalesce(avg(late) FILTER (WHERE late > 0), 0), 1), round(coalesce(max(late) FILTER (WHERE late > 0), 0), 1), sum(pay - paid) / 100, sum(pay) / 100, round(-max(late) FILTER (WHERE late <= 0), 1))
+		FROM (SELECT o.line, o.from_stop, o.loads, o.pay, o.paid, (extract(epoch FROM o.ended_at - o.due_at) / 900)::numeric AS late, (SELECT count(DISTINCT l.trip_id) FROM line_load l WHERE l.order_id = o.id) AS trips
+			FROM line_order o WHERE o.company_id = $1 AND o.state = 'done') x GROUP BY line, from_stop, trips ORDER BY line, from_stop, trips`, w.ours)
+	w.ok(err)
+	var late string
+	_, err = pgx.ForEachRow(lates, []any{&late}, func() error { t.Logf("orders on %s", late); return nil })
+	w.ok(err)
 	// Where the time of the trips goes, in hours of the game for each one.
 	rows, err := w.db.Query(ctx, `SELECT c.line, x.what, x.n, x.hours FROM (SELECT DISTINCT line FROM carrier WHERE company_id = $1) c CROSS JOIN LATERAL (
 			SELECT 'from the departure to the end' AS what, count(*)::float8 AS n, avg(extract(epoch FROM t.arrives_at - t.departs_at))::float8 / 900 AS hours FROM carrier_trip t JOIN carrier k ON k.id = t.carrier_id WHERE k.company_id = $1 AND k.line = c.line AND t.state = 'done'
