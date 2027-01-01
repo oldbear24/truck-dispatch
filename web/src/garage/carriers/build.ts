@@ -4,6 +4,7 @@ import { addExtras } from './extras';
 import { engineLong, wagonLong } from '../../lines/way';
 import { areas, type CarrierLook, type CarrierModelId, modelIn, shownWagons } from './look';
 import { addPlane } from './air';
+import { addOldPlane, addOldTug, addSteamLocomotive } from './finds';
 import { addJetPlane, addSmallPlane } from './airMore';
 import { addLocomotive } from './rail';
 import { addDiesel, addHeavy } from './railMore';
@@ -12,7 +13,10 @@ import { addLargeBarge, addOldBarge } from './riverMore';
 import { addWagon, type WagonLook, wagonPaint } from './wagons';
 import { wornAs } from './worn';
 
-const builders: Record<CarrierModelId, (b: Kit, look: CarrierLook, isFlying: boolean) => void> = { rail_0: addDiesel, rail_1: addLocomotive, rail_2: addHeavy, air_0: addSmallPlane, air_1: addPlane, air_2: addJetPlane, river_0: addOldBarge, river_1: addBarge, river_2: addLargeBarge };
+const builders: Record<CarrierModelId, (b: Kit, look: CarrierLook, isFlying: boolean) => void> = {
+  rail_old: addSteamLocomotive, air_old: addOldPlane, river_old: addOldTug,
+  rail_0: addDiesel, rail_1: addLocomotive, rail_2: addHeavy, air_0: addSmallPlane, air_1: addPlane, air_2: addJetPlane, river_0: addOldBarge, river_1: addBarge, river_2: addLargeBarge,
+};
 
 /** All shapes of one carrier. `isSmall` is for the map, and `isFlying` is a plane without its wheels. */
 export function buildCarrier(look: CarrierLook, isSmall = false, isFlying = false): Kit {

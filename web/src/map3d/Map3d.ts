@@ -23,7 +23,7 @@ import { Traffic } from './traffic';
 import { OwnTrains } from './ownTrains';
 import { Trains } from './trains';
 import { Berths } from './berths';
-import { type Seat, viewFrom } from './seat';
+import { freeSide, type Seat, viewFrom } from './seat';
 import { Spots } from './spots';
 import { yardId, Yards } from './yards';
 import type { Answer, Spot, Order } from './worker';
@@ -355,8 +355,13 @@ export class Map3d {
   }
 
   private seat: Seat | null = null;
+  /** On which side of it one stands. It is chosen once, so that nobody is carried around the train. */
+  private side: 1 | -1 | null = null;
+  private satDown = 0;
+  private areCranesKnown = false;
   /** Rides along on an own train, plane or boat, until it gets null. The map itself has to be near it, so that its land comes. */
   sit(seat: Seat | null): void {
+    if (seat?.id !== this.seat?.id || seat?.kind !== this.seat?.kind) [this.side, this.satDown, this.areCranesKnown] = [null, performance.now(), false];
     this.seat = seat;
     this.lines.ridden = seat && `${seat.kind} ${seat.id}`;
   }
@@ -366,7 +371,14 @@ export class Map3d {
   /** The camera of somebody who rides along. */
   private aimFromSeat(seat: Seat, place: Matrix4, high: number): { eye: Vector3; far: number; high: number; bearing: number } {
     const { camera, base } = this;
-    const { eye, towards, fov, near } = viewFrom(seat, place, this.lines.lift, (x, z) => this.heightAt(x + base.x, z + base.z));
+    // The land can hear of the cranes a little later. Whoever has turned the view already stays where they are.
+    if (this.side === null || (!this.areCranesKnown && seat.turn === 0 && performance.now() - this.satDown < 15_000)) {
+      const spot = new Vector3().setFromMatrixPosition(place);
+      const cranes = this.berths.nearest(spot.x + base.x, spot.z + base.z, 320);
+      this.areCranesKnown = cranes !== null;
+      this.side = freeSide(seat, place, cranes && { x: cranes.x - base.x, z: cranes.z - base.z });
+    }
+    const { eye, towards, fov, near } = viewFrom(seat, place, this.lines.lift, (x, z) => this.heightAt(x + base.x, z + base.z), this.side);
     camera.fov = fov;
     camera.near = near;
     camera.far = 70_000;

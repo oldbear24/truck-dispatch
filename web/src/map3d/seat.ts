@@ -19,6 +19,7 @@ export const firstSeat = (id: number, kind: CarrierKind, model?: string): Seat =
 
 /** The eyes in the cab, seen from the middle of the model: along it, up, and to the right. */
 const eyes: Record<string, readonly [x: number, y: number, z: number]> = {
+  rail_old: [-0.2, 3.2, 0.95], air_old: [6.3, 3.6, -0.4], river_old: [2.5, 4.2, 0],
   rail_0: [6.35, 3.12, 0.55], rail_1: [7.35, 3.16, 0.5], rail_2: [7.4, 3.26, 0.45],
   air_0: [2.75, 2.35, -0.3], air_1: [7.3, 3.1, -0.42], air_2: [13.2, 3.75, -0.5],
   river_0: [-14.3, 3.05, 0], river_1: [-30.4, 5.36, 0.2], river_2: [-43.7, 6.2, 0],
@@ -37,7 +38,7 @@ const turned = (v: Vector3, up: Vector3, degrees: number) => v.applyAxisAngle(up
  * The view from a seat. `place` is the matrix of the model, `lift` the bridge of a boat with freight, and `groundAt` the land, so that nobody
  * stands below it.
  */
-export function viewFrom(seat: Seat, place: Matrix4, lift: number, groundAt: (x: number, z: number) => number | null): View {
+export function viewFrom(seat: Seat, place: Matrix4, lift: number, groundAt: (x: number, z: number) => number | null, side: 1 | -1 = 1): View {
   const ahead = new Vector3(1, 0, 0).transformDirection(place);
   const up = new Vector3(0, 1, 0).transformDirection(place);
   if (seat.place === 'inside') {
@@ -50,14 +51,21 @@ export function viewFrom(seat: Seat, place: Matrix4, lift: number, groundAt: (x:
   }
   const { far, up: over, turn, tilt } = outside[seat.kind];
   const middle = new Vector3().setFromMatrixPosition(place).add(new Vector3(0, over, 0));
-  const [a, b] = [((seat.turn + turn) * Math.PI) / 180, (Math.max(limits.outside.tilt[0], Math.min(limits.outside.tilt[1], seat.tilt + tilt)) * Math.PI) / 180];
+  const [a, b] = [((seat.turn + turn * side) * Math.PI) / 180, (Math.max(limits.outside.tilt[0], Math.min(limits.outside.tilt[1], seat.tilt + tilt)) * Math.PI) / 180];
   const flat = new Vector3(ahead.x, 0, ahead.z).normalize();
-  const side = new Vector3(-flat.z, 0, flat.x);
-  const back = flat.multiplyScalar(-Math.cos(a)).add(side.multiplyScalar(Math.sin(a))).multiplyScalar(Math.cos(b));
+  const right = new Vector3(-flat.z, 0, flat.x);
+  const back = flat.multiplyScalar(-Math.cos(a)).add(right.multiplyScalar(Math.sin(a))).multiplyScalar(Math.cos(b));
   const eye = middle.clone().add(back.add(new Vector3(0, Math.sin(b), 0)).multiplyScalar(far / seat.zoom));
   const ground = groundAt(eye.x, eye.z);
   if (ground !== null) eye.y = Math.max(eye.y, ground + 1.8);
   return { eye, towards: middle.sub(eye).normalize(), fov: 42, near: 0.8 };
+}
+
+/** On which side one stands at first: not where the cranes are. `cranes` is the middle of a terminal or a quay near by. */
+export function freeSide(seat: Seat, place: Matrix4, cranes: { x: number; z: number } | null): 1 | -1 {
+  if (!cranes) return 1;
+  const [far, other] = ([1, -1] as const).map((side) => { const { eye } = viewFrom({ ...seat, place: 'outside', turn: 0 }, place, 0, () => null, side); return Math.hypot(eye.x - cranes.x, eye.z - cranes.z); }) as [number, number];
+  return far >= other ? 1 : -1;
 }
 
 /** Goes softly to a new value, always equally quick, no matter how many pictures a second there are. */

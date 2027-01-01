@@ -36,13 +36,14 @@ function flag(b: Kit, [x, y, z]: Vec, [long, high]: readonly [number, number], l
 }
 
 /** Where the roof of a locomotive begins above the window, and a flat place on its nose between the lamps. */
-const faces: Partial<Record<CarrierModelId, { roof: readonly [x: number, y: number]; nose: readonly [x: number, y: number] }>> = {
-  rail_0: { roof: [6.35, 4.12], nose: [8.04, 1.36] }, rail_2: { roof: [7.25, 4.14], nose: [9.33, 2.2] },
+const faces: Partial<Record<CarrierModelId, { roof: readonly [x: number, y: number]; nose: readonly [x: number, y: number]; /** Where the horns lie, if not behind the lamps. */ horn?: readonly [x: number, y: number] }>> = {
+  rail_old: { roof: [8.15, 3.66], nose: [9.16, 1.28], horn: [5.5, 3.06] }, rail_0: { roof: [6.35, 4.12], nose: [8.04, 1.36] }, rail_2: { roof: [7.25, 4.14], nose: [9.33, 2.2] },
 };
-const faceOf = ({ kind, model }: CarrierLook) => faces[modelIn(kind, model)] ?? { roof: [7.38, 4.1], nose: [9.13, 1.5] };
+const faceOf = ({ kind, model }: CarrierLook): { roof: readonly [number, number]; nose: readonly [number, number]; horn?: readonly [number, number] } => faces[modelIn(kind, model)] ?? { roof: [7.38, 4.1], nose: [9.13, 1.5] };
 
 /** The same for a plane: its nose behind which two stripes begin, lamps in the wing, a sign on the side and a flag on the fin. */
 const planes: Partial<Record<CarrierModelId, { hull: Fuselage; nose: number; lamps: readonly Vec[]; sign: { at: Vec; wide: number }; flag: { at: Vec; wide: number } }>> = {
+  air_old: { hull: hulls.air_old, nose: 7.5, lamps: [[3.35, 2.6, 6.2], [3.25, 2.64, 6.7]], sign: { at: [6.7, 2.45, 1.06], wide: 1.15 }, flag: { at: [-8.3, 5.9, 0.12], wide: 0.7 } },
   air_0: { hull: hulls.air_0, nose: 3.72, lamps: [[2.1, 2.72, 4.4], [2.08, 2.74, 4.8]], sign: { at: [4.0, 1.4, 0.71], wide: 0.95 }, flag: { at: [-5.85, 4.06, 0.12], wide: 0.5 } },
   air_1: { hull: hulls.air_1, nose: 8.0, lamps: [[wing.front + 0.06, wing.y + 0.14, 2.3], [wing.front + 0.06, wing.y + 0.14, 2.75]], sign: { at: [6.1, 2.02, 1.245], wide: 1.35 }, flag: { at: [-9.75, 6.28, 0.155], wide: 0.95 } },
   air_2: { hull: hulls.air_2, nose: 14.2, lamps: [[3.75, 2.05, 2.1], [3.45, 2.08, 2.5]], sign: { at: [11.9, 2.55, 1.72], wide: 1.9 }, flag: { at: [-15.3, 9.1, 0.19], wide: 1.3 } },
@@ -52,6 +53,7 @@ const planeOf = ({ kind, model }: CarrierLook) => planes[modelIn(kind, model)] ?
 /** And for a boat: the top of the pole at its stern, lamps along the deck, horns on the wheelhouse, a sign at the bow, and boxes for flowers. */
 interface BoatPlaces { size: number; pole: Vec; lamps: { xs: readonly number[]; y: number; z: number }; horn: (look: CarrierLook) => Vec; sign: Vec; flowers: readonly (readonly [at: Vec, long: number])[] }
 const boats: Partial<Record<CarrierModelId, BoatPlaces>> = {
+  river_old: { size: 0.6, pole: [-12.5, 3.1, 0], lamps: { xs: [-9, -6], y: 1.25, z: 2.75 }, horn: () => [3.0, 4.87, 0.9], sign: [7.6, 2.1, 2.62], flowers: [[[-3.4, 2.7, 1.5], 1.2]] },
   river_0: { size: 0.62, pole: [-19.35, 3.25, 0], lamps: { xs: [-8, 0, 8], y: 1.35, z: 2.52 }, horn: () => [-14.2, 3.58, 0.5], sign: [15.1, 1.92, 2.52], flowers: [[[-11.9, 2.6, 1.85], 1.6]] },
   river_1: { size: 1, pole: [-40.15, sheer(-39.6) + 2.2, 0], lamps: { xs: [-24, -12, 0, 12, 24], y: deck, z: half }, horn: (look) => [-30.6, bridgeTop(look), -0.1], sign: [32.2, sheer(32) + 0.34, 4.63], flowers: [[[-35.2, deck + 2.06, 3.6], 2.4], [[-31.2, deck + 2.06, 3.6], 1.8]] },
   river_2: { size: 1.2, pole: [-55.2, 4.75, 0], lamps: { xs: [-36, -20, -4, 12, 28], y: 2.05, z: 5.7 }, horn: (look) => [-43.9, 6.74 + (look.loads?.length ? 2.2 : 0.6), 0], sign: [45.4, 2.62, 5.55], flowers: [[[-48.6, 4.51, 4.7], 2.4], [[-44.6, 4.51, 4.7], 2.4]] },
@@ -61,7 +63,7 @@ const boatOf = ({ kind, model }: CarrierLook) => boats[modelIn(kind, model)] ?? 
 const extras: Record<CarrierLook['kind'], Record<string, (b: Kit, look: CarrierLook) => void>> = {
   train: {
     'lamps-long': (b, look) => { const { roof: [x, y] } = faceOf(look); b.box([0.07, 0.07, 1.7], [x, y, 0], dark, steel); for (const z of [-0.66, -0.22, 0.22, 0.66]) lampAt(b, [x + 0.12, y + 0.16, z], 0.13, 0.55); },
-    'horn-deep': (b, look) => { const { roof: [x, y] } = faceOf(look); horns(b, [x - 0.63, y + 0.04, -0.75], [0.95, 0.7]); },
+    'horn-deep': (b, look) => { const { roof: [x, y], horn = [x - 0.63, y + 0.04] } = faceOf(look); horns(b, [horn[0], horn[1], -0.75], [0.95, 0.7]); },
     'sign-front': (b, look) => {
       const { nose: [x, y] } = faceOf(look);
       b.block([0.05, 0.3, 1.16], [x, y, 0], '#8c1f23', { gloss: 0.6 }, 0.02);
