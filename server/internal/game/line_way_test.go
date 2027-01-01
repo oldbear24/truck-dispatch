@@ -77,7 +77,8 @@ func otherTrains(t *testing.T, strikes bool) {
 		}
 		return sum, passes
 	}
-	// At some departure, others pass a usual train, and even more a cheap one. There is not always one in two days.
+	// At some departure, others pass a usual train, and even more a cheap one, which waits for longer then. There is not
+	// always one in two days.
 	p, slow, fast := plan(""), plan("goods"), plan("express")
 	for isThere, days := false, 0; !isThere && days < 20; days += 2 {
 		if days > 0 {
@@ -87,8 +88,8 @@ func otherTrains(t *testing.T, strikes bool) {
 		for _, at := range v.Departures {
 			departs = at
 			p, slow, fast = plan(""), plan("goods"), plan("express")
-			_, n := waits(p)
-			if _, more := waits(slow); p.Why == nil && slow.Why == nil && n > 0 && more > n {
+			usual, n := waits(p)
+			if cheap, more := waits(slow); p.Why == nil && slow.Why == nil && fast.Why == nil && n > 0 && more > n && cheap > usual {
 				isThere = true
 				break
 			}
@@ -99,8 +100,13 @@ func otherTrains(t *testing.T, strikes bool) {
 	if p.Way.Mode != "usual" || n == 0 || more <= n || len(p.Way.Options) != 3 || p.Way.Wind != nil || p.Why != nil || p.NextAt != nil {
 		t.Fatalf("way = %+v, %v", p.Way, p.Why)
 	}
-	// On the second track, everybody passes an express train without any stop.
-	if none, passes := waits(fast); none != 0 || passes != 0 || fast.Cost != p.Cost+110*sim.Euro || p.Way.option("express").Cost != fast.Cost || p.Way.option("express").ArrivesAt != fast.ArrivesAt || max(p.ArrivesAt-fast.ArrivesAt-usual, fast.ArrivesAt+usual-p.ArrivesAt) > 10 {
+	// On the second track, everybody passes an express train without any stop. Only the tracks of a terminal can all be
+	// taken, and then it waits for one, too.
+	atTerminal, passes := waits(fast)
+	if slices.ContainsFunc(fast.Way.Stays, func(s StayView) bool { return s.By != nil && s.Kind != sim.StayTrack && s.Kind != sim.StaySignal }) {
+		t.Errorf("an express train waits on its way: %+v", fast.Way.Stays)
+	}
+	if later := usual - atTerminal; passes != 0 || fast.Cost != p.Cost+110*sim.Euro || p.Way.option("express").Cost != fast.Cost || p.Way.option("express").ArrivesAt != fast.ArrivesAt || max(p.ArrivesAt-fast.ArrivesAt-later, fast.ArrivesAt+later-p.ArrivesAt) > 10 {
 		t.Errorf("express = %+v, and the usual one waits for %d ms", fast.Way, usual)
 	}
 	if slow.Cost != p.Cost-40*sim.Euro || cheap <= usual || p.Way.option("goods").ArrivesAt != slow.ArrivesAt || asJSON(slow.Way.Options) != asJSON(p.Way.Options) {
