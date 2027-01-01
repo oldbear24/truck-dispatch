@@ -267,6 +267,7 @@ func TestWindAndNightOfAPlane(t *testing.T) {
 // a bridge at high water.
 func TestBendsAndBridges(t *testing.T) {
 	w := newRiver(t, LinesOn)
+	w.fuelSecret = []byte("somebody comes at the bends") // in some worlds, nobody would
 	w.real()
 	ctx := t.Context()
 	id := w.buysBoat(dresden)
