@@ -1,12 +1,13 @@
 import type { Group } from 'three';
 import { Builder, type Point, type Vec } from '../../yard/models/kit';
 import { matt } from '../../yard/models/props';
+import { flat } from '../size';
 import { firstLook, type HomeLook, type HomeSlot, type Memories, type ThingId } from '../decor/catalogue';
 
 // The small flat of the player: a living room with a kitchen corner, and a bedroom. It is open at the front and above, as a doll's house is.
 // X goes from left to right, the front is at 0 along Z, and the rooms lie behind it. All in metres.
 
-export const flat = { living: 6.2, wall: 0.14, bedroom: 3.7, deep: 4.6, high: 2.6 } as const;
+export { flat };
 const right = flat.living + flat.wall + flat.bedroom;
 const back = -flat.deep;
 /** From left to right and from below to above. */

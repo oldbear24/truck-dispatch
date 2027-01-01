@@ -180,3 +180,32 @@ describe('what one sees of the flat on its cards', () => {
     expect(renderToStaticMarkup(<PrivateCard home={home()} />)).toBe('');
   });
 });
+
+describe('the files of the flat', () => {
+  // The first file of the page has to stay small, so the models come only when somebody opens the tab.
+  const sources = import.meta.glob<string>('/src/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true });
+  /** All files that one loads at once, without those behind `import()` and without types. */
+  const reach = (file: string, found = new Set<string>()): Set<string> => {
+    if (found.has(file)) return found;
+    found.add(file);
+    for (const [, what, from] of sources[file]!.matchAll(/^(?:import|export) ([^;]*?) from '([^']+)'/gm)) {
+      const isOnlyTypes = what!.startsWith('type ') || (what!.startsWith('{') && what!.slice(1, -1).split(',').every((name) => !name.trim() || name.trim().startsWith('type ')));
+      if (isOnlyTypes || from!.endsWith('.css')) continue;
+      if (!from!.startsWith('.')) { found.add(from!); continue; }
+      const path = new URL(from!, `file://${file}`).pathname;
+      const next = [path, `${path}.ts`, `${path}.tsx`, `${path}/index.ts`].find((p) => sources[p] !== undefined);
+      expect(next ?? path.endsWith('.json'), `${from} in ${file}`).toBeTruthy();
+      if (next) reach(next, found);
+    }
+    return found;
+  };
+  it('do not load three.js or a model before the tab is open', () => {
+    for (const name of ['HomeCards.tsx', 'FlatView.tsx', 'WagePanel.tsx', 'HomeSign.tsx']) {
+      const all = reach(`/src/home/${name}`);
+      expect(all.has('/src/home/size.ts') && all.size > 20, name).toBe(true);
+      expect([...all].filter((f) => f === 'three' || /\/home\/(models|scene)\//.test(f)), name).toEqual([]);
+    }
+    // The same walk finds them where they are.
+    expect(reach('/src/home/scene/FlatScene.ts').has('three')).toBe(true);
+  }, 20_000);
+});

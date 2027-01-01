@@ -5,8 +5,10 @@ import { cameraAt, type Frame, lens, project, type Size, type Vec } from '../../
 import { freeShapes } from '../../yard/models/kit';
 import { freeMaterials, setGround, setLamps, setWeather } from '../../yard/models/materials';
 import type { HomeLook, Memories } from '../decor/catalogue';
-import { createFlat, flat } from '../models/flat';
+import { createFlat } from '../models/flat';
 import { type Boxes, boxesOf } from '../models/parts';
+
+import { flat } from '../size';
 
 export { type Boxes, boxesOf };
 /** It is always a little dark outside, so the lamps are on. */

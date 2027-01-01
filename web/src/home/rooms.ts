@@ -2,7 +2,7 @@ import type { FlatRoom } from '../address';
 import { type From, type Frame, fit, type Free, type Size, type Vec } from '../yard/framing';
 import { type Item, type Place, rulesOf } from '../decorRules';
 import { type HomeSlot, homeSlots, homeThings, type ThingId } from './decor/catalogue';
-import { flat } from './models/flat';
+import { flat } from './size';
 
 /** Something for the own flat. The level is only there for what helps a little. */
 export interface Thing extends Item { id: ThingId; level?: 1 | 2 | 3 }
