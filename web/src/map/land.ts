@@ -70,6 +70,8 @@ export interface LandOnMap {
   size: YardSize;
   /** From its stop along the track, the river or the taxiway. */
   along: readonly LngLat[];
+  /** Where the trucks go at this stop, so that it is on the same side of the river. */
+  near?: LngLat;
   /** It is made again when this changes. */
   key: string;
   make: () => { places: LandPlaces; company: Company };
@@ -98,6 +100,8 @@ export interface Land {
   lands: (list: readonly LandOnMap[]) => void;
   /** The middle of a yard. The game knows only a point on the road near by, and the land has found free ground beside it. */
   yardAt: (id: number) => LngLat | null;
+  /** The same for own land at a line, by its `LandOnMap.id`. */
+  landAt: (id: string) => LngLat | null;
   /** The same for a place to load. */
   spotAt: (id: string) => LngLat | null;
   /** Where a vehicle stands in a yard, at a ramp or on a parking place. Null for one on the road, or where nothing is free. */

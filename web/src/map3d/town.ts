@@ -75,8 +75,12 @@ function placeBerth(tile: Tile, { id, kind, along, near }: Lot, taken: Grid, gro
   // Own land has its own track and its own apron, so it can lie further away.
   const [isQuay, isPlane, isSiding] = [kind === 'quay' || kind.startsWith('boat-'), kind.startsWith('plane-'), kind.startsWith('train-')];
   const isFree = isPlane || isSiding;
+  // Its wall should stand in the water along its whole length, because a boat is repaired there.
+  const isOwnQuay = kind.startsWith('boat-');
   // From the strip to the line: under a crane, to the middle of a river, or beside the wings of everybody on the taxiway
   const [nearest, farthest] = isQuay ? [8, 110] : isPlane ? [30, 170] : isSiding ? [6, 200] : [5, 45];
+  // The way from the river to the port. The own quay has to be on that side.
+  const port = isOwnQuay && near ? fromLine(along, near) : null;
   let best: { cost: number; harm: number; out: number; x: number; z: number; turn: number } | null = null;
   let gone = 0;
   for (let i = 2; i < along.length && gone < reach; i += 2) {
@@ -99,10 +103,11 @@ function placeBerth(tile: Tile, { id, kind, along, near }: Lot, taken: Grid, gro
           const [ox, oz] = [x - nx * out, z - nz * out];
           const ring = rectangle(ox - (nx * deep) / 2, oz - (nz * deep) / 2, turn, long, deep);
           if (ring.some((v) => v < edge || v > tile.size - edge)) continue;
-          let [harm, water, odd] = [0, 0, 0];
+          let [harm, water, odd, dry] = [0, 0, 0, 0];
           for (let u = -12; u <= 12; u++) {
             const [px, pz] = [ox + (dx * u * long) / 25, oz + (dz * u * long) / 25];
             if (isQuay && taken.at(px + nx * 7, pz + nz * 7) === wet) water++;
+            if (isOwnQuay && taken.at(px + nx * 3.5, pz + nz * 3.5) !== wet) dry++;
             for (let v = 0; v <= 9; v++) {
               const [vx, vz] = [px - (nx * v * deep) / 9, pz - (nz * v * deep) / 9];
               const value = taken.at(vx, vz);
@@ -114,8 +119,8 @@ function placeBerth(tile: Tile, { id, kind, along, near }: Lot, taken: Grid, gro
           }
           if (isQuay && water < 17) continue;
           // It belongs to other works, to the side of its place, and not in front of a window. The cranes should reach the train.
-          const away = near ? Math.hypot(ox - near.x, oz - near.z) * 0.12 : 0;
-          const cost = harm + odd * 0.15 + away + out * (isQuay ? 0.5 : isFree ? 0.2 : 2.5) + (gone + at) * 0.05 + (isQuay || isFree || out < underCrane ? 0 : 70);
+          const away = near ? Math.hypot(ox - near.x, oz - near.z) * 0.12 + (port && -nx * port.x - nz * port.z < 0 ? 90 : 0) : 0;
+          const cost = harm + odd * 0.15 + dry * 1.6 + away + out * (isQuay ? 0.5 : isFree ? 0.2 : 2.5) + (gone + at) * 0.05 + (isQuay || isFree || out < underCrane ? 0 : 70);
           if (!best || cost < best.cost) best = { cost, harm, out, x: ox, z: oz, turn };
         }
       }
@@ -132,6 +137,18 @@ function placeBerth(tile: Tile, { id, kind, along, near }: Lot, taken: Grid, gro
   const ring = rectangle(x + Math.cos(turn) * middle - (Math.sin(turn) * now) / 2, z - Math.sin(turn) * middle - (Math.cos(turn) * now) / 2, turn, wide, now);
   // It needs no drive of its own.
   return { id, kind, x, z, turn, ring, drive: rectangle(x - Math.sin(turn) * now, z - Math.cos(turn) * now, turn, 7, 2), isFree: false, out };
+}
+/** From the nearest point of a line to a place, in metres. */
+function fromLine(points: Points, { x, z }: { x: number; z: number }): { x: number; z: number } {
+  let best = { x: 0, z: 0, far: Infinity };
+  for (let i = 2; i < points.length; i += 2) {
+    const [ax, az, bx, bz] = [points[i - 2]!, points[i - 1]!, points[i]!, points[i + 1]!];
+    const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 || 1)));
+    const [dx, dz] = [x - ax - (bx - ax) * t, z - az - (bz - az) * t];
+    const far = Math.hypot(dx, dz);
+    if (far < best.far) best = { x: dx, z: dz, far };
+  }
+  return best;
 }
 /** The place after some metres of a line, or before its beginning in the same direction. */
 function spotAlong(points: Points, metres: number): [x: number, z: number] {

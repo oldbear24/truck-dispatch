@@ -57,6 +57,7 @@ export function attach(map: MapLibre, known: ReadonlySet<string>, season: Season
     yards: (list: readonly YardOnLand[]) => land.setYards(list),
     lands: (list: readonly LandOnMap[]) => land.setLands(list),
     yardAt: (id: number) => land.yardAt(id),
+    landAt: (id: string) => land.landAt(id),
     spotAt: (id: string) => land.spotAt(id),
     standAt: (id: number) => land.standAt(id),
     isAtHome: (id: number) => land.isAtHome(id),

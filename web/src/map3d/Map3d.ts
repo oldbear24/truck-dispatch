@@ -153,7 +153,7 @@ export class Map3d {
     }
     // What never changes comes first, so that a new yard moves nothing else.
     const own = [...yards].sort((a, b) => a.id - b.id).map(({ id, at, size: s }): Spot => ({ id: yardId(id), kind: `yard-${s}`, at }));
-    for (const { id, kind, size: s, along } of [...lands].sort((a, b) => (a.id < b.id ? -1 : 1))) own.push({ id, kind: `${kind}-land-${s}`, at: along[0]!, along });
+    for (const { id, kind, size: s, along, near } of [...lands].sort((a, b) => (a.id < b.id ? -1 : 1))) own.push({ id, kind: `${kind}-land-${s}`, at: along[0]!, along, ...(near && { near }) });
     const send = (list: readonly SpotOnLand[]) => { for (const worker of this.workers) worker.postMessage({ do: 'spots', spots: [...list, ...own] } satisfies Order); };
     Promise.resolve(spots).then(send, () => send([]));
     this.sun.castShadow = true;
@@ -227,6 +227,10 @@ export class Map3d {
 
   yardAt(id: number): [lon: number, lat: number] | null {
     return this.placeOf(this.yards.middleOf(id));
+  }
+  /** The middle of own land at a line, as soon as its ground is known. */
+  landAt(id: string): [lon: number, lat: number] | null {
+    return this.placeOf(this.lands.middleOf(id));
   }
   spotAt(id: string): [lon: number, lat: number] | null {
     return this.placeOf(this.spots.middleOf(id));
