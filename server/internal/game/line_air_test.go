@@ -381,9 +381,11 @@ func TestAnEngineFire(t *testing.T) {
 				if e.Choices[i].EndsAt != tc.ends || e.Choices[i].Price != tc.price {
 					t.Errorf("choice = %+v", e.Choices[i])
 				}
+				w.clock.advance(20 * time.Second)
+				says := w.flight().Emergency.Choices[i].ArrivesAt
 				w.ok(w.ChooseForCarrier(ctx, w.ours, id, tc.choice, tc.price, key(2)))
 				w.ok(w.ChooseForCarrier(ctx, w.ours, id, tc.choice, tc.price, key(2)))
-				if x := w.flight(); x.EndsAt != tc.ends || *x.Emergency.Chosen != tc.choice {
+				if x := w.flight(); x.EndsAt != tc.ends || *x.Emergency.Chosen != tc.choice || x.ArrivesAt != says || x.Emergency.Choices[i].ArrivesAt != says {
 					t.Errorf("after the choice = %+v", x)
 				}
 			}

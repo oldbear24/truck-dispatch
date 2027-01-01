@@ -230,13 +230,14 @@ func TestTheWholeLoopOfATrain(t *testing.T) {
 	w.clock.advance(time.Minute)
 	hire := e.Choices[1]
 	cash = w.cash()
+	says := trip().Emergency.Choices[1].ArrivesAt
 	w.ok(w.ChooseForCarrier(ctx, w.ours, id, hire.ID, hire.Price, key(14)))
 	w.ok(w.ChooseForCarrier(ctx, w.ours, id, hire.ID, hire.Price, key(14)))
 	if err := w.ChooseForCarrier(ctx, w.ours, id, "wait", e.Choices[0].Price, key(15)); !errors.Is(err, ErrNoQuestion) {
 		t.Errorf("a second choice: %v", err)
 	}
 	x = trip()
-	if want := p.ArrivesAt + time.Minute.Milliseconds() + hire.Lasts; w.cash() != cash-hire.Price || x.ArrivesAt != want || *x.Emergency.GoesOnAt != w.clock.now().UnixMilli()+hire.Lasts {
+	if want := p.ArrivesAt + time.Minute.Milliseconds() + hire.Lasts; w.cash() != cash-hire.Price || x.ArrivesAt != want || says != want || *x.Emergency.GoesOnAt != w.clock.now().UnixMilli()+hire.Lasts {
 		t.Errorf("it arrives at %d, want %d, and the choice cost %d", x.ArrivesAt, want, cash-w.cash())
 	}
 	for i, part := range x.Parts[1:] {
