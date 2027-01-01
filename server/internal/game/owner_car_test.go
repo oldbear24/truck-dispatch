@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/places"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 	"github.com/oldbear24/truck-dispatch/server/internal/stops"
@@ -16,7 +17,10 @@ import (
 
 // straightRoads is a route planner that only knows straight roads, with 60 km/h. Around one
 // place, there is none.
-type straightRoads struct{ asked *int }
+type straightRoads struct {
+	asked *int
+	via   []routing.LonLat // that a road leads through
+}
 
 var noRoadHere = routing.LonLat{Lon: 13.0, Lat: 50.5}
 
@@ -25,14 +29,19 @@ func (r straightRoads) Route(_ context.Context, from, to routing.LonLat, class s
 	if asTheCrowFlies(to, noRoadHere) < 5_000 || class != routing.Van35 {
 		return routing.Route{}, routing.ErrNoRoute
 	}
-	meters := asTheCrowFlies(from, to)
-	all := time.Duration(meters / 60_000 * float64(time.Hour))
-	route := routing.Route{Meters: int64(meters), Drive: all}
-	const parts = 100
-	for i := range parts + 1 {
-		x := float64(i) / parts
-		route.Points = append(route.Points, routing.Point{LonLat: routing.LonLat{Lon: from.Lon + x*(to.Lon-from.Lon), Lat: from.Lat + x*(to.Lat-from.Lat)}, Drive: time.Duration(x * float64(all))})
+	line := append(append([]routing.LonLat{from}, r.via...), to)
+	route := routing.Route{Points: []routing.Point{{LonLat: from}}}
+	const parts = 50
+	for i, b := range line[1:] {
+		a := line[i]
+		took := time.Duration(asTheCrowFlies(a, b) / 60_000 * float64(time.Hour))
+		for k := range parts {
+			x := float64(k+1) / parts
+			route.Points = append(route.Points, routing.Point{LonLat: routing.LonLat{Lon: a.Lon + x*(b.Lon-a.Lon), Lat: a.Lat + x*(b.Lat-a.Lat)}, Drive: route.Drive + time.Duration(x*float64(took))})
+		}
+		route.Drive += took
 	}
+	route.Meters = int64(route.Drive.Hours() * 60_000)
 	return route, nil
 }
 
@@ -42,7 +51,7 @@ func newCarWorld(t *testing.T) (*world, *int) {
 	w.quiet()
 	w.gift(w.ours, 50_000*sim.Euro)
 	asked := 0
-	w.router = straightRoads{&asked}
+	w.router = straightRoads{asked: &asked}
 	return w, &asked
 }
 
@@ -314,5 +323,119 @@ func TestTheOwnerTakesABreak(t *testing.T) {
 	}
 	if len(rests) != 1 || rests[0].Stop == nil || rests[0].Stop.ID != all[1].ID || rests[0].DriveFrom != list[1].At || w.gameTime(time.Duration(rests[0].EndsAt-rests[0].StartsAt)*time.Millisecond) != 45*time.Minute {
 		t.Errorf("breaks = %+v, want one of 45 minutes at %s", rests, all[1].ID)
+	}
+}
+
+// Where the car has been counts for the company, like a trip of a vehicle: on the road map, for the great roads, on the
+// wall with the postcards and in the album. Driving back on the same road adds nothing.
+func TestTheCarCountsForTheCollections(t *testing.T) {
+	w, asked := newCarWorld(t)
+	ctx := t.Context()
+	w.buysCar(1)
+	home := *w.car().At
+	drives := func(lon, lat float64, k int) {
+		t.Helper()
+		q, err := w.QuoteCar(ctx, w.ours, lon, lat)
+		w.ok(err)
+		if q.Why != nil {
+			t.Fatalf("it cannot go there: %s", *q.Why)
+		}
+		w.ok(w.DriveCar(ctx, w.ours, q.ID, q.Cost.Sum, key(k)))
+		w.clock.advance(time.UnixMilli(q.ArrivesAt).Sub(w.clock.now()))
+		w.events()
+		for range 2_000 { // the first time, that is every road of this world
+			n, err := w.drawSome(ctx)
+			w.ok(err)
+			if n == 0 {
+				return
+			}
+		}
+		t.Fatal("the road map is never ready")
+	}
+	before, err := w.RoadMap(ctx, w.ours)
+	w.ok(err)
+	drives(home.Lon, home.Lat+0.4, 2)
+	first, err := w.RoadMap(ctx, w.ours)
+	w.ok(err)
+	if new := first.Meters - before.Meters; new < 30_000 || new > 60_000 || len(first.Lines) <= len(before.Lines) {
+		t.Errorf("44 km bring %d m to the road map", new)
+	}
+	drives(home.Lon, home.Lat, 3)
+	if back, err := w.RoadMap(ctx, w.ours); err != nil || back.Meters-first.Meters > 3_000 {
+		t.Errorf("the way back brings %d m more, %v", back.Meters-first.Meters, err)
+	}
+
+	// Along a great road, from its one end to the other.
+	var great places.GreatRoad
+	var from, to routing.LonLat
+	for _, r := range places.GreatRoads() {
+		a, b := r.Through[0], r.Through[len(r.Through)-1]
+		from, to = routing.LonLat{Lon: 2*a.Lon - b.Lon, Lat: 2*a.Lat - b.Lat}, routing.LonLat{Lon: 2*b.Lon - a.Lon, Lat: 2*b.Lat - a.Lat}
+		_, err1 := w.carCity(from)
+		_, err2 := w.carCity(to)
+		if err1 == nil && err2 == nil && asTheCrowFlies(from, to) > carThere {
+			great = r
+			break
+		}
+	}
+	if great.ID == "" {
+		t.Fatal("there is no great road in this world")
+	}
+	drives(from.Lon, from.Lat, 4)
+	var via []routing.LonLat
+	for _, p := range great.Through {
+		via = append(via, routing.LonLat{Lon: p.Lon, Lat: p.Lat})
+	}
+	w.router = straightRoads{asked: asked, via: via}
+	drives(to.Lon, to.Lat, 5)
+	w.router = straightRoads{asked: asked}
+	if list, err := w.GreatRoads(ctx, w.ours); err != nil || len(list) != 1 || list[0].ID != great.ID || !list[0].ByCar || list[0].Truck.Name != "Flitzer" {
+		t.Errorf("great roads = %+v, %v", list, err)
+	}
+
+	// A sticker only counts on a ride.
+	if _, err := w.StickFromCar(ctx, w.ours, Stickers[0]); !errors.Is(err, ErrCarStands) {
+		t.Errorf("a sticker while it stands: %v", err)
+	}
+	w.clock.advance(2 * time.Minute)
+	q, err := w.QuoteCar(ctx, w.ours, home.Lon, home.Lat)
+	w.ok(err)
+	w.ok(w.DriveCar(ctx, w.ours, q.ID, q.Cost.Sum, key(6)))
+	w.clock.advance(5 * time.Minute)
+	if isNew, err := w.StickFromCar(ctx, w.ours, Stickers[0]); err != nil || !isNew {
+		t.Errorf("a sticker on a ride: %v, %v", isNew, err)
+	}
+	if list, err := w.Album(ctx, w.ours); err != nil || len(list) != 1 || !list[0].ByCar || list[0].City == "" {
+		t.Errorf("album = %+v, %v", list, err)
+	}
+	w.wantBooksInOrder()
+}
+
+// A beautiful place gives a card, as for a van, but the same one only once.
+func TestTheCarBringsAPostcard(t *testing.T) {
+	w := newWholeWorld(t)
+	ctx := t.Context()
+	w.gift(w.ours, 50_000*sim.Euro)
+	asked := 0
+	w.router = straightRoads{asked: &asked}
+	w.buysCar(1)
+	all, err := w.CarSeen(ctx, w.ours)
+	if err != nil || len(all) == 0 {
+		t.Fatalf("nothing to see: %v", err)
+	}
+	home, s := *w.car().At, all[0]
+	for i, to := range []routing.LonLat{{Lon: s.Lon, Lat: s.Lat}, home.position(), {Lon: s.Lon, Lat: s.Lat}} {
+		q, err := w.QuoteCar(ctx, w.ours, to.Lon, to.Lat)
+		w.ok(err)
+		if want := i == 0; (len(q.Seen) > 0) != want {
+			t.Errorf("trip %d has to see %+v", i, q.Seen)
+		}
+		w.ok(w.DriveCar(ctx, w.ours, q.ID, q.Cost.Sum, key(2+i)))
+		w.clock.advance(time.UnixMilli(q.ArrivesAt).Sub(w.clock.now()))
+		w.events()
+	}
+	cards, err := w.Postcards(ctx, w.ours)
+	if err != nil || len(cards.Cards) == 0 || cards.Cards[0].Driver.Name != "You" || cards.Cards[0].Van.Model != "car_1" || cards.Cards[0].Words == "" {
+		t.Errorf("cards = %+v, %v", cards.Cards, err)
 	}
 }

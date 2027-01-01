@@ -59,3 +59,28 @@ CREATE TABLE car_seen (
     at         timestamptz NOT NULL,
     PRIMARY KEY (company_id, sight)
 );
+
+-- Where the car has been counts like a trip of a vehicle: for the road map, the great roads, the postcards and the album.
+LOCK TABLE trip, route_cache, truck, place, city;
+ALTER TABLE car_trip
+    ADD COLUMN is_on_map   boolean NOT NULL DEFAULT false,
+    ADD COLUMN great_roads int NOT NULL DEFAULT 0;
+CREATE INDEX car_trip_left ON car_trip (id) WHERE state = 'done';
+ALTER TABLE driven_road
+    DROP CONSTRAINT driven_road_pkey,
+    ALTER COLUMN trip_id DROP NOT NULL,
+    ADD COLUMN car_trip_id bigint UNIQUE REFERENCES car_trip,
+    ADD CONSTRAINT driven_road_trip UNIQUE (trip_id),
+    ADD CONSTRAINT driven_road_is_of_one CHECK (num_nonnulls(trip_id, car_trip_id) = 1);
+ALTER TABLE great_road
+    ALTER COLUMN trip_id DROP NOT NULL,
+    ADD COLUMN car_trip_id bigint REFERENCES car_trip,
+    ADD CONSTRAINT great_road_is_of_one CHECK (num_nonnulls(trip_id, car_trip_id) = 1);
+ALTER TABLE postcard
+    ALTER COLUMN trip_id DROP NOT NULL,
+    ADD COLUMN car_trip_id bigint REFERENCES car_trip,
+    ADD CONSTRAINT postcard_is_of_one CHECK (num_nonnulls(trip_id, car_trip_id) = 1);
+ALTER TABLE sticker
+    ALTER COLUMN truck_id DROP NOT NULL,
+    ADD COLUMN car_id bigint REFERENCES owner_car,
+    ADD CONSTRAINT sticker_is_from_one CHECK (num_nonnulls(truck_id, car_id) = 1);

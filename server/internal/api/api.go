@@ -192,11 +192,18 @@ func (s *server) stick(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
 		Sticker string `json:"sticker"`
 		TruckID int64  `json:"truckId"`
+		ByCar   bool   `json:"byCar"` // on a ride with the own small car
 	}
 	if !read(w, r, &in) {
 		return
 	}
-	isNew, err := s.game.Stick(r.Context(), me.Company.ID, in.Sticker, in.TruckID)
+	var isNew bool
+	var err error
+	if in.ByCar {
+		isNew, err = s.game.StickFromCar(r.Context(), me.Company.ID, in.Sticker)
+	} else {
+		isNew, err = s.game.Stick(r.Context(), me.Company.ID, in.Sticker, in.TruckID)
+	}
 	reply(w, r, struct {
 		IsNew bool `json:"isNew"`
 	}{isNew}, err)

@@ -44,6 +44,8 @@ const (
 	carNear  = 1_500   // metres, closer than that the name of a place is enough
 	carThere = 100     // metres, closer than that it is there already
 
+	seenSpecial = "special" // one of the beautiful places for vans
+
 	usedCars     = 3
 	usedCarsStay = 2 // game days
 )
@@ -704,9 +706,49 @@ func (g *Game) endCarTrip(ctx context.Context, tx pgx.Tx, p carArrivesPayload) (
 			if _, err := tx.Exec(ctx, `INSERT INTO car_seen (company_id, sight, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, companyID, s.ID, at); err != nil {
 				return 0, err
 			}
+			// A beautiful place gets its card on the wall, as after the first delivery of a van there.
+			if s.Kind != seenSpecial {
+				continue
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO postcard (company_id, place_id, car_trip_id, at, driver_name, driver_face, model, look, plate)
+				SELECT $1, $2, $3, $4, 'You', 0, model, look, plate FROM owner_car WHERE id = $5 ON CONFLICT DO NOTHING`, companyID, s.ID, p.TripID, at, car); err != nil {
+				return 0, err
+			}
 		}
 	}
+	g.tellRoadMap()
 	return companyID, nil
+}
+
+// StickFromCar puts a sticker into the album that somebody has found on a ride with the small car.
+func (g *Game) StickFromCar(ctx context.Context, companyID int64, sticker string) (isNew bool, err error) {
+	if !slices.Contains(Stickers, sticker) {
+		return false, Invalid("there is no such sticker")
+	}
+	c, err := g.readCar(ctx, g.db, companyID)
+	if err != nil {
+		return false, err
+	}
+	if c.Trip == nil {
+		return false, ErrCarStands
+	}
+	now, here := g.now(), c.Trip.From.position()
+	var points []routing.Point
+	if err := g.db.QueryRow(ctx, `SELECT points FROM route_cache WHERE public_id::text = $1`, c.Trip.Legs[0].RouteID).Scan(&points); err != nil {
+		return false, err
+	}
+	for _, s := range c.Trip.Segments {
+		if s.StartsAt <= now.UnixMilli() && len(points) > 0 {
+			share := min(1, float64(now.UnixMilli()-s.StartsAt)/float64(max(s.EndsAt-s.StartsAt, 1)))
+			here = pointAt(points, ms(s.DriveFrom+int64(share*float64(s.DriveTo-s.DriveFrom))))
+		}
+	}
+	city, err := g.carCity(here)
+	if err != nil {
+		return false, err
+	}
+	tag, err := g.db.Exec(ctx, `INSERT INTO sticker (company_id, sticker, at, city_id, car_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, companyID, sticker, now, city, c.ID)
+	return tag.RowsAffected() > 0, err
 }
 
 // sightings are all that there is to see: the beautiful places that the game has already. A list with castles, lakes
@@ -718,7 +760,7 @@ func (g *Game) sightings() (list []Sighting) {
 		}
 		for _, p := range t.places {
 			if p.Kind == sim.Sight {
-				list = append(list, Sighting{ID: p.ID, Name: p.Name, Kind: "special", Lon: p.Lon, Lat: p.Lat})
+				list = append(list, Sighting{ID: p.ID, Name: p.Name, Kind: seenSpecial, Lon: p.Lon, Lat: p.Lat})
 			}
 		}
 	}
