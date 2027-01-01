@@ -32,6 +32,8 @@ type LineView struct {
 	Wagons []WagonView `json:"wagons"` // own ones, null for planes and boats
 	Lands  []LandView  `json:"lands"`  // own ones at its stops
 
+	Trips map[string]TripTimes `json:"trips"` // from each stop, for an order that goes in two trips
+
 	HiresAtStart bool `json:"hiresAtStart"` // hired trucks left at once with the order that this company took last
 
 	Offers []LineOrderView `json:"offers"`
@@ -308,6 +310,7 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 			if v.Carriers, err = g.carrierViews(ctx, tx, l, companyID); err != nil {
 				return err
 			}
+			v.Trips = g.tripTimes(l, v.Water)
 			if v.Offers, err = g.lineOrderViews(ctx, tx, companyID, `o.line = $1 AND o.state = 'open' AND o.expires_at > $2 AND (o.own_for IS NULL OR o.own_for = $3)`, `o.is_easy DESC, o.id`, l.id, g.now(), companyID); err != nil {
 				return err
 			}
