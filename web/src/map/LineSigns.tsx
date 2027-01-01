@@ -1,9 +1,10 @@
 import type { Map as MapLibre, Marker } from 'maplibre-gl';
 import { useEffect, useMemo, useRef } from 'react';
 import { Icon } from '../Icon';
-import type { Line } from '../lines/api';
+import type { Carrier, Line } from '../lines/api';
 import { signText, wagonsOf, whereIs } from '../lines/carrier';
-import { placeAt, wayOf } from '../lines/way';
+import { flightOf } from '../lines/flight';
+import { placeAt, type Way, wayOf } from '../lines/way';
 import '../lines/lines.css';
 import { landOf, type TrainOnLand } from './land';
 import { Pin } from './Pin';
@@ -21,6 +22,17 @@ interface Props {
   onSelect?: (line: Line['id'], carrier: number) => void;
 }
 
+const icons = { train: 'rail', boat: 'port', plane: 'plane' } as const;
+
+/** Which way it is on now, and how far. A plane can also circle, fly to another airport, or stand there. */
+function spotOf(c: Carrier, line: Line, way: Way, now: number): { way: Way; meters: number; isBack: boolean } {
+  const { meters, isBack } = whereIs(c, line, now);
+  if (line.kind !== 'plane') return { way, meters, isBack };
+  const other = line.alternate;
+  if (other && (c.trip && now >= c.trip.departsAt ? null : c.trip?.from ?? c.stop) === other.id) return { way: wayOf([other.at, [other.at[0] + 0.02, other.at[1]]], 1400), meters: 0, isBack: false };
+  return c.trip && now >= c.trip.departsAt ? flightOf(c.trip.parts, way, isBack, now) : { way, meters, isBack };
+}
+
 /** The lines with own trains, and the trains on them. The server only sends times, so the page moves them. */
 export function LineSigns({ map, isShown, lines, paint, now, tick, onSelect }: Props) {
   const pins = useRef(new Map<string, Marker>());
@@ -33,26 +45,32 @@ export function LineSigns({ map, isShown, lines, paint, now, tick, onSelect }: P
 
   useEffect(() => {
     if (!isShown) return;
-    const onLand = used.flatMap((line) => (line.kind !== 'train' ? [] : line.carriers.map((c): TrainOnLand => ({
-      id: c.id, way: ways.get(line.id)!, head: (later) => whereIs(c, line, now() + later).meters, isBack: whereIs(c, line, now()).isBack, paint, loads: wagonsOf(c, line),
+    const onLand = used.flatMap((line) => (line.kind === 'plane' ? [] : line.carriers.map((c): TrainOnLand => ({
+      id: c.id, kind: line.kind, way: ways.get(line.id)!, head: (later) => whereIs(c, line, now() + later).meters, isBack: whereIs(c, line, now()).isBack, paint, loads: wagonsOf(c, line),
     }))));
     let frame = requestAnimationFrame(function move() {
       frame = requestAnimationFrame(move);
       const t = now();
-      for (const line of used) for (const c of line.carriers) pins.current.get(`${line.id} ${c.id}`)?.setLngLat(placeAt(ways.get(line.id)!, whereIs(c, line, t).meters));
-      landOf(map)?.trains(onLand);
+      const inAir: TrainOnLand[] = [];
+      for (const line of used) for (const c of line.carriers) {
+        const { way, meters, isBack } = spotOf(c, line, ways.get(line.id)!, t);
+        pins.current.get(`${line.id} ${c.id}`)?.setLngLat(placeAt(way, meters));
+        if (line.kind === 'plane') inAir.push({ id: c.id, kind: 'plane', way, head: () => meters, isBack, paint, loads: [] });
+      }
+      landOf(map)?.trains([...onLand, ...inAir]);
     });
     return () => cancelAnimationFrame(frame);
   }, [map, isShown, used, ways, paint, now]);
 
   return used.flatMap((line) => line.carriers.map((c) => {
-    const { meters, isMoving } = whereIs(c, line, tick);
+    const { isMoving } = whereIs(c, line, tick);
+    const spot = spotOf(c, line, ways.get(line.id)!, tick);
     const text = signText(c, line, isMoving);
     const key = `${line.id} ${c.id}`;
     return (
-      <Pin key={key} map={map} at={placeAt(ways.get(line.id)!, meters)} layer={5} onReady={(m) => { if (m) pins.current.set(key, m); else pins.current.delete(key); }}>
+      <Pin key={key} map={map} at={placeAt(spot.way, spot.meters)} layer={5} onReady={(m) => { if (m) pins.current.set(key, m); else pins.current.delete(key); }}>
         <button type="button" className={`carrier-pin${c.trip?.emergency && !c.trip.emergency.goesOnAt ? ' is-trouble' : ''}`} style={{ '--paint': paint } as React.CSSProperties} aria-label={text} title={text} onClick={() => onSelect?.(line.id, c.id)}>
-          <Icon name="rail" /><b>{c.number}</b>
+          <Icon name={icons[line.kind]} /><b>{c.number}</b>
         </button>
       </Pin>
     );

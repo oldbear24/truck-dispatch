@@ -75,19 +75,22 @@ for (const [label, what] of [['Rain', 'rain'], ['Snowfall', 'snowfall']] as cons
 // Other seasons have other trees and fields, so the land is made again.
 for (const s of ['spring', 'summer', 'autumn', 'winter'] as const) add('seasons', s[0]!.toUpperCase() + s.slice(1), () => { const { lng, lat } = map.getCenter(); location.search = `?season=${s}&view=${[lng.toFixed(5), lat.toFixed(5), map.getZoom().toFixed(2), map.getBearing().toFixed(0)].join()}`; }).setAttribute('aria-pressed', String(s === season));
 shine();
-// The first own train, from Prague to Hamburg. ?train=5000 puts it 5 km from the start.
-const start = Number(query.get('train') ?? NaN);
-async function runTrain(from: number): Promise<void> {
-  const { default: line } = await import('./rail.json');
+// The first own train, boat and plane. ?train=5000, ?boat=5000 or ?plane=5000 puts it 5 km from the start, and &still lets it stand there.
+const colours = ['#c9402f', '#2f6fb0', '#e08a2c', '#3f8f5a', '#d9dde0'];
+const own = { train: { file: () => import('./rail.json'), speed: 24, loads: 14 }, boat: { file: () => import('./river.json'), speed: 3.5, loads: 21 }, plane: { file: () => import('./air.json'), speed: 90, loads: 4 } } as const;
+async function run(kind: keyof typeof own, from: number, isStill = false): Promise<void> {
+  const { file, speed, loads } = own[kind];
+  const { default: line } = await file();
   const way = wayOf(line.points as [number, number][], line.meters);
   const began = performance.now();
-  const colours = ['#c9402f', '#2f6fb0', '#e08a2c', '#3f8f5a', '#d9dde0'];
-  const head = (later: number) => Math.min(way.meters, from + (Math.max(0, performance.now() + later - began) / 1000) * 24);
-  land.ownTrains = [{ id: 1, way, head, isBack: false, paint: '#ffb81c', loads: Array.from({ length: 14 }, (_, k) => colours[k % colours.length]!) }];
-  map.jumpTo({ center: placeAt(way, Math.max(from, 240) - 120), zoom: 17 });
+  const head = (later: number) => (isStill ? from : Math.min(way.meters, from + (Math.max(0, performance.now() + later - began) / 1000) * speed));
+  land.ownTrains = [{ id: 1, kind, way, head, isBack: false, paint: '#ffb81c', loads: Array.from({ length: loads }, (_, k) => colours[k % colours.length]!) }];
+  map.jumpTo({ center: placeAt(way, Math.max(from, kind === 'train' ? 240 : 0) - (kind === 'train' ? 120 : 0)), zoom: kind === 'plane' ? 16.4 : 17.2 });
 }
-add('cities', 'Own train', () => void runTrain(0));
-if (!Number.isNaN(start)) void runTrain(start);
+for (const [kind, label] of [['train', 'Own train'], ['boat', 'Own boat'], ['plane', 'Own plane']] as const) {
+  add('cities', label, () => void run(kind, kind === 'boat' ? 4000 : 0));
+  if (query.has(kind)) void run(kind, Number(query.get(kind)), query.has('still'));
+}
 const speeds = ([['Real speed', 1], ['4× as in the game', 4]] as const).map(([label, times]) => {
   const button = add('speeds', label, () => { land.quick = times; for (const b of speeds) b.setAttribute('aria-pressed', String(b === button)); });
   button.setAttribute('aria-pressed', String(times === 1));
