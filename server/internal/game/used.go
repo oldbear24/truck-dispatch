@@ -234,9 +234,9 @@ func (g *Game) ad(ctx context.Context, q querier, companyID, id int64) (Ad, erro
 
 // lockAd keeps an ad as it is until the transaction ends. Many companies can read it at the
 // same time, but only one can buy.
-func (g *Game) lockAd(ctx context.Context, tx pgx.Tx, id int64, lock string) error {
+func (g *Game) lockAd(ctx context.Context, tx pgx.Tx, k adKind, id int64, lock string) error {
 	var isOpen bool
-	err := tx.QueryRow(ctx, `SELECT truck_id IS NULL AND ends_at > $2 FROM used_ad WHERE id = $1 `+lock, id, g.now()).Scan(&isOpen)
+	err := tx.QueryRow(ctx, `SELECT `+k.bought+` IS NULL AND ends_at > $2 FROM `+k.ads+` WHERE id = $1 `+lock, id, g.now()).Scan(&isOpen)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && !isOpen {
 		return ErrAdGone
 	}
@@ -245,44 +245,55 @@ func (g *Game) lockAd(ctx context.Context, tx pgx.Tx, id int64, lock string) err
 
 // CheckAd sends a mechanic, who tells only this company what he finds. Nobody pays twice.
 func (g *Game) CheckAd(ctx context.Context, companyID, id int64, price sim.Money, key string) (Ad, error) {
-	_, err := g.once(ctx, companyID, key, map[string]any{"do": "check", "ad": id, "price": price}, func(tx pgx.Tx) (int64, error) {
-		if err := g.lockAd(ctx, tx, id, "FOR SHARE"); err != nil {
-			return 0, err
-		}
-		if price != sim.CheckPrice {
-			return 0, ErrOtherPrice
-		}
-		tag, err := tx.Exec(ctx, `INSERT INTO used_talk (ad_id, company_id, checked_at) VALUES ($1, $2, $3)
-			ON CONFLICT (ad_id, company_id) DO UPDATE SET checked_at = $3 WHERE used_talk.checked_at IS NULL`, id, companyID, g.now())
-		if err != nil || tag.RowsAffected() == 0 {
-			return 0, err
-		}
-		return 0, g.spend(ctx, tx, companyID, "inspection", nil, entry{"vehicles", -price})
-	})
-	if err != nil {
+	if err := g.check(ctx, truckAds, companyID, id, price, key, map[string]any{"do": "check", "ad": id, "price": price}); err != nil {
 		return Ad{}, err
 	}
 	return g.ad(ctx, g.db, companyID, id)
 }
 
-// Offer says a price to the seller, who answers at once. Nil only begins the talk.
-func (g *Game) Offer(ctx context.Context, companyID, id int64, offer *sim.Money, key string) (Ad, error) {
-	if offer != nil && (*offer <= 0 || *offer%sim.Euro != 0 || *offer > 10_000_000*sim.Euro) {
-		return Ad{}, errOffer
-	}
-	_, err := g.once(ctx, companyID, key, map[string]any{"do": "offer", "ad": id, "offer": offer}, func(tx pgx.Tx) (int64, error) {
-		if err := g.lockAd(ctx, tx, id, "FOR SHARE"); err != nil {
+func (g *Game) check(ctx context.Context, k adKind, companyID, id int64, price sim.Money, key string, request map[string]any) error {
+	_, err := g.once(ctx, companyID, key, request, func(tx pgx.Tx) (int64, error) {
+		if err := g.lockAd(ctx, tx, k, id, "FOR SHARE"); err != nil {
 			return 0, err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO used_talk (ad_id, company_id, price) SELECT id, $2, price FROM used_ad WHERE id = $1
-			ON CONFLICT (ad_id, company_id) DO UPDATE SET price = excluded.price WHERE used_talk.price IS NULL`, id, companyID); err != nil || offer == nil {
+		if price != k.check {
+			return 0, ErrOtherPrice
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO `+k.talks+` (ad_id, company_id, checked_at) VALUES ($1, $2, $3)
+			ON CONFLICT (ad_id, company_id) DO UPDATE SET checked_at = $3 WHERE `+k.talks+`.checked_at IS NULL`, id, companyID, g.now())
+		if err != nil || tag.RowsAffected() == 0 {
+			return 0, err
+		}
+		return 0, g.spend(ctx, tx, companyID, "inspection", nil, entry{k.account, -price})
+	})
+	return err
+}
+
+// Offer says a price to the seller, who answers at once. Nil only begins the talk.
+func (g *Game) Offer(ctx context.Context, companyID, id int64, offer *sim.Money, key string) (Ad, error) {
+	if err := g.haggle(ctx, truckAds, companyID, id, offer, key, map[string]any{"do": "offer", "ad": id, "offer": offer}); err != nil {
+		return Ad{}, err
+	}
+	return g.ad(ctx, g.db, companyID, id)
+}
+
+func (g *Game) haggle(ctx context.Context, k adKind, companyID, id int64, offer *sim.Money, key string, request map[string]any) error {
+	if offer != nil && (*offer <= 0 || *offer%sim.Euro != 0 || *offer > 10_000_000*sim.Euro) {
+		return errOffer
+	}
+	_, err := g.once(ctx, companyID, key, request, func(tx pgx.Tx) (int64, error) {
+		if err := g.lockAd(ctx, tx, k, id, "FOR SHARE"); err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO `+k.talks+` (ad_id, company_id, price) SELECT id, $2, price FROM `+k.ads+` WHERE id = $1
+			ON CONFLICT (ad_id, company_id) DO UPDATE SET price = excluded.price WHERE `+k.talks+`.price IS NULL`, id, companyID); err != nil || offer == nil {
 			return 0, err
 		}
 		var h sim.Haggle
 		var ad, now sim.Money
 		var state string
 		var offers []madeOffer
-		if err := tx.QueryRow(ctx, `SELECT a.secret->'haggle', a.price, t.price, t.state, t.offers FROM used_ad a JOIN used_talk t ON t.ad_id = a.id WHERE a.id = $1 AND t.company_id = $2`, id, companyID).
+		if err := tx.QueryRow(ctx, `SELECT a.secret->'haggle', a.price, t.price, t.state, t.offers FROM `+k.ads+` a JOIN `+k.talks+` t ON t.ad_id = a.id WHERE a.id = $1 AND t.company_id = $2`, id, companyID).
 			Scan(&h, &ad, &now, &state, &offers); err != nil {
 			return 0, err
 		}
@@ -296,13 +307,10 @@ func (g *Game) Offer(ctx context.Context, companyID, id int64, offer *sim.Money,
 		case sim.Ends:
 			state = talkOver
 		}
-		_, err := tx.Exec(ctx, `UPDATE used_talk SET price = $3, state = $4, offers = $5 WHERE ad_id = $1 AND company_id = $2`, id, companyID, int64(price), state, append(offers, madeOffer{*offer, answer, price}))
+		_, err := tx.Exec(ctx, `UPDATE `+k.talks+` SET price = $3, state = $4, offers = $5 WHERE ad_id = $1 AND company_id = $2`, id, companyID, int64(price), state, append(offers, madeOffer{*offer, answer, price}))
 		return 0, err
 	})
-	if err != nil {
-		return Ad{}, err
-	}
-	return g.ad(ctx, g.db, companyID, id)
+	return err
 }
 
 // BuyUsed buys a vehicle from an ad for the price that the seller wants from this company
@@ -313,7 +321,7 @@ func (g *Game) BuyUsed(ctx context.Context, companyID, id int64, price sim.Money
 		return 0, err
 	}
 	truckID, err := g.once(ctx, companyID, key, map[string]any{"do": "buy used", "ad": id, "price": price, "name": name}, func(tx pgx.Tx) (int64, error) {
-		if err := g.lockAd(ctx, tx, id, "FOR UPDATE"); err != nil {
+		if err := g.lockAd(ctx, tx, truckAds, id, "FOR UPDATE"); err != nil {
 			return 0, err
 		}
 		var model, seller, city string

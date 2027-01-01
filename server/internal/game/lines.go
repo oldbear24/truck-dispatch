@@ -161,6 +161,9 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
 		if err := g.goOnWithWaiting(ctx, tx); err != nil {
 			return err
 		}
+		if err := startCarrierAds(ctx, tx, now); err != nil {
+			return err
+		}
 		for _, l := range g.lines {
 			for _, stop := range l.stops {
 				if _, err := tx.Exec(ctx, `INSERT INTO game_event (run_at, kind, payload) SELECT $1, $2, $3::jsonb
@@ -272,7 +275,7 @@ func (g *Game) BuyCarrier(ctx context.Context, companyID int64, lineID, model, s
 		if price != m.Price {
 			return 0, ErrOtherPrice
 		}
-		if id, err = g.receiveCarrier(ctx, tx, companyID, l, m, stop, nil, price); err != nil {
+		if id, err = g.receiveCarrier(ctx, tx, companyID, l, m, stop, nil, price, nil); err != nil {
 			return 0, err
 		}
 		return id, g.spendOn(ctx, tx, companyID, "carrier", about{carrier: &id, what: m.Name}, entry{"lines", -price})

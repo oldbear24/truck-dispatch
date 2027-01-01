@@ -17,6 +17,10 @@ func (s *server) addLines(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/lines", s.signedIn(s.lines))
 	mux.HandleFunc("POST /api/lines/{id}/carriers", s.signedIn(s.buyCarrier))
 	mux.HandleFunc("GET /api/carrier-dealer", s.signedIn(s.carrierDealer))
+	mux.HandleFunc("GET /api/used-carriers", s.signedIn(s.carrierAds))
+	mux.HandleFunc("POST /api/used-carriers/{id}/check", s.signedIn(s.checkCarrierAd))
+	mux.HandleFunc("POST /api/used-carriers/{id}/offer", s.signedIn(s.offerForCarrier))
+	mux.HandleFunc("POST /api/used-carriers/{id}/buy", s.signedIn(s.buyUsedCarrier))
 	mux.HandleFunc("POST /api/carriers", s.signedIn(s.acquireCarrier))
 	mux.HandleFunc("POST /api/carriers/{id}/sell", s.signedIn(s.sellCarrier))
 	mux.HandleFunc("POST /api/carriers/{id}/return", s.signedIn(s.returnCarrier))
@@ -63,6 +67,46 @@ func (s *server) takeLineOrder(w http.ResponseWriter, r *http.Request, me accoun
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
 		reply(w, r, struct{}{}, s.game.TakeLineOrder(r.Context(), me.Company.ID, id, in.Key))
+	}
+}
+
+// carrierAds are those for used trains, planes and boats, the same for everybody.
+func (s *server) carrierAds(w http.ResponseWriter, r *http.Request, me account.Me) {
+	v, err := s.game.CarrierAds(r.Context(), me.Company.ID)
+	reply(w, r, v, err)
+}
+
+func (s *server) checkCarrierAd(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Price sim.Money `json:"price"` // that the player has seen
+		Key   string    `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		v, err := s.game.CheckCarrierAd(r.Context(), me.Company.ID, id, in.Price, in.Key)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) offerForCarrier(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Offer *sim.Money `json:"offer"` // null only begins the talk
+		Key   string     `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		v, err := s.game.OfferForCarrier(r.Context(), me.Company.ID, id, in.Offer, in.Key)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) buyUsedCarrier(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Price sim.Money `json:"price"` // that the seller wants from this company
+		Name  string    `json:"name"`  // can be empty
+		Key   string    `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		id, err := s.game.BuyUsedCarrier(r.Context(), me.Company.ID, id, in.Price, in.Name, in.Key)
+		reply(w, r, created{id}, err)
 	}
 }
 

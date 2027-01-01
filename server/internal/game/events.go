@@ -328,6 +328,8 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			changed, owner, err = g.finishStep(ctx, tx, p)
 		case nextAd:
 			err = g.bringAds(ctx, tx)
+		case nextCarrierAd:
+			err = g.bringCarrierAds(ctx, tx)
 		case nextCheck:
 			err = g.beginNextCheck(ctx, tx)
 		case checkAhead:

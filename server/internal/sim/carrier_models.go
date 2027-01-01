@@ -75,8 +75,11 @@ func wholeTens(m Money) Money { return (m + 5*Euro) / (10 * Euro) * (10 * Euro) 
 // Value is what the dealer pays for one that a company has bought, if all of its parts are as they should
 // be. It loses as much as a truck.
 func (m CarrierModel) Value(paid Money, age time.Duration, meters int64) Money {
-	return Model{firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08}.Value(paid, age, meters)
+	return carrierLoss.Value(paid, age, meters)
 }
+
+// carrierLoss is that of trucks. Only for a used one, the dealer takes off less: he has few of them.
+var carrierLoss = Model{firstLoss: 0.10, yearLoss: 0.06, roadLoss: 0.08, usedLoss: 0.15}
 
 // ToKept is what it costs to bring a part to the condition in which somebody else would have left it.
 func (m Machine) ToKept(p CarrierPart, condition float64) Money {

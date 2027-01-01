@@ -85,8 +85,8 @@ var refusedSigns = []string{"SOS", "PAN", "ASS", "FUK", "FUC", "FCK", "GAY", "NI
 func (g *Game) giveSign(ctx context.Context, tx pgx.Tx, l line, id int64, home string) error {
 	for next := g.usualSigns(l, id, home); ; {
 		sign := next()
-		var isTaken bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM carrier WHERE sign = $1 AND id <> $2)`, sign, id).Scan(&isTaken); err != nil {
+		isTaken, err := g.isSignTaken(ctx, tx, sign, id)
+		if err != nil {
 			return err
 		}
 		if !isTaken {
@@ -279,6 +279,11 @@ func (g *Game) SetCarrierSign(ctx context.Context, companyID, carrierID int64, t
 		if !isGoodSign(sign) {
 			return 0, ErrBadSign
 		}
+		if isTaken, err := g.isSignTaken(ctx, tx, sign, c.ID); err != nil {
+			return 0, err
+		} else if isTaken {
+			return 0, ErrSignTaken
+		}
 		_, err = tx.Exec(ctx, `UPDATE carrier SET sign = $2, is_own_sign = true WHERE id = $1`, c.ID, sign)
 		if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.ConstraintName == "carrier_sign" {
 			return 0, ErrSignTaken
@@ -292,16 +297,17 @@ func (g *Game) SetCarrierSign(ctx context.Context, companyID, carrierID int64, t
 
 // CarrierLife is the diary of a carrier. All of it comes from the trips that are stored anyway.
 type CarrierLife struct {
-	Since     int64     `json:"since"`
-	BoughtFor sim.Money `json:"boughtFor"`
-	Trips     int       `json:"trips"`
-	Meters    int64     `json:"meters"`
-	MovedMs   int64     `json:"movedMs"` // game time
-	Loads     int       `json:"loads"`
-	Tonnes    float64   `json:"tonnes"`
-	Earned    sim.Money `json:"earned"`   // its share of the orders that are paid
-	Expected  sim.Money `json:"expected"` // the same of those that are not
-	Spent     sim.Money `json:"spent"`    // on it, without its own price and without trucks
+	Since     int64       `json:"since"`
+	BoughtFor sim.Money   `json:"boughtFor"`
+	Before    *LifeBefore `json:"before"` // null for one that nobody else had
+	Trips     int         `json:"trips"`
+	Meters    int64       `json:"meters"`
+	MovedMs   int64       `json:"movedMs"` // game time
+	Loads     int         `json:"loads"`
+	Tonnes    float64     `json:"tonnes"`
+	Earned    sim.Money   `json:"earned"`   // its share of the orders that are paid
+	Expected  sim.Money   `json:"expected"` // the same of those that are not
+	Spent     sim.Money   `json:"spent"`    // on it, without its own price and without trucks
 
 	First     *CarrierLifeTrip   `json:"first"`
 	Heaviest  *CarrierLifeTrip   `json:"heaviest"`
@@ -365,6 +371,9 @@ func (g *Game) CarrierLife(ctx context.Context, companyID, carrierID int64) (v C
 		if err := tx.QueryRow(ctx, `SELECT c.price, (SELECT coalesce(-sum(e.amount), 0)::bigint FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.carrier_id = c.id AND m.kind <> 'carrier')
 			FROM carrier c WHERE c.id = $1`, c.ID).Scan(&v.BoughtFor, &v.Spent); err != nil {
 			return err
+		}
+		if c.BeforeMeters > 0 {
+			v.Before = &LifeBefore{c.BeforeMeters, c.BeforeYears}
 		}
 		rows, err := tx.Query(ctx, `SELECT t.id, t.from_stop, t.to_stop, coalesce(t.ends_at, t.to_stop), t.departs_at, t.arrives_at, coalesce(t.meters, 0), coalesce(t.moved_ms, 0), coalesce(t.loads, 0), coalesce(t.freight, 0), x.earned, x.expected,
 				t.cost + (SELECT coalesce(-sum(e.amount), 0)::bigint FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.carrier_id = t.carrier_id AND m.kind = 'line_emergency' AND m.at BETWEEN t.departs_at AND t.arrives_at),

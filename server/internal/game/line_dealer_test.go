@@ -71,6 +71,7 @@ func TestDealerOfTrainsPlanesAndBoats(t *testing.T) {
 	if p.Why != nil || p.Kmh != 260 || p.Weight.Most != 4.4 || p.Fuel.LeastKg > 420 || p.Cost != 780*sim.Euro+p.Energy.Price {
 		t.Errorf("plan = %+v, %+v, %v", p, p.Fuel, p.Why)
 	}
+	w.luck = luckIs(false, 0.5)
 	w.takesOff(id, CarrierOrder{}, 2)
 	if got := w.untilLanding(); *got.Stop != "vienna-airport" {
 		t.Errorf("it lands at %+v", got)

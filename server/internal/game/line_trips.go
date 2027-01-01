@@ -39,9 +39,13 @@ type carrier struct {
 	CareUpTo  sim.Money
 	Price     sim.Money // 0 for a leased one
 	GoesOn    bool      // hired trucks went on by themselves the last time
+
+	BeforeMeters int64 // its life before, 0 for a new one
+	BeforeYears  int
+	Defect       *defect // that the seller has left out, until the first repair
 }
 
-const carrierRow = `c.id, c.company_id, c.line, c.number, c.model, c.stop, c.busy_until, c.name, c.sign, c.is_own_sign, c.home, c.look, c.bought_at, coalesce(c.meters, 0), json_build_object('meters', c.worn_meters, 'meterTonnes', c.worn_meter_tonnes), c.checked_meters, c.washed_meters, c.tank, c.care, c.care_below, c.care_up_to, c.price, c.goes_on`
+const carrierRow = `c.id, c.company_id, c.line, c.number, c.model, c.stop, c.busy_until, c.name, c.sign, c.is_own_sign, c.home, c.look, c.bought_at, coalesce(c.meters, 0), json_build_object('meters', c.worn_meters, 'meterTonnes', c.worn_meter_tonnes), c.checked_meters, c.washed_meters, c.tank, c.care, c.care_below, c.care_up_to, c.price, c.goes_on, c.before_meters, c.before_years, c.defect`
 
 // carrierTrip is one trip of a carrier, with what only the server knows.
 type carrierTrip struct {
