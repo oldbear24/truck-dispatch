@@ -8,6 +8,7 @@ import { tripText } from './CarrierTrip';
 import { doingOf } from './doing';
 import { NextTime } from './NextTime';
 import { comesAt, goesOnAt, hasCome, isInAir } from './phase';
+import { rideFacts } from './rideWords';
 import { modeWhat, ordinal, stayLine, whyItStands } from './stayWords';
 import type { LinePart } from './way';
 
@@ -35,9 +36,15 @@ describe('the phases of a flight', () => {
 
   it('tell when a wait is over, also if the queue moves in between', () => {
     expect(goesOnAt(parts, t0 + 0.5 * min)).toBe(t0 + 3 * min);
-    expect(tripText(line, plane(), t0 + 0.5 * min)).toBe(`Third in line for the take-off. It goes on at ${clock(t0 + 3 * min)}.`);
+    expect(tripText(line, plane(), t0 + 0.5 * min)).toBe(`It takes off at ${clock(t0 + 3 * min)}.`);
     expect(tripText(line, plane(), t0 + 10 * min)).toBeUndefined();
     expect(tripText(line, plane(), t0 + 27 * min)).toMatch(/^It is at Vienna Airport and is being unloaded/);
+  });
+
+  it('are said in the ride, too, and while it flies the distance', () => {
+    const way = (m: number) => rideFacts(plane(), line, t0 + m * min, 4, null).way;
+    expect([-1, 0.5, 5].map(way)).toEqual(['Drives to the runway', `Third in line for the take-off, until ${clock(t0 + 3 * min)}`, 'Climbs, on its way to Vienna Airport']);
+    expect(way(10)).toMatch(/^Stands on its way|^\d+ km to Vienna Airport/);
   });
 
   it('know that a plane in the queue is not in the air, and that it has come before it is unloaded', () => {

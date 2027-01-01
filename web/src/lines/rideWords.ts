@@ -1,6 +1,7 @@
 import { clock, kilometres } from '../format';
 import type { Carrier, Line } from './api';
 import { whereIs } from './carrier';
+import { doesNow, goesOnAt, partNow } from './phase';
 import { stopName } from './words';
 
 /** What one reads while riding along. `kmh` is the speed in real life, and `high` the height of a plane in metres. */
@@ -13,6 +14,13 @@ export function rideFacts(carrier: Carrier, line: Line, now: number, quick: numb
   const ahead = whereIs(carrier, line, now + 1000).meters;
   const kmh = place.isMoving ? Math.round((Math.abs(ahead - place.meters) * 3.6) / Math.max(1, quick)) : 0;
   const high = line.kind === 'plane' && metersHigh !== null && metersHigh > 5 ? `${(Math.round(metersHigh / 50) * 50).toLocaleString('en-GB')} m high` : null;
+  // What it does besides driving or flying, such as "Third in line for the take-off"
+  const does = trip ? doesNow(line, trip, now) : undefined;
+  if (trip && does) {
+    const part = partNow(trip.parts, now);
+    const until = part?.stay || part?.phase === 'anchor' ? goesOnAt(trip.parts, now) : undefined;
+    return { kmh, high, isMoving: place.isMoving, way: until ? `${does}, until ${clock(until)}` : does };
+  }
   if (!trip || now < trip.departsAt) return { kmh, high, isMoving: false, way: `${trip ? `Leaves at ${clock(trip.departsAt)} from` : 'Stands at'} ${stopName(line, trip?.from ?? stop)}` };
   const left = place.isBack ? place.meters : line.meters - place.meters;
   if (!place.isMoving) return { kmh, high, isMoving: false, way: left < 1 ? `At ${stopName(line, trip.to)}` : `Stands on its way to ${stopName(line, trip.to)}` };

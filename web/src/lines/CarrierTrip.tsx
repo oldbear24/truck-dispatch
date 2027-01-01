@@ -8,8 +8,7 @@ import { paintOf, whereIs } from './carrier';
 import './load.css';
 import type { Paint } from './look';
 import { PlanePicture } from './PlanePicture';
-import { goesOnAt, hasCome, isInAir, partNow, phaseText } from './phase';
-import { whyItStands } from './stayWords';
+import { goesOnAt, hasCome, isInAir, partNow } from './phase';
 import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
 import { needs } from './waterWords';
@@ -32,10 +31,11 @@ export function tripText(line: Line, carrier: Carrier, now: number): string | un
   const repairedAt = trip.emergency?.goesOnAt ?? 0;
   const part = partNow(trip.parts, now);
   const until = goesOnAt(trip.parts, now);
-  const why = part?.stay && (phaseText(line.kind, part, { start: '', goal: '', hasLoads: false }) ?? whyItStands(part.stay));
+  // Why it stands is in its head already
+  const waits = (part?.stay || part?.phase === 'anchor') && until ? `${part.phase === 'queue' ? 'It takes off' : 'It goes on'} at ${clock(until)}.` : undefined;
   const words = [
     goal !== trip.to && `It goes to ${stopName(line, goal)}, and not to ${stopName(line, trip.to)}.`,
-    isOpenQuestion(trip.emergency) ? 'It needs your decision.' : why ? `${why}.${part.phase && until ? ` It goes on at ${clock(until)}.` : ''}` : line.kind !== 'plane' && repairedAt > now && !whereIs(carrier, line, now).isMoving && `It stands still until ${clock(repairedAt)}.`,
+    isOpenQuestion(trip.emergency) ? 'It needs your decision.' : waits ? waits : line.kind !== 'plane' && repairedAt > now && !whereIs(carrier, line, now).isMoving && `It stands still until ${clock(repairedAt)}.`,
   ].filter(Boolean);
   return words.length ? words.join(' ') : undefined;
 }

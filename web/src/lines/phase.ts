@@ -1,6 +1,7 @@
-import type { Line } from './api';
-import { ordinal } from './stayWords';
+import type { CarrierTrip, Line } from './api';
+import { ordinal, whyItStands } from './stayWords';
 import type { LinePart } from './way';
+import { stopName } from './words';
 
 // What a carrier does in each part of its trip. An older server says nothing about it, and then only its times count.
 
@@ -20,7 +21,7 @@ export const hasCome = (parts: readonly LinePart[], now: number): boolean => now
 /** Whether a plane is in the air. */
 export function isInAir(parts: readonly LinePart[], now: number): boolean {
   const part = partNow(parts, now);
-  return !!part && !hasCome(parts, now) && !onGround.has(part.phase ?? part.stay?.kind ?? '');
+  return !!part && !hasCome(parts, now) && !onGround.has(part.phase || part.stay?.kind || '');
 }
 
 /** When it goes on from where it stands. The queue for the runway has one part for each step forward. */
@@ -49,4 +50,10 @@ export function phaseText(kind: Line['kind'], part: LinePart | undefined, { star
     case 'anchor': return kind === 'boat' ? 'Lies at anchor for the night' : undefined;
     default: return undefined;
   }
+}
+
+/** The same for a whole trip, with the reason for a wait. These words are everywhere: in the lists, on its page, on the board and in the ride. */
+export function doesNow(line: Line, trip: CarrierTrip, now: number): string | undefined {
+  const part = partNow(trip.parts, now);
+  return phaseText(line.kind, part, { start: stopName(line, trip.from), goal: stopName(line, trip.endsAt ?? trip.to), hasLoads: trip.loads.length > 0 }) ?? (part?.stay ? whyItStands(part.stay) : undefined);
 }
