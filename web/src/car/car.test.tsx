@@ -7,6 +7,7 @@ import { isCarOffer } from './CarDeal';
 import { CarPage, CarRow } from './CarPage';
 import { DrivePanel } from './DrivePanel';
 import { carOnLand } from './onLand';
+import { SeenLink } from './Seen';
 import { breaksOf, breakText, carState, endText, fromAddress, inAddress, jobName, nextOf, sightKinds, toPlace } from './words';
 
 vi.mock('../garage/view/VehicleView', () => ({ VehicleView: () => null }));
@@ -118,5 +119,13 @@ describe('the car for the land in 3D', () => {
     const on = carOnLand(car, roads, now);
     expect([on.at(0), on.at(9999), on.road, on.isDriving, on.car().main]).toEqual([[14.5, 50.1], [14.5, 50.1], [], false, '#c9402f']);
     expect(carOnLand({ ...car, look: { main: '#000000', second: '#000000' } }, roads, now).look).not.toBe(on.look);
+  });
+});
+
+describe('a player without a small car', () => {
+  const sights = (at: number | null) => ({ data: [{ id: 'x', name: 'Trosky', kind: 'castle', lon: 1, lat: 1, at }], error: null, reload: () => {} }) as Parameters<typeof SeenLink>[0]['sights'];
+  it('hears nothing of the sights in the notebook, but keeps what he has seen', () => {
+    expect(renderToStaticMarkup(<SeenLink isOpen={false} sights={sights(null)} />)).toBe('');
+    expect(renderToStaticMarkup(<SeenLink isOpen={false} sights={sights(now)} />)).toContain('1 of 1');
   });
 });

@@ -129,7 +129,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const isDriving = isShown && address.isCar === true && !!ownCar?.car;
   const carGoal = isDriving && !ownCar.car!.trip ? fromAddress(address.to) : undefined;
   const carWay = useCarWay(carGoal && address.to, `${ownCar?.car?.at?.lon},${ownCar?.car?.at?.lat}`);
-  const sightsToSee = useSights();
+  const sightsToSee = useSights(isDriving);
   const [byId, places] = [useContext(Cities), useContext(Places)];
   const panel = useRef<HTMLElement>(null);
   const size = useSize(panel);

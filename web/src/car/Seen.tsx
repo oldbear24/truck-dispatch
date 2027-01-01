@@ -10,15 +10,16 @@ import { useCar } from './useCar';
 import { inAddress, sightKinds } from './words';
 
 /** What there is to see, and when the owner was there. Asked again when the car has done something. */
-export function useSights() {
+export function useSights(isNeeded = true) {
   const own = useCar();
-  return useLoaded(() => (own ? getSeen() : Promise.resolve(null)), own ? `seen ${own.car?.meters ?? 0} ${own.car?.trip?.id ?? 0}` : 'none', true);
+  return useLoaded(() => (own && isNeeded ? getSeen() : Promise.resolve(null)), own && isNeeded ? `seen ${own.car?.meters ?? 0} ${own.car?.trip?.id ?? 0}` : 'none', true);
 }
 type Sights = ReturnType<typeof useSights>;
 
-/** The way to the list, above the cities in the notebook. */
+/** The way to the list, above the cities in the notebook. Who has no car and has never had one hears nothing of it there. */
 export function SeenLink({ isOpen, sights: { data } }: { isOpen: boolean; sights: Sights }) {
-  if (!data) return null;
+  const hasCar = !!useCar()?.car;
+  if (!data || (!hasCar && data.every((s) => s.at === null))) return null;
   return (
     <Link to={{ panel: 'notebook', isSeen: true }} className="price-link" data-choice="seen" aria-current={isOpen || undefined}>
       <Icon name="car" /><b>Seen with your car</b><small>{countText(data.filter((s) => s.at !== null).length, data.length)}</small>
