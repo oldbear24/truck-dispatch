@@ -209,3 +209,6 @@
 .carrier-details .its-look > .plain { margin-right: 0; }
 .fleet-kind { margin: 1rem 0 0.25rem 0.5rem; font: 700 1rem/1.25 var(--plate); color: var(--haze); }
 .fleet-kind:first-child { margin-top: 0; }
+.line-freight .first-trip { display: grid; grid-template-columns: repeat(3, 1fr); }
+.of-lines { margin-top: 0.75rem; }
+.of-lines > summary { cursor: pointer; }
