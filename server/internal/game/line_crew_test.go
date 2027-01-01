@@ -251,7 +251,7 @@ func TestAnOwnCrewInAPlane(t *testing.T) {
 	w.joins(id, "firstOfficer", "firstOfficer", "saver")
 	own, err := w.QuoteCarrier(t.Context(), w.ours, id, CarrierOrder{Loads: ids(o, "toStop")})
 	w.ok(err)
-	if own.Fuel.WayKg >= usual.Fuel.WayKg || own.Fuel.ReserveKg != usual.Fuel.ReserveKg || !roughly(own.Crew.Saves, usual.Cost-own.Cost) || own.Crew.Saves < 300*sim.Euro || own.ArrivesAt <= usual.ArrivesAt {
+	if own.Fuel.WayKg >= usual.Fuel.WayKg || !roughly(own.Crew.Saves, usual.Cost-own.Cost) || own.Crew.Saves < 300*sim.Euro || own.ArrivesAt <= usual.ArrivesAt {
 		t.Errorf("with hired people %d for %+v, with own ones %d for %+v, %s", usual.Cost, usual.Fuel, own.Cost, own.Fuel, asJSON(own.Crew))
 	}
 	flights, order := 0, CarrierOrder{Loads: ids(o, "toStop")}

@@ -13,7 +13,7 @@ func (s *server) addCrew(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/crew/adverts", s.signedIn(s.advertiseCrew))
 	mux.HandleFunc("POST /api/crew/applicants/{id}", s.signedIn(s.hireCrew))
 	mux.HandleFunc("POST /api/crew/read", s.signedIn(s.readCrewMessages))
-	mux.HandleFunc("POST /api/crew/{id}/dismiss", s.signedIn(s.dismissCrew))
+	mux.HandleFunc("POST /api/crew/members/{id}/dismiss", s.signedIn(s.dismissCrew))
 	mux.HandleFunc("POST /api/drivers/{id}/learn", s.signedIn(s.learn))
 	mux.HandleFunc("POST /api/carriers/{id}/crew", s.signedIn(s.setCrew))
 }

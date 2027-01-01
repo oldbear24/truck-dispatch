@@ -69,8 +69,8 @@ func TestACrewByRequests(t *testing.T) {
 	anna.want(200, `"crew":{"seats":[{"seat":"driver1","role":"engineDriver"`, "POST", "/api/carriers/1/quote", fields{"loads": []int64{}, "departsAt": 5})
 	anna.want(200, "{}", "POST", "/api/crew/read", fields{"upTo": 99})
 	anna.want(409, "always stays there", "POST", "/api/drivers/1/learn", fields{"key": numbered(7), "role": "engineDriver", "carrier": 1, "price": 1_500_00})
-	bob.want(404, "not found", "POST", "/api/crew/1/dismiss", fields{"key": numbered(92)})
-	anna.want(200, "{}", "POST", "/api/crew/1/dismiss", fields{"key": numbered(8)})
+	bob.want(404, "not found", "POST", "/api/crew/members/1/dismiss", fields{"key": numbered(92)})
+	anna.want(200, "{}", "POST", "/api/crew/members/1/dismiss", fields{"key": numbered(8)})
 	if v, _ := read(anna); len(v.Members) != 0 {
 		t.Errorf("members = %+v", v.Members)
 	}
