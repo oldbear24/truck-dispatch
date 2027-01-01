@@ -26,8 +26,14 @@ const kinds = { train: 'Train', plane: 'Plane', boat: 'Boat' } as const;
 export const otherName = ({ kind, model, isPlayer, company }: Pick<Movement, 'kind' | 'model' | 'isPlayer' | 'company'>): string =>
   (isPlayer ? `${kinds[kind]} of ${company || 'another company'}` : names[model] ?? kinds[kind]);
 
+/** How it is called on the radio: "Flight 1626", or "Barge 31". The numbers are those of its name on the line. */
+export function callOf(movement: Pick<Movement, 'id' | 'kind' | 'model' | 'isPlayer' | 'company'>): string {
+  const numbers = movement.id.match(/\d+/g) ?? [];
+  const number = movement.kind === 'plane' ? numbers.slice(-2).map((n) => n.padStart(2, '0')).join('') : numbers.at(-1);
+  return movement.isPlayer || !number ? otherName(movement) : `${movement.kind === 'plane' ? 'Flight' : otherName(movement)} ${number}`;
+}
 /** A plane of others is only there near one airport. Those of companies fly from one stop to the other. */
-const airportOf = ({ id }: Pick<Movement, 'id'>, { stops, alternate }: Pick<Line, 'stops' | 'alternate'>) => [...stops, alternate].find((s) => s && id.includes(s.id));
+export const airportOf = ({ id }: Pick<Movement, 'id'>, { stops, alternate }: Pick<Line, 'stops' | 'alternate'>) => [...stops, alternate].find((s) => s && id.includes(s.id));
 const comingDown = new Set(['descent', 'approach', 'landing', 'taxiIn', 'holding', 'landsFirst']);
 /** From where to where. One of both is missing for a plane of others. */
 export function otherWay(movement: Movement, line: Pick<Line, 'stops' | 'alternate'>): { start?: string; goal?: string } {

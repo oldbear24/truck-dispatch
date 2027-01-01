@@ -10,6 +10,9 @@ interface Place {
   /** A way of a plane to the runway or back to its stand, a side track, a track in a terminal, or a place at the side of a river. */
   kind: 'out' | 'in' | 'side' | 'track' | 'wait' | 'anchor' | 'runway' | 'lock' | 'shallow';
   stop?: string;
+  /** Of a runway: its name, such as "06/24", and whether planes normally use it. */
+  name?: string;
+  isUsual?: boolean;
   /** A track at the beginning of its line, and not at its end. */
   isFirst?: boolean;
   /** The metres on the line: where a way begins or ends there, or where it leaves the line and comes back. */
@@ -38,6 +41,8 @@ export const loadGround = (): Promise<void> => (asked ??= import('./places.json'
 }));
 /** Until they are there, everything stays on its line. */
 export const placeOf = (id: string): Place | undefined => places.get(id);
+/** The runways of an airport. Empty until the ground is loaded. */
+export const runwaysOf = (stop: string): Place[] => [...places.values()].filter((p) => p.kind === 'runway' && p.stop === stop);
 /** The way from the first stand of an airport to its runway, which all planes there use. */
 export function wayOutOf(stop: string): Way | null {
   const first = [...places.values()].find((p) => p.kind === 'out' && p.stop === stop && p.points);

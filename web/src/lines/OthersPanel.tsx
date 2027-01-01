@@ -6,7 +6,8 @@ import type { Line } from './api';
 import { leftText, onLine, type Other, otherFacts, otherIn, otherName, otherWay, wayText } from './others';
 import type { Movement } from './traffic';
 import './ride.css';
-import { kindOf } from './words';
+import { useNames } from '../cities';
+import { kindOf, laneOf } from './words';
 
 interface Props {
   /** The lines whose traffic is known. */
@@ -19,7 +20,6 @@ interface Props {
   quick: number;
   now: number;
 }
-const icons = { train: 'rail', plane: 'plane', boat: 'port' } as const;
 
 /** Beside the map: one of the others, or all of them, so that one also finds them without a mouse. */
 export function OthersPanel({ lines, traffic, other, isGone, quick, now }: Props) {
@@ -35,7 +35,7 @@ export function OthersPanel({ lines, traffic, other, isGone, quick, now }: Props
           <>
             {isGone && <p className="hint" role="status">This one has arrived, or is not on its way yet. Choose another one.</p>}
             <p className="hint">Tap a grey point on the map, or choose here. You can ride along with all of them.</p>
-            {lines.map((line) => <OnLine key={line.id} line={line} all={onLine(traffic.get(line.id), now)} quick={quick} now={now} />)}
+            {lines.map((line) => <OnLine key={line.id} isOpen={lines.length === 1} line={line} all={onLine(traffic.get(line.id), now)} quick={quick} now={now} />)}
           </>
         )}
       </div>
@@ -61,22 +61,24 @@ function About({ line, movement, quick, now }: Other & { quick: number; now: num
   );
 }
 
-function OnLine({ line, all, quick, now }: { line: Line; all: readonly Movement[]; quick: number; now: number }) {
+function OnLine({ line, all, quick, now, isOpen }: { line: Line; all: readonly Movement[]; quick: number; now: number; isOpen: boolean }) {
+  const names = useNames();
   const { icon, name } = kindOf[line.kind];
   return (
-    <section>
-      <h3><Icon name={icon} />{name}s, {line.stops[0].name} to {line.stops[1].name}</h3>
+    <details open={isOpen}>
+      <summary><Icon name={icon} /><b>{name}s</b> {laneOf(line, names)} <small>{all.length}</small></summary>
       {all.length === 0 ? <p className="hint">Nobody else is there now.</p> : (
         <ul>
-          {all.map((m) => (
-            <li key={m.id}>
-              <Link to={{ panel: 'map', other: otherIn(line.id, m.id) }} data-choice={`other-${m.id}`}>
-                <Icon name={icons[line.kind]} /><b>{otherName(m)}</b><span>{otherFacts(m, line, now, quick, null).does}</span>
-              </Link>
-            </li>
-          ))}
+          {all.map((m) => {
+            const { does, arrivesAt } = otherFacts(m, line, now, quick, null);
+            return (
+              <li key={m.id}>
+                <Link to={{ panel: 'map', other: otherIn(line.id, m.id) }} data-choice={`other-${otherIn(line.id, m.id)}`}><b>{otherName(m)}</b><span>{does}{arrivesAt && `, there at ${clock(arrivesAt)}`}</span></Link>
+              </li>
+            );
+          })}
         </ul>
       )}
-    </section>
+    </details>
   );
 }

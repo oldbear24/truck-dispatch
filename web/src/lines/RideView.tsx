@@ -5,6 +5,8 @@ import { landOf } from '../map/land';
 import { firstSeat, limits, type Seat } from '../map3d/seat';
 import type { Line } from './api';
 import { hornOf, mixOf, RideSound } from './rideSound';
+import type { OnAir } from './radio';
+import { RideRadio, useRadio } from './RideRadio';
 import type { RideFacts } from './rideWords';
 import { read, write } from '../storage';
 import { placeAt, type Way } from './way';
@@ -24,6 +26,8 @@ interface Props {
   fastest: number;
   /** A horn bought for it. */
   isDeep?: boolean;
+  /** What its trip says for the radio. Null while it has none. */
+  radio: OnAir | null;
   now: () => number;
   /** The same once a second. */
   tick: number;
@@ -39,7 +43,8 @@ const follows = 1500;
 const mostPatience = 7000;
 
 /** Goes along beside a train, plane or boat, in the land of the 3D map. One turns around it with the mouse or a finger, and zooms with the wheel. Who rides says what is ridden, see CarrierRide and OtherRide. */
-export function RideView({ map, id, kind, model, name, spotAt, facts, fastest, isDeep = false, now, tick, onClose, children }: Props) {
+export function RideView({ map, id, kind, model, name, spotAt, facts, fastest, isDeep = false, radio, now, tick, onClose, children }: Props) {
+  const [hasRadio, toggleRadio] = useRadio();
   const [seat, setSeat] = useState<Seat>(() => firstSeat(id, kind, model));
   /** How much of the land is there. At 1 it stays so, because what is still missing later comes by itself. */
   const [ready, setReady] = useState(0);
@@ -136,6 +141,7 @@ export function RideView({ map, id, kind, model, name, spotAt, facts, fastest, i
       onPointerDown={(e) => { if ((e.target as Element).closest('button')) return; if (hasSound) wake(); held.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); e.currentTarget.setPointerCapture(e.pointerId); }}
       onPointerMove={onMove} onPointerUp={drop} onPointerCancel={drop} onDoubleClick={() => setSeat((s) => ({ ...s, turn: 0, tilt: 0, zoom: 1 }))}>
       {!isThere && <div className="carrier-ride-wait" role="status"><p>Preparing the ride</p><progress value={ready} aria-hidden="true" /></div>}
+      {isThere && hasRadio && radio && <RideRadio on={radio} now={tick} />}
       {isThere && children}
       <div className="carrier-ride-bar">
         <div>
@@ -147,6 +153,7 @@ export function RideView({ map, id, kind, model, name, spotAt, facts, fastest, i
         <div className="carrier-ride-buttons">
           {horn.length > 0 && <button type="button" className="plain" onClick={blow}>Horn</button>}
           <button type="button" className="plain" aria-pressed={hasSound} onClick={toggleSound}>{hasSound ? 'Sound off' : 'Sound on'}</button>
+          <button type="button" className="plain" aria-pressed={hasRadio} onClick={toggleRadio}>{hasRadio ? 'Radio off' : 'Radio on'}</button>
           <button type="button" className="plain" aria-pressed={isInside} onClick={() => setSeat((s) => ({ ...s, place: isInside ? 'outside' : 'inside', turn: 0, tilt: 0 }))}>{isInside ? 'From outside' : 'From inside'}</button>
           <button type="button" className="tool" aria-label="Leave" title="Leave (Escape)" onClick={onClose}><Icon name="close" /></button>
         </div>

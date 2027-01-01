@@ -45,6 +45,8 @@ const withOthers: Record<string, string> = {
 export const modeWhat = (kind: Kind, id: string, hasTraffic: boolean): string => (hasTraffic && kind === 'train' && withOthers[id]) || modeText(kind, id).what;
 
 const counted = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'] as const;
+/** In the middle of a sentence: "two", or "12". */
+export const ordinalNumber = (n: number): string => ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);
 export const ordinal = (n: number): string => counted[n - 1] ?? `Number ${n}`;
 
 export interface Stay { kind: string; where: string; /** Whom it waits for. */ by?: { kind: string; isPlayer: boolean; landsFirst?: boolean } | null; /** In a queue, how many are before it. */ before?: number }

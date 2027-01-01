@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import { clock } from '../format';
 import { lookOfOther } from '../map3d/others';
 import { heightAt } from './flight';
-import { type Other, otherFacts, otherIn, otherName } from './others';
+import { airportOf, callOf, type Other, otherFacts, otherIn, otherName, otherWay } from './others';
+import type { OnAir } from './radio';
 import { RideView } from './RideView';
 import { isThere, spotOfOther } from './traffic';
 import { kindOf } from './words';
@@ -35,8 +36,12 @@ export function OtherRide({ map, other, quick, now, tick, next, onNext, onClose 
   const name = otherName(movement);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (isOver) button.current?.focus({ preventScroll: true }); }, [isOver]);
+  const { start, goal } = otherWay(movement, line);
+  const [first, end] = movement.isBack ? [line.stops[1], line.stops[0]] : line.stops;
+  const airport = line.kind === 'plane' && !movement.isPlayer ? airportOf(movement, line)?.id : undefined;
+  const radio: OnAir = { kind: line.kind, me: callOf(movement), parts: movement.parts, start, goal, from: airport ?? first.id, to: airport ?? end.id, hasFreight: movement.model !== 'passenger', seed: movement.id };
   return (
-    <RideView map={map} id={otherIn(line.id, movement.id)} kind={line.kind} model={lookOfOther(line.kind, movement.model, movement.look).model!} name={name} spotAt={spotAt} now={now} tick={tick} onClose={onClose}
+    <RideView map={map} id={otherIn(line.id, movement.id)} kind={line.kind} model={lookOfOther(line.kind, movement.model, movement.look).model!} name={name} spotAt={spotAt} radio={radio} now={now} tick={tick} onClose={onClose}
       facts={{ ...facts, way: `${does}${arrivesAt ? `, there at ${clock(arrivesAt)}` : ''}` }} fastest={fastest[line.kind]}>
       {isOver && (
         <section className="ride-over" role="status">
