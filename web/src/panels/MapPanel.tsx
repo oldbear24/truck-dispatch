@@ -289,7 +289,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
               <RadioSigns map={map} list={warnings} selected={heard} now={tick} onSelect={(id) => (id === address.radio ? leave() : go({ panel: 'map', radio: id }))} onClose={() => leave()} />
               <ServiceSigns map={map} isShown={isShown && !isRide} service={service} companyId={companyId} everybody={trucks} roads={roads} call={call} truck={helper} speed={speed} now={now} tick={tick}
                 onCall={(id) => (id === address.call ? leave() : go({ panel: 'map', call: id }))} onTruck={(id) => (id === address.service ? leave() : go({ panel: 'map', service: id }))} onClose={() => leave()} />
-              {lines && <LineSigns map={map} isShown={isShown && !isRide} lines={lines.lines} paint={paint} now={now} tick={tick} onSelect={(line) => go({ panel: 'lines', line })} />}
+              {lines && <LineSigns map={map} isShown={isShown && !isRide} lines={lines.lines} paint={paint} now={now} tick={tick} onSelect={(line, carrier) => go({ panel: 'lines', line, carrier })} />}
               <Traffic map={map} isShown={isShown && !isRide} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? helpRoad} selected={truck?.id ?? null}
                 isFollowing={followed !== null && followed === truck?.id} free={free} now={now} tick={tick} onSelect={select}
                 card={truck && !isRide && (

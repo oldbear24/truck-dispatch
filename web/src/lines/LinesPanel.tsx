@@ -11,6 +11,7 @@ import { BoatPlan } from './BoatPlan';
 import { Broken } from './Broken';
 import { BuyCarrier } from './BuyCarrier';
 import { CarrierCard } from './CarrierCard';
+import { CarrierPage } from './CarrierPage';
 import { FirstTrip } from './FirstTrip';
 import { FlightPlan } from './FlightPlan';
 import './lines.css';
@@ -25,8 +26,9 @@ interface Props { address: Address; lines: Lines; fleet: Truck[]; balance: numbe
 /** The own trains, later also planes and boats: what the company does between two stops. */
 export function LinesPanel({ address, lines, fleet, balance, paint, now }: Props) {
   const line = lines.lines.find((l) => l.id === address.line) ?? lines.lines[0];
-  // Only a train that stands at a stop can be loaded. Everything else is on the page of the line.
-  const carrier = line?.carriers.find((c) => c.id === address.carrier && c.trip === null);
+  const chosen = line?.carriers.find((c) => c.id === address.carrier);
+  // Only a train that stands at a stop can be loaded. Otherwise, its own page says what it does.
+  const carrier = address.isLoad && chosen?.trip === null ? chosen : undefined;
   const onPlanned = () => { void reloadLines(); leave({ panel: 'lines', line: line?.id }); };
   return (
     <section className="panel lines-panel" aria-label={linesName(lines.lines)} data-panel="lines" tabIndex={-1}>
@@ -34,14 +36,15 @@ export function LinesPanel({ address, lines, fleet, balance, paint, now }: Props
         {questions(lines.lines).map((q) => <Broken key={`${q.carrier.id}-${q.emergency.at}`} {...q} now={now} />)}
         {line && carrier && (
           <div className="load-page" tabIndex={-1}>
-            <Link to={{ panel: 'lines', line: line.id }} className="quiet with-icon"><Icon name="back" />Back to the line</Link>
+            <Link to={{ panel: 'lines', line: line.id, carrier: carrier.id }} className="quiet with-icon"><Icon name="back" />{kindOf[line.kind].name} {carrier.number}</Link>
             {line.kind === 'plane'
               ? <FlightPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />
               : line.kind === 'boat' ? <BoatPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />
               : <LoadTrain key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />}
           </div>
         )}
-        {line && !carrier && <LinePage lines={lines.lines} line={line} fleet={fleet} balance={balance} paint={paint} now={now} />}
+        {line && !carrier && chosen && <CarrierPage key={chosen.id} line={line} carrier={chosen} paint={paint} now={now} />}
+        {line && !chosen && <LinePage lines={lines.lines} line={line} fleet={fleet} balance={balance} paint={paint} now={now} />}
       </div>
     </section>
   );

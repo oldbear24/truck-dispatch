@@ -13,7 +13,7 @@ import { needs } from './waterWords';
 import { endedText, isOpenQuestion, kindOf, stopName } from './words';
 
 /** One train: where it is, what it carries, and the next thing to do with it. */
-export function CarrierCard({ line, carrier, paint, now, hasOrders, onOrders }: { line: Line; carrier: Carrier; paint: string; now: number; /** The company has taken some that are not finished. */ hasOrders: boolean; /** Shows the open orders. */ onOrders: () => void }) {
+export function CarrierCard({ line, carrier, paint, now, isOnPage = false, hasOrders, onOrders }: { line: Line; carrier: Carrier; paint: string; now: number; /** The page is about this one, so its name stands above. */ isOnPage?: boolean; /** The company has taken some that are not finished. */ hasOrders: boolean; /** Shows the open orders. */ onOrders: () => void }) {
   const { run, isBusy, failure } = useDecision(`line-cancel-${carrier.id}`);
   const { name, low } = kindOf[line.kind];
   const { trip } = carrier;
@@ -23,7 +23,7 @@ export function CarrierCard({ line, carrier, paint, now, hasOrders, onOrders }: 
   const coming = wagons.filter((w) => w.isComing).length;
   const { meters, isMoving, isBack } = whereIs(carrier, line, now);
   const isPlane = line.kind === 'plane';
-  const plan = { to: { panel: 'lines', line: line.id, carrier: carrier.id }, 'data-choice': `carrier-${carrier.id}` } as const;
+  const plan = { to: { panel: 'lines', line: line.id, carrier: carrier.id, isLoad: true }, 'data-choice': `load-${carrier.id}` } as const;
   const isAlternate = carrier.stop !== null && carrier.stop === line.alternate?.id;
   const piles = isAlternate ? line.stops.flatMap((s) => strandedAt(line, carrier.stop!, s.id)) : carrier.stop ? pilesAt(line, carrier.stop) : [];
   const ready = countBy(piles, 0);
@@ -45,7 +45,7 @@ export function CarrierCard({ line, carrier, paint, now, hasOrders, onOrders }: 
     <li className="line-card carrier-card">
       <div className="carrier-head">
         <div>
-          <h3>{name} {carrier.number}</h3>
+          {!isOnPage && <h3><Link to={{ panel: 'lines', line: line.id, carrier: carrier.id }} data-choice={`carrier-${carrier.id}`}>{name} {carrier.number}</Link></h3>}
           {!trip && <p>Stands at {stopName(line, carrier.stop)}. {carrier.last?.why && `${endedText(carrier.last, line)} `}{store}{more}.{isBusyUntil && ` It is being repaired until ${clock(isBusyUntil)}.`}</p>}
           {trip && !isAway && <p>Leaves {stopName(line, trip.from)} at <b>{clock(trip.departsAt)}</b>, in {duration(trip.departsAt - now)}, with {load}. It is at {stopName(line, trip.to)} at {clock(trip.arrivesAt)}.{coming > 0 && ` ${coming} of the loads ${coming === 1 ? 'is' : 'are'} still on ${coming === 1 ? 'its' : 'their'} way to the ${low}.`}</p>}
           {trip && isUnloading && <p>Is at {stopName(line, goal)} and is being unloaded. You can load it again from <b>{clock(trip.arrivesAt)}</b>.</p>}

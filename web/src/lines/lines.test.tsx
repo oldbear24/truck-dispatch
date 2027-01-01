@@ -20,7 +20,7 @@ const line = (more: Partial<Line> = {}): Line => ({
 });
 const carrier = (trip: Partial<CarrierTrip> | null, stop: string | null = trip ? null : 'a'): Carrier => ({ id: 3, number: 1, model: 'm', stop, trip: trip && { id: 9, from: 'a', to: 'b', state: 'underway', departsAt: now - 10 * min, arrivesAt: now + 20 * min, loads: [11, 12], tonnes: 68, cost: 224_000, emergency: null, parts: [{ startsAt: now - 10 * min, endsAt: now + 10 * min, fromMeters: 0, toMeters: 695_000 }], ...trip } });
 const page = (l: Line | Lines, { balance = 20_000_000, open }: { balance?: number; open?: number } = {}) => renderToStaticMarkup(
-  <LinesPanel address={{ panel: 'lines', carrier: open }} lines={'lines' in l ? l : { lines: [l] }} fleet={[] as Truck[]} balance={balance} paint="#0f0" now={now} />).replace(/<svg.*?<\/svg>/gs, '');
+  <LinesPanel address={{ panel: 'lines', carrier: open, isLoad: open !== undefined || undefined }} lines={'lines' in l ? l : { lines: [l] }} fleet={[] as Truck[]} balance={balance} paint="#0f0" now={now} />).replace(/<svg.*?<\/svg>/gs, '');
 
 describe('the page of a line', () => {
   it('begins with a locomotive, and only for somebody who can pay it', () => {
@@ -86,6 +86,21 @@ describe('the page of a line', () => {
 
   it('shows what an order has paid', () => {
     expect(page(line({ orders: [order(1, 'delivered', { state: 'done', paid: 355_000, penalty: 89_000 })] }))).toMatch(/1 finished order.*€3,550.*€890 less because it was late/s);
+  });
+});
+
+describe('the own page of a train', () => {
+  const own = (l: Line) => renderToStaticMarkup(<LinesPanel address={{ panel: 'lines', carrier: 3 }} lines={{ lines: [l] }} fleet={[]} balance={1} paint="#0f0" now={now} />).replace(/<svg.*?<\/svg>/gs, '');
+
+  it('tells what it carries and what it can do, and leads to loading', () => {
+    const html = own(line({ carriers: [carrier({ loads: [11, 12] })], orders: [order(1, 'onCarrier'), order(2, 'inStore')] }));
+    for (const text of ['Train 1 <small>Locomotive', 'Paper, 2 loads of 16 t', '60 to 90 km/h', '20 wagons', 'Back to the line']) expect(html).toContain(text);
+    expect(html).not.toContain('Your orders');
+    expect(own(line({ carriers: [carrier(null)], orders: [order(1, 'inStore')] }))).toContain('href="/lines/rail/3/load"');
+  });
+
+  it('opens from the page of the line', () => {
+    expect(page(line({ carriers: [carrier(null)] }))).toContain('href="/lines/rail/3"');
   });
 });
 
