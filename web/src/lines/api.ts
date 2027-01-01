@@ -1,3 +1,4 @@
+import type { Land } from './landApi';
 import { request, type TrailerKind } from '../api';
 import type { CrewQuote, SeatOf, SeatOnTrip } from './crewApi';
 import type { CarrierLook } from '../garage';
@@ -33,6 +34,8 @@ export interface OwnWagons {
 export interface WagonsOnTrip { kind: WagonKind; own: number; rented: number; saves: number }
 export interface Line {
   id: 'rail' | 'air' | 'river';
+  /** Own land beside its stops. Missing on an older server. */
+  lands?: Land[];
   /** All kinds of wagons. Null for planes and boats, and missing on an older server. */
   wagons?: OwnWagons[] | null;
   kind: 'train' | 'plane' | 'boat';
@@ -62,7 +65,7 @@ export interface Line {
 }
 export interface LineStop { id: string; place: string; city: string; name: string; at: LngLat }
 export interface CarrierModel { id: string; name: string; price: number; maxLoads: number; maxTonnes: number; emptyTonnes: number; fastKmh: number; slowKmh: number; /** Only for a plane. `emptyTonnes` above is 0 then. */ air?: { emptyTonnes: number; tankKg: number; kgPerMinute: number } | null; /** Only for a boat: how deep it lies when it is empty, and what each centimetre more carries. */ water?: { emptyCm: number; tonnesPerCm: number } | null }
-export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; /** The way on the ground where a plane stands, see ground.ts: at the beginning of one that leads out, or at the end of one that leads in. */ stand?: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null; /** How the trip before has ended. */ last?: LastTrip | null; /** What the player calls it. Null as long as it has only its number. Missing on an older server, like all that follows. */ name?: string | null; /** Its registration, such as "299 204" or "OK-NVT". */ sign?: string; isOwnSign?: boolean; /** The stop where it was bought. */ home?: string; look?: LineLook; /** What is in it belongs to it. Null for a locomotive, and missing on an older server, like all that follows. */ tank?: { amount: number; size: number } | null; /** The condition of each part, from 100 to 0. */ parts?: Record<string, number>; /** From 0 to 100. */ dirt?: number; /** Parts that wait for the player, the worst first, and 'check'. */ due?: string[]; /** Who sits in it. Missing on an older server, like what follows. */ crew?: SeatOf[]; /** What selling pays now. Null for a leased one. */ value?: number | null; lease?: CarrierLease | null; /** What is still to pay, if half of it was paid at first. Missing on an older server. */ debt?: CarrierDebt | null }
+export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; /** The way on the ground where a plane stands, see ground.ts: at the beginning of one that leads out, or at the end of one that leads in. */ stand?: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null; /** In the own works, and not on the track or on the apron. */ inWorks?: boolean; /** How the trip before has ended. */ last?: LastTrip | null; /** What the player calls it. Null as long as it has only its number. Missing on an older server, like all that follows. */ name?: string | null; /** Its registration, such as "299 204" or "OK-NVT". */ sign?: string; isOwnSign?: boolean; /** The stop where it was bought. */ home?: string; look?: LineLook; /** What is in it belongs to it. Null for a locomotive, and missing on an older server, like all that follows. */ tank?: { amount: number; size: number } | null; /** The condition of each part, from 100 to 0. */ parts?: Record<string, number>; /** From 0 to 100. */ dirt?: number; /** Parts that wait for the player, the worst first, and 'check'. */ due?: string[]; /** Who sits in it. Missing on an older server, like what follows. */ crew?: SeatOf[]; /** What selling pays now. Null for a leased one. */ value?: number | null; lease?: CarrierLease | null; /** What is still to pay, if half of it was paid at first. Missing on an older server. */ debt?: CarrierDebt | null }
 /** As for a truck. `back` is what of the deposit comes back today. */
 /** What is still to pay. Nobody ever takes the carrier away for it. */
 export interface CarrierDebt {
@@ -104,6 +107,8 @@ export interface CarrierTrip {
   crew?: SeatOnTrip[];
   /** Hired trucks bring its loads on as soon as it is there. */
   goOn?: boolean;
+  /** As in the quote. */
+  ownCrane?: { from: boolean; to: boolean };
   /** Which wagons go along. Missing for a trip from before. */
   wagons?: WagonsOnTrip[] | null;
   fuelKg?: number | null;
@@ -189,6 +194,8 @@ export interface Emergency {
 export interface Hire { price: number; meters: number; lasts: number }
 export interface LineOrder {
   id: number;
+  /** From the own goods shed, so nobody else sees it. */
+  isOwn?: boolean;
   /** That each load needs on a train. Null for planes and boats, and missing on an older server. */
   wagon?: WagonKind | null;
   /** That an own truck needs for the first and the last kilometres. Hired ones always bring the right one. Null for vans. */
@@ -261,6 +268,8 @@ export type LineQuality = 'original' | 'cheap';
 export interface CarrierPart { part: string; percent: number; kmLeft: number; quality: LineQuality; does: 'energy' | 'slower' | 'weight' | 'stop' | 'fire'; /** How long the work takes. */ lasts: number; /** What a new one costs, and how far it goes. */ original: number; cheap: number; cheapKm: number; km: number }
 /** How a train, a plane or a boat is, and who looks after it. */
 export interface LineCare {
+  /** The own works where it stands. The prices and times here are the lower ones already. Missing on an older server. */
+  works?: { stop: string; partsPercentOff: number; percentLess: number } | null;
   way: 'rules' | 'self';
   /** The rule: new parts below this condition, for at most so much money at a time. */
   below: number;
@@ -294,6 +303,8 @@ export async function getLines(): Promise<Lines | null> {
 
 /** What a trip would be like. Asking changes nothing. */
 export interface LineQuote {
+  /** Whether it is loaded and unloaded at an own crane. Missing on an older server. */
+  ownCrane?: { from: boolean; to: boolean };
   /** Null for planes and boats, and missing on an older server. */
   wagons?: WagonsOnTrip[] | null;
   /** What the trip leaves, below 0 for a loss. `wear` is in it already. With `moreLoads` like these it would lose nothing, and null means that they do not fit, or that it earns something anyway. Null without a load, and missing on an older server. */

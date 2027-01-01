@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { Address } from '../address';
 import { dressYard, type Yard } from '../api';
 import { Failed } from '../Failed';
 import { money } from '../format';
@@ -11,8 +12,12 @@ import { type DecorSlot, decorSlots, type YardLook } from '../yard/decor/catalog
 import { itemOf, itemsFor, lookOf, priceOf, put, sameLook, slotsIn, spare, toBuy } from '../yard/decor/rules';
 import './yards.css';
 
+/** What gets another look: a yard, or the land beside a terminal, an airport or a port. */
+export interface Dressed extends Pick<Yard, 'size' | 'isHome' | 'look' | 'owned'> { key: string; /** Its page. */ home: Address; /** Above the title. */ title: string; slots?: DecorSlot[]; dress: (look: YardLook, price: number, key: string) => Promise<unknown> }
+export const dressedYard = (yard: Yard): Dressed => ({ ...yard, key: `yard-look-${yard.id}`, home: { panel: 'home', ...(!yard.isHome && { yard: yard.id }) }, title: 'Your yard', dress: (...wish) => dressYard(yard.id, ...wish) });
+
 interface Props {
-  yard: Yard;
+  yard: Dressed;
   /** What the player has tried so far, or how the yard is. */
   look: YardLook;
   onLook: (look: YardLook) => void;
@@ -23,7 +28,7 @@ interface Props {
 
 /** The yard gets another look. Everything can be tried for free, and stands in the picture at once. */
 export function DecorPanel({ yard, look, onLook, slot, balance, onDone }: Props) {
-  const { run, isBusy, failure, clear } = useDecision(`yard-look-${yard.id}`);
+  const { run, isBusy, failure, clear } = useDecision(yard.key);
   const isChanged = !sameLook(look, yard.look);
   const price = priceOf(look, yard.owned);
   const lacks = missing(price, balance);
@@ -36,21 +41,21 @@ export function DecorPanel({ yard, look, onLook, slot, balance, onDone }: Props)
   };
   const pay = async () => {
     if (!isChanged || lacks > 0 || balance === null) return;
-    if (await run({ look, price }, (key) => dressYard(yard.id, look, price, key)) !== undefined) onDone();
+    if (await run({ look, price }, (key) => yard.dress(look, price, key)) !== undefined) onDone();
   };
   const all = lookOf(look, yard.size, yard.isHome);
-  const at = { panel: 'home', isDecor: true, ...(!yard.isHome && { yard: yard.id }) } as const;
+  const at = { ...yard.home, isDecor: true };
   return (
     <section className="card details plot-panel" tabIndex={-1} aria-label="Decorate the yard">
       <header>
-        <p>{slot ? <Link to={at} className="quiet with-icon"><Icon name="back" />All places</Link> : 'Your yard'}</p>
+        <p>{slot ? <Link to={at} className="quiet with-icon"><Icon name="back" />All places</Link> : yard.title}</p>
         <h2>{slot ? decorSlots[slot].name : 'Decorate'}</h2>
-        <button type="button" className="quiet" onClick={() => leave({ panel: 'home', ...(!yard.isHome && { yard: yard.id }) })}><Icon name="close" /><span className="sr-only">Close</span></button>
+        <button type="button" className="quiet" onClick={() => leave(yard.home)}><Icon name="close" /><span className="sr-only">Close</span></button>
       </header>
       <div ref={body} className="plot-body" inert={isBusy}>
         {!slot && (
           <ul className="decor-slots">
-            {slotsIn(yard.size, yard.isHome).map((s) => (
+            {(yard.slots ?? slotsIn(yard.size, yard.isHome)).map((s) => (
               <li key={s}>
                 <Link to={{ ...at, slot: s }} data-choice={`slot-${s}`}><span>{decorSlots[s].name}</span><b className={all[s] ? undefined : 'is-empty'}>{all[s] ? itemOf(all[s])!.name : 'Empty'}</b></Link>
               </li>

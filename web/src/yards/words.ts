@@ -80,4 +80,4 @@ export function plotLine({ kind, level, site }: Spot<string>, nameOf = (k: strin
 }
 
 /** Such as "The workshop is ready". */
-export const newsText = (n: YardNews): string => (n.what === 'land' ? `Your yard is larger now: ${sizeNames[n.size].toLowerCase()}` : `The ${buildingNames[n.kind].toLowerCase()} is ready${n.level > 1 ? `, level ${n.level}` : ''}`);
+export const newsText = (n: YardNews): string => (n.what === 'land' ? (n.place ? `Your land at ${n.place} is larger now` : `Your yard is larger now: ${sizeNames[n.size].toLowerCase()}`) : `The ${n.name.toLowerCase()} is ready${n.level > 1 ? `, level ${n.level}` : ''}`);

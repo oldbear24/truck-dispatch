@@ -22,6 +22,7 @@ import { BusyHours } from './BusyHours';
 import { hasTraffic, leavesAt, seen } from './busy';
 import { LossNote } from './LossNote';
 import { NextTime } from './NextTime';
+import { CraneNote } from './CraneNote';
 import { WayPart } from './WayPart';
 import { lowName } from './words';
 
@@ -147,6 +148,8 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
 
       <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice}
         onFill={() => setChoice(fill(piles, { maxLoads: model.maxLoads, maxTonnes: (lifts - kg) / 1000, emptyTonnes: 0 }, closesAt))} />
+
+      <CraneNote line={line} from={carrier.stop} own={quote?.ownCrane} />
 
       <WayPart line={line} quote={quote} onMode={setMode} />
 

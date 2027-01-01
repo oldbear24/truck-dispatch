@@ -19,6 +19,7 @@ import { BusyHours } from './BusyHours';
 import { hasTraffic, leavesAt, seen } from './busy';
 import { LossNote } from './LossNote';
 import { NextTime } from './NextTime';
+import { CraneNote } from './CraneNote';
 import { WayPart } from './WayPart';
 import { becauseText, changeText, lastToLeave, levelName, mostOn, needs, riverTexts, sureText } from './waterWords';
 import { lowName } from './words';
@@ -115,6 +116,8 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
       </div>
 
       <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice} onFill={() => fillTo(most)} />
+
+      <CraneNote line={line} from={carrier.stop} own={quote?.ownCrane} />
 
       <WayPart line={line} quote={quote} onMode={setMode} />
 

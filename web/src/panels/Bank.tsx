@@ -50,7 +50,7 @@ export function whatText({ kind, what }: Pick<Transaction, 'kind' | 'what'>): st
 }
 
 /** What a line is about. Money that comes back has another name than what was paid. */
-export function lineName(transaction: Pick<Transaction, 'kind' | 'amount' | 'trailer' | 'yard'> & Partial<Pick<Transaction, 'line' | 'what' | 'parts'>>): string {
+export function lineName(transaction: Pick<Transaction, 'kind' | 'amount' | 'trailer' | 'yard'> & Partial<Pick<Transaction, 'line' | 'what' | 'parts' | 'land'>>): string {
   const { kind, amount, trailer, yard } = transaction;
   const line = lineOf(transaction);
   const own = line && lineKinds[line][kind];
@@ -59,6 +59,9 @@ export function lineName(transaction: Pick<Transaction, 'kind' | 'amount' | 'tra
   if (kind === 'barn' && transaction.parts?.lines) return 'Great find';
   if (kind === 'sale' && / wagons?$/.test(transaction.what ?? '')) return 'Wagons sold';
   if (kind === 'deposit' && amount > 0) return 'Lease deposit back';
+  if (transaction.land && kind === 'land') return amount > 0 ? 'Money back for land' : 'Land for your trains, planes and boats';
+  if (transaction.land && kind === 'building' && amount <= 0) return 'Building on your land';
+  if (transaction.land && kind === 'decoration') return 'Decoration of your land';
   if (amount > 0 && kind === 'land') return 'Money back for a yard';
   if (amount > 0 && kind === 'building') return 'Money back for a building';
   if (amount > 0 && kind === 'repair') return 'Money back for new parts';
@@ -106,7 +109,7 @@ function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: bool
       {t.from && t.to && <span className="lane">{laneText(names, { from: t.from, to: t.to })}</span>}
       {t.vehicle && <span className="lane">{t.vehicle}</span>}
       {t.trailer && <span className="lane">{trailerName[t.trailer]}</span>}
-      {(t.yard || t.what) && <span className="lane">{[whatText(t), t.yard && names.city(t.yard)].filter(Boolean).join(', ')}</span>}
+      {(t.yard || t.land || t.what) && <span className="lane">{[whatText(t), t.land, t.yard && names.city(t.yard)].filter(Boolean).join(', ')}</span>}
       {t.reason && <span className="lane">Reason: {t.reason}</span>}
       {t.kind === 'trip_costs' && (
         <ul>{costLines(t.parts).map((c) => <li key={c.name}>{c.name} {exactMoney(-c.cents)}</li>)}</ul>

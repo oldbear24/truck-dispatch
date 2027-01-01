@@ -7,6 +7,7 @@ import '../shop/shop.css';
 import type { Carrier, Line } from './api';
 import { Broken } from './Broken';
 import { prepareLand } from '../map/land';
+import { landBuilding } from './landWords';
 import { wagonKindsOf, wagonsOf, whereIs } from './carrier';
 import { CareShort, TankPart } from './CareShort';
 import { CarrierOwnership } from './CarrierOwnership';
@@ -70,7 +71,7 @@ export function CarrierDetails({ line, carrier, company, balance, now, onSay }: 
         </header>
         {isOpenQuestion(trip?.emergency) && <Broken line={line} carrier={carrier} emergency={trip!.emergency!} now={now} />}
         {!trip && carrier.last?.why && <p className="hint">{endedText(carrier.last, line)}</p>}
-        {isBusy && <p className="hint">It is being repaired until {clock(carrier.busyUntil!)}.</p>}
+        {isBusy && <p className="hint">It is being repaired{carrier.inWorks && ` in your own ${landBuilding(line.kind, 'works').toLowerCase()}`} until {clock(carrier.busyUntil!)}.</p>}
         {(next || canGo) && !isOpenQuestion(trip?.emergency) && (
           <div className="buttons next-step">
             {next && <Link to={next.to} className="action" data-choice={next.to.isLoad ? `load-${carrier.id}` : undefined}>{next.text}</Link>}

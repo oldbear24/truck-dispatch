@@ -12,6 +12,7 @@ import { giveOrderBack, type Hire, hireTrucks, type Line, type LineLoad, type Li
 import { paintOf } from './carrier';
 import { useTrailers } from '../trailers/trailers';
 import { isStranded } from './store';
+import { officeText } from './landWords';
 import { reloadLines } from './useLines';
 import { trailerNeed } from './wagonWords';
 import { bringerOf, countsOf, goodsOf, kindOf, lastAt, stageName, stages, stopName } from './words';
@@ -21,6 +22,9 @@ export function usePlaceText() {
   const [place, cityOf, city] = [usePlaceName(), useCityOfPlace(), useCityName()];
   return (id: string) => { const at = cityOf(id); return [shortPlaceName(place(id) ?? 'a customer'), at && city(at)].filter(Boolean).join(', '); };
 }
+
+/** It comes from the own goods shed, as loads come from the own warehouse. */
+export const OnlyYours = () => <span className="needs is-own"><Icon name="warehouse" />Only yours</span>;
 
 /** An order that anybody can take. One that was just taken stays in its place, so that nothing moves below the mouse. */
 export function Offer({ order, isTaken, now, onTake }: { order: LineOrder; isTaken: boolean; now: number; onTake: () => void }) {
@@ -32,6 +36,7 @@ export function Offer({ order, isTaken, now, onTake }: { order: LineOrder; isTak
       <i className="box" style={{ background: paintOf(order.cargo) }} />
       <div>
         <b>{goodsOf(order)}</b>
+        {order.isOwn && <OnlyYours />}
         <span>{placeText(order.fromPlace)} to {placeText(order.toPlace)}</span>
         <span>{isTaken ? 'It is in the list of your orders now.' : `${duration(order.dueMs)} to deliver it. Open for ${duration(order.expiresAt - now)}`}</span>
         <Failed failure={failure} />
@@ -53,7 +58,7 @@ export function OrderCard({ line, order, fleet, now }: { line: Line; order: Line
     <li className="line-card order-card">
       <div className="order-head">
         <i className="box" style={{ background: paintOf(order.cargo) }} />
-        <div><b>{goodsOf(order)}</b><span>{placeText(order.fromPlace)} to {placeText(order.toPlace)}</span></div>
+        <div><b>{goodsOf(order)}</b>{order.isOwn && <OnlyYours />}<span>{placeText(order.fromPlace)} to {placeText(order.toPlace)}</span></div>
         <div className="order-pay"><strong>{money(order.pay)}</strong>{order.dueAt !== null && <span className={isLate ? 'is-bad' : undefined}>{isLate && <Icon name="warning" />}{isLate ? `Late since ${clock(order.dueAt)}` : `Deliver all by ${clock(order.dueAt)}`}</span>}</div>
       </div>
       <ol className="load-stages">
@@ -88,6 +93,7 @@ function Trucks({ line, order, loads, hire, goal, at, fleet }: { line: Line; ord
   const isNear = from !== null && visibleCities(fleet.filter((t) => t.type === type)).has(from);
   // Seen before the click, and not only when the truck is refused
   const need = trailerNeed(order, fleet, trailers, isNear ? from : null, cityName);
+  const less = at ? undefined : officeText(line, isFirst ? order.from : order.to);
   const send = async (n: number) => {
     if (isBusy) return;
     const ids = loads.slice(0, n).map((l) => l.id);
@@ -97,7 +103,7 @@ function Trucks({ line, order, loads, hire, goal, at, fleet }: { line: Line; ord
   };
   return (
     <div className="need-trucks">
-      <p>{at && `The ${kindOf[line.kind].low} has landed at ${at.name}. `}{plural(loads.length, 'load')} {loads.length === 1 ? 'has' : 'have'} to go {at && 'from there '}to {goal}. A hired {type} takes one load and needs {duration(hire.lasts)}.</p>
+      <p>{at && `The ${kindOf[line.kind].low} has landed at ${at.name}. `}{plural(loads.length, 'load')} {loads.length === 1 ? 'has' : 'have'} to go {at && 'from there '}to {goal}. A hired {type} takes one load and needs {duration(hire.lasts)}.{less && ` It costs ${less}.`}</p>
       <div className="buttons">
         <button type="button" className="action" aria-disabled={isBusy} onClick={() => send(loads.length)}>{isBusy ? 'One moment…' : `Hire ${plural(loads.length, type)} for ${money(hire.price * loads.length)}`}</button>
         {loads.length > 1 && <button type="button" className="plain" aria-disabled={isBusy} onClick={() => send(1)}>Only one, {money(hire.price)}</button>}

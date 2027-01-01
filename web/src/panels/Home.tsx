@@ -44,15 +44,15 @@ import { vehicleOfTrailer } from '../trailers/look';
 import { titleOf } from '../trailers/words';
 import { TruckSign, VehicleName } from '../TruckSign';
 import type { Free } from '../yard/framing';
-import type { PlotView } from '../yard/plots';
+import type { BuildingLevel, PlotView } from '../yard/plots';
 import { YardView } from '../yard/YardView';
 import { type DecorSlot, decorSlots, type YardLook } from '../yard/decor/catalogue';
 import { slotsIn } from '../yard/decor/rules';
 import type { Company } from '../yard/models/decor';
-import { DecorPanel } from '../yards/DecorPanel';
+import { DecorPanel, dressedYard } from '../yards/DecorPanel';
 import { LandPanel } from '../yards/LandPanel';
 import { PlotPanel } from '../yards/PlotPanel';
-import type { YardNews } from '../yards/useYardNews';
+import type { YardKey, YardNews } from '../yards/useYardNews';
 import { VisitPanel } from '../yards/VisitPanel';
 import { growthOf, viewOf } from '../yards/words';
 import { CallCard } from '../service/CallCard';
@@ -64,6 +64,12 @@ import { TripLine } from './Trips';
 import type { Lines } from '../lines/api';
 import { CarrierRow } from '../lines/CarrierRow';
 import { doingOf } from '../lines/doing';
+import { dressedLand, LandCard } from '../lines/LandCard';
+import { LandPicture } from '../lines/LandPicture';
+import { LandPlot } from '../lines/LandPlot';
+import { landHome, landSlots, type OwnLand, ownLands } from '../lines/landWords';
+import { firstLook } from '../lines/look';
+import { nameOf } from '../lines/words';
 import { Trouble } from './Trouble';
 
 interface CardsProps {
@@ -94,7 +100,9 @@ interface CardsProps {
   service: Service;
   yards: Yard[] | null;
   yardNews: YardNews[];
-  onSeen: (yard: number) => void;
+  onSeen: (yard: YardKey) => void;
+  /** The own land beside a terminal, an airport or a port that is in the picture, instead of the yard. */
+  own?: OwnLand | null;
 }
 
 interface Props extends Omit<CardsProps, 'yard' | 'yardCount'> {
@@ -135,10 +143,14 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const yard = yards?.find((y) => y.id === last.current.yard) ?? yards?.find((y) => y.isHome) ?? null;
   const guest = useVisit(isShown ? visit : undefined, last.current.yard);
   const visited = visit === undefined ? null : guest.yard;
-  const city = visited?.city ?? yard?.city ?? homeCity;
+  const lands = useMemo(() => ownLands(cards.lines?.lines), [cards.lines]);
+  const own = visit === undefined ? lands.find((o) => o.stop.id === last.current.stop) ?? null : null;
+  const openSpot = (!isDecor && own?.land.places.find((p) => p.place === last.current.spot)) || null;
+  const [trySpot, setTrySpot] = useState<{ kind: string; level: BuildingLevel; site: null } | null>(null);
+  const city = visited?.city ?? own?.stop.city ?? yard?.city ?? homeCity;
   const outside = useMemo(() => ({ season, ...regionOf(almanac, city)?.today }), [season, almanac, city]);
 
-  const own = useTrailers();
+  const trailersHere = useTrailers();
   // The picture changes only with what one sees, and not with every answer of the server.
   const inBarn = JSON.stringify(visit === undefined && yard ? finds.list?.flatMap((f) => (f.state === 'here' && f.truckId === null && f.yard === yard.id ? [{ id: f.id, name: f.known?.name ?? 'Something under a blanket', vehicle: findVehicle(f) }] : [])) ?? [] : []);
   const fromBarn = useMemo(() => (JSON.parse(inBarn) as { id: number; name: string; vehicle: Vehicle }[]).map(({ id, name, vehicle }) => ({ id: inYard(id), number: inYard(id), kind: 'truck' as const, name, short: '?', isHome: true, vehicle, trailer: null })), [inBarn]);
@@ -152,7 +164,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
     // A server from before trailers says nothing, and then the yard chooses one.
     return { id: t.id, number: t.number, kind: t.type, name: t.name, isHome: t.cityId === city, vehicle, ...(feasts.has(t.id) && { feast: t.badge!.km }), ...(t.trailer !== undefined && { trailer: t.trailer && { ...trailerLike(t.trailer, vehicle), ...(t.trailerPlate && { plate: t.trailerPlate }) } }) };
   }), ...fromBarn], [shown, visit, city, feasts, fromBarn]);
-  const trailers = useMemo(() => (visit === undefined ? own?.filter((t) => t.cityId === city).map((t) => ({ id: t.id, number: t.number, name: titleOf(t), vehicle: vehicleOfTrailer(t, fleet) })) : undefined), [own, fleet, city, visit]);
+  const trailers = useMemo(() => (visit === undefined ? trailersHere?.filter((t) => t.cityId === city).map((t) => ({ id: t.id, number: t.number, name: titleOf(t), vehicle: vehicleOfTrailer(t, fleet) })) : undefined), [trailersHere, fleet, city, visit]);
 
   const open = (visit === undefined && !isDecor && !isLand && yard?.plots.find((p) => p.plot === openPlot)) || null;
   const [preview, setPreview] = useState<PlotView | null>(null);
@@ -163,7 +175,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const plots = useMemo((): PlotView[] => (JSON.parse(views) as PlotView[]).map(({ kind, level, site, helpers, plates, guests }) => ({ kind, level, site, ...(helpers && { helpers, plates }), ...(guests && { guests }) })), [views]);
 
   /** What the player tries for the looks of each yard. It outlives the panel, so that nobody loses it. */
-  const [drafts, setDrafts] = useState<ReadonlyMap<number, YardLook>>(new Map());
+  const [drafts, setDrafts] = useState<ReadonlyMap<YardKey, YardLook>>(new Map());
   const draft = (yard && drafts.get(yard.id)) ?? yard?.look;
   const look = visit !== undefined ? visited?.look : isDecor ? draft : yard?.look;
   const paint = shown.find((t) => t.companyId === (visit ?? me.company.id) && t.type === 'truck');
@@ -174,13 +186,14 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
     return { name: visit === undefined ? fleet[0]?.companyName ?? me.company.name : guest.name ?? '', colours: [main, second] };
   }, [paint, fleet[0]?.companyName, visit, guest.name]);
 
+  const landDraft = own && (drafts.get(`land-${own.land.id}`) ?? own.land.look);
   const at = { panel: 'home', ...(yard && !yard.isHome && { yard: yard.id }) } as const;
   const news = visit === undefined && yard ? yardNews.find((n) => n.yard === yard.id && n.what === 'building') : undefined;
-  const tabs = visit === undefined && yards && yards.length > 1;
+  const tabs = visit === undefined && yards && yards.length + lands.length > 1;
   return (
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
-      <YardView gameTime={gameTime} trucks={trucks} trailers={trailers} free={free} isPaused={!isShown} dogAway={shown.filter((t) => t.hasDog && (visit === undefined || t.companyId === visit)).map((t) => t.name || 'a vehicle')[0] ?? null} isUnknown={visit === undefined ? balance === null : !visited} outside={outside} isChristmas={almanac?.isChristmas}
-        yard={visited?.size ?? yard?.size} plots={plots} openPlot={open && open.plot - 1} growth={visit !== undefined ? visited?.growth : yard && growthOf(yard, now)} party={news?.what === 'building' ? news.plot - 1 : null}
+      <YardView gameTime={gameTime} trucks={trucks} trailers={trailers} free={free} isPaused={!isShown || own !== null} dogAway={shown.filter((t) => t.hasDog && (visit === undefined || t.companyId === visit)).map((t) => t.name || 'a vehicle')[0] ?? null} isUnknown={visit === undefined ? balance === null : !visited} outside={outside} isChristmas={almanac?.isChristmas}
+        yard={visited?.size ?? yard?.size} plots={plots} openPlot={open && open.plot - 1} growth={visit !== undefined ? visited?.growth : yard && growthOf(yard, now)} party={news?.what === 'building' ? Number(news.plot) - 1 : null}
         look={look} company={company} isHome={visited?.isHome ?? yard?.isHome} openSlot={isDecor && slot && slot in decorSlots ? (slot as DecorSlot) : null}
         {...(visit === undefined && {
           onSelectTrailer: (trailer: number) => go({ panel: 'trucks', trailer }), 
@@ -188,18 +201,27 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
           onSelectPlot: (i: number) => go({ ...at, ...(open?.plot !== i + 1 && { plot: i + 1 }) }),
           ...(isDecor && { onSelectSlot: (s: DecorSlot) => go({ ...at, isDecor: true, slot: s }) }),
         })} />
+      {own && isShown && (
+        <LandPicture kind={own.line.kind} size={own.land.size} gameTime={gameTime} outside={outside} free={free} colours={company.colours} openSpot={openSpot?.place ?? null}
+          spots={own.land.places.map((p) => ({ place: p.place, ...(trySpot && p === openSpot ? trySpot : { kind: p.kind, level: p.level, site: viewOf({ ...p, plot: 0, kind: null }, now).site }) }))}
+          standing={own.line.carriers.filter((c) => c.stop === own.stop.id).map((c) => { const look = firstLook(own.line, c, { name: company.name, main: company.colours[0], second: company.colours[1] }); return { id: c.id, name: nameOf(own.line.kind, c), main: look.main, second: look.second, isInside: c.inWorks === true }; })}
+          onSelect={(spot) => go({ ...landHome(own.stop.id), ...(openSpot?.place !== spot && { spot }) })} onCarrier={(carrier) => go({ panel: 'trucks', line: own.line.id, carrier })} />
+      )}
       <Activity mode={isShown ? 'visible' : 'hidden'}>
         {tabs && (
-          <nav className="yard-tabs" aria-label="Your yards">
-            {yards.map((y) => <Link key={y.id} to={{ panel: 'home', ...(!y.isHome && { yard: y.id }), ...(isDecor && { isDecor }) }} aria-current={y === yard ? 'page' : undefined}>{cityName(y.city)}{yardNews.some((n) => n.yard === y.id) && <i className="dot" title="News" />}</Link>)}
+          <nav className="yard-tabs" aria-label={lands.length ? 'Your yards and land' : 'Your yards'}>
+            {yards.map((y) => <Link key={y.id} to={{ panel: 'home', ...(!y.isHome && { yard: y.id }), ...(isDecor && { isDecor }) }} aria-current={y === yard && !own ? 'page' : undefined}>{cityName(y.city)}{yardNews.some((n) => n.yard === y.id) && <i className="dot" title="News" />}</Link>)}
+            {lands.map((o) => <Link key={o.stop.id} to={{ ...landHome(o.stop.id), ...(isDecor && { isDecor }) }} aria-current={o === own ? 'page' : undefined}>{o.stop.name}{yardNews.some((n) => n.yard === `land-${o.land.id}`) && <i className="dot" title="News" />}</Link>)}
           </nav>
         )}
         <div ref={column} className="cards">
           {visit !== undefined ? <Visited guest={guest} vehicles={everybody.filter((t) => t.companyId === visit && t.cityId === city && !t.isShown)} />
-            : isLand && yards ? <LandPanel yards={yards} notes={notes} balance={balance} speed={speed} now={now} />
-            : isDecor && yard ? <DecorPanel key={yard.id} yard={yard} look={draft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(yard.id, next))} slot={slot && slotsIn(yard.size, yard.isHome).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(at)} />
+            : isLand && yards ? <LandPanel yards={yards} lines={cards.lines?.lines} notes={notes} balance={balance} speed={speed} now={now} />
+            : isDecor && own ? <DecorPanel key={`land-${own.land.id}`} yard={dressedLand(own)} look={landDraft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(`land-${own.land.id}`, next))} slot={slot && landSlots(own.land.size).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(landHome(own.stop.id))} />
+            : own && openSpot ? <LandPlot own={own} place={openSpot} balance={balance} speed={speed} now={now} onPreview={setTrySpot} />
+            : isDecor && yard ? <DecorPanel key={yard.id} yard={dressedYard(yard)} look={draft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(yard.id, next))} slot={slot && slotsIn(yard.size, yard.isHome).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(at)} />
             : yard && open ? <PlotPanel yard={yard} plot={open} balance={balance} speed={speed} now={now} onPreview={setPreview} service={cards.service} everybody={everybody} companyId={me.company.id} />
-            : <Cards {...cards} finds={finds} yards={yards} yard={yard} yardCount={yards?.length ?? 0} onSeen={onSeen} />}
+            : <Cards {...cards} own={own} finds={finds} yards={yards} yard={yard} yardCount={yards?.length ?? 0} onSeen={onSeen} />}
         </div>
       </Activity>
     </section>
@@ -227,7 +249,7 @@ function Visited({ guest: { name, yards, yard, error, reload, setChosen }, vehic
 const latest = 5;
 
 /** What the vehicles do and what they need, and what happened lately. Each line leads to its panel. */
-function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, lines = null, finds, market, balance, now, homeCity, almanac, seasonNumber, yards, yard, yardCount, yardNews, onSeen, service }: CardsProps) {
+function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, lines = null, finds, market, balance, now, homeCity, almanac, seasonNumber, yards, yard, yardCount, yardNews, onSeen, service, own: land = null }: CardsProps) {
   const own = lines?.lines.flatMap((line) => line.carriers.map((carrier) => ({ line, carrier, rank: doingOf(line, carrier, now).rank }))) ?? [];
   const fleet = onlyDriving(all);
   const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
@@ -256,7 +278,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, lines
       {open && <Sheet letter={open} training={step?.kind === 'training' ? step.load : undefined} onClose={closeLetter} />}
       <MailCard list={mail} now={now} />
       {yards && <CallCard service={service} yards={yards} now={now} />}
-      <YardNewsCard news={yardNews.filter((n) => n.yard === yard?.id)} onSeen={onSeen} />
+      <YardNewsCard news={yardNews.filter((n) => n.yard === (land ? `land-${land.land.id}` : yard?.id))} onSeen={onSeen} />
       <BadgeCard fleet={fleet} now={now} />
       {[...finds.list ?? [], ...finds.carriers].map((f) => <BarnCard key={keyOf(f)} find={f} now={now} />)}
       {step && <FirstStepCard step={step} first={letters.find((l) => l.id === firstLetter)} onOpen={openLetter} />}
@@ -295,7 +317,8 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, lines
           {own.filter((c) => c.rank > 0).map((c) => <CarrierRow key={`c${c.carrier.id}`} line={c.line} carrier={c.carrier} now={now} />)}
         </ul>
       </section>
-      {yard && !step && <YardCard yard={yard} count={yardCount} trucks={fleet.filter((t) => t.type === 'truck').length} balance={balance} now={now} />}
+      {land && !step && <LandCard own={land} now={now} />}
+      {yard && !land && !step && <YardCard yard={yard} count={yardCount} trucks={fleet.filter((t) => t.type === 'truck').length} balance={balance} now={now} />}
       {!step && <GoalsCard trigger={balance} />}
       <section className="card">
         <h2>Lately</h2>

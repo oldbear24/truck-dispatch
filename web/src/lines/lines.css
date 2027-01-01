@@ -236,3 +236,4 @@
 .trailer-need.is-missing { color: var(--drought); }
 .order-way small { display: block; color: var(--haze); font-size: 0.9375rem; }
 .deal .stepper { justify-content: start; }
+.own-works { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; align-items: start; max-width: none; }

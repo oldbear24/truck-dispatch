@@ -1,0 +1,115 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { formatAddress, parseAddress } from '../address';
+import type { LevelTerms } from '../api';
+import { lineName } from '../panels/Bank';
+import { BooksPart } from '../yards/Books';
+import { newsOf, remember } from '../yards/useYardNews';
+import { newsText, offersFor } from '../yards/words';
+import type { Line } from './api';
+import { CraneNote } from './CraneNote';
+import type { Land, LandPlace } from './landApi';
+import { LandCard } from './LandCard';
+import { freeStops, NewLineLand } from './LandPart';
+import { InWorks, Saved } from './LandPlot';
+import { craneText, grownOf, landBuilding, landFacts, landGround, landSlots, officeText, ownLands, spotName, worksAt } from './landWords';
+
+const place = (name: string, kind: string | null = null, more: Partial<LandPlace> = {}): LandPlace => ({ place: name, kind, level: kind ? 1 : 0, site: null, back: kind ? [{ amount: 100, until: null }] : null, ...more });
+const land = (more: Partial<Land> = {}): Land => ({ id: 3, stop: 'a', size: 'small', growsSince: null, growsUntil: null, isAsleep: false, look: {}, owned: {}, tank: null, books: { earns: 90_000, costs: 24_000, nextAt: 0 }, back: [{ amount: 1_600_000, until: null }], places: [place('crane'), place('works'), place('1'), place('2'), place('3')], ...more });
+const line = (more: Partial<Line> = {}) => ({ id: 'rail', kind: 'train', energy: { unit: 'kWh' }, stops: [{ id: 'a', name: 'East terminal', city: 'prague' }, { id: 'b', name: 'West terminal', city: 'hamburg' }], carriers: [{ id: 1, number: 1, stop: 'a' }], orders: [], lands: [], ...more }) as unknown as Line;
+const terms = (does: Record<string, number>): LevelTerms => ({ price: 3_200_000, hours: 16, costs: 24_000, does });
+const ownOf = (l: Land, more: Partial<Line> = {}) => ownLands([line({ lands: [l], ...more })])[0]!;
+
+describe('the land of a line', () => {
+  it('has an address beside the yards', () => {
+    for (const url of ['/?stop=prague-airport', '/?stop=prague-airport&spot=crane', '/?stop=prague-airport&spot=2', '/?stop=prague-airport&decor', '/?decor=tree-1&stop=prague-airport']) {
+      const at = parseAddress(url);
+      expect(at).toMatchObject({ panel: 'home', stop: 'prague-airport' });
+      expect(parseAddress(formatAddress(at))).toEqual(at);
+    }
+    // A visit to another company is never the own land.
+    expect(parseAddress('/?visit=3&stop=prague-airport')).toEqual({ panel: 'home', visit: 3 });
+  });
+
+  it('calls its buildings as their line does', () => {
+    expect(['train', 'plane', 'boat'].map((k) => landBuilding(k as Line['kind'], 'works'))).toEqual(['Locomotive works', 'Hangar', 'Slipway']);
+    expect([landBuilding('train', 'new'), spotName('boat', 'crane'), spotName('boat', '2')]).toEqual(['Building', 'Place for the quay crane', 'Plot 2']);
+  });
+
+  it('says what a level does with the numbers of the server, and leaves out the rest', () => {
+    expect(landFacts(line(), 'crane', terms({ percentLess: 25, earns: 90_000 }), 7)).toEqual(['Loading and unloading take 25% less time', 'A track only for you, so no wait for a free one', 'Brings about €900 every 7 game days']);
+    expect(landFacts(line(), 'works', terms({ partsPercentOff: 35, percentLess: 70, carriers: 2, saves: 99_000 }), 7)).toEqual(['New parts cost 35% less here', 'The work takes 70% less time', 'Room for 2 trains at once', 'Saves you about €990 every 7 game days']);
+    expect(landFacts(line(), 'store', terms({ loads: 2, percentMore: 3, isCooled: 1 }), 7)).toEqual(['2 more orders that only you see', 'They pay 3% more than usual', 'Also for cooled goods']);
+    expect(landFacts(line(), 'tank', terms({ size: 20_000, percentOff: 4 }), 7)).toEqual(['Room for 20,000 kWh, for 4% less than on that day at the terminal']);
+    expect(landFacts(line({ vehicle: 'van' }), 'office', terms({ trucksPercentOff: 2 }), 7)).toEqual(['Hired vans cost 2% less here']);
+    expect([landFacts(line(), 'office', terms({}), 7), landFacts(line(), 'new', terms({ earns: 100 }), 7)]).toEqual([[], ['Brings about €1 every 7 game days']]);
+  });
+
+  it('offers only a crane and works at the front, and everything else on the plots', () => {
+    const ground = landGround(line(), land());
+    const all = { sizes: { small: { sites: 1, allows: Object.fromEntries(['crane', 'works', 'store', 'tank', 'office'].map((k) => [k, { level: 1 as const, count: 1 }])) } }, buildings: Object.fromEntries(['crane', 'works', 'store', 'tank'].map((k) => [k, [terms({}), terms({})]])) };
+    const kinds = (i: number) => offersFor(ground.plots[i]!, ground.plots, 'small', { ...all, sizes: { ...all.sizes, medium: all.sizes.small, large: all.sizes.small } }, 9_000_000, ground.kinds(ground.plots[i]!), ground).map((o) => o.kind);
+    // The server has no office yet, so nobody can choose it.
+    expect([kinds(0), kinds(1), kinds(2)]).toEqual([['crane'], ['works'], ['store', 'tank']]);
+    const built = { plot: 'crane', kind: 'crane', level: 1 as const, site: null, back: null };
+    expect(offersFor(built, [built], 'small', { ...all, sizes: { ...all.sizes, medium: all.sizes.small, large: all.sizes.small } }, 9_000_000, ['crane'], ground)[0]).toMatchObject({ level: 2, why: 'This needs larger land.', needsLand: true });
+  });
+
+  it('is a card as that of a yard, with a link for each place', () => {
+    const html = renderToStaticMarkup(<LandCard own={ownOf(land({ places: [place('crane', 'crane'), place('works'), place('1', 'store', { level: 0, site: { level: 1, startedAt: 0, endsAt: 600_000, back: [] } }), place('2')] }))} now={0} />);
+    expect(html).toMatch(/Your land at East terminal.*Small land for your trains.*Gantry crane.*Level 1.*Place for the locomotive works.*Goods shed.*10 min.*Is being built.*Free/s);
+    expect(html).toContain('href="/?stop=a&amp;spot=crane"');
+  });
+
+  it('shows who is in the works, and what the office has saved', () => {
+    const inside = (c: object) => renderToStaticMarkup(<InWorks line={line({ carriers: [{ id: 1, number: 1, stop: 'a', name: 'Ingrida', ...c }] as Line['carriers'] })} stop="a" now={0} />);
+    expect(inside({ inWorks: true, busyUntil: 600_000 })).toMatch(/Ingrida.*for 10 min more/s);
+    expect([inside({}), inside({ inWorks: true, stop: 'b' })].map((h) => h.includes('Nobody.'))).toEqual([true, true]);
+    expect(renderToStaticMarkup(<Saved saved={{ amount: 41_200, days: 28 }} speed={4} van="truck" />)).toMatch(/€412<\/b> in the last 28 game days.*So much less have hired trucks cost you here/s);
+    expect(renderToStaticMarkup(<Saved saved={{ amount: 0, days: 2 }} speed={4} van="van" />)).toContain('It saves with each van that you hire here.');
+    expect(officeText(line({ lands: [land({ places: [place('1', 'office', { does: { trucksPercentOff: 3 } })] })] }), 'a')).toBe('3% less, because of your office');
+    expect([officeText(line(), 'a'), officeText(line({ lands: undefined }), 'a'), officeText(line({ lands: [land({ isAsleep: true, places: [place('1', 'office', { does: { trucksPercentOff: 3 } })] })] }), 'a')]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('can be bought where the company has a carrier and no land yet', () => {
+    expect(freeStops([line({ lands: [land()] }), line({ carriers: [] }), line({ lands: undefined })]).map((f) => f.stop.id)).toEqual(['b']);
+    expect(renderToStaticMarkup(<NewLineLand lines={[line({ lands: undefined })]} balance={0} />)).toBe('');
+  });
+
+  it('has no gate and nothing at a street', () => {
+    expect(landSlots('small')).toEqual(['wall', 'sign', 'flags', 'lamps', 'small-1', 'tree-1', 'tree-2']);
+    expect(landSlots('large').some((s) => s.startsWith('front'))).toBe(false);
+  });
+});
+
+describe('the own crane on a trip', () => {
+  const does = { percentLess: 25 };
+  const at = line({ lands: [land({ places: [place('crane', 'crane', { does })] })] });
+  it('is named where it counts, and only the server knows that', () => {
+    expect(craneText(at, 'a', { from: true, to: false })).toBe('Your own gantry crane at East terminal, so no wait for a track there. Loading takes 25% less time.');
+    expect(craneText(at, 'b', { from: false, to: true })).toBe('Your own gantry crane at East terminal, so no wait for a track there. Unloading takes 25% less time.');
+    expect(craneText(at, 'a', { from: true, to: true })).toMatch(/^Your own gantry crane at East terminal and West terminal,/);
+    expect([craneText(at, 'a', undefined), craneText(at, 'a', { from: false, to: false })]).toEqual([undefined, undefined]);
+    expect(renderToStaticMarkup(<CraneNote line={at} from="a" own={undefined} />)).toBe('');
+  });
+  it('does nothing while the land sleeps or the first level is built', () => {
+    expect(worksAt(at, 'a', 'crane')).not.toBeNull();
+    expect([worksAt(at, 'b', 'crane'), worksAt(at, null, 'crane'), worksAt(line({ lands: [land({ isAsleep: true, places: [place('crane', 'crane')] })] }), 'a', 'crane'), worksAt(line({ lands: [land({ places: [place('crane', 'crane', { level: 0 })] })] }), 'a', 'crane')]).toEqual([null, null, null, null]);
+  });
+});
+
+it('tells the news of a land as that of a yard', () => {
+  const before = grownOf(ownOf(land()));
+  const now = grownOf(ownOf(land({ size: 'medium', places: [place('crane', 'crane'), place('works')] })));
+  const news = newsOf([now], remember([before], {}, []));
+  expect(news.map(newsText)).toEqual(['Your land at East terminal is larger now', 'The gantry crane is ready']);
+  expect(news[1]).toMatchObject({ yard: 'land-3', place: 'East terminal' });
+});
+
+it('is on one bill with the yards, and has names in the bank', () => {
+  const html = renderToStaticMarkup(<BooksPart yards={[]} lands={[ownOf(land({ places: [place('crane', 'crane')] }))]} billDays={7} />);
+  expect(html).toMatch(/Yard or land.*East terminal.*€900.*€240.*\+€660/s);
+  const name = (kind: 'land' | 'building' | 'decoration', amount: number) => lineName({ kind, amount, land: 'East terminal' });
+  expect([name('land', -1), name('land', 1), name('building', -1), name('building', 1), name('decoration', -1)]).toEqual(['Land for your trains, planes and boats', 'Money back for land', 'Building on your land', 'Money back for a building', 'Decoration of your land']);
+  expect(lineName({ kind: 'land', amount: 1 })).toBe('Money back for a yard');
+});

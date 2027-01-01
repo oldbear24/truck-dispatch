@@ -11,6 +11,7 @@ import { PlanePicture } from './PlanePicture';
 import { goesOnAt, hasCome, isInAir, partNow } from './phase';
 import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
+import { CraneNote } from './CraneNote';
 import { WagonPart } from './WagonPart';
 import { needs } from './waterWords';
 import { bringerOf, isOpenQuestion, kindOf, stopName } from './words';
@@ -80,6 +81,7 @@ export function CarrierTripPart({ line, carrier, paint, now }: { line: Line; car
       </dl>
       {loads.length > 0 && <ul className="aboard" aria-label="On board">{loads.map(({ order: o, count }) => <li key={o.id}><i className="box" style={{ background: paintOf(o.cargo) }} /><span>{cargoName(o.cargo)}, {plural(count, 'load')} of {o.tonnes} t</span></li>)}</ul>}
       <WagonPart wagons={trip.wagons} />
+      <CraneNote line={line} from={trip.from} own={trip.ownCrane} />
       {trip.goOn && loads.length > 0 && <p className="hint">Hired {bringerOf(line)}s go on with the loads by themselves.</p>}
       {isPlanned && <button type="button" className="plain" aria-disabled={isBusy} onClick={() => void cancel()}>{isBusy ? 'One moment…' : `Cancel this trip, ${money(trip.cost)} back`}</button>}
       <Failed failure={failure} />

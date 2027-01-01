@@ -22,6 +22,7 @@ import { LossNote } from './LossNote';
 import { NextTime } from './NextTime';
 import { WagonPart } from './WagonPart';
 import { wagonFor } from './carrier';
+import { CraneNote } from './CraneNote';
 import { WayPart } from './WayPart';
 import { lowName } from './words';
 
@@ -97,6 +98,8 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
       <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice} onFill={() => setChoice(fill(piles, model, closesAt))} />
 
       <WagonPart wagons={loads.length ? quote?.wagons : null} />
+
+      <CraneNote line={line} from={carrier.stop} own={quote?.ownCrane} />
 
       <WayPart line={line} quote={quote} onMode={setMode} />
 

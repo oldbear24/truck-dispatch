@@ -235,7 +235,7 @@ function VehicleMark({ vehicle, near, onSelect, ...place }: Outline & { vehicle:
 }
 
 /** A plot with what stands on it. */
-function PlotMark({ text, near, isOpen, onSelect, ...place }: Outline & { text: string; near: number; isOpen: boolean; onSelect: () => void }) {
+export function PlotMark({ text, near, isOpen, onSelect, ...place }: Outline & { text: string; near: number; isOpen: boolean; onSelect: () => void }) {
   return (
     <button type="button" className={isOpen ? 'yard-mark yard-plot is-open' : 'yard-mark yard-plot'} aria-label={text} aria-pressed={isOpen} style={{ left: place.name[0], top: place.name[1], '--near': near } as CSSProperties} onClick={onSelect}>
       <i style={areaOf(place)} />
@@ -265,7 +265,7 @@ function DogMark({ place, dog, onPet }: { place: Outline; dog: string; onPet: ()
   );
 }
 
-const ground = ({ sky, horizon, above }: Light) =>
+export const ground = ({ sky, horizon, above }: Light) =>
   `linear-gradient(${css(sky)}, ${css(horizon)} 45%, ${css(above, [0.2, 0.25, 0.3], 0.7)} 60%)`;
 
 function onVisibility(onChange: () => void): () => void {

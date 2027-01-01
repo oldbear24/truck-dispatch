@@ -63,7 +63,8 @@ import { hourOf } from './yard/light';
 import { coloursOfCompany } from './panels/landYards';
 import { Trailers } from './trailers/trailers';
 import { callsToAnswer } from './service/service';
-import { useYardNews } from './yards/useYardNews';
+import { useYardNews, type YardKey } from './yards/useYardNews';
+import { grownOf, landHome, ownLands } from './lines/landWords';
 import { newsText } from './yards/words';
 
 const nobody: Driver[] = [];
@@ -134,7 +135,12 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     if (oldLines.current && lines) lineNews(oldLines.current.lines, lines.lines).forEach(say);
     oldLines.current = lines;
   }, [lines]);
-  const yardNews = useYardNews(yards);
+  const grown = useMemo(() => yards && [...yards, ...ownLands(lines?.lines).map(grownOf)], [yards, lines]);
+  const yardNews = useYardNews(grown);
+  const homeOf = (id: YardKey): Address => {
+    const land = ownLands(lines?.lines).find((o) => grownOf(o).id === id);
+    return land ? landHome(land.stop.id) : { panel: 'home', ...(typeof id === 'number' && !yards?.find((y) => y.id === id)?.isHome && { yard: id }) };
+  };
   // On Home, the workers say it themselves.
   const told = useRef(new Set<string>());
   useEffect(() => {
@@ -142,7 +148,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
       const text = `${n.yard} ${newsText(n)}`;
       if (told.current.has(text)) continue;
       told.current.add(text);
-      if (currentAddress().panel !== 'home') say({ truck: 0, title: newsText(n), detail: `In your yard in ${names.city(n.city)}`, isParty: true, links: [{ text: 'Have a look', to: { panel: 'home', ...(!yards?.find((y) => y.id === n.yard)?.isHome && { yard: n.yard }) } }] });
+      if (currentAddress().panel !== 'home') say({ truck: 0, title: newsText(n), detail: n.place ? `At ${n.place}` : `In your yard in ${names.city(n.city)}`, isParty: true, links: [{ text: 'Have a look', to: homeOf(n.yard) }] });
     }
   }, [yardNews.news]);
   const { borders } = useKnownBorders();
