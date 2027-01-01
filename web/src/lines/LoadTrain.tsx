@@ -15,6 +15,7 @@ import type { Paint } from './look';
 import { type Choice, chosenLoads, countBy, countOf, fill, type Pile, pilesAt } from './store';
 import { TrainPicture } from './TrainPicture';
 import { useQuote } from './useQuote';
+import { WayPart } from './WayPart';
 import { lowName } from './words';
 
 /** So many departures stand side by side. */
@@ -35,6 +36,8 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
   const names = useNames();
   const [at, setAt] = useState<number | null>(null);
   const [choice, setChoice] = useState<Choice>(new Map());
+  /** The choice for the way. Null for the usual one. */
+  const [mode, setMode] = useState<string | null>(null);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
   const stop = line.stops.find((s) => s.id === carrier.stop);
@@ -44,7 +47,8 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
   const piles = stop ? pilesAt(line, stop.id) : [];
   const closesAt = (departsAt ?? now) - line.closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
-  const { quote, error, isBusy } = useQuote(carrier.id, departsAt === undefined ? null : { loads, departsAt }, line);
+  const way = mode ? { mode } : {};
+  const { quote, error, isBusy } = useQuote(carrier.id, departsAt === undefined ? null : { loads, departsAt, ...way }, line);
   if (!stop || !goal || !model) return null;
 
   const orderOf = new Map(piles.flatMap((p) => [...p.ready, ...p.coming.map((c) => c.id)].map((id) => [id, p.order] as const)));
@@ -52,7 +56,7 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
   const canPlan = quote !== null && !quote.why && !isBusy && !isSending;
   const plan = async () => {
     if (!canPlan) return;
-    if (await run([loads, quote.departsAt, quote.cost], (key) => planTrip(carrier.id, { loads, departsAt: quote.departsAt }, quote.cost, key)) !== undefined) onPlanned();
+    if (await run([loads, quote.departsAt, mode, quote.cost], (key) => planTrip(carrier.id, { loads, departsAt: quote.departsAt, ...way }, quote.cost, key)) !== undefined) onPlanned();
   };
   const isHeavy = quote !== null && quote.tonnes > model.maxTonnes;
   return (
@@ -76,6 +80,8 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
       </div>
 
       <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice} onFill={() => setChoice(fill(piles, model, closesAt))} />
+
+      <WayPart line={line} quote={quote} onMode={setMode} />
 
       <CrewPart quote={quote} />
 

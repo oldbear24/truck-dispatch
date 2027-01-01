@@ -29,3 +29,5 @@
 .crew-messages li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; padding: 0.625rem 0.75rem; border-left: 3px solid transparent; }
 .crew-messages li.is-new { background: var(--raised); border-color: var(--amber); border-radius: 0.5rem; }
 .crew-messages small { color: var(--haze); font-size: 0.9375rem; }
+.stays { display: grid; gap: 0.25rem; padding-left: 1.125rem; list-style: disc; }
+.stays li::marker { color: var(--amber); }

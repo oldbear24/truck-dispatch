@@ -8,6 +8,7 @@ import { BoatPicture } from './BoatPicture';
 import type { Paint } from './look';
 import { PlanePicture } from './PlanePicture';
 import { countBy, pilesAt, strandedAt } from './store';
+import { whyItStands } from './stayWords';
 import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
 import { needs } from './waterWords';
@@ -36,6 +37,7 @@ export function CarrierCard({ line, carrier, paint, now, isOnPage = false, hasOr
   const isAway = trip !== null && now >= trip.departsAt;
   const load = trip?.loads.length ? plural(trip.loads.length, 'load') : 'nothing';
   const goesOnAt = broken?.goesOnAt ?? 0;
+  const stay = trip?.parts.find((p) => p.startsAt <= now && now < p.endsAt)?.stay;
   const isUnloading = isAway && now >= (trip.parts.at(-1)?.endsAt ?? Infinity);
   /** After a fire, or when the fuel for waiting is used up, a plane goes somewhere else. */
   const goal = trip ? trip.endsAt ?? trip.to : null;
@@ -54,7 +56,7 @@ export function CarrierCard({ line, carrier, paint, now, isOnPage = false, hasOr
             ? <p>Lies near {line.water?.shallow.name}, because the water is too low for it. A second boat takes over what is too much. It goes on at <b>{clock(trip.hold.until)}</b>, and is at {stopName(line, trip.to)} at {clock(trip.arrivesAt)}.</p>
             : trip.hold
             ? <p>Circles over {stopName(line, trip.to)} with {load}, because there is {trip.hold.kind === 'fog' ? 'fog' : 'a thunderstorm'}. Its fuel for waiting lasts until <b>{clock(trip.hold.until)}</b>. If the weather is not better by then, it lands at {line.alternate?.name ?? 'another airport'}.</p>
-            : <p>{goal === trip.to ? 'On its way' : 'Flies'} to {stopName(line, goal)} with {load}{goal !== trip.to && `, and not to ${stopName(line, trip.to)}`}. {isOpenQuestion(broken) ? 'It needs your decision.' : <>It is there at <b>{clock(trip.arrivesAt)}</b>, in {duration(trip.arrivesAt - now)}.{!isPlane && !isMoving && goesOnAt > now && ` It stands still until ${clock(goesOnAt)}.`}</>}</p>)}
+            : <p>{goal === trip.to ? 'On its way' : 'Flies'} to {stopName(line, goal)} with {load}{goal !== trip.to && `, and not to ${stopName(line, trip.to)}`}. {isOpenQuestion(broken) ? 'It needs your decision.' : <>It is there at <b>{clock(trip.arrivesAt)}</b>, in {duration(trip.arrivesAt - now)}.{stay && ` ${whyItStands(stay)}.`}{!isPlane && !isMoving && goesOnAt > now && ` It stands still until ${clock(goesOnAt)}.`}</>}</p>)}
         </div>
         <div className="buttons">
           {!trip && !isBusyUntil && ready + onRoad.length > 0 && <Link {...plan} className="action">{isPlane ? 'Plan a flight' : `Load ${lowName(line.kind, carrier)}`}</Link>}

@@ -14,6 +14,7 @@ import { Piles } from './Piles';
 import type { Paint } from './look';
 import { type Choice, chosenLoads, countBy, fill, type Pile, pilesAt } from './store';
 import { useQuote } from './useQuote';
+import { WayPart } from './WayPart';
 import { becauseText, changeText, lastToLeave, levelName, needs, riverTexts, sureText } from './waterWords';
 import { lowName } from './words';
 
@@ -34,6 +35,8 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
   /** In litres. Null for the least. */
   const [fuel, setFuel] = useState<number | null>(null);
   const [atAnchor, setAtAnchor] = useState(false);
+  /** The choice for the way. Null for the usual one. */
+  const [mode, setMode] = useState<string | null>(null);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
   const stop = line.stops.find((s) => s.id === carrier.stop);
@@ -46,7 +49,7 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const piles = stop ? pilesAt(line, stop.id) : [];
   const closesAt = departsAt === null ? Infinity : departsAt - line.closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
-  const wish = { loads, departsAt, ...(line.energy && { fuel }), ...(carrier.crew && { atAnchor }) };
+  const wish = { loads, departsAt, ...(mode && { mode }), ...(line.energy && { fuel }), ...(carrier.crew && { atAnchor }) };
   // The player sees both ways through the night side by side. Each has its own question, so no answer ever stands at the other one.
   const sails = useQuote<BoatQuote>(carrier.id, goal ? { ...wish, ...(carrier.crew && { atAnchor: false }) } : null, line);
   const sleeps = useQuote<BoatQuote>(carrier.id, goal && carrier.crew ? { ...wish, atAnchor: true } : null, line);
@@ -96,6 +99,8 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
       </div>
 
       <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice} onFill={() => fillTo(start.mostTonnes)} />
+
+      <WayPart line={line} quote={quote} onMode={setMode} />
 
       <CrewPart quote={quote} night={{ atAnchor, other: (atAnchor ? sails : sleeps).quote, onChange: setAtAnchor }} />
 

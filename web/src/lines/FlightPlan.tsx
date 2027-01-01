@@ -17,6 +17,7 @@ import type { Paint } from './look';
 import { PlanePicture } from './PlanePicture';
 import { type Choice, chosenLoads, countBy, countOf, fill, pilesAt, strandedAt } from './store';
 import { useQuote } from './useQuote';
+import { WayPart } from './WayPart';
 import { lowName } from './words';
 
 interface Props {
@@ -38,6 +39,8 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const [fuelKg, setFuelKg] = useState<number | null>(null);
   /** Null for "as soon as it is loaded". */
   const [at, setAt] = useState<number | null>(null);
+  /** The choice for the way. Null for the usual one. */
+  const [mode, setMode] = useState<string | null>(null);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
   /** After bad weather or a fire, it stands at the other airport, and can fly to both stops from there. */
@@ -50,7 +53,7 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const piles = !stop || !goal ? [] : isAlternate ? strandedAt(line, stop.id, goal.id) : pilesAt(line, stop.id);
   const closesAt = at === null ? Infinity : at - line.closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
-  const wish = { loads, departsAt: at, fuelKg, ...(isAlternate && goal && { to: goal.id }) };
+  const wish = { loads, departsAt: at, fuelKg, ...(mode && { mode }), ...(isAlternate && goal && { to: goal.id }) };
   const { quote, error, isBusy } = useQuote<FlightQuote>(carrier.id, goal ? wish : null, line);
   // Fuel that the weather does not ask for is only dear. The price of it is the difference to the same flight with the least fuel.
   const isTooMuch = quote !== null && !quote.energy && !troubleAtGoal(quote) && quote.fuel.kg > quote.fuel.leastKg;
@@ -131,6 +134,8 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
 
       <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice}
         onFill={() => setChoice(fill(piles, { maxLoads: model.maxLoads, maxTonnes: (lifts - kg) / 1000, emptyTonnes: 0 }, closesAt))} />
+
+      <WayPart line={line} quote={quote} onMode={setMode} />
 
       <CrewPart quote={quote} />
 

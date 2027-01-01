@@ -23,6 +23,7 @@ import { CrewPage } from './CrewPage';
 import { unread } from './crewWords';
 import { DoneLine, Offer, OrderCard } from './Order';
 import { rowsOf } from './store';
+import { worksText } from './stayWords';
 import { useCrew } from './useCrew';
 import { reloadLines } from './useLines';
 import { kindOf, linesName, nameOf, questions, stateText } from './words';
@@ -72,6 +73,7 @@ function LinePage({ lines, line, company, fleet, balance, now }: { lines: readon
   const offers = useRef<HTMLDivElement>(null);
   const { crew } = useCrew();
   const news = unread(crew, line);
+  const works = line.works ?? [];
   const onTake = useStill(offers, line.orders);
   const showOffers = () => {
     offers.current?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
@@ -95,6 +97,7 @@ function LinePage({ lines, line, company, fleet, balance, now }: { lines: readon
         <h2>{name} from {names.city(line.stops[0].city)} to {names.city(line.stops[1].city)} and back</h2>
         <p className="hint">{line.stops[0].name} and {line.stops[1].name}, {kilometres(line.meters)}.</p>
       </header>
+      {works.length > 0 && <ul className="stays" aria-label="Work on the line">{works.map((w) => <li key={`${w.startsAt}-${w.where}`}>{worksText(w, now)}</li>)}</ul>}
       <FirstTrip line={line} />
       {line.carriers.length === 0 ? <BuyCarrier line={line} balance={balance} paint={paintOfCarrier(line, {}, company)} isFirst /> : (
         <section aria-label={`Your ${low}s`}>
