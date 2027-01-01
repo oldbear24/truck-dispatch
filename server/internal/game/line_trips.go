@@ -262,8 +262,14 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	case order.DepartsAt != nil:
 		p.departs = time.UnixMilli(*order.DepartsAt)
 		if kind.Every > 0 {
-			if !slices.ContainsFunc(g.departures(kind, lineDepartures), p.departs.Equal) {
+			if list := g.departures(kind, lineDepartures); !slices.ContainsFunc(list, p.departs.Equal) {
 				hinder(ErrDeparted)
+				// The numbers are for a moment near by, because the calendar does not know all others.
+				if last := list[len(list)-1]; p.departs.After(last) {
+					p.departs = last
+				} else if p.departs.Before(now) {
+					p.departs = now
+				}
 			}
 		} else if last := now.Add(g.clock.Real(lineAhead)).Truncate(time.Millisecond); p.departs.Before(soonest) { // the numbers are for the nearest possible moment
 			hinder(ErrDeparted)

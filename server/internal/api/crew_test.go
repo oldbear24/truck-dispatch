@@ -67,6 +67,12 @@ func TestACrewByRequests(t *testing.T) {
 	anna.want(200, "{}", "POST", seat, fields{"key": numbered(6), "seat": "driver1", "member": 1})
 	anna.want(200, `"crew":[{"seat":"driver1","role":"engineDriver","member":1},{"seat":"driver2","role":"engineDriver","member":null}]`, "GET", "/api/lines", nil)
 	anna.want(200, `"crew":{"seats":[{"seat":"driver1","role":"engineDriver"`, "POST", "/api/carriers/1/quote", fields{"loads": []int64{}, "departsAt": 5})
+	// Any number is a question with an answer, also one from long ago or from far in the future.
+	for day := int64(0); day < 120; day++ {
+		for _, at := range []int64{day * 21_600_000, -day * 1e15, day * 7e15} {
+			anna.want(200, `"why":"it is too late for this departure`, "POST", "/api/carriers/1/quote", fields{"loads": []int64{}, "departsAt": at})
+		}
+	}
 	anna.want(200, "{}", "POST", "/api/crew/read", fields{"upTo": 99})
 	anna.want(409, "always stays there", "POST", "/api/drivers/1/learn", fields{"key": numbered(7), "role": "engineDriver", "carrier": 1, "price": 1_500_00})
 	bob.want(404, "not found", "POST", "/api/crew/members/1/dismiss", fields{"key": numbered(92)})
