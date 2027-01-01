@@ -7,6 +7,14 @@ import type { Town } from './town';
 
 export interface Plan { tile: Tile; town: Town }
 
+/**
+ * How many metres a tile is wide. In reality that gets less with each step to the north. The land has one measure everywhere, which is that of
+ * the place where the map was opened. There are only a few of them, so that plans from the last time fit. At most, a length is 2% off.
+ */
+export const tileMetres = (lat: number, zoom: number): number => (40_075_016.7 * Math.cos((Math.round(lat / 2) * 2 * Math.PI) / 180)) / 2 ** zoom;
+/** The name of a plan. All its places are in metres, so one with another measure is another plan. `lots` are the places of the game in it. */
+export const planName = (x: number, y: number, size: number, lots: readonly unknown[]): string => `${x} ${y} ${size.toFixed(3)} ${JSON.stringify(lots)}`;
+
 /** All plans together may count so many bytes. The browser packs them, so on the disk it is less than half. The ones that were not used for the longest time go first. */
 export const mostBytes = 420 * 1024 * 1024;
 const [plans, notes] = ['plans', 'notes'];

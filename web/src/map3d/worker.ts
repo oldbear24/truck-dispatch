@@ -8,7 +8,7 @@ import { setSeason } from './palette';
 import type { Lot } from './town';
 import { createFar, type Far } from './far';
 import { type Block, TileMaker } from './make';
-import { Plans } from './plans';
+import { planName, Plans } from './plans';
 import type { GateAt, Track } from './trains';
 import type { Points } from '../ride/tiles';
 import type { Site } from './yards';
@@ -86,8 +86,10 @@ function makerOf(x: number, y: number): Promise<TileMaker | null> {
         return [{ id, kind, ...local(at), ...(along && { along: along.flatMap((p) => { const spot = local(p); return [spot.x, spot.z]; }) as Points }), ...(near && { near: local(near) }) }];
       });
       // Nearly always the same land has the same places, so its plan is on the disk already.
-      const name = `${key} ${JSON.stringify(own)}`;
-      const [kept] = await Promise.all([plans!.get(name), heightsOf(x, y)]);
+      const name = planName(x, y, size, own);
+      const [found] = await Promise.all([plans!.get(name), heightsOf(x, y)]);
+      // With another measure, everything in it would stand in a wrong place.
+      const kept = found?.tile.size === size ? found : null;
       const tile = kept?.tile ?? await tileOf(x, y);
       if (!tile) return null;
       const made = new TileMaker(tile, x, y, relief!, own, kept?.town);
