@@ -197,6 +197,10 @@ func (g *Game) TakeLineOrder(ctx context.Context, companyID, orderID int64, key 
 	return err
 }
 
+// An order with more loads than a few would fill the market for the own trucks. So they see some of them,
+// and the next one when somebody has taken one.
+const smallLineOrder, lineLoadsShown = 8, 3
+
 const lineLoadOpenFor = 10 * 365 * 24 * time.Hour // it waits until somebody comes
 
 // offerLineLoad lets the own trucks bring a load to the stop, or away from the other one. Only its
@@ -363,7 +367,7 @@ func (g *Game) HireTrucks(ctx context.Context, companyID int64, ids []int64, pri
 		if err := keepFromTrucks(ctx, tx, companyID, loads); err != nil {
 			return 0, err
 		}
-		return 0, g.spendOn(ctx, tx, companyID, "hired_truck", about{what: fmt.Sprintf("%d loads", len(loads))}, entry{"lines", -sum})
+		return 0, g.spendOn(ctx, tx, companyID, "hired_truck", about{order: &loads[0].OrderID, what: fmt.Sprintf("%d loads", len(loads))}, entry{"lines", -sum})
 	})
 	return err
 }

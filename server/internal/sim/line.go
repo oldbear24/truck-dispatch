@@ -40,7 +40,8 @@ type LineKind struct {
 	Orders  LineOrders
 	Hire    HiredVehicle
 
-	Air *AirRules // nil on the ground
+	Air   *AirRules   // nil on the ground
+	Water *WaterRules // nil away from rivers
 
 	Emergency LineEmergency
 	Repair    time.Duration // after one, before it can leave again

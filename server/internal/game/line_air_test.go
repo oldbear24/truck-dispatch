@@ -193,6 +193,23 @@ func TestTheWholeLoopOfAPlane(t *testing.T) {
 	if end := w.air().Orders[0]; end.State != "done" || *end.Paid != o.Pay || w.cash() != cash+o.Pay {
 		t.Errorf("the order = %+v", end)
 	}
+	// The bank knows what belongs to a plane, and says nothing about all others.
+	f, err := w.Finance(ctx, w.ours)
+	w.ok(err)
+	of := map[string]int{}
+	for _, x := range f.Transactions {
+		if x.Line != nil {
+			of[x.Kind+" "+*x.Line]++
+		} else if x.Kind != "capital" && x.Kind != "correction" {
+			t.Errorf("no line for %+v", x)
+		}
+	}
+	if len(of) != 4 || of["carrier air"] != 1 || of["line_trip air"] != 1 || of["hired_truck air"] != 2 || of["line_order air"] != 1 {
+		t.Errorf("in the bank: %v", of)
+	}
+	if text, _ := json.Marshal(f.Transactions[len(f.Transactions)-1]); strings.Contains(string(text), `"line"`) {
+		t.Errorf("another transaction has a line: %s", text)
+	}
 	w.wantBooksInOrder()
 }
 

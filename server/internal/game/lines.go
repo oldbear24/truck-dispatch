@@ -17,7 +17,7 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
-// Own trains, and later boats and planes. A line is a way with two stops, and a carrier is what a
+// Own trains, planes and boats. A line is a way with two stops, and a carrier is what a
 // company owns on it. Customers near one stop have orders for customers near the other one. Trucks
 // bring the loads to the stop, a carrier takes them along, and trucks bring them on from there. The
 // customer pays once, when the last load has arrived.
@@ -33,7 +33,7 @@ type LinesMode string
 const (
 	LinesOff  LinesMode = ""
 	LinesOn   LinesMode = "true"
-	LinesTest LinesMode = "test" // the first trip of each company always has an emergency
+	LinesTest LinesMode = "test" // the first trip of each company always has an emergency, and boats are quicker
 )
 
 type line struct {
@@ -52,6 +52,7 @@ var allLines = []line{
 		{ID: "prague-airport", City: "prague", Kind: string(sim.Airport), Name: "Prague Airport", Lon: 14.27207, Lat: 50.10778},
 		{ID: "vienna-airport", City: "vienna", Kind: string(sim.Airport), Name: "Vienna Airport", Lon: 16.5605, Lat: 48.1206},
 	}, alternate: &places.Place{ID: "brno-airport", City: "brno", Name: "Brno Airport", Lon: 16.6944, Lat: 49.1513}},
+	{id: "river", kind: sim.Boat, stops: [2]string{"dresden-alberthafen", "magdeburg-hansehafen"}, way: lines.River()},
 }
 
 // hasStop reports whether a carrier can stand somewhere.
@@ -252,7 +253,7 @@ func (g *Game) BuyCarrier(ctx context.Context, companyID int64, lineID, model, s
 			return 0, ErrOtherPrice
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO carrier (company_id, line, number, model, stop, bought_at, price)
-			VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM carrier WHERE company_id = $1), $3, $4, $5, $6) RETURNING id`, companyID, l.id, m.ID, stop, g.now(), int64(price)).Scan(&id); err != nil {
+			VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM carrier WHERE company_id = $1 AND line = $2), $3, $4, $5, $6) RETURNING id`, companyID, l.id, m.ID, stop, g.now(), int64(price)).Scan(&id); err != nil {
 			return 0, err
 		}
 		return id, g.spendOn(ctx, tx, companyID, "carrier", about{carrier: &id, what: m.Name}, entry{"lines", -price})
