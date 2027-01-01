@@ -1,4 +1,5 @@
-import type { Carrier, Line } from './api';
+import type { WagonKind } from '../garage';
+import type { Carrier, Line, LineOrder } from './api';
 import { metersAt } from './way';
 
 /** Where a carrier is, in metres from the first stop, and whether it looks to the first stop. */
@@ -32,4 +33,11 @@ export const paintOf = (cargo: string): string => paints[cargo] ?? others[[...ca
 export function wagonsOf({ trip }: Pick<Carrier, 'trip'>, { orders }: Pick<Line, 'orders'>): string[] {
   const cargo = new Map(orders.flatMap((o) => o.items.map((item) => [item.id, o.cargo] as const)));
   return trip?.loads.map((id) => paintOf(cargo.get(id) ?? '')) ?? [];
+}
+/** The wagon that an order needs. An older server does not say it, and then all of them carry containers, as before. */
+export const wagonFor = ({ wagon }: Pick<LineOrder, 'wagon'>): WagonKind => wagon ?? 'container';
+/** Which wagons they are, in the same order. */
+export function wagonKindsOf({ trip }: Pick<Carrier, 'trip'>, { orders }: Pick<Line, 'orders'>): WagonKind[] {
+  const kinds = new Map(orders.flatMap((o) => o.items.map((item) => [item.id, wagonFor(o)] as const)));
+  return trip?.loads.map((id) => kinds.get(id) ?? 'container') ?? [];
 }

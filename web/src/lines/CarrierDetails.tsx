@@ -7,7 +7,7 @@ import '../shop/shop.css';
 import type { Carrier, Line } from './api';
 import { Broken } from './Broken';
 import { prepareLand } from '../map/land';
-import { wagonsOf, whereIs } from './carrier';
+import { wagonKindsOf, wagonsOf, whereIs } from './carrier';
 import { CareShort, TankPart } from './CareShort';
 import { CarrierOwnership } from './CarrierOwnership';
 import { CarrierShow } from './CarrierShow';
@@ -46,7 +46,7 @@ export function CarrierDetails({ line, carrier, company, balance, now, onSay }: 
   const side = (
     <div className="plan-side">
       <section className="its-look" aria-label="Its look">
-        <CarrierShow look={firstLook(line, carrier, company, { loads: wagonsOf(carrier, line), cityName: names.city, isToday: true })} />
+        <CarrierShow look={firstLook(line, carrier, company, { loads: wagonsOf(carrier, line), wagons: wagonKindsOf(carrier, line), cityName: names.city, isToday: true })} />
         {line.looks && carrier.look && <Link to={{ ...page, isLook: true }} className="plain" data-choice={`look-${carrier.id}`}>Decorate and rename</Link>}
         {carrier.look && <Link to={{ ...page, isDiary: true }} className="plain" data-choice={`diary-${carrier.id}`}>Read its diary</Link>}
         <OwnSign line={line} carrier={carrier} balance={balance} />

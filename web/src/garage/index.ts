@@ -17,4 +17,5 @@ export { partText, vehicleText } from './view/words';
 export { CarrierPicture } from './carriers/CarrierPicture';
 export { CarrierView } from './carriers/CarrierView';
 export { findSteps, oldModel } from './carriers/found';
+export type { WagonKind } from './carriers/wagons';
 export { type CarrierKind, type CarrierLook, carrierParts, plainLook } from './carriers/look';
