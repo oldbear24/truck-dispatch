@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/story"
 )
 
 // whileItWaits begins something in another transaction that has to wait for this one, and
@@ -91,6 +92,64 @@ func TestAVanAndALoadAtTheSameMoment(t *testing.T) {
 	}
 	if n := w.count(`SELECT count(*) FROM trip WHERE state = 'active'`); n != 2 {
 		t.Errorf("%d trips, want both", n)
+	}
+}
+
+// The training trip leaves the market when another vehicle arrives. Meanwhile, the player can take it
+// with a truck from far away. That one has the load and then wants to know whether the company can
+// pay for it, and the arrival has the company already.
+func TestTheTrainingTripInTheMomentOfAnArrival(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	ctx := t.Context()
+	van := w.has(w.ours, "flea", "prague")
+	training := w.offer("berlin", "kiel", 1*sim.Euro, 9*day, 9*day)
+	w.exec(`UPDATE freight SET training_for = $2 WHERE id = $1`, training, w.ours)
+	must(t, w.Dispatch(ctx, w.ours, Order{TruckID: van, To: "berlin"}, keyA))
+	w.clock.advance(time.UnixMilli(w.vehicle(van).Trip.ArrivesAt).Sub(w.clock.now()))
+	takes, arrives := w.whileItWaits(func(tx pgx.Tx) error { // as in take
+		if err := lockMarket(ctx, tx, "berlin"); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE freight SET company_id = $2 WHERE id = $1`, training, w.ours)
+		return err
+	}, func() error { _, err := w.ProcessDue(ctx); return err }, func(tx pgx.Tx) error { return holdCompany(ctx, tx, w.ours) })
+	if takes != nil || arrives != nil || w.count(`SELECT count(*) FROM game_event WHERE attempts > 0`) != 0 {
+		t.Errorf("the load: %v, the arrival: %v", takes, arrives)
+	}
+	if k := w.vehicle(van); k.Trip != nil {
+		t.Errorf("the van = %+v", k)
+	}
+	if n := w.count(`SELECT count(*) FROM freight WHERE training_for = 1 AND company_id = 1`); n != 1 {
+		t.Errorf("the truck has %d training trips, want the one that it took", n)
+	}
+}
+
+// Two trips of a company begin with the first rest of all at the same moment: one after an arrival,
+// which has the letter about it and then wants the company, and one that brings a loss, which has the
+// company and then wants to write the same letter.
+func TestTheSameLetterFromTwoTrips(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	ctx := t.Context()
+	must(t, w.Dispatch(ctx, w.ours, Order{TruckID: 1, FreightID: w.offer("prague", "hamburg", 2_000*sim.Euro, day, 9*day)}, keyA))
+	must(t, w.Book(ctx, w.ours, 1, w.offer("hamburg", "kiel", 2_000*sim.Euro, 9*day, 20*day), keyB))
+	w.exec(`UPDATE trip SET hours_after = $1`, sim.DriverHours{SinceBreak: time.Hour, DrivenToday: 9 * time.Hour, OnShift: 12*time.Hour + 30*time.Minute})
+	w.clock.advance(time.UnixMilli(w.truck().Trip.ArrivesAt).Sub(w.clock.now()) - time.Second)
+	w.events()
+	w.exec(`DELETE FROM letter WHERE id = $1`, story.FirstRest)
+	w.clock.advance(time.Second)
+	leaves, arrives := w.whileItWaits(func(tx pgx.Tx) error { return holdCompany(ctx, tx, w.ours) }, // as in canAfford
+		func() error { _, err := w.ProcessDue(ctx); return err },
+		func(tx pgx.Tx) error { return send(ctx, tx, w.ours, story.FirstRest, w.clock.now()) }) // as in depart
+	if leaves != nil || arrives != nil || w.count(`SELECT count(*) FROM game_event WHERE attempts > 0`) != 0 {
+		t.Errorf("the truck that leaves: %v, the one that arrives: %v", leaves, arrives)
+	}
+	if k := w.truck(); k.Trip == nil || k.Trip.To != "kiel" || k.Trip.Segments[0].Kind != "rest" {
+		t.Errorf("the truck that has arrived has the trip %+v, want a rest first", k.Trip)
+	}
+	if n := w.count(`SELECT count(*) FROM letter WHERE id = '` + story.FirstRest + `'`); n != 1 {
+		t.Errorf("%d letters about the first rest", n)
 	}
 }
 
