@@ -80,7 +80,7 @@ function Example() {
   Object.assign(window, { setBalance });
   const pages: Partial<Record<PanelId, ReactNode>> = {
     home: <Yard plot={address.plot} now={now} />,
-    trucks: address.find !== undefined ? <Finds id={address.find} balance={balance} now={now} /> : address.isUsed ? <Ads chosen={address.ad} balance={balance} speed={4} now={now} taken={['Božena', 'Flea']} line={undefined} onBoughtCarrier={() => {}} onBought={() => {}} /> : address.isDealer ? <Dealer {...(address.model && { chosen: address.model })} isPhone={isPhone} fleet={[]} balance={balance} crew={{ data: null } as Crew} speed={4} market={null as never as Market} homeCity="brno" onNew={() => {}} onNewCarrier={() => {}} onNewTrailer={() => {}} /> : null,
+    trucks: address.find !== undefined ? <Finds id={address.find} balance={balance} now={now} /> : address.isUsed ? <Ads chosen={address.ad} balance={balance} speed={4} now={now} taken={['Božena', 'Flea']} line={undefined} onBoughtCarrier={() => {}} onBought={() => {}} /> : address.isDealer ? <Dealer {...(address.model && { chosen: address.model })} isPhone={isPhone} fleet={[]} balance={balance} crew={{ data: null } as Crew} speed={4} market={null as never as Market} homeCity="brno" onNew={() => {}} onSay={() => {}} onNewCarrier={() => {}} onNewTrailer={() => {}} /> : null,
   };
   return (
     <Cities value={cities}>

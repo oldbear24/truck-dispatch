@@ -253,6 +253,19 @@ func TestWhatATripLeaves(t *testing.T) {
 	if r := quote().Result; r.Earns >= 0 || r.MoreLoads != nil {
 		t.Errorf("with nearly no pay = %+v", r)
 	}
+	// Late, the customers take something off, and the plan says how much.
+	w.exec(`UPDATE line_order SET pay = 400000 WHERE id = $1`, o.ID)
+	inTime := quote().Result
+	w.exec(`UPDATE line_order SET due_at = $2 WHERE id = $1`, o.ID, time.UnixMilli(p.ArrivesAt).Add(-w.Game.clock.Real(5*time.Hour)))
+	late := quote()
+	if r := late.Result; inTime.LateCosts != 0 || inTime.LatePays != 0 || r.LateCosts <= 0 || r.LatePays != 4_000*sim.Euro-r.LateCosts || r.Earns != inTime.Earns-r.LateCosts || len(late.Late) != 1 {
+		t.Errorf("late = %+v, and in time %+v", r, inTime)
+	}
+	// An old one brings a quarter more of what is left.
+	w.exec(`UPDATE carrier SET model = 'air_old'`)
+	if old := quote(); old.Bonus != sim.OldBonus(old.Result.LatePays-old.Bonus, 2, 2) || old.Result.LateCosts <= late.Result.LateCosts {
+		t.Errorf("an old one that is late: bonus %d, %+v", old.Bonus, old.Result)
+	}
 	if p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{}); err != nil || p.Result != nil {
 		t.Errorf("without any load = %+v, %v", p.Result, err)
 	}

@@ -19,6 +19,7 @@ import (
 // asks for it with LINE_YEAR. There are three players:
 //   - naive: takes the orders as they stand in the list, and always leaves, also with nothing
 //   - middle: fills it with the best orders, and leaves as soon as it is half full
+//   - wagons: as the sensible one, and with 60 wagons of his own
 //   - sensible: the same, but only leaves if the trip earns something, or after a whole day of the game
 func TestAYearOnTheLines(t *testing.T) {
 	if os.Getenv("LINE_YEAR") == "" {
@@ -32,7 +33,7 @@ func TestAYearOnTheLines(t *testing.T) {
 
 func yearOnTheLines(t *testing.T) {
 	who, size, _ := strings.Cut(os.Getenv("LINE_YEAR"), "-") // with -0 or -2 for the small or the large models
-	size = cmp.Or(size, "1")
+	size = cmp.Or(size, "1")[:1]                             // what follows is only the name of a job
 	thinks := who != "naive"
 	w := newWholeWorld(t)
 	w.again(LinesOn)
@@ -50,6 +51,15 @@ func yearOnTheLines(t *testing.T) {
 		_, err := w.AcquireCarrier(ctx, w.ours, in, w.offerOf(in.Model).Price, next())
 		w.ok(err)
 	}
+	if who == "wagons" {
+		for kind, n := range map[sim.WagonKind]int{sim.ClosedWagon: 12, sim.OpenWagon: 10, sim.ContainerWagon: 4, sim.CooledWagon: 4} {
+			rule, _ := sim.WagonByKind(kind)
+			for _, stop := range w.rail(w.ours).Stops {
+				w.ok(w.BuyWagons(ctx, w.ours, "rail", kind, stop.ID, n, rule.Price*sim.Money(n), next()))
+			}
+		}
+	}
+	used, rented := map[sim.WagonKind]int{}, map[sim.WagonKind]int{}
 	type season struct {
 		trips, stayed, held, emergencies, lowest, highest, tooHigh, slower int
 		brings                                                             sim.Money
@@ -220,6 +230,9 @@ func yearOnTheLines(t *testing.T) {
 				_, err := w.PlanCarrierTrip(ctx, w.ours, c.ID, order, p.Cost, next())
 				w.ok(err)
 				s.trips++
+				for _, x := range p.Wagons {
+					used[x.Kind], rented[x.Kind] = used[x.Kind]+x.Own, rented[x.Kind]+x.Rented
+				}
 				delete(since, c.ID)
 				by[v.ID].trips++
 				by[v.ID].most += most
@@ -271,6 +284,7 @@ func yearOnTheLines(t *testing.T) {
 		t.Logf("%s %s: EUR %.0f in a real day, %.1f trips a day with %.1f loads, %d of them empty, %d looks without leaving, %d of %d orders late, a load pays %.0f and has %.2f t, %.0f and %.0f km by truck, and it can take %.0f t. In EUR: %s",
 			who+" "+size, id, float64(all)/100/days, float64(x.trips)/days, float64(x.loads)/float64(max(x.trips, 1)), x.empty, x.waited, late, done, each, tonnes, first, last, x.most/float64(max(x.trips, 1)), strings.Join(texts, ", "))
 	}
+	t.Logf("%s wagons: own ones have made %v trips, and rented ones %v", who, used, rented)
 	t.Logf("why a trip was not possible: %v", refused)
 	t.Logf("in the end, the company has EUR %d", w.cash()/sim.Euro)
 }

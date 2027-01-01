@@ -20,6 +20,9 @@ func (s *server) addLines(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/lines/{id}/traffic", s.signedIn(s.traffic))
 	mux.HandleFunc("POST /api/lines/{id}/carriers", s.signedIn(s.buyCarrier))
 	mux.HandleFunc("GET /api/carrier-dealer", s.signedIn(s.carrierDealer))
+	mux.HandleFunc("POST /api/lines/{line}/wagons", s.signedIn(s.buyWagons))
+	mux.HandleFunc("POST /api/lines/{line}/wagons/sell", s.signedIn(s.sellWagons))
+	mux.HandleFunc("POST /api/lines/{line}/wagons/sell/quote", s.signedIn(s.quoteWagonSale))
 	mux.HandleFunc("GET /api/carrier-finds", s.signedIn(s.carrierFinds))
 	mux.HandleFunc("POST /api/carrier-finds/{id}/buy", s.signedIn(s.buyCarrierFind))
 	mux.HandleFunc("POST /api/carrier-finds/{id}/uncover", s.signedIn(s.uncoverCarrierFind))
@@ -126,6 +129,45 @@ func (s *server) buyUsedCarrier(w http.ResponseWriter, r *http.Request, me accou
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
 		id, err := s.game.BuyUsedCarrier(r.Context(), me.Company.ID, id, in.Price, in.Name, in.Key)
 		reply(w, r, created{id}, err)
+	}
+}
+
+// wagonOrder is what somebody wants to buy or to sell.
+type wagonOrder struct {
+	Kind  sim.WagonKind `json:"kind"`
+	Stop  string        `json:"stop"`
+	Count int           `json:"count"`
+}
+
+func (s *server) buyWagons(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		wagonOrder
+		Price sim.Money `json:"price"` // of all of them together
+		Key   string    `json:"key"`
+	}
+	if read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.BuyWagons(r.Context(), me.Company.ID, r.PathValue("line"), in.Kind, in.Stop, in.Count, in.Price, in.Key))
+	}
+}
+
+func (s *server) sellWagons(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		wagonOrder
+		Price sim.Money `json:"price"` // that the dealer pays for them
+		Key   string    `json:"key"`
+	}
+	if read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.SellWagons(r.Context(), me.Company.ID, r.PathValue("line"), in.Kind, in.Stop, in.Count, in.Price, in.Key))
+	}
+}
+
+func (s *server) quoteWagonSale(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in wagonOrder
+	if read(w, r, &in) {
+		price, err := s.game.QuoteWagonSale(r.Context(), me.Company.ID, r.PathValue("line"), in.Kind, in.Stop, in.Count)
+		reply(w, r, struct {
+			Price sim.Money `json:"price"`
+		}{price}, err)
 	}
 }
 

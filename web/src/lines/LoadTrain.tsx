@@ -20,6 +20,8 @@ import { BusyHours } from './BusyHours';
 import { hasTraffic, leavesAt, seen } from './busy';
 import { LossNote } from './LossNote';
 import { NextTime } from './NextTime';
+import { WagonPart } from './WagonPart';
+import { wagonFor } from './carrier';
 import { WayPart } from './WayPart';
 import { lowName } from './words';
 
@@ -82,7 +84,7 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
       <BusyHours line={line} from={stop.id} to={goal.id} leavesAt={departsAt} comesAt={quote?.comesAt} hasTraffic={hasTraffic(quote)} now={now} />
 
       <div className="train-stand">
-        <TrainPicture paint={paint} loads={loads.map((id) => ({ cargo: orderOf.get(id)!.cargo, isComing: isComing(id) }))} wagons={model.maxLoads} onTakeOff={(i) => { const pile = piles.find((p) => p.order.id === orderOf.get(loads[i]!)!.id)!; setChoice(new Map(choice).set(pile.order.id, countOf(pile, choice, closesAt) - 1)); }} />
+        <TrainPicture paint={paint} loads={loads.map((id) => ({ cargo: orderOf.get(id)!.cargo, isComing: isComing(id), kind: wagonFor(orderOf.get(id)!) }))} wagons={model.maxLoads} onTakeOff={(i) => { const pile = piles.find((p) => p.order.id === orderOf.get(loads[i]!)!.id)!; setChoice(new Map(choice).set(pile.order.id, countOf(pile, choice, closesAt) - 1)); }} />
         <div className="train-scale">
           <span><b>{loads.length}</b> of {plural(model.maxLoads, 'wagon')}</span>
           <div className={isHeavy ? 'scale is-over' : 'scale'} role="meter" aria-label="Weight" aria-valuemin={0} aria-valuemax={model.maxTonnes} aria-valuenow={Math.min(model.maxTonnes, quote?.tonnes ?? 0)} aria-valuetext={`${quote?.tonnes ?? 0} t of ${model.maxTonnes} t`}>
@@ -93,6 +95,8 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
       </div>
 
       <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice} onFill={() => setChoice(fill(piles, model, closesAt))} />
+
+      <WagonPart wagons={loads.length ? quote?.wagons : null} />
 
       <WayPart line={line} quote={quote} onMode={setMode} />
 

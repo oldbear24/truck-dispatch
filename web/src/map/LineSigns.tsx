@@ -2,7 +2,7 @@ import type { Map as MapLibre, Marker } from 'maplibre-gl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../Icon';
 import type { Carrier, Line } from '../lines/api';
-import { wagonsOf, whereIs } from '../lines/carrier';
+import { wagonKindsOf, wagonsOf, whereIs } from '../lines/carrier';
 import { signText } from '../lines/doing';
 import { berthId } from '../lines/berths';
 import { flightOf } from '../lines/flight';
@@ -65,7 +65,7 @@ export function LineSigns({ map, isShown, lines, company, now, tick, speed, onSe
   useEffect(() => {
     if (!isShown) return;
     const onLand = used.flatMap((line) => (line.kind === 'plane' ? [] : line.carriers.map((c): TrainOnLand => ({
-      id: c.id, kind: line.kind, way: withStays(c, ways.get(line.id)!), head: (later) => whereIs(c, line, now() + later).meters, isBack: whereIs(c, line, now()).isBack, look: looks.get(`${line.id} ${c.id}`)!, loads: wagonsOf(c, line), berths: [berthId(line.id, false), berthId(line.id, true)],
+      id: c.id, kind: line.kind, way: withStays(c, ways.get(line.id)!), head: (later) => whereIs(c, line, now() + later).meters, isBack: whereIs(c, line, now()).isBack, look: looks.get(`${line.id} ${c.id}`)!, loads: wagonsOf(c, line), wagons: wagonKindsOf(c, line), berths: [berthId(line.id, false), berthId(line.id, true)],
     }))));
     let drawnAt = -Infinity;
     let frame = requestAnimationFrame(function move() {

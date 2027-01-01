@@ -3,6 +3,7 @@ import { useEffect, useReducer } from 'react';
 import type { Vehicle } from '../garage/catalogue/vehicles';
 import { read, write } from '../storage';
 import type { CarrierLook } from '../garage/carriers/look';
+import type { WagonKind } from '../garage/carriers/wagons';
 import type { Way } from '../lines/way';
 import type { Seat } from '../map3d/seat';
 import type { BerthKind, SpotKind } from '../map3d/footprints';
@@ -43,6 +44,8 @@ export interface TrainOnLand {
   other?: { model: string; look: number };
   /** A colour for each wagon, or for each container. */
   loads: readonly string[];
+  /** The wagon under each of them, for a train. */
+  wagons?: readonly WagonKind[];
   /** Its terminals or quays at the first and at the last stop, as in `SpotOnLand.id`. */
   berths?: readonly [first: string, last: string];
 }

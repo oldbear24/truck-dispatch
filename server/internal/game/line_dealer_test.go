@@ -68,7 +68,7 @@ func TestDealerOfTrainsPlanesAndBoats(t *testing.T) {
 	// It has its own limits.
 	p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{})
 	w.ok(err)
-	if p.Why != nil || p.Kmh != 260 || p.Weight.Most != 4.4 || p.Fuel.LeastKg > 420 || p.Cost != sim.Plane.With("air_0").PerTrip+p.Energy.Price {
+	if p.Why != nil || p.Kmh != 260 || p.Weight.Most != 4.4 || p.Fuel.LeastKg > 420 || p.Cost != sim.Plane.With("air_0").Cost(0, 0)+p.Energy.Price {
 		t.Errorf("plan = %+v, %+v, %v", p, p.Fuel, p.Why)
 	}
 	w.luck = luckIs(false, 0.5)

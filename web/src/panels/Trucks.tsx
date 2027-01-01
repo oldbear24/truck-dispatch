@@ -41,6 +41,7 @@ import { Studio } from '../shop/Studio';
 import { isSame, vehicleOf } from '../shop/vehicle';
 import { endsAt, findText, goalsText, loadText, standsText, truckState, whenReady } from '../text';
 import { HeavyFact, Swap, TrailerFact } from '../trailers/PlanParts';
+import { WagonList } from '../lines/WagonDeal';
 import { ItsTrailer, TrailerDetails, TrailerList } from '../trailers/TrailerList';
 import { useTrailers } from '../trailers/trailers';
 import { titleOf } from '../trailers/words';
@@ -123,7 +124,7 @@ export function Trucks(props: Props) {
   /** Just bought from an ad, so nobody looks after it yet. */
   const [bought, setBought] = useState<number | null>(null);
   if (address.isDealer) {
-    return <Dealer chosen={address.model} isPhone={isPhone} fleet={fleet} balance={balance} crew={crew} speed={speed} market={market} homeCity={homeCity} onNewCarrier={props.onNewCarrier} onNewTrailer={onNewTrailer} onNew={(vehicle, model, how) => { setNewest(vehicle.id); onNew(vehicle, model, how); }} />;
+    return <Dealer chosen={address.model} isPhone={isPhone} fleet={fleet} balance={balance} crew={crew} speed={speed} market={market} homeCity={homeCity} onNewCarrier={props.onNewCarrier} onSay={props.onSay} onNewTrailer={onNewTrailer} onNew={(vehicle, model, how) => { setNewest(vehicle.id); onNew(vehicle, model, how); }} />;
   }
   if (address.isUsed) {
     return <Ads chosen={address.ad} line={address.line} onBoughtCarrier={props.onUsedCarrier} balance={balance} speed={speed} now={props.now} taken={fleet.map((t) => t.name)} onBought={(vehicle) => { setNewest(vehicle.id); setBought(vehicle.id); props.onUsed(vehicle); }} />;
@@ -188,6 +189,7 @@ function Fleet({ fleet, lines, company, onSay, greatRoads, finds, market, addres
       ))}
       {(fleet.some((t) => t.own?.care) || kinds.some((l) => l.carriers.some((c) => c.parts))) && <Link to={{ panel: 'trucks', isCare: true }} className="care-all" data-choice="care-all" aria-current={address.isCare || undefined}><Icon name="wrench" />Care for all vehicles{needing > 0 && <b>{needing}</b>}</Link>}
       <BarnList finds={[...finds.list ?? [], ...finds.carriers]} chosen={address.find === undefined ? null : choiceOf(address)} />
+      <WagonList />
       <TrailerList fleet={fleet} chosen={chosenTrailer} />
       {fleet.length > 0 && <GoneVehicles count={fleet.length} chosen={address.isDiary && !fleet.some((t) => t.id === chosen) ? chosen : undefined} />}
       <Link to={{ panel: 'trucks', isDealer: true }} className="plain with-icon get-another" data-choice="dealer"><Icon name="in" />Get another vehicle</Link>

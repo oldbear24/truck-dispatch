@@ -102,7 +102,26 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 				orders = append(orders, o)
 			}
 		}
-		switch n := r.IntN(112); {
+		switch n := r.IntN(117); {
+		case n >= 112: // wagons
+			l := views[slices.IndexFunc(views, func(v LineView) bool { return v.ID == "rail" })]
+			x := l.Wagons[r.IntN(len(l.Wagons))]
+			stop := l.Stops[r.IntN(2)].ID
+			if free := x.Here[stop]; free > 0 && r.IntN(4) == 0 {
+				count := 1 + r.IntN(free)
+				price, err := g.QuoteWagonSale(ctx, company, l.ID, x.Kind, stop, count)
+				if !note("wagons quote", err) {
+					return
+				}
+				for range twice {
+					note("wagons sell", g.SellWagons(ctx, company, l.ID, x.Kind, stop, count, price, k))
+				}
+				return
+			}
+			count := 1 + r.IntN(8)
+			for range twice {
+				note("wagons buy", g.BuyWagons(ctx, company, l.ID, x.Kind, stop, count, x.Price*sim.Money(count), k))
+			}
 		case n >= 106: // something in a shed
 			list, err := g.CarrierFinds(ctx, company)
 			if !note("finds", err) || len(list) == 0 {
@@ -470,7 +489,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	for x, n := range bad {
 		t.Errorf("%d times: %s", n, x)
 	}
-	for _, what := range []string{"get rail", "get air", "get river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "set care", "cancel", "used buy", "load for a truck", "load for a van",
+	for _, what := range []string{"get rail", "get air", "get river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "set care", "cancel", "used buy", "wagons buy", "wagons sell", "load for a truck", "load for a van",
 		"crew advert", "crew hire", "crew seat", "crew dismiss"} {
 		// The only driver of a van can have learned another job, and then all tries fail.
 		if n := did[what]; n == 0 && rounds >= 40 && (what != "load for a van" || did["("+what+")"] == 0) {
@@ -542,6 +561,10 @@ func (w *world) wantLinesFit(ctx context.Context) {
 			OR d.ended_at IS NULL AND d.paid <> d.payment * (32 - d.left_over) OR d.ended_at IS NOT NULL AND d.paid NOT BETWEEN d.later AND d.later + d.fee`},
 		{"debts that nobody will ask for", `SELECT d.carrier_id::text FROM carrier_debt d WHERE d.ended_at IS NULL AND NOT EXISTS (SELECT FROM game_event e WHERE e.kind = 'line_debt' AND e.done_at IS NULL AND (e.payload->>'carrierId')::bigint = d.carrier_id)`},
 		{"debts for carriers that are gone", `SELECT d.carrier_id::text FROM carrier_debt d JOIN carrier c ON c.id = d.carrier_id WHERE d.ended_at IS NULL AND c.gone_at IS NOT NULL`},
+		{"wagons on a trip that is over", `SELECT x.id::text FROM line_wagon x JOIN carrier_trip t ON t.id = x.trip_id WHERE t.state NOT IN ('planned', 'underway')`},
+		{"wagons of somebody else, or at a wrong stop", `SELECT x.id::text FROM line_wagon x JOIN carrier_trip t ON t.id = x.trip_id JOIN carrier c ON c.id = t.carrier_id WHERE c.company_id <> x.company_id OR c.line <> x.line OR t.from_stop <> x.stop`},
+		{"trips with more wagons than places", `SELECT x.trip_id::text FROM line_wagon x JOIN carrier_trip t ON t.id = x.trip_id JOIN carrier c ON c.id = t.carrier_id JOIN ` + models + ` ON m.id = c.model GROUP BY x.trip_id, m.loads HAVING count(*) > m.loads`},
+		{"companies whose wagons cost something else", `SELECT x.company_id::text FROM line_wagon x GROUP BY x.company_id HAVING -sum(x.paid) <> (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.company_id = x.company_id AND m.kind = 'wagons')`},
 		{"finds with a wrong sum", `SELECT f.id::text FROM carrier_find f WHERE f.carrier_id IS NOT NULL AND f.paid <> (SELECT price FROM carrier WHERE id = f.carrier_id) OR f.carrier_id IS NOT NULL AND cardinality(f.done) <> 5`},
 		{"companies whose finds cost something else", `SELECT f.company_id::text FROM carrier_find f GROUP BY f.company_id HAVING -sum(f.paid) <> (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.company_id = f.company_id AND m.kind = 'barn')`},
 		{"steps that nobody will finish", `SELECT f.id::text FROM carrier_find f WHERE f.step IS NOT NULL AND NOT EXISTS (SELECT FROM game_event e WHERE e.kind = 'line_find_ready' AND e.done_at IS NULL AND (e.payload->>'findId')::bigint = f.id)`},

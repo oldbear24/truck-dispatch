@@ -157,15 +157,16 @@ const (
 
 // CarrierOrder is what a player wants a carrier to do.
 type CarrierOrder struct {
-	Loads     []int64 `json:"loads"`
-	DepartsAt *int64  `json:"departsAt"` // null for as soon as everything is on board, only on a line without fixed times
-	Fuel      *int    `json:"fuel"`      // in the tank at the departure, null for the least. Only for a plane or a boat.
-	FuelKg    *int    `json:"fuelKg"`    // the same for a plane
-	Mode      string  `json:"mode"`      // the slot, the height or the pace. Empty for the usual one.
-	To        string  `json:"to"`        // only from a place beside the line, where both stops are possible
-	GoOn      *bool   `json:"goOn"`      // hired trucks go on by themselves at the goal, null for as the last time
-	AtAnchor  bool    `json:"atAnchor"`  // only for a boat: it rests in the nights instead of hiring a second crew
-	ArrivesAt *int64  `json:"arrivesAt"` // what the player has seen. If others were quicker and it would be much later now, nothing happens.
+	Loads      []int64 `json:"loads"`
+	DepartsAt  *int64  `json:"departsAt"`  // null for as soon as everything is on board, only on a line without fixed times
+	Fuel       *int    `json:"fuel"`       // in the tank at the departure, null for the least. Only for a plane or a boat.
+	FuelKg     *int    `json:"fuelKg"`     // the same for a plane
+	Mode       string  `json:"mode"`       // the slot, the height or the pace. Empty for the usual one.
+	To         string  `json:"to"`         // only from a place beside the line, where both stops are possible
+	GoOn       *bool   `json:"goOn"`       // hired trucks go on by themselves at the goal, null for as the last time
+	IsArranged bool    `json:"isArranged"` // the loads of a plane stand in this order, from the front to the back. Otherwise they stand where they are best.
+	AtAnchor   bool    `json:"atAnchor"`   // only for a boat: it rests in the nights instead of hiring a second crew
+	ArrivesAt  *int64  `json:"arrivesAt"`  // what the player has seen. If others were quicker and it would be much later now, nothing happens.
 }
 
 // CarrierPlan is a trip as it would be. If it is not possible, it has the numbers that can be worked
@@ -196,6 +197,10 @@ type CarrierPlan struct {
 	GoOn GoOnPlan  `json:"goOn"`
 
 	Result *TripResult `json:"result"` // null without any load
+
+	Wagons  []WagonPlan  `json:"wagons"`  // null for planes and boats
+	Places  []int64      `json:"places"`  // the loads of a plane from the front to the back, null for all others
+	Balance *BalancePlan `json:"balance"` // the same
 
 	NextAt *int64 `json:"nextAt"` // if there is too much traffic, the next departure for which there is a place
 
@@ -359,12 +364,14 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	}
 	var tonnes []float64
 	var known []int64
+	weighs, wagons := map[int64]float64{}, map[sim.WagonKind]int{}
 	waiting, coming, gone := 0, 0, 0
 	for _, o := range parts {
 		known = append(known, o.Loads...)
-		for range o.Loads {
-			tonnes = append(tonnes, o.Tonnes)
+		for _, id := range o.Loads {
+			tonnes, weighs[id] = append(tonnes, o.Tonnes), o.Tonnes
 		}
+		wagons[sim.WagonFor(sim.CargoByID(o.Cargo))] += len(o.Loads)
 		if o.State != "taken" || o.ToStop != p.to {
 			gone += len(o.Loads)
 			continue
@@ -391,6 +398,13 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		hinder(Invalid(fmt.Sprintf("this one takes at most %d loads", m.MaxLoads)))
 	}
 	p.Tonnes, p.Cost = math.Round(m.Weight(tonnes)*100)/100, kind.Cost(p.line.way.Meters, len(known))
+	if p.Wagons, err = wagonsFor(ctx, q, companyID, p.line, p.from, wagons); err != nil {
+		return p, err
+	}
+	for _, w := range p.Wagons {
+		p.Cost -= w.Saves
+	}
+	tips := p.arrange(kind, m, weighs, order.IsArranged)
 	speed := m.Speed(p.Tonnes) * (1 - worn.Slower)
 	game := time.Duration(float64(p.line.way.Meters) / 1000 / speed * float64(time.Hour))
 	switch {
@@ -450,7 +464,7 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		if stops, err = g.staysOn(ctx, q, &p, mode, time.Duration(float64(flies)*p.Crew.factors.Time), cargo); err != nil {
 			return p, err
 		}
-		game = g.planFlight(&p, c, mode, wind, g.gameTime(circles(stops)), wish, less, (1+worn.Energy)*p.Crew.factors.Energy, hinder)
+		game = g.planFlight(&p, c, mode, wind, g.gameTime(circles(stops)), wish, less, (1+worn.Energy)*p.Crew.factors.Energy*(1+tips), hinder)
 	} else {
 		e, hours := kind.Machine.Energy, time.Duration(float64(p.line.way.Meters)/1000/speed*float64(time.Hour))
 		needs := e.Needs(p.line.way.Meters, p.Tonnes, hours, (1+worn.Energy)*p.Crew.factors.Energy*mode.Energy)
@@ -490,23 +504,35 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	if order.GoOn != nil {
 		p.GoOn.IsOn = *order.GoOn
 	}
-	var orders []lineOrder // of each load
-	var pays sim.Money     // what these loads bring, with what is lost for being late
+	var orders []lineOrder                  // of each load
+	var pays, lateCosts, latePays sim.Money // what these loads bring, see TripResult
 	for _, o := range parts {
 		for range o.Loads {
 			orders = append(orders, o.lineOrder)
 		}
 		price, takes, _ := g.hire(o.lineOrder, lastLeg)
 		p.GoOn.Price += price * sim.Money(len(o.Loads))
-		if kind.Usual().IsOld {
-			p.Bonus += sim.OldBonus(o.Pay, o.lineOrder.Loads, len(o.Loads))
+		// What these loads bring: a share of the order, less what being late takes away, and more if an old one
+		// carries them. That is worked out from the lowered pay, as at the end.
+		share := func(pay sim.Money) (sum, bonus sim.Money) {
+			if kind.Usual().IsOld {
+				bonus = sim.OldBonus(pay, o.lineOrder.Loads, len(o.Loads))
+			}
+			return pay * sim.Money(len(o.Loads)) / sim.Money(o.lineOrder.Loads), bonus
 		}
-		pays += sim.Payment(o.Pay, lateness(g.clock, p.arrives.Add(takes), o.DueAt)) * sim.Money(len(o.Loads)) / sim.Money(o.lineOrder.Loads)
+		full, more := share(o.Pay)
+		left, bonus := share(sim.Payment(o.Pay, lateness(g.clock, p.arrives.Add(takes), o.DueAt)))
+		pays, p.Bonus = pays+left, p.Bonus+bonus
+		if costs := full + more - left - bonus; costs > 0 {
+			lateCosts, latePays = lateCosts+costs, latePays+left+bonus
+		}
 		if p.arrives.Add(takes).After(o.DueAt) {
 			p.Late = append(p.Late, o.ID)
 		}
 	}
-	p.Result = p.result(kind, pays, tonnes)
+	if p.Result = p.result(kind, pays, tonnes); p.Result != nil {
+		p.Result.LateCosts, p.Result.LatePays = lateCosts, latePays
+	}
 	if kind.Air != nil {
 		if err := g.addRisks(ctx, q, &p, orders, hinder); err != nil {
 			return p, err
@@ -532,12 +558,43 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	return p, nil
 }
 
+// arrange lets the loads of a plane stand where they are best, if the player has not decided it. It returns
+// how much more fuel their places cost, as a share.
+func (p *CarrierPlan) arrange(kind sim.LineKind, m sim.CarrierModel, weighs map[int64]float64, isArranged bool) float64 {
+	if kind.Air == nil {
+		return 0
+	}
+	weights := func() (list []float64) {
+		for _, l := range p.loads {
+			list = append(list, weighs[l.ID])
+		}
+		return list
+	}
+	now := sim.BalanceOf(weights(), m.MaxLoads, kind.Carries())
+	if !isArranged && now.More > 0 {
+		old := slices.Clone(p.loads)
+		for i, x := range sim.BestPlaces(weights()) {
+			p.loads[i] = old[x]
+		}
+		now = sim.BalanceOf(weights(), m.MaxLoads, kind.Carries())
+	}
+	p.Places = []int64{}
+	for _, l := range p.loads {
+		p.Places = append(p.Places, l.ID)
+	}
+	p.Balance = &BalancePlan{int(math.Round(100 * now.Shift)), int(math.Ceil(100*now.More - 1e-9))}
+	return now.More
+}
+
 // TripResult is what a trip leaves to the company, so that nobody loses money without knowing it. The trucks
 // that have brought the loads are not in it, because that money is gone already.
 type TripResult struct {
 	Earns     sim.Money `json:"earns"`     // less than 0 for a loss. With hired trucks at the goal, the wear, and its energy also if that is in the tank already
 	Wear      sim.Money `json:"wear"`      // a part of that, for the care of its parts later
 	MoreLoads *int      `json:"moreLoads"` // so many more loads like these, and it loses nothing. Null if that is not possible, or not necessary
+
+	LateCosts sim.Money `json:"lateCosts"` // what the customers take off because of the delay in this plan, 0 if nothing is late
+	LatePays  sim.Money `json:"latePays"`  // what the loads of the late orders still bring, 0 if nothing is late
 }
 
 // result works that out at the end of a plan.
@@ -619,6 +676,9 @@ func (g *Game) PlanCarrierTrip(ctx context.Context, companyID, carrierID int64, 
 		if err := keepSlots(ctx, tx, p.line, id, p.from, p.slots); err != nil {
 			return 0, err
 		}
+		if err := takeWagons(ctx, tx, companyID, p.line, p.from, id, p.Wagons); err != nil {
+			return 0, err
+		}
 		if err := p.Crew.store(ctx, tx, id); err != nil {
 			return 0, err
 		}
@@ -674,6 +734,9 @@ func (g *Game) endPlan(ctx context.Context, tx pgx.Tx, t carrierTrip, at time.Ti
 		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE carrier SET tank = CASE WHEN tank IS NOT NULL THEN greatest(tank - $2, 0) END WHERE id = $1`, t.carrierID, t.bought); err != nil {
+		return err
+	}
+	if err := leaveWagons(ctx, tx, t.id, t.from); err != nil {
 		return err
 	}
 	return bookAll(ctx, tx, t.companyID, at, "line_trip_back", about{carrier: &t.carrierID}, nil, entry{"lines", t.cost - t.energyCost}, entry{"fuel", t.energyCost})
@@ -937,6 +1000,9 @@ func (g *Game) arriveCarrier(ctx context.Context, tx pgx.Tx, l line, t carrierTr
 		return err
 	}
 	if err := dropSlots(ctx, tx, t.id); err != nil {
+		return err
+	}
+	if err := leaveWagons(ctx, tx, t.id, ends); err != nil {
 		return err
 	}
 	crew, err := g.factorsOnTrip(ctx, tx, l, t)
