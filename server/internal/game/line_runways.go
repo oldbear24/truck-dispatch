@@ -16,7 +16,7 @@ import (
 // slot that somebody has already keeps its time: only its way on the ground, and the beginning or the end of its
 // flight, are other ones.
 
-const runwayNews = "runway_news" // an event: something begins or ends that the pages show
+const runwayNews = "line_runway" // an event: something begins or ends that the pages show
 
 // closedRunway is one of them. Nobody may learn of it before it is known.
 type closedRunway struct {

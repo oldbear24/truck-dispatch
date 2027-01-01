@@ -309,7 +309,7 @@ func TestPlanRunways(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM runway_closure WHERE stop = 'brno-airport' AND kind <> 'maintenance'`); n != 0 {
 		t.Errorf("%d sudden ones in Brno", n)
 	}
-	if n, events := w.count(`SELECT count(*) FROM runway_closure`), w.count(`SELECT count(*) FROM game_event WHERE kind = 'runway_news'`); events != 3*n {
+	if n, events := w.count(`SELECT count(*) FROM runway_closure`), w.count(`SELECT count(*) FROM game_event WHERE kind = 'line_runway'`); events != 3*n {
 		t.Errorf("%d events for %d closures", events, n)
 	}
 }
