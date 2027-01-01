@@ -171,7 +171,8 @@ type lineSlots struct {
 
 func (g *Game) slotsOn(ctx context.Context, q querier, l line, but int64) (x lineSlots, err error) {
 	x = lineSlots{g, l, map[sim.Slot]*sim.Who{}, map[sim.Slot]sim.Slot{}, map[sim.Slot]sim.Slot{}}
-	rows, err := q.Query(ctx, `SELECT place, cell, trip_id, is_going, moved_from FROM line_slot WHERE line = $1 AND (trip_id <> $2 OR moved_from IS NOT NULL)`, l.id, but)
+	rows, err := q.Query(ctx, `SELECT s.place, s.cell, s.trip_id, s.is_going, s.moved_from, coalesce(t.legs->-1->>'why', '')
+		FROM line_slot s JOIN carrier_trip t ON t.id = s.trip_id WHERE s.line = $1 AND (s.trip_id <> $2 OR s.moved_from IS NOT NULL)`, l.id, but)
 	if err != nil {
 		return x, err
 	}
@@ -179,9 +180,10 @@ func (g *Game) slotsOn(ctx context.Context, q querier, l line, but int64) (x lin
 	var trip int64
 	var isGoing bool
 	var before *int64
-	_, err = pgx.ForEachRow(rows, []any{&s.Place, &s.Cell, &trip, &isGoing, &before}, func() error {
+	var why string // of its last leg
+	_, err = pgx.ForEachRow(rows, []any{&s.Place, &s.Cell, &trip, &isGoing, &before, &why}, func() error {
 		if before == nil {
-			x.has[s] = &sim.Who{ID: playerID(trip), Kind: l.kind.ID, IsPlayer: true, IsGoing: isGoing}
+			x.has[s] = &sim.Who{ID: playerID(trip), Kind: l.kind.ID, IsPlayer: true, IsGoing: isGoing, IsFirst: l.isFirst(why)}
 			return nil
 		}
 		old := sim.Slot{Place: s.Place, Cell: *before}
@@ -395,13 +397,15 @@ type StayBy struct {
 	ID       string `json:"id"`
 	Kind     string `json:"kind"`
 	IsPlayer bool   `json:"isPlayer"`
+
+	LandsFirst bool `json:"landsFirst,omitempty"` // a plane with a fire on board
 }
 
 func stayBy(who *sim.Who) *StayBy {
 	if who == nil {
 		return nil
 	}
-	return &StayBy{who.ID, who.Kind, who.IsPlayer}
+	return &StayBy{who.ID, who.Kind, who.IsPlayer, who.IsFirst}
 }
 
 // seenNow changes for whom a plane waits, if that one has made room for a plane that lands first: then it waits for
