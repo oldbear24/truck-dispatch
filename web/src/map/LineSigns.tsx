@@ -77,7 +77,7 @@ export function LineSigns({ map, isShown, lines, company, now, tick, speed, onSe
         pins.current.get(`${line.id} ${c.id}`)?.setLngLat(placeAt(way, meters));
         if (line.kind === 'plane') inAir.push({ id: c.id, kind: 'plane', way, head: () => meters, isBack, look: looks.get(`${line.id} ${c.id}`)!, loads: [] });
       }
-      const there = used.flatMap((line) => (others.get(line.id) ?? []).filter((m) => isThere(m, t)).map((m) => otherOnLand(m, ways.get(line.id)!, t)));
+      const there = used.flatMap((line) => (others.get(line.id) ?? []).filter((m) => isThere(m, t)).map((m) => otherOnLand(m, ways.get(line.id)!, t, line.id)));
       landOf(map)?.trains([...onLand, ...inAir, ...there]);
       // On the flat map they are dots, and once a second is enough for them.
       if (t - drawnAt > 1000) { drawnAt = t; drawOthers(map, there.map((o) => placeAt(o.way, o.head(0)))); }
