@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Carrier, CarrierTrip, Emergency, Line, LineLoad, LineOrder } from './api';
-import { lineName } from '../panels/Bank';
+import { lineName, whatText } from '../panels/Bank';
 import { chosenLoads, countBy, fill, loadsBy, pilesAt, rowsOf } from './store';
 import { countsOf, lastAt, lineNews, questions } from './words';
 
@@ -116,4 +116,10 @@ describe('the bank', () => {
     expect([name('carrier', { what: 'Air 1' }), name('carrier', { what: 'Rail 1' }), name('line_emergency', { what: 'fog' }), name('line_emergency', { what: 'wait' })]).toEqual(['Plane', 'Locomotive', 'Emergency of the plane', 'Repair or help for the train']);
     expect([name('line_trip', { line: 'air' }), name('hired_truck', { line: 'air' }), name('line_trip', { line: 'rail' }), name('line_trip')]).toEqual(['Flight', 'Hired vans', 'Train trip', 'Trip of your train or plane']);
   });
+});
+
+it('says in the bank what an order was about, in words', () => {
+  expect(whatText({ kind: 'line_order', what: '10 x building_material' })).toBe('Building material, 10 loads');
+  expect(whatText({ kind: 'line_fee', what: '1 x spare_parts' })).toBe('Spare parts, 1 load');
+  expect([whatText({ kind: 'line_trip', what: '1 loads' }), whatText({ kind: 'line_trip', what: '3 loads' }), whatText({ kind: 'line_emergency', what: 'unknown' })]).toEqual(['1 load', '3 loads', 'unknown']);
 });

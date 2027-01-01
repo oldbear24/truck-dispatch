@@ -1,8 +1,8 @@
 import { useRef } from 'react';
 import { type Transaction, getFinance } from '../api';
 import { useNames } from '../cities';
-import { exactMoney, moneyChange, past } from '../format';
-import { costLines } from '../freight';
+import { exactMoney, moneyChange, past, plural } from '../format';
+import { cargoName, costLines } from '../freight';
 import { useLoaded } from '../hooks/useLoaded';
 import { laneText } from '../names';
 import { trailerName } from '../trailers/words';
@@ -36,6 +36,14 @@ const helpName: Record<string, string> = {
 /** Train or plane? An older server does not say it, but sometimes one can see it. */
 const lineOf = ({ line, kind, what }: Pick<Transaction, 'kind' | 'line' | 'what'>): keyof typeof lineKinds | undefined =>
   line ?? (kind === 'line_emergency' && what ? (what === 'wait' || what === 'hire' ? 'rail' : what === 'repair' || what === 'tug' || what === 'shallow' ? 'river' : 'air') : kind === 'carrier' && what ? (what.startsWith('Air') ? 'air' : what.startsWith('River') ? 'river' : 'rail') : undefined);
+
+/** More about a line, in words. An order comes as "10 x building_material". */
+export function whatText({ kind, what }: Pick<Transaction, 'kind' | 'what'>): string | null | undefined {
+  if (kind === 'line_emergency') return helpName[what ?? ''] ?? what;
+  const order = kind === 'line_order' || kind === 'line_fee' ? /^(\d+) x (\w+)$/.exec(what ?? '') : null;
+  if (order) return `${cargoName(order[2]!)}, ${plural(Number(order[1]), 'load')}`;
+  return what === '1 loads' ? '1 load' : what;
+}
 
 /** What a line is about. Money that comes back has another name than what was paid. */
 export function lineName(transaction: Pick<Transaction, 'kind' | 'amount' | 'trailer' | 'yard'> & Partial<Pick<Transaction, 'line' | 'what'>>): string {
@@ -91,7 +99,7 @@ function Line({ transaction: t, isNew }: { transaction: Transaction; isNew: bool
       {t.from && t.to && <span className="lane">{laneText(names, { from: t.from, to: t.to })}</span>}
       {t.vehicle && <span className="lane">{t.vehicle}</span>}
       {t.trailer && <span className="lane">{trailerName[t.trailer]}</span>}
-      {(t.yard || t.what) && <span className="lane">{[t.kind === 'line_emergency' ? helpName[t.what ?? ''] ?? t.what : t.what === '1 loads' ? '1 load' : t.what, t.yard && names.city(t.yard)].filter(Boolean).join(', ')}</span>}
+      {(t.yard || t.what) && <span className="lane">{[whatText(t), t.yard && names.city(t.yard)].filter(Boolean).join(', ')}</span>}
       {t.reason && <span className="lane">Reason: {t.reason}</span>}
       {t.kind === 'trip_costs' && (
         <ul>{costLines(t.parts).map((c) => <li key={c.name}>{c.name} {exactMoney(-c.cents)}</li>)}</ul>
