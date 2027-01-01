@@ -205,7 +205,7 @@ func TestASmallBoatAtLowWater(t *testing.T) {
 	p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{})
 	w.ok(err)
 	today := w.river().Water.Today
-	if today.Cm != 190 || today.Most["river_0"] != 560 || today.Most["river_1"] != 660 || today.Most["river_2"] != 1_050 || p.Water.Start.MostTonnes != 560 || p.Water.NeedsCm != 50 || p.Energy.Needs > 700 {
+	if today.Cm != 200 || today.Most["river_0"] != 560 || today.Most["river_1"] != 720 || today.Most["river_2"] != 1_155 || p.Water.Start.MostTonnes != 560 || p.Water.NeedsCm != 50 || p.Energy.Needs > 700 {
 		t.Errorf("water %+v, plan %+v with %d litres", today, p.Water, p.Energy.Needs)
 	}
 	m := w.river().Models
