@@ -23,10 +23,11 @@ export const landBuilding = (line: Kind, kind: string): string => (isKnown(kind)
 /** What a carrier has for itself under the own crane. */
 export const ownPlace: Record<Kind, string> = { train: 'track', plane: 'stand', boat: 'berth' };
 const purposes: Record<LandKind, (kind: Kind) => string> = {
-  crane: (k) => `Your ${kindOf[k].low}s load and unload quicker here, on a ${ownPlace[k]} of their own. So they never wait for a free one.`,
+  // A boat loads as quickly as at the port, and the crane lives from what others pay for it.
+  crane: (k) => `Your ${kindOf[k].low}s have a ${ownPlace[k]} of their own here${k === 'boat' ? '' : ', and load and unload quicker'}. So they never wait for a free one. While they are away, others use the crane and pay for it.`,
   works: (k) => `Your ${kindOf[k].low}s get their new parts here, for less money and in less time.`,
   store: () => 'Customers pay rent, and you get orders that nobody else sees.',
-  tank: (k) => (k === 'train' ? 'You buy current on a cheap day, and your trains use it later.' : `You buy fuel on a cheap day, and your ${kindOf[k].low}s use it later.`),
+  tank: (k) => (k === 'train' ? 'Your trains take their current from here, for the average price of the day. So the dear hours cost no more than the others.' : `You buy fuel on a cheap day, and your ${kindOf[k].low}s use it later.`),
   office: () => 'Somebody here knows all the carriers in town, so hired ones cost you less at this stop. Others pay rent for a desk.',
 };
 
@@ -37,7 +38,7 @@ export function landFacts(line: Pick<Line, 'kind' | 'energy' | 'vehicle'>, kind:
     crane: [does.percentLess && `Loading and unloading take ${does.percentLess}% less time`, `A ${ownPlace[k]} only for you, so no wait for a free one`],
     works: [does.partsPercentOff && `New parts cost ${does.partsPercentOff}% less here`, does.percentLess && `The work takes ${does.percentLess}% less time`, (does.carriers ?? 0) > 1 && `Room for ${does.carriers} ${kindOf[k].low}s at once`],
     store: [does.loads && plural(does.loads, 'more order that only you see', 'more orders that only you see'), does.percentMore && `They pay ${does.percentMore}% more than usual`, does.isCooled && 'Also for cooled goods'],
-    tank: [does.size ? `Room for ${energyAmount(does.size, line.energy?.unit ?? (k === 'train' ? 'kWh' : 'l'))}${does.percentOff ? `, for ${does.percentOff}% less than on that day at the ${kindOf[k].stop}` : ''}` : does.percentOff && `${k === 'train' ? 'Current' : 'Fuel'} for ${does.percentOff}% less than on that day at the ${kindOf[k].stop}`],
+    tank: [does.size && `Room for ${energyAmount(does.size, line.energy?.unit ?? (k === 'train' ? 'kWh' : 'l'))}`, does.percentOff && (k === 'train' ? `Current for ${does.percentOff}% less than the average price of the day` : `Fuel for ${does.percentOff}% less than on that day at the ${kindOf[k].stop}`)],
     office: [does.trucksPercentOff && `Hired ${line.vehicle ?? 'truck'}s cost ${does.trucksPercentOff}% less here`],
   };
   return [...(isKnown(kind) ? lines[kind] : []), does.saves && `Saves you about ${money(does.saves)} every ${billDays} game days`, does.earns && `Brings about ${money(does.earns)} every ${billDays} game days`].filter((l): l is string => !!l);

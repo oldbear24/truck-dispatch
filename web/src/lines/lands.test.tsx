@@ -44,8 +44,13 @@ describe('the land of a line', () => {
     expect(landFacts(line(), 'crane', terms({ percentLess: 25, earns: 90_000 }), 7)).toEqual(['Loading and unloading take 25% less time', 'A track only for you, so no wait for a free one', 'Brings about €900 every 7 game days']);
     expect(landFacts(line(), 'works', terms({ partsPercentOff: 35, percentLess: 70, carriers: 2, saves: 99_000 }), 7)).toEqual(['New parts cost 35% less here', 'The work takes 70% less time', 'Room for 2 trains at once', 'Saves you about €990 every 7 game days']);
     expect(landFacts(line(), 'store', terms({ loads: 2, percentMore: 3, isCooled: 1 }), 7)).toEqual(['2 more orders that only you see', 'They pay 3% more than usual', 'Also for cooled goods']);
-    expect(landFacts(line(), 'tank', terms({ size: 20_000, percentOff: 4 }), 7)).toEqual(['Room for 20,000 kWh, for 4% less than on that day at the terminal']);
-    expect(landFacts(line(), 'tank', terms({ percentOff: 4 }), 7)).toEqual(['Current for 4% less than on that day at the terminal']);
+    expect(landFacts(line(), 'tank', terms({ size: 2_000, percentOff: 4 }), 7)).toEqual(['Room for 2,000 kWh', 'Current for 4% less than the average price of the day']);
+    expect(landFacts(line({ kind: 'plane', energy: { unit: 'kg' } as Line['energy'] }), 'tank', terms({ percentOff: 4 }), 7)).toEqual(['Fuel for 4% less than on that day at the airport']);
+    // Nothing is quicker at the crane of a boat, so nobody says so.
+    const boat = line({ kind: 'boat' });
+    expect(landFacts(boat, 'crane', terms({ earns: 34_000 }), 7)).toEqual(['A berth only for you, so no wait for a free one', 'Brings about €340 every 7 game days']);
+    expect(landGround(boat, land()).purpose('crane')).toBe('Your boats have a berth of their own here. So they never wait for a free one. While they are away, others use the crane and pay for it.');
+    expect(landGround(line(), land()).purpose('crane')).toContain('a track of their own here, and load and unload quicker.');
     expect(landFacts(line({ vehicle: 'van' }), 'office', terms({ trucksPercentOff: 2 }), 7)).toEqual(['Hired vans cost 2% less here']);
     expect([landFacts(line(), 'office', terms({}), 7), landFacts(line(), 'new', terms({ earns: 100 }), 7)]).toEqual([[], ['Brings about €1 every 7 game days']]);
   });
