@@ -36,8 +36,10 @@ type ownLine struct {
 	usual  sim.LineKind
 	meters int64
 	rng    *rand.Rand
-	paid   sim.Money
+	paid   sim.Money // 0 for a leased one
 	since  time.Duration
+	lease  *sim.Lease // nil for one that was bought
+	due    time.Duration
 
 	offers [2][]lineOffer
 	looked time.Duration // the next time when new ones come
@@ -172,6 +174,12 @@ func (l *ownLine) newOffers(now time.Duration) {
 // until lets everything happen that the player does not see, and returns the money that came.
 func (l *ownLine) until(now time.Duration) (sum sim.Money) {
 	l.newOffers(now)
+	rent := sim.Money(0)
+	for l.lease != nil && l.due <= now {
+		rent, l.due = rent+l.lease.Payment, l.due+time.Duration(l.lease.Days)*24*time.Hour
+	}
+	l.spent += rent
+	defer func() { sum -= rent }()
 	l.comes = slices.DeleteFunc(l.comes, func(x income) bool {
 		if x.at <= now {
 			sum += x.money
@@ -200,7 +208,9 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 	for _, o := range l.aboard {
 		price, takes := l.truck(o.last)
 		costs += price * sim.Money(o.Loads)
-		l.clicks, l.orders = l.clicks+1, l.orders+1
+		if l.orders++; !l.waits {
+			l.clicks++
+		}
 		paid := sim.Payment(o.Pay, from+takes-o.due)
 		if from+takes > o.due {
 			l.late++
@@ -259,7 +269,10 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 		}
 		l.empty++
 	}
-	l.clicks += 2*len(takes) + 2 // take and hire for each order, choose the loads, and leave
+	l.clicks += len(takes) + 2 // take each order, choose the loads, and leave
+	if !l.waits {
+		l.clicks += len(takes) // and hire for each
+	}
 	for _, o := range takes {
 		o.due = now + o.DueIn
 		l.aboard = append(l.aboard, o)
@@ -297,6 +310,9 @@ func (l *ownLine) net(o lineOffer) sim.Money {
 }
 
 func (l *ownLine) worth(now time.Duration) sim.Money {
+	if l.lease != nil {
+		return l.lease.Deposit
+	}
 	return l.kind.Usual().Value(l.paid, now-l.since, l.gone)
 }
 
@@ -343,14 +359,22 @@ func liveWithLines(m *market, home int, seed uint64, p player, weeks int, tune m
 				if k, ok := lineOf(w.model); ok {
 					x, _ := k.Model(w.model)
 					// Somebody who buys one wants to be able to load it, too.
-					if f.cash < x.Price+10_000*sim.Euro {
+					costs := x.Price
+					if w.isLeased {
+						costs = x.Terms.Deposit + x.Terms.Payment
+					}
+					if f.cash < costs+8_000*sim.Euro {
 						break
 					}
-					f.cash -= x.Price
-					c.lines = append(c.lines, openLine(k, w.model, seed*100+uint64(home), now, tune[k.ID]))
+					f.cash -= costs
+					l := openLine(k, w.model, seed*100+uint64(home), now, tune[k.ID])
+					if w.isLeased {
+						l.paid, l.lease, l.due = 0, x.Terms, now+time.Duration(x.Terms.Days)*24*time.Hour
+					}
+					c.lines = append(c.lines, l)
 				} else {
 					// It keeps what the next trip of each carrier costs.
-					if f.cash < w.costs()+sim.Money(len(c.lines))*12_000*sim.Euro {
+					if f.cash < w.costs()+sim.Money(len(c.lines))*8_000*sim.Euro {
 						break
 					}
 					f.cash -= w.costs()
@@ -378,6 +402,20 @@ func liveWithLines(m *market, home int, seed uint64, p player, weeks int, tune m
 	return c
 }
 
+// set is a version of the numbers for all kinds of lines.
+type set struct {
+	name string
+	of   map[string]tuning // by kind
+}
+
+// corrections are those to choose from, next to the game as it is.
+var corrections = []set{
+	{"as it is", nil},
+	{"ten weeks", map[string]tuning{"train": {pay: 0.58, energy: 0.6, open: 3, rarely: 2, waits: true}, "plane": {pay: 0.55, energy: 0.6, waits: true}, "boat": {pay: 0.79, energy: 0.35, each: 0.15, open: 2, rarely: 1.5, waits: true}}},
+	{"ten weeks, as many orders as now", map[string]tuning{"train": {pay: 0.52, energy: 0.6, waits: true}, "plane": {pay: 0.52, energy: 0.35, waits: true}, "boat": {pay: 0.7, energy: 0.35, each: 0.15, waits: true}}},
+	{"half way", map[string]tuning{"train": {pay: 0.65, energy: 0.6, open: 3, rarely: 2, waits: true}, "plane": {pay: 0.65, energy: 0.6, waits: true}, "boat": {pay: 0.85, energy: 0.35, each: 0.15, open: 2, rarely: 1.5, waits: true}}},
+}
+
 func TestCompaniesWithTrainsPlanesAndBoats(t *testing.T) {
 	worlds, err := strconv.Atoi(os.Getenv("LINE_COMPANY"))
 	if err != nil {
@@ -395,16 +433,7 @@ func TestCompaniesWithTrainsPlanesAndBoats(t *testing.T) {
 	}
 	players := []player{average, average.with(wise)}
 	players[1].name, players[0].apart, players[1].apart = "wise", 3, 3
-	type set struct {
-		name string
-		of   map[string]tuning // by kind
-	}
-	sets := []set{
-		{"as it is", nil},
-		{"ten weeks", map[string]tuning{"train": {pay: 0.58, energy: 0.6, open: 3, rarely: 2, waits: true}, "plane": {pay: 0.55, energy: 0.6, waits: true}, "boat": {pay: 0.79, energy: 0.35, each: 0.15, open: 2, rarely: 1.5, waits: true}}},
-		{"ten weeks, as many orders as now", map[string]tuning{"train": {pay: 0.52, energy: 0.6, waits: true}, "plane": {pay: 0.52, energy: 0.35, waits: true}, "boat": {pay: 0.7, energy: 0.35, each: 0.15, waits: true}}},
-		{"half way", map[string]tuning{"train": {pay: 0.65, energy: 0.6, open: 3, rarely: 2, waits: true}, "plane": {pay: 0.65, energy: 0.6, waits: true}, "boat": {pay: 0.85, energy: 0.35, each: 0.15, open: 2, rarely: 1.5, waits: true}}},
-	}
+	sets := corrections
 	type version struct {
 		set
 		name   string
@@ -603,6 +632,108 @@ func TestNumbersForTenWeeks(t *testing.T) {
 		slices.SortFunc(list, func(a, b found) int { return int(math.Copysign(1, a.off-b.off)) })
 		for _, x := range list[:6] {
 			t.Logf("%s: pay %.2f, energy %.2f, each load %.2f, orders %d: paid after %.1f, %.1f and %.1f weeks", k.ID, x.pay, x.energy, x.each, x.open, x.weeks[0], x.weeks[1], x.weeks[2])
+		}
+	}
+}
+
+// recommended is the second correction a little milder, with small models that cost less on their trips.
+var recommended = set{"recommended", map[string]tuning{"train": {pay: 0.53, energy: 0.6, waits: true}, "plane": {pay: 0.55, energy: 0.35, waits: true}, "boat": {pay: 0.69, energy: 0.35, each: 0.15, waits: true}}}
+
+// One table for all models: as it is, and with each correction.
+func TestTableOfCorrections(t *testing.T) {
+	if os.Getenv("LINE_COMPANY") == "" {
+		t.Skip("only if somebody asks for it: LINE_COMPANY=3")
+	}
+	sets := append(slices.Clone(corrections), recommended, set{"as it is, and trucks go by themselves", map[string]tuning{"train": {waits: true}, "plane": {waits: true}, "boat": {waits: true}}})
+	for _, x := range sets {
+		t.Logf("%s:", x.name)
+		for _, model := range []string{"rail_0", "rail_1", "rail_2", "air_0", "air_1", "air_2", "river_0", "river_1", "river_2"} {
+			k, _ := lineOf(model)
+			price := float64(k.With(model).Usual().Price) / 100
+			var text []string
+			for _, p := range []player{average, seldom} {
+				day, trips, loads, clicks := carrierAlone(model, p, x.of[k.ID], 30, 12)
+				text = append(text, fmt.Sprintf("%s EUR %.0f a day, %.1f weeks, %.1f trips with %.1f loads, %.0f clicks", p.name, day, price/max(day, 1)/7, trips, loads, clicks))
+			}
+			t.Logf("    %-8s %s", model, strings.Join(text, " | "))
+		}
+	}
+}
+
+// When is a train or a plane the right step for a company? Bought or leased, with a few trucks or many.
+func TestWhenToBuyATrain(t *testing.T) {
+	worlds, err := strconv.Atoi(os.Getenv("LINE_COMPANY"))
+	if err != nil {
+		t.Skip("only if somebody asks for it: LINE_COMPANY=3")
+	}
+	const weeks = 20
+	after := func(trucks int, model string, isLeased bool) (list []wish) {
+		list = slices.Repeat([]wish{{"regional", true}}, 9)
+		if model == "" {
+			return list
+		}
+		return slices.Insert(list, trucks-1, wish{model, isLeased})
+	}
+	players := []player{average, average.with(wise)}
+	players[1].name, players[0].apart, players[1].apart = "wise", 3, 3
+	for _, p := range players {
+		var usual []float64
+		for _, way := range []struct {
+			name   string
+			wishes []wish
+		}{
+			{"trucks only", after(0, "", false)},
+			{"train bought with 3 trucks", after(3, "rail_1", false)}, {"train bought with 6 trucks", after(6, "rail_1", false)}, {"train bought with 10 trucks", after(10, "rail_1", false)},
+			{"train leased with 3 trucks", after(3, "rail_1", true)}, {"train leased with 6 trucks", after(6, "rail_1", true)},
+			{"plane bought with 6 trucks", after(6, "air_1", false)}, {"plane leased with 6 trucks", after(6, "air_1", true)},
+			{"boat bought with 6 trucks", after(6, "river_1", false)}, {"boat leased with 6 trucks", after(6, "river_1", true)},
+			{"small train bought with 3 trucks", after(3, "rail_0", false)}, {"small train bought with 6 trucks", after(6, "rail_0", false)},
+		} {
+			var list []company
+			var mu sync.Mutex
+			var wg sync.WaitGroup
+			for seed := range uint64(worlds) {
+				cities := randomWorld(seed)
+				for home := range cities {
+					if !p.livesIn(home, seed) {
+						continue
+					}
+					wg.Go(inTurn(func() {
+						c := liveWithLines(openMarket(cities, seed, calendar{season: wholeYear}), home, seed, p, weeks, recommended.of, way.wishes...)
+						mu.Lock()
+						defer mu.Unlock()
+						list = append(list, c)
+					}))
+				}
+			}
+			wg.Wait()
+			middleOf := func(of func(company) float64) float64 {
+				var x []float64
+				for _, c := range list {
+					x = append(x, of(c))
+				}
+				slices.Sort(x)
+				return x[len(x)/2]
+			}
+			var worth []float64
+			for w := 1; w <= weeks; w++ {
+				worth = append(worth, middleOf(func(c company) float64 { return float64(c.at(w)) / 100_000 }))
+			}
+			if usual == nil {
+				usual = worth
+			}
+			ahead := "never in these weeks"
+			for w := weeks; w > 0 && worth[w-1] >= usual[w-1]; w-- {
+				ahead = fmt.Sprintf("from week %d on", w)
+			}
+			since := middleOf(func(c company) float64 {
+				if len(c.lines) == 0 {
+					return math.Inf(1)
+				}
+				return c.lines[0].since.Hours() / 24 / sim.DefaultSpeed
+			})
+			t.Logf("%s, %s: after %.0f days. Worth after 4, 6, 8, 10, 12, 16 and 20 weeks: %.0f, %.0f, %.0f, %.0f, %.0f, %.0f, %.0f thousand. After 8 weeks %+.0f%%, and ahead %s",
+				p.name, way.name, since, worth[3], worth[5], worth[7], worth[9], worth[11], worth[15], worth[19], 100*(worth[7]/usual[7]-1), ahead)
 		}
 	}
 }
