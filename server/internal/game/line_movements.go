@@ -79,11 +79,11 @@ func (g *Game) Traffic(ctx context.Context, companyID int64, lineID string, from
 			return err
 		}
 		for _, t := range trips {
-			of, err := g.lineFor(t.line, t.model)
+			of, err := g.lineOn(t)
 			if err != nil {
 				return err
 			}
-			parts := g.timeTable(of, t).parts
+			parts := of.today(g.timeTable(of, t).parts)
 			// Nobody can read the plan of somebody else: before it moves, it is not there.
 			i := slices.IndexFunc(parts, func(p LinePart) bool { return p.Phase != phaseBoarding && p.Phase != phaseLoading })
 			if i < 0 || parts[i].StartsAt > now.UnixMilli() {
