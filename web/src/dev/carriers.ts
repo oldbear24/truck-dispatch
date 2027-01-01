@@ -12,7 +12,7 @@ const number = (name: string, usual: number) => Number(query.get(name) ?? usual)
 // ?wagons=full or ?wagons=empty shows one of each kind in two rows
 const wagons = query.get('wagons');
 const kind = (query.get('kind') ?? 'train') as CarrierKind;
-const look = { ...plainLook[kind], ...Object.fromEntries(['main', 'second', 'scheme', 'name', 'registration'].flatMap((k) => (query.has(k) ? [[k, query.get(k)!]] : []))), dirt: number('dirt', 0), extras: query.has('extras') ? extrasOf(kind) : [], loads: Array.from({ length: number('loads', 0) }, (_, i) => ['#b5452c', '#2f6f9f', '#4d7a3a', '#c79a2b', '#7a7f86'][i % 5]!) };
+const look = { ...plainLook[kind], ...Object.fromEntries(['model', 'main', 'second', 'scheme', 'name', 'registration'].flatMap((k) => (query.has(k) ? [[k, query.get(k)!]] : []))), dirt: number('dirt', 0), extras: query.has('extras') ? extrasOf(kind) : [], loads: Array.from({ length: number('loads', 0) }, (_, i) => ['#b5452c', '#2f6f9f', '#4d7a3a', '#c79a2b', '#7a7f86'][i % 5]!) };
 const start = performance.now();
 const model = createCarrier(look, query.has('flying'));
 const ms = Math.round(performance.now() - start);
