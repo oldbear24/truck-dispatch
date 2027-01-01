@@ -713,8 +713,14 @@ func (g *Game) lockStopFees(ctx context.Context, tx pgx.Tx, r running) error {
 		return err
 	}
 	var fetches int64
-	if err := tx.QueryRow(ctx, `SELECT coalesce(freight_id, 0) FROM trip WHERE id = $1`, r.id).Scan(&fetches); err != nil {
+	var isOnLine bool
+	if err := tx.QueryRow(ctx, `SELECT coalesce(freight_id, 0), EXISTS (SELECT FROM freight f WHERE f.id = t.freight_id AND f.line_load IS NOT NULL) FROM trip t WHERE t.id = $1`, r.id).Scan(&fetches, &isOnLine); err != nil {
 		return err
+	}
+	if isOnLine { // it goes back to its line, see loseLineLoad, and that lock comes before the others
+		if err := lockLines(ctx, tx, r.companyID); err != nil {
+			return err
+		}
 	}
 	return lockFees(ctx, tx, r.companyID, append(returnedOf(loads), returned{freight: fetches}))
 }
