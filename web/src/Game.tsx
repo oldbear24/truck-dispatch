@@ -55,7 +55,7 @@ import { gameTime } from './progress';
 import { panelName } from './text';
 import { LinesPanel } from './lines/LinesPanel';
 import { forgetLines, linesChanged, useLines } from './lines/useLines';
-import { lineNews, linesName, questions } from './lines/words';
+import { kindOf, lineNews, linesName, questions } from './lines/words';
 import { paintOfCompany } from './panels/landYards';
 import { Trailers } from './trailers/trailers';
 import { callsToAnswer } from './service/service';
@@ -83,8 +83,10 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const lines = useLines();
   const all = useMemo((): PanelId[] => [...panels.filter((p) => p !== 'lines' || lines), ...(me.admin ? ['admin' as const] : [])], [me, lines !== null]);
   const { panel } = address;
+  const shownLine = panel === 'lines' ? lines?.lines.find((l) => l.id === address.line) ?? lines?.lines[0] : undefined;
+  const title = shownLine ? kindOf[shownLine.kind].name : panelName[panel];
+  useEffect(() => { document.title = `${title} – Truck Dispatch`; }, [title]);
   useFocus(address);
-  useEffect(() => { document.title = `${panelName[panel]} – Truck Dispatch`; }, [panel]);
   useEffect(() => () => { document.title = 'Truck Dispatch'; }, []);
   useEffect(() => () => { forgetDecisions(); forgetLines(); }, []);
 
