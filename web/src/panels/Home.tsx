@@ -23,6 +23,7 @@ import { useLetters } from '../letters/useLetters';
 import { Link } from '../Link';
 import { MailCard } from '../mail/MailCard';
 import { go, leave } from '../navigation';
+import { keyOf } from '../barn/api';
 import { BarnCard, vehicleOf as findVehicle } from '../barn/BarnFind';
 import { type Finds, findOf, inYard } from '../barn/useFinds';
 import { guestsIn } from '../museum/words';
@@ -257,7 +258,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, lines
       {yards && <CallCard service={service} yards={yards} now={now} />}
       <YardNewsCard news={yardNews.filter((n) => n.yard === yard?.id)} onSeen={onSeen} />
       <BadgeCard fleet={fleet} now={now} />
-      {finds.list?.map((f) => <BarnCard key={f.id} find={f} now={now} />)}
+      {[...finds.list ?? [], ...finds.carriers].map((f) => <BarnCard key={keyOf(f)} find={f} now={now} />)}
       {step && <FirstStepCard step={step} first={letters.find((l) => l.id === firstLetter)} onOpen={openLetter} />}
       <NewsCard news={serverNews} />
       {!hasCode && <CodeHint me={me} onNew={onNewCode} />}
