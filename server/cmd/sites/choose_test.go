@@ -72,7 +72,7 @@ func TestSitesAreBesideRoadsInAreasForWork(t *testing.T) {
 
 func TestSlug(t *testing.T) {
 	for name, want := range map[string]string{"Průmyslová": "prumyslova", "An der Lände 3": "an-der-laende-3", "Żwirki i Wigury": "zwirki-i-wigury", "Großer Weg": "grosser-weg"} {
-		if got := slug(name); got != want {
+		if got := osm.Slug(name); got != want {
 			t.Errorf("%s becomes %s, want %s", name, got, want)
 		}
 	}

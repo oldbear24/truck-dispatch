@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
 func look(pairs ...string) Look {
@@ -179,6 +181,80 @@ func TestYardCatalogueMakesSense(t *testing.T) {
 	for _, x := range yard.Items {
 		if x.Price < 0 || x.Price > 4_000 {
 			t.Errorf("%s costs %d EUR", x.ID, x.Price)
+		}
+	}
+}
+
+func TestHomeLooks(t *testing.T) {
+	for _, tc := range []struct {
+		look HomeLook
+		want string // a part of the error, or empty
+	}{
+		{HomeLook{"bed": "bed-good", "walls-living": "walls-blue", "walls-bedroom": "walls-yellow", "plant-living": "plant-fig"}, ""},
+		{HomeLook{"garage": "bed-good"}, "no such place"},
+		{HomeLook{"bed": "desk-wood"}, "does not fit"},
+		{HomeLook{"bed": "bed-gold"}, "does not fit"},
+		{HomeLook{"desk": ""}, "does not fit"},
+		{nil, ""},
+	} {
+		if _, err := CleanHome(tc.look); tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+			t.Errorf("%v: %v, want %q", tc.look, err, tc.want)
+		}
+	}
+	clean, err := CleanHome(HomeLook{"bed": "bed-pallets", "walls-living": "walls-white", "desk": "desk-wood", "kitchen": "kitchen-large"})
+	if err != nil || len(clean) != 2 {
+		t.Fatalf("clean = %v, %v; want only what differs from the beginning", clean, err)
+	}
+	if h := clean.Help(); h != (sim.HomeHelp{Desk: 2, Kitchen: 3}) {
+		t.Errorf("it helps with %+v", h)
+	}
+	if h := (HomeLook{}).Help(); h != (sim.HomeHelp{}) {
+		t.Errorf("an empty flat helps with %+v", h)
+	}
+	euros, has := HomeLook{"walls-living": "walls-blue", "walls-bedroom": "walls-blue", "desk": "desk-wood"}.Buy(map[string]int{"walls-blue": 1})
+	if walls, _ := homeThingByID("walls-blue"); euros != walls.Price+700 || has["walls-blue"] != 2 || has["desk-wood"] != 1 {
+		t.Errorf("it costs %d EUR, and then there are %v", euros, has)
+	}
+}
+
+func TestHomeCatalogueMakesSense(t *testing.T) {
+	if len(home.Places) < 15 || len(home.Items) < 40 {
+		t.Fatalf("only %d places and %d things", len(home.Places), len(home.Items))
+	}
+	ids := map[string]bool{}
+	levels := map[string][]int{}
+	for _, x := range home.Items {
+		if x.Price < 0 || x.Price > 4_000 || ids[x.ID] || x.Name == "" {
+			t.Errorf("%+v is strange", x)
+		}
+		if ids[x.ID] = true; x.Level > 0 {
+			levels[x.Kind] = append(levels[x.Kind], x.Level)
+		}
+	}
+	for _, kind := range []string{"bed", "desk", "kitchen"} {
+		for level := 1; level <= 3; level++ {
+			if !slices.Contains(levels[kind], level) {
+				t.Errorf("no %s has level %d", kind, level)
+			}
+		}
+		if slices.Max(levels[kind]) > 3 {
+			t.Errorf("a %s has level %d", kind, slices.Max(levels[kind]))
+		}
+	}
+	if len(levels) != 3 {
+		t.Errorf("only three kinds have levels: %v", levels)
+	}
+	for _, p := range home.Places {
+		free, fits := 0, 0
+		for _, x := range home.Items {
+			if x.Kind == p.Kind {
+				if fits++; x.Price == 0 {
+					free++
+				}
+			}
+		}
+		if fits == 0 || p.IsNeeded != (free > 0) {
+			t.Errorf("%s: %d things fit there, and %d cost nothing", p.ID, fits, free)
 		}
 	}
 }

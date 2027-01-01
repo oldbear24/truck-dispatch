@@ -32,7 +32,7 @@ func TestTraitsAreSmallAndFair(t *testing.T) {
 		}
 		if !trait.isOpen {
 			hidden++
-			sum += 100 * float64(Crew{Model: ModelByID("bozena"), Driver: Driver{100, []string{trait.ID}}}.typical().Total()-usual.Total()) / float64(usual.Total())
+			sum += 100 * float64(Crew{Model: ModelByID("bozena"), Driver: Driver{Wage: 100, Traits: []string{trait.ID}}}.typical().Total()-usual.Total()) / float64(usual.Total())
 		}
 	}
 	if average := sum / float64(hidden); math.Abs(average) > 0.5 {
