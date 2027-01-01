@@ -30,13 +30,18 @@ const (
 // Run is a trip that looks for its place.
 type Run struct {
 	Starts Moment        // when it could leave
-	Moves  time.Duration // for the whole way, without any stop
+	Moves  time.Duration // for the whole way, or for the rest of it, without any stop
 	IsBack bool          // from the second stop to the first one
 	Meters int64
 	From   string // stops
 	To     string
 	Loads  time.Duration // before the departure
 	Unload time.Duration
+
+	// Behind is how much of the way is behind it already, from 0 to 1. Such a trip is on its way: it has left its
+	// start long ago, and it goes on however long it has to wait.
+	Behind     float64
+	IsUnderway bool
 
 	// After is when it has moved and waited for so long, for a boat that rests in the nights. Nil goes on all the time.
 	After func(start Moment, moved time.Duration) Moment
@@ -49,20 +54,38 @@ func (r Run) after(start Moment, moved time.Duration) Moment {
 	return r.After(start, moved)
 }
 
+const forEver = 30 * 24 * time.Hour
+
 // most is how long others may keep it waiting.
-func (r Run) most() time.Duration { return (r.Moves + r.Unload) * LongestWait / 100 }
+func (r Run) most() time.Duration {
+	if r.IsUnderway {
+		return forEver
+	}
+	return (r.Moves + r.Unload) * LongestWait / 100
+}
 
 // gone is how long it has moved when it comes to a place.
 func (r Run) gone(meters int64) time.Duration {
+	return time.Duration(float64(r.Moves) * (r.Part(meters) - r.Behind) / max(1-r.Behind, 1e-9))
+}
+
+// Part is how much of the way is behind it at a place.
+func (r Run) Part(meters int64) float64 {
 	if r.IsBack {
 		meters = r.Meters - meters
 	}
-	return time.Duration(float64(r.Moves) * float64(meters) / float64(r.Meters))
+	return max(0, min(float64(meters)/float64(r.Meters), 1))
 }
 
+// inOrder are the places that it still comes to.
 func (r Run) inOrder(spots []WaySpot) []WaySpot {
-	spots = slices.Clone(spots)
-	if r.IsBack {
+	list := make([]WaySpot, 0, len(spots))
+	for _, s := range spots {
+		if s = s.on(r.IsBack); !r.IsUnderway || r.Part(s.Meters) > r.Behind {
+			list = append(list, s)
+		}
+	}
+	if spots = list; r.IsBack {
 		slices.Reverse(spots)
 	}
 	return spots
@@ -70,9 +93,9 @@ func (r Run) inOrder(spots []WaySpot) []WaySpot {
 
 func (r Run) ends() (start, goal WaySpot) {
 	if r.IsBack {
-		return WaySpot{r.From, r.Meters}, WaySpot{r.To, 0}
+		return WaySpot{Name: r.From, Meters: r.Meters}, WaySpot{Name: r.To, Meters: 0}
 	}
-	return WaySpot{r.From, 0}, WaySpot{r.To, r.Meters}
+	return WaySpot{Name: r.From, Meters: 0}, WaySpot{Name: r.To, Meters: r.Meters}
 }
 
 // Found is the place of a trip among the others.
@@ -98,7 +121,15 @@ func (w LineWay) PlanRail(r Run, trains []Other, m WayMode, fixed []Stay, taken 
 	spots := append([]WaySpot{first}, append(r.inOrder(w.Spots), last)...)
 	var by *Who
 	start, track := r.Starts.up(Start.Cell), 0
-	for ; ; start = start.Add(Start.Cell) {
+	if r.IsUnderway {
+		start = r.Starts
+		if r.IsBack {
+			spots[0].Meters = int64(float64(r.Meters) * (1 - r.Behind))
+		} else {
+			spots[0].Meters = int64(float64(r.Meters) * r.Behind)
+		}
+	}
+	for ; !r.IsUnderway; start = start.Add(Start.Cell) {
 		if start > latest+rounded {
 			return f
 		}
@@ -123,8 +154,10 @@ func (w LineWay) PlanRail(r Run, trains []Other, m WayMode, fixed []Stay, taken 
 		track = n
 		break
 	}
-	f.wait(StayTrack, first, r.Starts, start, by)
-	f.Slots = append(Start.slots(r.From, 1, start, Start.Cell), Track.slots(r.From, track, start.Add(-r.Loads), r.Loads)...)
+	if !r.IsUnderway {
+		f.wait(StayTrack, first, r.Starts, start, by)
+		f.Slots = append(Start.slots(r.From, 1, start, Start.Cell), Track.slots(r.From, track, start.Add(-r.Loads), r.Loads)...)
+	}
 	now := start
 	for i, s := range spots[1:] {
 		now = now.Add(r.gone(s.Meters) - r.gone(spots[i].Meters))
@@ -132,8 +165,8 @@ func (w LineWay) PlanRail(r Run, trains []Other, m WayMode, fixed []Stay, taken 
 			break
 		}
 		for _, x := range fixed {
-			if x.Spot.Meters == s.Meters {
-				x.At = now
+			if x.Spot.Name == s.Name {
+				x.Spot, x.At = s, now
 				f.Stays, now = append(f.Stays, x), now.Add(x.Takes)
 			}
 		}
@@ -192,6 +225,15 @@ func (m WayMode) waits(trains []Other, r Run, at, next WaySpot, now Moment) (unt
 func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 	first, last := r.ends()
 	ready := r.Starts
+	if r.IsUnderway {
+		there := ready.Add(r.Moves)
+		in, _, who, _ := Runway.free(taken, r.To, there.up(Runway.Cell), there.Add(forEver), Runway.Cell)
+		f.wait(StayHolding, last, there, in, who)
+		// On the ground, it waits beside the stand if that is not free yet. Nobody sends a plane away for that.
+		at, n, _, _ := Stand.free(taken, r.To, in, in.Add(forEver), r.Unload)
+		f.Slots, f.IsOk = append(Runway.slots(r.To, 1, in, Runway.Cell), Stand.slots(r.To, n, at, r.Unload)...), true
+		return f
+	}
 	if ice != nil {
 		ice.At = ready
 		f.Stays, ready = append(f.Stays, *ice), ready.Add(ice.Takes)
@@ -206,10 +248,20 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 			}
 			continue
 		}
+		_, from, who, ok := Stand.free(taken, r.From, start.Add(-r.Loads), start.Add(-r.Loads), r.Loads)
+		if !ok {
+			by = who
+			continue
+		}
 		there := start.Add(r.Moves)
 		in, _, who, ok := Runway.free(taken, r.To, there.up(Runway.Cell), there.Add(longHolding), Runway.Cell)
 		if !ok {
 			by = who // there is no place at the goal either
+			continue
+		}
+		_, to, whoStands, ok := Stand.free(taken, r.To, in, in, r.Unload)
+		if !ok {
+			by = whoStands
 			continue
 		}
 		f.wait(StayQueue, first, ready, start, by)
@@ -217,7 +269,7 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 			f.Stays[n-1].Before = before
 		}
 		f.wait(StayHolding, last, there, in, who)
-		f.Slots = append(out, Runway.slots(r.To, 1, in, Runway.Cell)...)
+		f.Slots = slices.Concat(out, Stand.slots(r.From, from, start.Add(-r.Loads), r.Loads), Runway.slots(r.To, 1, in, Runway.Cell), Stand.slots(r.To, to, in, r.Unload))
 		f.IsOk = f.waited <= r.most()
 		return f
 	}
@@ -227,25 +279,29 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 // PlanRiver finds the way of a boat. Others can come towards it at the narrow places.
 func (w LineWay) PlanRiver(r Run, needsBridge bool, taken Taken) (f Found) {
 	first, last := r.ends()
-	loading, n, by, ok := Berth.free(taken, r.From, r.Starts.Add(-r.Loads), r.Starts.Add(r.most()-r.Loads), r.Loads)
-	if !ok {
-		return f
+	start := r.Starts
+	if !r.IsUnderway {
+		loading, n, by, ok := Berth.free(taken, r.From, r.Starts.Add(-r.Loads), r.Starts.Add(r.most()-r.Loads), r.Loads)
+		if !ok {
+			return f
+		}
+		start = loading.Add(r.Loads)
+		f.wait(StayBerth, first, r.Starts, start, by)
+		f.Slots = Berth.slots(r.From, n, loading, r.Loads)
 	}
-	start := loading.Add(r.Loads)
-	f.wait(StayBerth, first, r.Starts, start, by)
-	f.Slots = Berth.slots(r.From, n, loading, r.Loads)
 	stood := time.Duration(0) // since the start
 	for _, s := range r.inOrder(w.Spots) {
 		now := r.after(start, r.gone(s.Meters)+stood)
 		if s.Name == bridgeAt && needsBridge {
-			f.Stays, stood = append(f.Stays, Stay{Kind: StayBridge, Spot: s, Takes: bridgeTakes, At: now}), stood+bridgeTakes
+			takes := bridgeTakes / time.Duration(max(w.Quick, 1))
+			f.Stays, stood = append(f.Stays, Stay{Kind: StayBridge, Spot: s, Takes: takes, At: now}), stood+takes
 			now = r.after(start, r.gone(s.Meters)+stood)
 		}
 		// It can have to rest while it waits, so one cannot know at once until when.
 		from, waits := now, time.Duration(0)
 		var by *Who
 		for {
-			_, _, who, free := Narrow.free(taken, s.Name, now, now, NarrowTakes)
+			_, _, who, free := Narrow.free(taken, s.Name, now, now, w.narrow())
 			if free {
 				break
 			}
@@ -258,7 +314,7 @@ func (w LineWay) PlanRiver(r Run, needsBridge bool, taken Taken) (f Found) {
 		if f.wait(StayOncoming, s, from, from.Add(waits), by); waits > 0 {
 			stood += waits
 		}
-		f.Slots = append(f.Slots, Narrow.slots(s.Name, 1, now, NarrowTakes)...)
+		f.Slots = append(f.Slots, Narrow.slots(s.Name, 1, now, w.narrow())...)
 	}
 	now := r.after(start, r.Moves+stood)
 	when, n, by, ok := Berth.free(taken, r.To, now, now.Add(r.most()-f.waited), r.Unload)

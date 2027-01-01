@@ -153,11 +153,11 @@ func ourTrips(days int, each func(p plans, taken Taken, others []Other)) {
 	}
 	r := ourRiver()
 	for on := 1; on <= days; on++ {
-		boats := slices.Concat(r.On(on-1), r.On(on), r.On(on+1), r.On(on+2))
-		if on > 2 {
-			boats = append(r.On(on-2), boats...)
+		var boats []Other
+		for d := max(on-riverDays, 0); d <= on+riverDays; d++ {
+			boats = append(boats, r.On(d)...)
 		}
-		river := func(s Slot) *Who { return r.Taken(s, on+2) }
+		river := func(s Slot) *Who { return r.Taken(s, on+riverDays) }
 		for h := 0; h < 24; h += 3 {
 			for _, isBack := range []bool{false, true} {
 				run := Run{Starts: Moment(on)*day + Moment(h)*Moment(time.Hour), Moves: takes(riverMeters, 12), IsBack: isBack, Meters: riverMeters, From: riverStops[0], To: riverStops[1], Loads: Boat.Closes, Unload: Boat.Unload}
@@ -251,5 +251,63 @@ func TestOwnTripsAmongOthers(t *testing.T) {
 			}
 		}
 		t.Logf("%-24s minutes by hour: %v", kind, hours)
+	}
+}
+
+// A trip that goes on after an emergency always finds its way, however long that takes.
+func TestTripsThatGoOnInTheMiddle(t *testing.T) {
+	r := ourRiver()
+	for on := 3; on < 60; on++ {
+		var trains []Other
+		for d := on - 1; d <= on+1; d++ {
+			trains = append(trains, trainWay.TrainsOn(luckOf(d, 0), d, railMeters, railStops, Train.Closes, Train.Unload)...)
+		}
+		for i := range 10 {
+			behind, isBack := float64(i)/10+0.03, on%2 == 0
+			start := Moment(on)*day + Moment(i)*Moment(97*time.Minute)
+			of := func(meters int64, stops [2]string, kmh float64, k LineKind) Run {
+				x := Run{Starts: start, Moves: takes(int64(float64(meters)*(1-behind)), kmh), IsBack: isBack, Meters: meters, From: stops[0], To: stops[1], Loads: k.Closes, Unload: k.Unload, Behind: behind, IsUnderway: true}
+				if isBack {
+					x.From, x.To = x.To, x.From
+				}
+				return x
+			}
+			rail, water, air := of(railMeters, railStops, 70, Train), of(riverMeters, riverStops, 10, Boat), of(airMeters, airStops, 300, Plane)
+			taken := func(s Slot) *Who {
+				for i := range trains {
+					if slices.Contains(trains[i].Slots, s) {
+						return &trains[i].Who
+					}
+				}
+				return nil
+			}
+			hour := map[int64][]Other{}
+			sky := func(s Slot) *Who {
+				space, stop, _ := s.Space()
+				if space != Runway {
+					return nil
+				}
+				h := int64(s.Starts() / Moment(time.Hour))
+				if hour[h] == nil {
+					hour[h] = planeWay.PlanesIn(luckOf(int(h), 1), stop, h)
+				}
+				for i := range hour[h] {
+					if hour[h][i].Slots[0] == s {
+						return &hour[h][i].Who
+					}
+				}
+				return nil
+			}
+			for name, f := range map[string]Found{"train": trainWay.PlanRail(rail, trains, trainWay.Modes[1], nil, taken), "boat": boatWay.PlanRiver(water, true, func(s Slot) *Who { return r.Taken(s, on+3) }), "plane": planeWay.PlanAir(air, nil, sky)} {
+				if !f.IsOk || len(f.Slots) == 0 {
+					t.Fatalf("%s from %.2f finds no place: %+v", name, behind, f)
+				}
+				for _, x := range f.Stays {
+					if x.At < start-rounded || x.Kind == StayTrack || x.Kind == StayQueue {
+						t.Fatalf("%s from %.2f stops for %+v", name, behind, x)
+					}
+				}
+			}
+		}
 	}
 }

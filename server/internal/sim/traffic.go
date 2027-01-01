@@ -5,6 +5,8 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -70,6 +72,7 @@ var (
 	Track  = Space{"track", 15 * time.Minute, 3}
 	Berth  = Space{"berth", 30 * time.Minute, 2}
 	Narrow = Space{"narrow", 5 * time.Minute, 1} // on a river
+	Stand  = Space{"stand", 10 * time.Minute, 3} // of planes of companies
 )
 
 // Slot is a cell of a place.
@@ -78,7 +81,24 @@ type Slot struct {
 	Cell  int64
 }
 
-// place is the name of one of them at a stop, counted from 1.
+var spaces = []Space{Runway, Start, Track, Berth, Narrow, Stand}
+
+// Space is what the place of a cell is, with its stop and its number there.
+func (s Slot) Space() (space Space, stop string, n int) {
+	name := strings.Fields(s.Place)
+	space, n = spaces[slices.IndexFunc(spaces, func(x Space) bool { return x.Name == name[0] })], 1
+	if space.Count > 1 {
+		n, _ = strconv.Atoi(name[2])
+	}
+	return space, name[1], n
+}
+
+func (s Slot) Starts() Moment {
+	space, _, _ := s.Space()
+	return Moment(s.Cell) * Moment(space.Cell)
+}
+
+// place is the name of one of them at a stop, counted from 1. No stop has a space in its name.
 func (s Space) place(at string, n int) string {
 	if s.Count == 1 {
 		return s.Name + " " + at
@@ -255,16 +275,19 @@ func (w LineWay) PlanesIn(luck *rand.Rand, airport string, hour int64) (list []O
 // Boats.
 const (
 	downKmh, upKmh = 12, 9
-	boatsFrom      = 5 // o'clock. One boat in most hours by day, and hardly any at night.
+	boatsFrom      = 5 // o'clock. One boat in most half hours by day, and hardly any at night.
 	boatsTo        = 21
-	boatsOften     = 75
-	boatsAtNight   = 10
-	boatCalls      = 4 // one of so many loads or unloads at the same quay as ours
+	boatsOften     = 80
+	boatsAtNight   = 5
+	boatCalls      = 8 // one of so many loads or unloads at the same quay as ours
 	othersBerth    = 1
 
-	// NarrowTakes is how long a boat is in a narrow place, where nobody can meet it.
-	NarrowTakes = 20 * time.Minute
+	// NarrowTakes is how long a boat has a narrow place for itself. That is 900 metres long, which takes 5 or 6
+	// minutes. Whoever waits goes on soon after the other one has come out, or he would wait for nobody.
+	NarrowTakes = 8 * time.Minute
 )
+
+func (w LineWay) narrow() time.Duration { return NarrowTakes / time.Duration(max(w.Quick, 1)) }
 
 // River has all other boats of a line. Those against the stream wait for those that come with it, and for
 // each other. So each one depends on those before it, and all of them are worked out in their order from
@@ -315,11 +338,7 @@ func (r *River) until(on int) {
 		delete(r.boats[1], old)
 		if r.next[1]%riverKept == 0 {
 			for s := range r.takenT {
-				cell := Narrow.Cell
-				if s.Place != Narrow.place(s.Place[len(Narrow.Name)+1:], 1) {
-					cell = Berth.Cell
-				}
-				if Moment(s.Cell)*Moment(cell) < Moment(old)*day {
+				if s.Starts() < Moment(old)*day {
 					delete(r.takenT, s)
 				}
 			}
@@ -334,26 +353,28 @@ func (r *River) day(on, way int) (list []Other) {
 		kmh, from, to = upKmh, to, from
 		slices.Reverse(spots)
 	}
-	for h := range 24 {
+	kmh *= float64(max(r.way.Quick, 1))
+	for h := range 48 {
 		often := boatsAtNight
-		if h >= boatsFrom && h < boatsTo {
+		if h >= 2*boatsFrom && h < 2*boatsTo {
 			often = boatsOften
 		}
-		// Always half an hour apart, so those with the stream are never in each other's way.
-		does, late, look, calls := luck.IntN(100) < often, luck.IntN(7), luck.IntN(looks), luck.IntN(boatCalls*boatCalls)
+		// Always 20 minutes apart, so those with the stream are never in each other's way.
+		does, late, look, calls := luck.IntN(100) < often, luck.IntN(3), luck.IntN(looks), luck.IntN(boatCalls*boatCalls)
 		if !does {
 			continue
 		}
-		now := (Moment(on) * day).Add(time.Duration(h)*time.Hour + time.Duration(late)*5*time.Minute)
+		now := (Moment(on) * day).Add(time.Duration(h)*30*time.Minute + time.Duration(late)*5*time.Minute)
 		o := Other{Who: Who{ID: fmt.Sprintf("boat-%d-%d-%d", on, way, h), Kind: "barge"}, Look: look, IsBack: way == 1, Passes: []Pass{{Meters: from, At: now, Leaves: now}}}
 		at := from
 		for _, s := range spots {
+			s = s.on(way == 1)
 			now = now.Add(takes(max(s.Meters-at, at-s.Meters), kmh))
 			at = s.Meters
-			enters, _, by, _ := Narrow.free(func(x Slot) *Who { return r.takenT[x] }, s.Name, now, math.MaxInt64/2, NarrowTakes)
+			enters, _, by, _ := Narrow.free(func(x Slot) *Who { return r.takenT[x] }, s.Name, now, math.MaxInt64/2, r.way.narrow())
 			o.Passes = append(o.Passes, Pass{Meters: at, At: now, Leaves: enters, By: by})
 			now = enters
-			o.Slots = append(o.Slots, Narrow.slots(s.Name, 1, now, NarrowTakes)...)
+			o.Slots = append(o.Slots, Narrow.slots(s.Name, 1, now, r.way.narrow())...)
 		}
 		now = now.Add(takes(max(to-at, at-to), kmh))
 		o.Passes = append(o.Passes, Pass{Meters: to, At: now, Leaves: now})

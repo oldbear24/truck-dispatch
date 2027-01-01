@@ -17,6 +17,7 @@ type LineWay struct {
 	Spots []WaySpot // real places, in metres from the first stop
 
 	HasOthers bool // other trains, planes or boats, see traffic.go
+	Quick     int  // everything on a river goes so many times as fast, for a test game. 0 is usual.
 
 	// Only in the air, and 0 for all others.
 	Windy       float64 // times as much wind as windOf says
@@ -39,6 +40,21 @@ type WayMode struct {
 type WaySpot struct {
 	Name   string
 	Meters int64
+
+	// Stands is where somebody waits who goes along the line, and who comes back. Without it, that is the place itself.
+	Stands [2]int64
+}
+
+// on returns the same place as it is for one of the two directions.
+func (s WaySpot) on(isBack bool) WaySpot {
+	i := 0
+	if isBack {
+		i = 1
+	}
+	if s.Stands[i] != 0 {
+		s.Meters = s.Stands[i]
+	}
+	return s
 }
 
 // Stay is a stop on the way that the plan knows.
@@ -81,7 +97,7 @@ var (
 	trainWay = LineWay{
 		HasOthers: true,
 		Modes:     []WayMode{{ID: "express", Price: 250 * Euro, Speed: 1, Energy: 1}, {ID: UsualMode, Speed: 1, Energy: 1, Passes: 1}, {ID: "goods", Price: -200 * Euro, Speed: 1, Energy: 1, Passes: 2}},
-		Spots:     []WaySpot{{"Lovosice", 100_300}, {"Děčín", 143_600}, {"Dresden", 205_700}, {"Berlin", 384_800}, {"Stendal", 489_900}, {"Ludwigslust", 587_700}, {"Büchen", 656_600}},
+		Spots:     []WaySpot{{Name: "Lovosice", Meters: 100_300}, {Name: "Děčín", Meters: 143_600}, {Name: "Dresden", Meters: 205_700}, {Name: "Berlin", Meters: 384_800}, {Name: "Stendal", Meters: 489_900}, {Name: "Ludwigslust", Meters: 587_700}, {Name: "Büchen", Meters: 656_600}},
 	}
 	planeWay = LineWay{
 		HasOthers: true,
@@ -91,7 +107,7 @@ var (
 	boatWay = LineWay{
 		HasOthers: true,
 		Modes:     []WayMode{{ID: "slow", Speed: 0.9, Energy: 0.64}, {ID: UsualMode, Speed: 1, Energy: 1}, {ID: "fast", Speed: 1.12, Energy: 1.5}},
-		Spots:     []WaySpot{{"Meissen", 21_600}, {"Riesa", 47_000}, {"Torgau", 94_900}, {"Wittenberg", 154_700}, {"Rosslau", 196_700}, {"Aken", 214_900}, {"Barby", 232_300}},
+		Spots:     []WaySpot{{Name: "Meissen", Meters: 21_600}, {Name: "Riesa", Meters: 47_000}, {Name: "Torgau", Meters: 94_900}, {Name: "Wittenberg", Meters: 154_700}, {Name: "Rosslau", Meters: 196_700}, {Name: "Aken", Meters: 214_900}, {Name: "Barby", Meters: 232_300}},
 	}
 )
 
