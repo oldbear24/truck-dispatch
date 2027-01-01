@@ -130,6 +130,7 @@ type Who struct {
 	Kind     string // what one sees, such as "passenger"
 	IsPlayer bool
 	IsGoing  bool // it takes off, and does not land
+	IsFirst  bool // it lands before all others, because of a fire on board
 }
 
 // Taken says who has a cell. Nil is free.
