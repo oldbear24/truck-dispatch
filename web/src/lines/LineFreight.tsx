@@ -105,10 +105,9 @@ function Row({ line, order, now, chosen, isGone = false }: { line: Line; order: 
 /** An open order, its whole way, and the button that takes it. */
 function OfferPage({ line, order, now }: { line: Line; order: LineOrder; now: number }) {
   const [names, cityOf] = [useNames(), useCityOfPlace()];
-  const { name, low } = kindOf[line.kind];
+  const { low } = kindOf[line.kind];
   const at = (place: string) => { const city = cityOf(place); return [names.place(place)?.name, city && names.city(city)].filter(Boolean).join(', '); };
   const [from, to] = [line.stops.find((s) => s.id === order.from), line.stops.find((s) => s.id === order.to)];
-  const most = Math.max(0, ...line.carriers.map((c) => line.models.find((m) => m.id === c.model)?.maxLoads ?? 0));
   const van = line.vehicle ?? 'truck';
   return (
     <section className="order-page">
@@ -126,7 +125,6 @@ function OfferPage({ line, order, now }: { line: Line; order: LineOrder; now: nu
       <dl className="load">
         <dt>Time to deliver</dt><dd>{duration(order.dueMs)}, after you take it</dd>
         <dt>Open for</dt><dd>{duration(order.expiresAt - now)}</dd>
-        {most > 0 && order.loads > most && <><dt>{name}</dt><dd>It has {most} places, so this order needs more than one trip.</dd></>}
       </dl>
       <TakeOrders key={order.id} line={line} order={order} />
     </section>
