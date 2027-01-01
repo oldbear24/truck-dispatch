@@ -55,6 +55,8 @@ import { forgetDrafts } from './plan/known';
 import { gameTime } from './progress';
 import { panelName } from './text';
 import { newCarrierText } from './lines/dealerWords';
+import { unread } from './lines/crewWords';
+import { useCrew } from './lines/useCrew';
 import { forgetLines, linesChanged, reloadLines, useLines } from './lines/useLines';
 import { lineNews, questions } from './lines/words';
 import { hourOf } from './yard/light';
@@ -100,6 +102,8 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   // What the server tells
   const { messages, say, drop } = useMessages();
   const { news, add } = useNews(panel);
+  /** Those on trains, planes and boats. Nobody asks for them without one. */
+  const { crew: crews } = useCrew();
   const onArrival = async ({ trip, truck }: Arrival) => {
     if (truck.at) {
       // With a load, the trip goes on later.
@@ -247,7 +251,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   return (
     <Places value={allPlaces}><Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}><Borders value={borders}><PostcardsOf world={world} trigger={`${whereabouts(driving)} ${messageCount?.unread} ${Math.floor(tick / looksForLoads)}`}>
       <div className="layout">
-        <Bar panels={all} current={panel} news={{ ...news, trucks: (news.trucks ?? 0) + (lines ? questions(lines.lines).length : 0), home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
+        <Bar panels={all} current={panel} news={{ ...news, people: panel === 'people' ? 0 : (news.people ?? 0) + unread(crews), trucks: (news.trucks ?? 0) + (lines ? questions(lines.lines).length : 0), home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
           before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
           after={<><MailButton open={mail.open} unread={mail.unread} /><GameClock time={time} day={calendarAt(world, time)} /></>}
           onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />

@@ -13,23 +13,26 @@ import (
 
 // LineView is a line as one company sees it. All metres count from its first stop.
 type LineView struct {
-	ID         string          `json:"id"`
-	Kind       string          `json:"kind"`
-	Vehicle    string          `json:"vehicle"` // for the first and the last kilometres
-	Stops      []LineStop      `json:"stops"`
-	Alternate  *LineStop       `json:"alternate"` // where one can land beside the line, null on the ground
-	Meters     int64           `json:"meters"`
-	Points     [][2]float64    `json:"points"`
-	Models     []LineModel     `json:"models"`
-	Looks      LookView        `json:"looks"`
-	Energy     EnergyView      `json:"energy"`
-	Works      []LineWorks     `json:"works"` // on the railway today and on the next days, empty for most
-	Departures []int64         `json:"departures"`
-	ClosesMs   int64           `json:"closesMs"`
-	Water      *LineWater      `json:"water"` // null away from rivers
-	Carriers   []CarrierView   `json:"carriers"`
-	Offers     []LineOrderView `json:"offers"`
-	Orders     []LineOrderView `json:"orders"`
+	ID         string        `json:"id"`
+	Kind       string        `json:"kind"`
+	Vehicle    string        `json:"vehicle"` // for the first and the last kilometres
+	Stops      []LineStop    `json:"stops"`
+	Alternate  *LineStop     `json:"alternate"` // where one can land beside the line, null on the ground
+	Meters     int64         `json:"meters"`
+	Points     [][2]float64  `json:"points"`
+	Models     []LineModel   `json:"models"`
+	Looks      LookView      `json:"looks"`
+	Energy     EnergyView    `json:"energy"`
+	Works      []LineWorks   `json:"works"` // on the railway today and on the next days, empty for most
+	Departures []int64       `json:"departures"`
+	ClosesMs   int64         `json:"closesMs"`
+	Water      *LineWater    `json:"water"` // null away from rivers
+	Carriers   []CarrierView `json:"carriers"`
+
+	HiresAtStart bool `json:"hiresAtStart"` // hired trucks left at once with the order that this company took last
+
+	Offers []LineOrderView `json:"offers"`
+	Orders []LineOrderView `json:"orders"`
 }
 
 type LineStop struct {
@@ -79,6 +82,8 @@ type CarrierView struct {
 	Dirt  int            `json:"dirt"`  // from 0 to 100
 	Tank  *TankNow       `json:"tank"`  // null without one
 
+	GoOn bool `json:"goOn"` // hired trucks went on by themselves at the goal of the last trip
+
 	Value *sim.Money       `json:"value"` // what selling pays now, null for a leased one
 	Lease *CarrierLeaseNow `json:"lease"` // null if it is not leased
 
@@ -107,6 +112,7 @@ type CarrierTripView struct {
 	To        string         `json:"to"`
 	State     string         `json:"state"`
 	Mode      string         `json:"mode"`
+	GoOn      bool           `json:"goOn"`
 	DepartsAt int64          `json:"departsAt"`
 	ArrivesAt int64          `json:"arrivesAt"`
 	Loads     []int64        `json:"loads"`
@@ -216,6 +222,8 @@ type LineLoadView struct {
 	Carrier   *int64  `json:"carrier"`
 	ArrivesAt *int64  `json:"arrivesAt"`
 	Stop      *string `json:"stop"` // it is in the store of the airport beside the line, otherwise null
+
+	WaitsFor *string `json:"waitsFor"` // money: the hired truck would have come, and comes as soon as there is enough. Otherwise null.
 }
 
 const lineOrdersShown = 10 // of those that are over
@@ -252,6 +260,9 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 			}
 			var err error
 			if v.Water, err = g.lineWater(ctx, tx, l); err != nil {
+				return err
+			}
+			if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT is_hired FROM line_order WHERE line = $1 AND company_id = $2 ORDER BY due_at - due_ms * interval '1 millisecond' DESC, id DESC LIMIT 1), true)`, l.id, companyID).Scan(&v.HiresAtStart); err != nil {
 				return err
 			}
 			if v.Carriers, err = g.carrierViews(ctx, tx, l, companyID); err != nil {
@@ -295,6 +306,7 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 		if err != nil {
 			return nil, err
 		}
+		v.GoOn = c.GoesOn
 		v.Parts, v.Due, v.Dirt = now.percent(), now.due(c), dirtOf(l.kind.Machine, c)
 		if c.Tank != nil {
 			v.Tank = &TankNow{*c.Tank, l.kind.Machine.Energy.Tank}
@@ -327,7 +339,7 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 }
 
 func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrierTrip) (*CarrierTripView, error) {
-	v := &CarrierTripView{ID: t.id, From: t.from, To: t.to, State: t.state, Mode: t.mode, DepartsAt: t.departs.UnixMilli(), ArrivesAt: t.arrives.UnixMilli(), Tonnes: t.tonnes, Cost: t.cost}
+	v := &CarrierTripView{ID: t.id, From: t.from, To: t.to, State: t.state, Mode: t.mode, GoOn: t.bringsOn, DepartsAt: t.departs.UnixMilli(), ArrivesAt: t.arrives.UnixMilli(), Tonnes: t.tonnes, Cost: t.cost}
 	if err := q.QueryRow(ctx, `SELECT coalesce(array_agg(id ORDER BY place), '{}') FROM line_load WHERE trip_id = $1`, t.id).Scan(&v.Loads); err != nil {
 		return nil, err
 	}
@@ -433,7 +445,7 @@ func (g *Game) addLineLoads(ctx context.Context, q querier, orders []LineOrderVi
 	for _, o := range orders {
 		ids = append(ids, o.ID)
 	}
-	rows, err := q.Query(ctx, `SELECT l.id, l.order_id, l.state, l.arrives_at, l.freight_id, coalesce(f.company_id IS NOT NULL, false), t.arrives_at, c.carrier_id, l.stop
+	rows, err := q.Query(ctx, `SELECT l.id, l.order_id, l.state, l.arrives_at, l.freight_id, coalesce(f.company_id IS NOT NULL, false), t.arrives_at, c.carrier_id, l.stop, l.waits_for
 		FROM line_load l LEFT JOIN freight f ON f.id = l.freight_id LEFT JOIN trip t ON t.freight_id = f.id AND t.state = 'active' LEFT JOIN carrier_trip c ON c.id = l.trip_id
 		WHERE l.order_id = ANY ($1) ORDER BY l.id`, ids)
 	if err != nil {
@@ -444,8 +456,8 @@ func (g *Game) addLineLoads(ctx context.Context, q querier, orders []LineOrderVi
 	var hired, driven *time.Time
 	var freight, on *int64
 	var isTaken bool
-	var stop *string
-	_, err = pgx.ForEachRow(rows, []any{&id, &order, &state, &hired, &freight, &isTaken, &driven, &on, &stop}, func() error {
+	var stop, waits *string
+	_, err = pgx.ForEachRow(rows, []any{&id, &order, &state, &hired, &freight, &isTaken, &driven, &on, &stop, &waits}, func() error {
 		l := LineLoadView{ID: id, State: lineLoadStates[state].waits, Stop: stop}
 		switch {
 		case state == "aboard":
@@ -459,6 +471,9 @@ func (g *Game) addLineLoads(ctx context.Context, q querier, orders []LineOrderVi
 		}
 		if state != "far" && state != "far_hired" && state != "delivered" {
 			l.Carrier = on // also for a load that still comes and has its place
+		}
+		if l.State == "inFarStore" || l.State == "inStore" && stop != nil && on == nil {
+			l.WaitsFor = waits
 		}
 		i := slices.IndexFunc(orders, func(o LineOrderView) bool { return o.ID == order })
 		orders[i].Items = append(orders[i].Items, l)

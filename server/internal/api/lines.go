@@ -21,6 +21,8 @@ func (s *server) addLines(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/carriers/{id}/sell", s.signedIn(s.sellCarrier))
 	mux.HandleFunc("POST /api/carriers/{id}/return", s.signedIn(s.returnCarrier))
 	mux.HandleFunc("POST /api/line-orders/{id}/take", s.signedIn(s.takeLineOrder))
+	mux.HandleFunc("POST /api/line-orders/take", s.signedIn(s.takeLineOrders))
+	mux.HandleFunc("POST /api/line-orders/take/quote", s.signedIn(s.quoteTake))
 	mux.HandleFunc("POST /api/line-orders/{id}/give-back", s.signedIn(s.giveLineOrderBack))
 	mux.HandleFunc("POST /api/line-loads/hire", s.signedIn(s.hireTrucks))
 	mux.HandleFunc("POST /api/carriers/{id}/quote", s.signedIn(s.quoteCarrier))
@@ -61,6 +63,29 @@ func (s *server) takeLineOrder(w http.ResponseWriter, r *http.Request, me accoun
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
 		reply(w, r, struct{}{}, s.game.TakeLineOrder(r.Context(), me.Company.ID, id, in.Key))
+	}
+}
+
+func (s *server) takeLineOrders(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Orders []int64   `json:"orders"`
+		Hire   bool      `json:"hire"`
+		Price  sim.Money `json:"price"` // of the hired trucks, 0 without
+		Key    string    `json:"key"`
+	}
+	if read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.TakeLineOrders(r.Context(), me.Company.ID, in.Orders, in.Hire, in.Price, in.Key))
+	}
+}
+
+func (s *server) quoteTake(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Orders []int64 `json:"orders"`
+		Hire   bool    `json:"hire"`
+	}
+	if read(w, r, &in) {
+		v, err := s.game.QuoteTake(r.Context(), in.Orders, in.Hire)
+		reply(w, r, v, err)
 	}
 }
 

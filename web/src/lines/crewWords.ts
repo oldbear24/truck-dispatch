@@ -67,3 +67,6 @@ export const advertText: Record<Role, string> = {
   skipper: 'A river, a boat, and nobody in a hurry. Wages by the hour, always on time.',
   deckhand: 'Fresh air, strong ropes, and soup at noon. Wages by the hour, always on time.',
 };
+
+/** What the crews have said, and nobody has read yet. */
+export const unread = (crew: Pick<Crew, 'messages'> | null): number => crew?.messages.filter((m) => !m.isRead).length ?? 0;

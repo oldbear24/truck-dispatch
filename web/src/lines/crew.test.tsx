@@ -7,7 +7,7 @@ import type { Crew, CrewMessage, CrewQuote, Member } from './crewApi';
 import { CrewSeats } from './CrewSeats';
 import { CrewInterview } from './CrewInterview';
 import { CrewMember } from './CrewMember';
-import { fitting, freeSeats, groupsOf, memberState, savesText, seatText, withArticle } from './crewWords';
+import { fitting, freeSeats, groupsOf, memberState, savesText, seatText, unread, withArticle } from './crewWords';
 import { LearnJob } from './LearnJob';
 import { roles } from './roles';
 
@@ -49,6 +49,11 @@ describe('the people of a carrier', () => {
     expect(freeSeats(line, 'engineDriver').map((s) => [s.carrier.id, s.seat])).toEqual([[3, 'driver1']]);
     expect(freeSeats({ ...line, carriers: [{ ...carrier, trip: {} as Carrier['trip'] }] }, 'engineDriver')).toEqual([]);
     expect(freeSeats(line, 'skipper')).toEqual([]);
+  });
+
+  it('are counted in the menu until somebody has read what they say', () => {
+    const message = (isRead: boolean) => ({ isRead }) as CrewMessage;
+    expect([unread({ messages: [message(false), message(true), message(false)] }), unread({ messages: [] }), unread(null)]).toEqual([2, 0, 0]);
   });
 
   it('stand in one list, each job in one group', () => expect(groupsOf.flatMap((g) => g.roles)).toEqual([...roles]));

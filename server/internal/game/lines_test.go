@@ -108,6 +108,8 @@ func TestTheWholeLoopOfATrain(t *testing.T) {
 		t.Fatalf("bought %d and %d, %v, %v, for %d", id, again, err, err2, cash-w.cash())
 	}
 
+	w.byHand()
+
 	// The order, for one company only.
 	w.ok(w.TakeLineOrder(ctx, w.ours, o.ID, key(4)))
 	w.ok(w.TakeLineOrder(ctx, w.ours, o.ID, key(4)))
@@ -287,6 +289,7 @@ func (w *world) plannedTrain() (carrier int64, o LineOrderView, departs int64) {
 	o = v.Offers[slices.IndexFunc(v.Offers, func(o LineOrderView) bool { return o.From == v.Stops[0].ID })]
 	carrier, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", o.From, v.Models[1].Price, key(801))
 	w.ok(err)
+	w.byHand()
 	w.ok(w.TakeLineOrder(ctx, w.ours, o.ID, key(802)))
 	o = w.rail(w.ours).Orders[0]
 	w.ok(w.HireTrucks(ctx, w.ours, ids(o, "atCustomer"), 4*o.Hire.First.Price, key(803)))
@@ -493,6 +496,7 @@ func TestLoadsThatAreStillOnTheirWay(t *testing.T) {
 	o := v.Offers[slices.IndexFunc(v.Offers, func(o LineOrderView) bool { return o.From == v.Stops[0].ID })]
 	id, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", o.From, v.Models[1].Price, key(1))
 	w.ok(err)
+	w.byHand()
 	w.ok(w.TakeLineOrder(ctx, w.ours, o.ID, key(2)))
 	mine := func() LineOrderView { t.Helper(); return w.rail(w.ours).Orders[0] }
 	loads := ids(mine(), "atCustomer")
@@ -546,4 +550,7 @@ func TestLoadsThatAreStillOnTheirWay(t *testing.T) {
 }
 
 // leaves is what somebody wants who has chosen some loads and a departure.
+// byHand is for tests in which the player sends the trucks for the last kilometres, see line_go_on.go.
+func (w *world) byHand() { w.t.Helper(); w.exec(`UPDATE carrier SET goes_on = false`) }
+
 func leaves(loads []int64, at int64) CarrierOrder { return CarrierOrder{Loads: loads, DepartsAt: &at} }

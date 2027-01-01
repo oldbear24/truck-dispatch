@@ -168,33 +168,37 @@ func (o lineOrder) name() string { return fmt.Sprintf("%d x %s", o.Loads, o.Carg
 // TakeLineOrder takes an order for one company only. Its loads wait at the customer then.
 func (g *Game) TakeLineOrder(ctx context.Context, companyID, orderID int64, key string) error {
 	_, err := g.onLines(ctx, companyID, key, map[string]any{"do": "take line order", "order": orderID}, func(tx pgx.Tx) (int64, error) {
-		now := g.now()
-		tag, err := tx.Exec(ctx, `UPDATE line_order SET state = 'taken', company_id = $2, due_at = $3::timestamptz + due_ms * interval '1 millisecond' WHERE id = $1 AND state = 'open' AND expires_at > $3`, orderID, companyID, now)
-		if err != nil {
-			return 0, err
-		}
-		if tag.RowsAffected() == 0 {
-			return 0, ErrOrderGone
-		}
-		o, err := readLineOrder(ctx, tx, companyID, orderID)
-		if err != nil {
-			return 0, err
-		}
-		for range o.Loads {
-			var id int64
-			if err := tx.QueryRow(ctx, `INSERT INTO line_load (order_id) VALUES ($1) RETURNING id`, o.ID).Scan(&id); err != nil {
-				return 0, err
-			}
-			if err := g.offerLineLoad(ctx, tx, companyID, o, id, false, now); err != nil {
-				return 0, err
-			}
-		}
-		return 0, nil
+		return 0, g.takeLineOrder(ctx, tx, companyID, orderID, false, g.now())
 	})
 	if err == nil {
 		g.tellLines(0) // it is gone for all others
 	}
 	return err
+}
+
+// takeLineOrder gives an order to a company, with loads that wait at the customer.
+func (g *Game) takeLineOrder(ctx context.Context, tx pgx.Tx, companyID, orderID int64, hires bool, now time.Time) error {
+	tag, err := tx.Exec(ctx, `UPDATE line_order SET state = 'taken', company_id = $2, due_at = $3::timestamptz + due_ms * interval '1 millisecond', is_hired = $4 WHERE id = $1 AND state = 'open' AND expires_at > $3`, orderID, companyID, now, hires)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrOrderGone
+	}
+	o, err := readLineOrder(ctx, tx, companyID, orderID)
+	if err != nil {
+		return err
+	}
+	for range o.Loads {
+		var id int64
+		if err := tx.QueryRow(ctx, `INSERT INTO line_load (order_id) VALUES ($1) RETURNING id`, o.ID).Scan(&id); err != nil {
+			return err
+		}
+		if err := g.offerLineLoad(ctx, tx, companyID, o, id, false, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // An order with more loads than a few would fill the market for the own trucks. So they see some of them,
@@ -329,45 +333,14 @@ func (g *Game) HireTrucks(ctx context.Context, companyID int64, ids []int64, pri
 		if len(loads) != len(ids) {
 			return 0, ErrLoadNotHere
 		}
-		var sum sim.Money
-		now, orders := g.now(), map[int64]lineOrder{}
-		for _, l := range loads {
-			o, ok := orders[l.OrderID]
-			if !ok {
-				if o, err = readLineOrder(ctx, tx, companyID, l.OrderID); errors.Is(err, ErrOrderOver) {
-					return 0, ErrLoadNotHere
-				} else if err != nil {
-					return 0, err
-				}
-				orders[l.OrderID] = o
-			}
-			if o.State != "taken" || !l.waits() && !l.isElsewhere() {
-				return 0, ErrLoadNotHere
-			}
-			on, state := firstLeg, "hired"
-			switch {
-			case l.isElsewhere():
-				on, state = elseLeg, "far_hired"
-			case l.State == "far":
-				on, state = lastLeg, "far_hired"
-			}
-			fee, takes, _ := g.hire(o, on)
-			sum += fee
-			at := now.Add(takes).Truncate(time.Millisecond)
-			if _, err := tx.Exec(ctx, `UPDATE line_load SET state = $2, arrives_at = $3, stop = NULL WHERE id = $1`, l.ID, state, at); err != nil {
-				return 0, err
-			}
-			if err := schedule(ctx, tx, at, lineTruck, lineTruckPayload{l.ID, at.UnixMilli()}); err != nil {
-				return 0, err
-			}
+		sum, err := g.hireLoads(ctx, tx, companyID, loads, g.now())
+		if err != nil {
+			return 0, err
 		}
 		if sum != price {
 			return 0, ErrOtherPrice
 		}
-		if err := keepFromTrucks(ctx, tx, companyID, loads); err != nil {
-			return 0, err
-		}
-		return 0, g.spendOn(ctx, tx, companyID, "hired_truck", about{order: &loads[0].OrderID, what: fmt.Sprintf("%d loads", len(loads))}, entry{"lines", -sum})
+		return 0, g.spendOn(ctx, tx, companyID, "hired_truck", hiredFor(loads), entry{"lines", -sum})
 	})
 	return err
 }
@@ -403,7 +376,7 @@ func (g *Game) arriveLineLoad(ctx context.Context, tx pgx.Tx, companyID, loadID 
 	var state string
 	var orderID int64
 	if err := tx.QueryRow(ctx, `UPDATE line_load SET state = CASE WHEN state NOT IN ('customer', 'hired') THEN 'delivered' WHEN trip_id IS NULL THEN 'stored' ELSE 'aboard' END, -- it can have a place already
-			delivered_at = CASE WHEN state IN ('far', 'far_hired') THEN $2::timestamptz END, arrives_at = NULL
+			delivered_at = CASE WHEN state IN ('far', 'far_hired') THEN $2::timestamptz END, arrives_at = NULL, waits_for = NULL
 		WHERE id = $1 AND state IN ('customer', 'hired', 'far', 'far_hired') RETURNING state, order_id`, loadID, at).Scan(&state, &orderID); errors.Is(err, pgx.ErrNoRows) {
 		return nil // it is there already
 	} else if err != nil {
