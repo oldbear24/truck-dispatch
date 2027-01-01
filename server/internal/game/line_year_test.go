@@ -121,6 +121,7 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 	w.exec(`DELETE FROM line_order`) // from before the real roads
 	w.exec(`UPDATE game_event SET run_at = $1 WHERE kind = 'line_offers' AND done_at IS NULL`, w.clock.now())
 	w.events()
+	carriers, _ := strconv.Atoi(os.Getenv("LINE_COUNT"))
 	k := 10_000
 	next := func() string { k++; return key(k) }
 	// With LINE_SECOND, they are on the second line of each kind.
@@ -132,8 +133,16 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 		if !strings.HasPrefix(in.Model, os.Getenv("LINE_ONLY")) { // such as river, for a question about one of them
 			continue
 		}
-		_, err := w.AcquireCarrier(ctx, w.ours, in, w.offerOf(in.Model).Price, next())
-		w.ok(err)
+		// With LINE_COUNT, there are several of them. Every second one begins at the other end.
+		for n := range max(1, carriers) {
+			if in.Stop = start[strings.Split(in.Model, "_")[0]]; n%2 == 1 {
+				l, err := w.line(lineIDs[slices.IndexFunc(lineIDs, func(id string) bool { return strings.HasPrefix(id, strings.Split(in.Model, "_")[0]) })])
+				w.ok(err)
+				in.Stop = l.other(in.Stop)
+			}
+			_, err := w.AcquireCarrier(ctx, w.ours, in, w.offerOf(in.Model).Price, next())
+			w.ok(err)
+		}
 	}
 	if who == "wagons" {
 		for kind, n := range map[sim.WagonKind]int{sim.ClosedWagon: 12, sim.OpenWagon: 10, sim.ContainerWagon: 4, sim.CooledWagon: 4} {
@@ -213,6 +222,9 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 					if x.Why != nil {
 						s.stayed++
 					}
+				}
+				if carriers > 1 { // the one before it has taken some orders and loads
+					v = w.lineOf(v.ID, w.ours)
 				}
 				if c.Trip != nil || c.Stop == nil {
 					if c.Trip != nil && c.Trip.Hold != nil {
