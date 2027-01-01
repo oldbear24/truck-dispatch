@@ -56,7 +56,7 @@ const { leaves } = natureOf('autumn');
 const spread = (i: number, step: number) => (i * step) % 1;
 
 /** Pixels per metre, and where the foot of the wall is on the screen. */
-function placing({ left, top, right, bottom }: Free) {
+export function placing({ left, top, right, bottom }: Free) {
   const scale = Math.max(9, Math.min((right - left) / wide, (bottom - top) / 25, 44));
   return { scale, x: (left + right) / 2, y: top + (bottom - top) * 0.6 };
 }
@@ -99,7 +99,7 @@ export function Still({ free, size, light, places, models, bed, season, isChrist
   const [red, green, blue] = brightness([1, 1, 1], light);
   const lit = (colour: string) => shade(colour, light);
   /** A surface that looks up, with the snow or the rain on it. */
-  const open = (colour: string) => shade(mixHex(mixHex(colour, '#1c242c', rain * 0.35), white, snow * 0.9), light);
+  const open = (colour: string) => shade(snowy(colour, snow, rain), light);
   const lamp = light.lamps;
   const border = borders[wall] ?? borders['wall-brick']!;
   const standing = (isShown: (kind: Kind) => boolean) => [...places].filter(([, place]) => isShown(parking[place]!.kind)).map(([id, place]) => {
@@ -300,8 +300,11 @@ const mixHex = (a: string, b: string, t: number) => {
   return `#${from.map((v, i) => Math.round((v + (to[i]! - v) * t) * 255).toString(16).padStart(2, '0')).join('')}`;
 };
 
+/** A surface that looks up, with the snow or the rain on it. */
+export const snowy = (colour: string, snow: number, rain: number) => mixHex(mixHex(colour, '#1c242c', rain * 0.35), white, snow * 0.9);
+
 /** The colour of a surface in this light, with a warm part from the lamps at night. */
-const shade = (hex: string, light: Light) => css(brightness(parse(hex), light));
+export const shade = (hex: string, light: Light) => css(brightness(parse(hex), light));
 
 function brightness(colour: Rgb, { sun, sunPower, above, softPower, lamps }: Light): Rgb {
   const warm = [0.24, 0.18, 0.11];

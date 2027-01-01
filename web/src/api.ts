@@ -793,6 +793,8 @@ export interface Transaction {
   trailer?: TrailerKind | null;
   /** The city, if it is about a yard. */
   yard?: string | null;
+  /** The terminal, airport or port, if it is about the land there. */
+  land?: string | null;
   /** Such as "Workshop, level 2", if it is about something in a yard. */
   what?: string | null;
   /** Whether it is about the own trains or planes. Missing on a server that does not say it. */

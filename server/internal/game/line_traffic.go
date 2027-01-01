@@ -135,7 +135,7 @@ func (g *Game) otherAt(l line, s sim.Slot) (who *sim.Who) {
 	switch space, stop, _ := s.Space(); space {
 	case sim.Runway:
 		for _, o := range g.planesIn(l, stop, int64(at/sim.Moment(time.Hour))) {
-			if slices.Contains(o.Slots, s) {
+			if slices.Contains(o.Slots, s) && g.isHere(g.closedNow(), stop, o) {
 				return &o.Who
 			}
 		}
@@ -171,6 +171,11 @@ type lineSlots struct {
 
 func (g *Game) slotsOn(ctx context.Context, q querier, l line, but int64) (x lineSlots, err error) {
 	x = lineSlots{g, l, map[sim.Slot]*sim.Who{}, map[sim.Slot]sim.Slot{}, map[sim.Slot]sim.Slot{}}
+	if l.kind.Air != nil {
+		if _, err := g.readRunways(ctx, q); err != nil {
+			return x, err
+		}
+	}
 	rows, err := q.Query(ctx, `SELECT s.place, s.cell, s.trip_id, s.is_going, s.moved_from, coalesce(t.legs->-1->>'why', '')
 		FROM line_slot s JOIN carrier_trip t ON t.id = s.trip_id WHERE s.line = $1 AND (s.trip_id <> $2 OR s.moved_from IS NOT NULL)`, l.id, but)
 	if err != nil {
@@ -332,8 +337,8 @@ func (g *Game) findPlace(l line, run sim.Run, m sim.WayMode, fixed fixedStops, t
 }
 
 // runOf is a whole trip that looks for its place. The unloading is in real time, because it takes longer with worn parts.
-func (g *Game) runOf(l line, from, to string, departs time.Time, moves, unload time.Duration, atAnchor bool) sim.Run {
-	r := sim.Run{Starts: g.clock.Moment(departs), Moves: moves, IsBack: from == l.stops[1], Meters: l.way.Meters, From: from, To: to, Loads: l.kind.Closes, Unload: g.gameTime(unload)}
+func (g *Game) runOf(l line, from, to string, departs time.Time, moves, unload time.Duration, atAnchor bool, cranes [2]int) sim.Run {
+	r := sim.Run{Starts: g.clock.Moment(departs), Moves: moves, IsBack: from == l.stops[1], Meters: l.way.Meters, From: from, To: to, Loads: l.kind.Sooner(l.kind.Closes, cranes[0]), Unload: g.gameTime(unload), OwnFrom: cranes[0] > 0, OwnTo: cranes[1] > 0}
 	if atAnchor {
 		r.After = func(start sim.Moment, moved time.Duration) sim.Moment {
 			return g.clock.Moment(g.afterMoving(true, g.clock.At(start), g.clock.Real(moved)))
@@ -441,9 +446,15 @@ func (g *Game) seenNow(ctx context.Context, q querier, l line, t carrierTrip, pa
 // ground finds a place beside a line: of a kind, at a stop or with the name of a WaySpot, and with a number if there
 // are several.
 func (l line) ground(kind, at string, n int) (lines.Place, bool) {
-	list := lines.Places()
+	list, runway := lines.Places(), ""
+	switch kind {
+	case "out":
+		runway = l.out
+	case "in":
+		runway = l.in
+	}
 	i := slices.IndexFunc(list, func(p lines.Place) bool {
-		return p.Line == l.id && p.Kind == kind && p.Runway == "" && (p.Stop == at || p.Name == at && at != "") && (n == 0 || p.Stand == n || kind == "track" && strings.HasSuffix(p.ID, fmt.Sprintf("-%d", n)))
+		return p.Line == l.id && p.Kind == kind && p.Runway == runway && (p.Stop == at || p.Name == at && at != "") && (n == 0 || p.Stand == n || kind == "track" && strings.HasSuffix(p.ID, fmt.Sprintf("-%d", n)))
 	})
 	if i < 0 {
 		return lines.Place{}, false

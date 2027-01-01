@@ -8,7 +8,7 @@ import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { type Carrier, type FlightQuote, type Line, type Outlook, planTrip } from './api';
 import { paintOf } from './carrier';
-import { landsOf, outlookText, riskTexts, troubleAtGoal, waitChoices } from './flightWords';
+import { flyBackText, landsOf, outlookText, riskTexts, troubleAtGoal, waitChoices } from './flightWords';
 import './load.css';
 import { CrewPart } from './CrewPart';
 import { EnergyPart } from './EnergyPart';
@@ -22,6 +22,9 @@ import { BusyHours } from './BusyHours';
 import { hasTraffic, leavesAt, seen } from './busy';
 import { LossNote } from './LossNote';
 import { NextTime } from './NextTime';
+import { ClosedRunways } from './ClosedRunways';
+import { CraneNote } from './CraneNote';
+import { isRestInTime } from './twoTrips';
 import { WayPart } from './WayPart';
 import { lowName } from './words';
 
@@ -52,6 +55,8 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const [tries, setTries] = useState(0);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
+  // With an own crane, it is loaded sooner, so there is more time to plan.
+  const closesMs = carrier.closesMs ?? line.closesMs;
   /** After bad weather or a fire, it stands at the other airport, and can fly to both stops from there. */
   const isAlternate = carrier.stop !== null && carrier.stop === line.alternate?.id;
   const [to, setTo] = useState<string | null>(null);
@@ -60,7 +65,7 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const first = isAlternate ? line.stops.toSorted((a, b) => countBy(strandedAt(line, carrier.stop!, b.id), 0) - countBy(strandedAt(line, carrier.stop!, a.id), 0))[0] : undefined;
   const goal = isAlternate ? line.stops.find((s) => s.id === to) ?? first : line.stops.find((s) => s.id !== carrier.stop);
   const piles = !stop || !goal ? [] : isAlternate ? strandedAt(line, stop.id, goal.id) : pilesAt(line, stop.id);
-  const closesAt = at === null ? Infinity : at - line.closesMs;
+  const closesAt = at === null ? Infinity : at - closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
   const wish = { loads, departsAt: at, fuelKg, ...(mode && { mode }), ...(goOn !== null && { goOn }), ...(isAlternate && goal && { to: goal.id }) };
   const { quote, error, isBusy } = useQuote<FlightQuote>(carrier.id, goal ? wish : null, line, tries);
@@ -87,7 +92,10 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   /** So much fuel as the loads leave room for, if that is enough to fly. */
   const fits = quote && lifts - freightKg >= quote.fuel.leastKg ? Math.floor((lifts - freightKg) / 10) * 10 : null;
   const last = piles.findLast((p) => countOf(p, choice, closesAt) > 0);
-  const cities = { start: names.city(stop.city), goal: names.city(goal.city), other: line.alternate ? names.city(line.alternate.city) : 'another city' };
+  // Another airport, or its start if that one is closed
+  const otherStop = (quote?.elsewhere && line.stops.find((s) => s.id === quote.elsewhere)) || line.alternate;
+  const cities = { start: names.city(stop.city), goal: names.city(goal.city), other: otherStop ? names.city(otherStop.city) : 'another city' };
+  const back = quote && flyBackText(quote, line.alternate?.id, cities, line.alternate ? names.city(line.alternate.city) : '');
   const trouble = quote && troubleAtGoal(quote);
   const lands = trouble ? landsOf(trouble) : 100;
   return (
@@ -103,6 +111,8 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
           {line.stops.map((s) => <label key={s.id}><input type="radio" name={field} className="sr-only" checked={s.id === goal.id} onChange={() => { setTo(s.id); setChoice(new Map()); }} /><b>{names.city(s.city)}</b><span>{plural(countBy(strandedAt(line, stop.id, s.id), 0), 'load')} here for it</span></label>)}
         </fieldset>
       )}
+
+      <ClosedRunways line={line} list={quote?.closedRunways} now={now} />
 
       <TakeOff at={at} soon={at === null ? quote?.departsAt : undefined} now={now} onChange={setAt} />
 
@@ -140,13 +150,15 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
                 <span><b>{lands}</b> of 100 land in {cities.goal}</span><span><b>{100 - lands}</b> in {cities.other}</span>
               </div>
             )}
-            <div aria-live="polite">{wasted > 0 && <p className="is-bad">You pay {money(wasted)} for fuel that it does not need.</p>}{riskTexts(quote, cities).map((r) => <p key={r.text} className={r.isBad ? 'is-bad' : undefined}>{r.text}</p>)}</div>
+            <div aria-live="polite">{back && <p>{back}</p>}{wasted > 0 && <p className="is-bad">You pay {money(wasted)} for fuel that it does not need.</p>}{riskTexts(quote, cities).map((r) => <p key={r.text} className={r.isBad ? 'is-bad' : undefined}>{r.text}</p>)}</div>
           </div>
         )}
       </div>
 
-      <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice}
+      <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} hasRoom={(o) => loads.length < model.maxLoads && freightKg + kg + o.tonnes * 1000 <= lifts} isRestInTime={(o) => isRestInTime(o, line.trips, quote?.arrivesAt, o.dueAt)} onChange={setChoice}
         onFill={() => setChoice(fill(piles, { maxLoads: model.maxLoads, maxTonnes: (lifts - kg) / 1000, emptyTonnes: 0 }, closesAt))} />
+
+      <CraneNote line={line} from={carrier.stop} own={quote?.ownCrane} />
 
       <WayPart line={line} quote={quote} onMode={setMode} />
 

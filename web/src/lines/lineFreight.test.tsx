@@ -48,7 +48,53 @@ describe('the orders for trains, planes and boats on the freight page', () => {
     // A light boat in shallow water, or heavy loads
     expect(fitting(first, others, { ...room, tonnes: 5 * 16 + 9 * 16 })).toEqual([3]);
     expect(page({ ...with3, offers: [first, ...others] }, 1)).toContain('Fill Train 1 with the best orders');
-    expect(page({ ...with3, offers: [order(1, 'open', { loads: 24 })] }, 1)).toContain('Train 1 has 20 places. This order needs more than one trip.');
+    expect(page({ ...with3, offers: [order(1, 'open', { loads: 24 })] }, 1)).toMatch(/Train 1 has 20 places\..*20 of 24 loads fit now\. The other 4 need a second trip, and that is mostly too late\./);
+  });
+  const roomOf = (loads: number, tonnes: number) => ({ carrier: train, places: loads, loads, tonnes, most: tonnes });
+  const hired = (first: number, last: number) => ({ first: { price: first, meters: 0, lasts: 0 }, last: { price: last, meters: 0, lasts: 0 } });
+  it('bring the most together, by places or by weight, and without the cost of the trucks', () => {
+    const first = order(1, 'open', { loads: 1, tonnes: 0.5, hire: hired(0, 0) });
+    // A plane with 3 t left: the heavy one pays more for each load, and the light ones bring more together.
+    const heavy = order(2, 'open', { loads: 3, tonnes: 1, pay: 300_000, hire: hired(0, 0) });
+    const light = [order(3, 'open', { loads: 3, tonnes: 0.5, pay: 200_000, hire: hired(0, 0) }), order(4, 'open', { loads: 3, tonnes: 0.5, pay: 190_000, hire: hired(0, 0) })];
+    expect(fitting(first, [heavy, ...light], roomOf(12, 3.5))).toEqual([3, 4]);
+    // With few places, it is the other way round, and nothing comes that does not fit.
+    expect(fitting(first, [heavy, ...light], roomOf(4, 50))).toEqual([2]);
+    expect(fitting(first, [heavy, ...light], roomOf(12, 1))).toEqual([]);
+    // Far trucks can eat up a good pay.
+    const far = { ...heavy, hire: hired(30_000, 40_000) };
+    expect(fitting(first, [far, light[0]!], roomOf(4, 50))).toEqual([3]);
+  });
+  it('are never worse than the simple way, in many random lists', () => {
+    let seed = 7;
+    const random = (from: number, to: number) => { seed = (seed * 16807) % 2147483647; return from + (seed % 10_000) / 10_000 * (to - from); };
+    const simple = (first: LineOrder, others: LineOrder[], loads: number, tonnes: number) => {
+      let [l, t, n] = [loads - first.loads, tonnes - first.loads * first.tonnes, 1];
+      return [...others].sort((a, b) => b.pay / b.loads - a.pay / a.loads).filter((o) => { if (o.loads > l || o.loads * o.tonnes > t || n >= 20) return false; [l, t, n] = [l - o.loads, t - o.loads * o.tonnes, n + 1]; return true; });
+    };
+    const brings = (list: LineOrder[]) => list.reduce((sum, o) => sum + o.pay - o.loads * (o.hire.first.price + o.hire.last.price), 0);
+    let better = 0;
+    for (let round = 0; round < 2000; round++) {
+      const isPlane = round % 2 === 0;
+      const any = (id: number) => order(id, 'open', { loads: Math.round(random(1, isPlane ? 6 : 24)), tonnes: Math.round(random(1, isPlane ? 12 : 250)) / 10, pay: Math.round(random(20_000, 900_000)), hire: hired(Math.round(random(3000, 20_000)), Math.round(random(3000, 20_000))) });
+      const [first, ...others] = Array.from({ length: Math.round(random(1, 30)) }, (_, i) => any(i + 1)) as [LineOrder, ...LineOrder[]];
+      const [loads, tonnes] = [Math.round(random(0, isPlane ? 14 : 60)), random(-20, isPlane ? 6 : 760)];
+      const ids = fitting(first, others, roomOf(loads, tonnes));
+      const chosen = ids.map((id) => others.find((o) => o.id === id)!);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(ids).not.toContain(first.id);
+      if (ids.length) {
+        const all = [first, ...chosen];
+        expect(all.reduce((sum, o) => sum + o.loads, 0)).toBeLessThanOrEqual(loads);
+        expect(all.reduce((sum, o) => sum + o.loads * o.tonnes, 0)).toBeLessThanOrEqual(tonnes + 1e-6);
+        expect(all.length).toBeLessThanOrEqual(20);
+      }
+      const old = brings(simple(first, others, loads, tonnes));
+      expect(brings(chosen)).toBeGreaterThanOrEqual(old);
+      if (brings(chosen) > old) better++;
+    }
+    // Only that the lists have such cases at all
+    expect(better).toBeGreaterThan(100);
   });
   it('count what waits there already', () => {
     const l = line({ carriers: [train], orders: [order(2, 'taken')], models: [{ id: 'm', maxLoads: 20, maxTonnes: 1000, emptyTonnes: 0 }] as unknown as Line['models'] });

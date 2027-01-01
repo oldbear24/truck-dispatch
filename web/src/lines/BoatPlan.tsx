@@ -19,6 +19,8 @@ import { BusyHours } from './BusyHours';
 import { hasTraffic, leavesAt, seen } from './busy';
 import { LossNote } from './LossNote';
 import { NextTime } from './NextTime';
+import { CraneNote } from './CraneNote';
+import { isRestInTime } from './twoTrips';
 import { WayPart } from './WayPart';
 import { becauseText, changeText, lastToLeave, levelName, mostOn, needs, riverTexts, sureText } from './waterWords';
 import { lowName } from './words';
@@ -50,15 +52,17 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const [at, setAt] = useState<number | null>(null);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
+  // With an own crane, it is loaded sooner, so there is more time to plan.
+  const closesMs = carrier.closesMs ?? line.closesMs;
   const stop = line.stops.find((s) => s.id === carrier.stop);
   const goal = line.stops.find((s) => s.id !== carrier.stop);
   const { water } = line;
   const days = water ? [water.today, ...water.next] : [];
   const startsAt = days[day]?.startsAt;
   // A little after the day has begun, so that it is surely the water of that day. In whole minutes, so the plan is not asked for again with each second.
-  const departsAt = at !== null && at - line.closesMs > now ? at : day > 0 && startsAt !== undefined ? Math.ceil(Math.max(startsAt, now + line.closesMs) / 60_000 + 1) * 60_000 : null;
+  const departsAt = at !== null && at - closesMs > now ? at : day > 0 && startsAt !== undefined ? Math.ceil(Math.max(startsAt, now + closesMs) / 60_000 + 1) * 60_000 : null;
   const piles = stop ? pilesAt(line, stop.id) : [];
-  const closesAt = departsAt === null ? Infinity : departsAt - line.closesMs;
+  const closesAt = departsAt === null ? Infinity : departsAt - closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
   const wish = { loads, departsAt, ...(mode && { mode }), ...(goOn !== null && { goOn }), ...(line.energy && { fuel }), ...(carrier.crew && { atAnchor }) };
   // The player sees both ways through the night side by side. Each has its own question, so no answer ever stands at the other one.
@@ -89,7 +93,7 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
         <p className="hint">{names.city(stop.city)}, {stop.name} to {names.city(goal.city)}, {goal.name}. {kilometres(line.meters)}, {line.stops[0] === stop ? 'with the current' : 'against the current'}</p>
       </header>
 
-      <Days water={water} model={model.id} chosen={day} piles={piles} closesMs={line.closesMs} now={now} onChoose={(d) => { setDay(d); setAt(null); }} />
+      <Days water={water} model={model.id} chosen={day} piles={piles} closesMs={closesMs} now={now} onChoose={(d) => { setDay(d); setAt(null); }} />
 
       <BusyHours line={line} from={stop.id} to={goal.id} leavesAt={quote ? leavesAt(quote) : undefined} comesAt={quote?.comesAt} hasTraffic={hasTraffic(quote)} now={now} />
 
@@ -110,11 +114,14 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
         </div>
         <div className="sky river-words" aria-live="polite">
           <h3>On the way</h3>
+          {!!water.keelCm && <p>{water.keelCm} cm stay free below the keel, and that is in all numbers here.</p>}
           {quote && riverTexts(quote.risks, water, quote.water, tonnes).map((r) => <p key={r.text} className={r.isBad ? 'is-bad' : undefined}>{r.text}</p>)}
         </div>
       </div>
 
-      <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice} onFill={() => fillTo(most)} />
+      <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} hasRoom={(o) => loads.length < model.maxLoads && tonnes + o.tonnes <= most} next={{ loads: model.maxLoads, tonnes: most }} isRestInTime={(o) => isRestInTime(o, line.trips, quote?.arrivesAt, o.dueAt, atAnchor)} onChange={setChoice} onFill={() => fillTo(most)} />
+
+      <CraneNote line={line} from={carrier.stop} own={quote?.ownCrane} />
 
       <WayPart line={line} quote={quote} onMode={setMode} />
 

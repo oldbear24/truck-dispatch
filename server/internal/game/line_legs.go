@@ -149,9 +149,9 @@ func (g *Game) goesOnFrom(l line, t carrierTrip, last tripLeg, at time.Time, mov
 	l = l.on(t)
 	x = tripLeg{At: at.UnixMilli(), From: last.Cut.Meters, To: last.To, Ends: t.to, Why: why, Stays: []tripStay{}}
 	if last.Off != nil {
-		x.Off = &OffLine{last.Cut.Point, last.Off.To}
+		x.Off = &OffLine{From: last.Cut.Point, To: last.Off.To}
 	}
-	run := g.runOf(l, t.from, t.to, at, g.gameTime(moves), t.unload, t.atAnchor)
+	run := g.runOf(l, t.from, t.to, at, g.gameTime(moves), t.unload, t.atAnchor, t.cranes)
 	run.IsUnderway, run.Behind, run.IsFirst = true, run.Part(last.Cut.Meters), l.isFirst(why)
 	if last.Off != nil {
 		run.Behind = last.Cut.Part
@@ -207,9 +207,13 @@ func (l line) comesTo(slots []sim.Slot, stop string) int {
 func (g *Game) fliesTo(l line, t carrierTrip, last tripLeg, stop string, at time.Time, why string, taken sim.Taken) (x tripLeg, slots []sim.Slot) {
 	to := l.position(stop)
 	takes := l.kind.Air.Flight(straight(last.Cut.Point, to)) - l.kind.Air.UpAndDown/2
-	x = tripLeg{At: at.UnixMilli(), From: last.Cut.Meters, To: last.Cut.Meters, Off: &OffLine{last.Cut.Point, to}, Ends: stop, Why: why, Stays: []tripStay{}}
+	x = tripLeg{At: at.UnixMilli(), From: last.Cut.Meters, To: last.Cut.Meters, Off: &OffLine{From: last.Cut.Point, To: to}, Ends: stop, Why: why, Stays: []tripStay{}}
 	if taken != nil && l.kind.Way.HasOthers {
-		run := g.runOf(l, t.from, stop, at, takes, t.unload, false)
+		cranes := t.cranes
+		if stop != t.to {
+			cranes[1] = 0 // the own one is not here
+		}
+		run := g.runOf(l, t.from, stop, at, takes, t.unloadsAt(stop), false, cranes)
 		run.IsUnderway, run.IsFirst = true, l.isFirst(why)
 		found := g.findPlace(l, run, sim.WayMode{}, fixedStops{}, taken)
 		for _, s := range found.Stays {
@@ -234,7 +238,7 @@ func (g *Game) legsNow(l line, t carrierTrip) []tripLeg {
 		c := l.safe(t)
 		x, _ = g.legAfterChoice(l, t, last, c, t.until.Add(g.clock.Real(c.Takes)).Truncate(time.Millisecond), nil)
 	case t.holds():
-		x, _ = g.fliesTo(l, t, last, l.alternate.ID, t.near.Add(t.wait), *t.hold, nil)
+		x, _ = g.fliesTo(l, t, last, l.on(t).fallback(), t.near.Add(t.wait), *t.hold, nil)
 	default:
 		return t.legs
 	}
@@ -302,8 +306,23 @@ func (g *Game) taxies(meters int64, kmh float64) time.Duration {
 	return g.clock.Real(time.Duration(float64(meters) / 1000 / kmh * float64(time.Hour)))
 }
 
-// legTable is the time table of a trip with legs.
+// legTable is the time table of a trip with legs. While a runway is closed, a plane can use the other one.
 func (g *Game) legTable(l line, t carrierTrip) (x lineTime) {
+	x = g.legTableOn(l, t)
+	if l.kind.Air == nil {
+		return x
+	}
+	out, in := g.runwaysOf(l, t, x.parts, g.closedNow())
+	if out.ID == "" && in.ID == "" {
+		return x
+	}
+	l.out, l.in = out.ID, in.ID
+	x = g.legTableOn(l, t)
+	x.parts = l.overRunways(t, x.parts, out, in)
+	return x
+}
+
+func (g *Game) legTableOn(l line, t carrierTrip) (x lineTime) {
 	legs := g.legsNow(l, t)
 	add := func(p LinePart) {
 		if p.EndsAt > p.StartsAt {
@@ -326,14 +345,14 @@ func (g *Game) legTable(l line, t carrierTrip) (x lineTime) {
 			p.Phase = lowWater
 		}
 		if leg.Off != nil {
-			p.Off = &OffLine{leg.Cut.Point, leg.Cut.Point}
+			p.Off = &OffLine{From: leg.Cut.Point, To: leg.Cut.Point}
 		}
 		add(p)
 	}
 	last := legs[len(legs)-1]
 	r := g.runs(t, last)
 	lands := r.when(ms(last.Ms))
-	x.arrives = lands.Add(t.unload)
+	x.arrives = lands.Add(t.unloadsAt(last.Ends))
 	x.parts = append(x.parts, g.afterComing(l, last, lands, x.arrives)...)
 
 	// What a plane sees near its goal, and a boat at the shallow place.
@@ -386,7 +405,7 @@ func (g *Game) legParts(l line, t carrierTrip, leg tripLeg) (parts []LinePart) {
 		pa, p.FromMeters = leg.at(l, a)
 		pb, p.ToMeters = leg.at(l, b)
 		if leg.Off != nil {
-			p.Off = &OffLine{pa, pb}
+			p.Off = &OffLine{From: pa, To: pb}
 		}
 		if stay != nil {
 			p.Stay = &PartStay{stay.Kind, stay.Where, stay.By}
@@ -523,7 +542,7 @@ func (g *Game) queues(l line, t carrierTrip, leg tripLeg, s tripStay, from, end 
 			p.Ground = &PartGround{way.ID, a, b}
 		}
 		if leg.Off != nil {
-			p.Off = &OffLine{point, point}
+			p.Off = &OffLine{From: point, To: point}
 		}
 		parts, now = append(parts, p), to
 	}
@@ -551,11 +570,11 @@ func (g *Game) beforeLeaving(l line, t carrierTrip, leg tripLeg) (parts []LinePa
 		}
 		p := LinePart{StartsAt: from.UnixMilli(), EndsAt: to.UnixMilli(), FromMeters: meters, ToMeters: meters, Phase: phase, Ground: ground}
 		if leg.Off != nil {
-			p.Off = &OffLine{point, point}
+			p.Off = &OffLine{From: point, To: point}
 		}
 		parts = append(parts, p)
 	}
-	begins := t.departs.Add(-g.clock.Real(l.kind.Closes)).Truncate(time.Millisecond)
+	begins := t.departs.Add(-g.clock.Real(l.kind.Sooner(l.kind.Closes, t.cranes[0]))).Truncate(time.Millisecond)
 	if l.kind.Air == nil {
 		var ground *PartGround
 		if p, ok := l.ground("track", t.from, leg.Starts); ok && leg.Starts > 0 {
@@ -592,7 +611,7 @@ func (g *Game) afterComing(l line, leg tripLeg, from, to time.Time) (parts []Lin
 	part := func(from, to time.Time, phase string, ground *PartGround) {
 		p := LinePart{StartsAt: from.UnixMilli(), EndsAt: to.UnixMilli(), FromMeters: meters, ToMeters: meters, Phase: phase, Ground: ground}
 		if leg.Off != nil {
-			p.Off = &OffLine{point, point}
+			p.Off = &OffLine{From: point, To: point}
 		}
 		parts = append(parts, p)
 	}
@@ -624,7 +643,7 @@ func (g *Game) firstLeg(p CarrierPlan) tripLeg {
 		x.From, x.To = x.To, x.From
 	}
 	if !l.hasOwnWay(p.from) {
-		x.Off = &OffLine{l.position(p.from), l.position(p.to)}
+		x.Off = &OffLine{From: l.position(p.from), To: l.position(p.to)}
 		if p.to == l.stops[0] {
 			x.To = 0
 		}

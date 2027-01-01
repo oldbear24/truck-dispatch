@@ -5,7 +5,7 @@ import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { Asleep } from './Books';
 import { wayOf } from './sites';
-import type { YardNews } from './useYardNews';
+import type { YardKey, YardNews } from './useYardNews';
 import { newsText, plotLine } from './words';
 import './yards.css';
 
@@ -53,15 +53,15 @@ export function YardCard({ yard, count, trucks, balance, now }: { yard: Yard; /*
 }
 
 /** What was finished while the player was away or on another page. */
-export function YardNewsCard({ news, onSeen }: { news: YardNews[]; onSeen: (yard: number) => void }) {
+export function YardNewsCard({ news, onSeen }: { news: YardNews[]; onSeen: (yard: YardKey) => void }) {
   const cityName = useCityName();
   if (!news.length) return null;
   const [first] = news as [YardNews];
   return (
     <section className="card yard-news" role="status">
-      <h2>{news.length === 1 ? newsText(first) : 'News from your yard'}</h2>
+      <h2>{news.length === 1 ? newsText(first) : first.place ? 'News from your land' : 'News from your yard'}</h2>
       {news.length > 1 && <ul>{news.map((n) => <li key={JSON.stringify(n)}>{newsText(n)}</li>)}</ul>}
-      <p className="hint">In {cityName(first.city)}. The workers are proud of it.</p>
+      <p className="hint">{first.place ? `At ${first.place}` : `In ${cityName(first.city)}`}. The workers are proud of it.</p>
       <button type="button" className="plain" onClick={() => onSeen(first.yard)}>Well done</button>
     </section>
   );

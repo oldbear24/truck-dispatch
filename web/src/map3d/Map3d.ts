@@ -153,7 +153,7 @@ export class Map3d {
     }
     // What never changes comes first, so that a new yard moves nothing else.
     const own = [...yards].sort((a, b) => a.id - b.id).map(({ id, at, size: s }): Spot => ({ id: yardId(id), kind: `yard-${s}`, at }));
-    for (const { id, kind, size: s, along } of [...lands].sort((a, b) => (a.id < b.id ? -1 : 1))) own.push({ id, kind: `${kind}-land-${s}`, at: along[0]!, along });
+    for (const { id, kind, size: s, along, near } of [...lands].sort((a, b) => (a.id < b.id ? -1 : 1))) own.push({ id, kind: `${kind}-land-${s}`, at: along[0]!, along, ...(near && { near }) });
     const send = (list: readonly SpotOnLand[]) => { for (const worker of this.workers) worker.postMessage({ do: 'spots', spots: [...list, ...own] } satisfies Order); };
     Promise.resolve(spots).then(send, () => send([]));
     this.sun.castShadow = true;
@@ -227,6 +227,10 @@ export class Map3d {
 
   yardAt(id: number): [lon: number, lat: number] | null {
     return this.placeOf(this.yards.middleOf(id));
+  }
+  /** The middle of own land at a line, as soon as its ground is known. */
+  landAt(id: string): [lon: number, lat: number] | null {
+    return this.placeOf(this.lands.middleOf(id));
   }
   spotAt(id: string): [lon: number, lat: number] | null {
     return this.placeOf(this.spots.middleOf(id));
@@ -351,7 +355,7 @@ export class Map3d {
     this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.base, (gate) => this.trains.isClosed(gate));
     if (this.moving.visible && !this.seat) this.showLines(seconds);
     if (this.moving.visible) this.trains.step(seconds, this.traffic.quick, this.middle, Math.min(3800, this.reach), this.heightAt, this.base, this.vehicles.flatMap((v) => { const at = v.at(0); return at ? [this.toLand(at)] : []; }));
-    this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean);
+    this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean, this.camera.position);
     this.showGame(now, seconds);
     this.fall(seconds);
     // It is drawn a little before one sees it, so that the land goes to the graphics card bit by bit and not all at once.
@@ -365,7 +369,7 @@ export class Map3d {
   }
 
   private showLines(seconds: number): void {
-    this.trains.own = this.lines.show(this.ownTrains, { toLand: this.toLand, heightAt: this.heightAt, deckAt: (x, z) => this.trains.deckAt(x, z), base: this.base, middle: this.middle, high: this.camera.position.y - (this.level ?? 0), lamps: lamps.value, berthAt: (id) => this.berths.siteOf(id), seconds });
+    this.trains.own = this.lines.show(this.ownTrains, { toLand: this.toLand, heightAt: this.heightAt, deckAt: (x, z) => this.trains.deckAt(x, z), base: this.base, middle: this.middle, high: this.camera.position.y - (this.level ?? 0), eye: this.camera.position, lamps: lamps.value, berthAt: (id) => this.berths.siteOf(id), seconds });
   }
 
   private seat: Seat | null = null;

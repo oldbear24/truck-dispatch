@@ -149,6 +149,22 @@ describe('the own land of a company at a line', () => {
     expect(wagons.length).toBeGreaterThan(20);
     expect(wagons.filter((w) => doMeet(found!.ring, [rectangle(w.x, w.z, w.turn, 14, 3)]))).toEqual([]);
   });
+  it('has its wall in the water, also where the bank is slanting', () => {
+    const tile = tileWith([], []);
+    tile.areas.push({ ground: 'water', rings: [[0, 940, 2000, 960, 2000, 1050, 0, 1060] as unknown as Points], box: [0, 940, 2000, 1060], shade: 0 });
+    const { placed: [found] } = createTown(tile, [at('boat-land-large')]);
+    const isNorth = found!.z < 1000;
+    const bank = isNorth ? 940 + found!.x / 100 : 1060 - found!.x / 200;
+    expect(Math.abs(found!.z - bank)).toBeLessThan(4);
+  });
+  it('is on the side of the river where its port is', () => {
+    for (const z of [800, 1250]) {
+      const tile = tileWith([], []);
+      tile.areas.push({ ground: 'water', rings: [[0, 940, 2000, 940, 2000, 1060, 0, 1060] as unknown as Points], box: [0, 940, 2000, 1060], shade: 0 });
+      const { placed: [found] } = createTown(tile, [{ ...at('boat-land-large'), near: { x: 2600, z } }]);
+      expect(Math.sign(found!.z - 1000)).toBe(Math.sign(z - 1000));
+    }
+  });
   it('leaves room for the wings of everybody on the taxiway', () => {
     const { placed: [found] } = createTown(tileWith([{ ...rails, kind: 'taxiway' }], []), [at('plane-land-medium')]);
     expect(Math.abs(found!.z - 1000)).toBeGreaterThanOrEqual(30);

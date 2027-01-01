@@ -69,6 +69,16 @@ func CleanYard(look YardLook, sizes []string, isHome bool) (YardLook, error) {
 	return clean, nil
 }
 
+// CleanLand is the same for land at a stop of a line. It has neither a gate nor a street in front of it.
+func CleanLand(look YardLook, sizes []string) (YardLook, error) {
+	for _, slot := range slices.Sorted(maps.Keys(look)) {
+		if slices.ContainsFunc(yard.Places, func(p yardPlace) bool { return p.ID == slot && (p.Kind == "gate" || p.Kind == "front") }) {
+			return nil, fmt.Errorf("there is no such place on this land: %.40q", slot)
+		}
+	}
+	return CleanYard(look, sizes, false)
+}
+
 func yardItemByID(id string) (yardItem, bool) {
 	i := slices.IndexFunc(yard.Items, func(x yardItem) bool { return x.ID == id })
 	if i < 0 {

@@ -2,6 +2,8 @@ package game
 
 import (
 	"cmp"
+	"fmt"
+	"math/rand/v2"
 	"os"
 	"slices"
 	"strconv"
@@ -10,8 +12,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
 )
 
 // A whole year of the game with a boat, a train and a plane, in the real game: with its weather, its water
@@ -26,17 +30,77 @@ func TestAYearOnTheLines(t *testing.T) {
 		t.Skip("only if somebody asks for it: LINE_YEAR=sensible")
 	}
 	worlds, _ := strconv.Atoi(os.Getenv("LINE_WORLDS"))
-	for range max(worlds, 1) { // one world is very different from the next one
-		t.Run("world", yearOnTheLines)
+	first, _ := strconv.ParseUint(os.Getenv("LINE_SEED"), 10, 64) // 0 is new luck each time
+	for i := range uint64(max(worlds, 1)) {                       // one world is very different from the next one
+		t.Run("world", func(t *testing.T) {
+			if first == 0 {
+				yearOnTheLines(t, 0)
+				return
+			}
+			yearOnTheLines(t, first+i)
+		})
 	}
 }
 
-func yearOnTheLines(t *testing.T) {
+// yearLuck is the luck of a world with a seed. It begins again at each step of the year, so two versions of
+// the rules get the same weather and nearly the same orders, whatever else has happened before.
+type yearLuck struct {
+	locked
+	seed, which uint64
+}
+
+func (l *yearLuck) at(step int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.src = rand.NewPCG(l.seed*100+l.which, uint64(step))
+}
+
+type yearLucks []*yearLuck
+
+func (list yearLucks) at(step int) {
+	for _, l := range list {
+		l.at(step)
+	}
+}
+
+// worldWithSeed is newWholeWorld with the lines, and with luck that is the same for each seed.
+func worldWithSeed(t *testing.T, seed uint64) (*world, yearLucks) {
+	t.Helper()
+	t.Parallel()
+	w := &world{t: t, clock: &fakeClock{t: time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)}}
+	var lucks yearLucks
+	for i := range uint64(6) {
+		lucks = append(lucks, &yearLuck{seed: seed, which: i})
+	}
+	lucks.at(0)
+	with := func(i int) *rand.Rand { return rand.New(lucks[i]) }
+	open := func(db *pgxpool.Pool, mode LinesMode) {
+		g, err := New(t.Context(), db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Lines: mode, Rand: with(0), Own: with(1), Worn: with(2), Used: with(3), Gates: with(4), Luck: with(5)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Game = g
+	}
+	open(testdb.New(t), LinesOff)
+	withCompanies(w)
+	w.exec(`UPDATE world SET fuel_secret = $1`, fmt.Sprintf("00000000-0000-4000-8000-%012d", seed))
+	lucks.at(1)
+	open(w.db, LinesOn)
+	return w, lucks
+}
+
+func yearOnTheLines(t *testing.T, seed uint64) {
 	who, size, _ := strings.Cut(os.Getenv("LINE_YEAR"), "-") // with -0 or -2 for the small or the large models
 	size = cmp.Or(size, "1")[:1]                             // what follows is only the name of a job
 	thinks := who != "naive"
-	w := newWholeWorld(t)
-	w.again(LinesOn)
+	var w *world
+	var lucks yearLucks
+	if seed > 0 {
+		w, lucks = worldWithSeed(t, seed)
+	} else {
+		w = newWholeWorld(t)
+		w.again(LinesOn)
+	}
 	w.real()
 	w.vanRoads()
 	w.realRoads()
@@ -48,6 +112,9 @@ func yearOnTheLines(t *testing.T) {
 	k := 10_000
 	next := func() string { k++; return key(k) }
 	for _, in := range []CarrierPurchase{{"river_" + size, "buy", "", dresden}, {"rail_" + size, "buy", "", "prague-uhrineves"}, {"air_" + size, "buy", "", "prague-airport"}} {
+		if !strings.HasPrefix(in.Model, os.Getenv("LINE_ONLY")) { // such as river, for a question about one of them
+			continue
+		}
 		_, err := w.AcquireCarrier(ctx, w.ours, in, w.offerOf(in.Model).Price, next())
 		w.ok(err)
 	}
@@ -87,7 +154,11 @@ func yearOnTheLines(t *testing.T) {
 	looks := []time.Duration{330 * time.Minute, 270 * time.Minute, 180 * time.Minute, 150 * time.Minute, 510 * time.Minute}
 	w.clock.advance(time.Duration(31-w.clock.now().UTC().Hour()) % 24 * time.Hour)
 	w.events()
-	for step := range int(sim.GameYear/(sim.DefaultSpeed*24*time.Hour)) * len(looks) {
+	steps := int(sim.GameYear/(sim.DefaultSpeed*24*time.Hour)) * len(looks)
+	if n, _ := strconv.Atoi(os.Getenv("LINE_LOOKS")); n > 0 { // only the beginning of the year, to try something
+		steps = n
+	}
+	for step := range steps {
 		look := looks[step%len(looks)]
 		date := sim.DateOf(w.Game.clock.Day(w.clock.now()))
 		s := of[date.Season]
@@ -243,7 +314,8 @@ func yearOnTheLines(t *testing.T) {
 		}
 		before := w.cash()
 		// In steps, so that everything happens near its time.
-		for range 10 {
+		for i := range 10 {
+			lucks.at(100 + step*10 + i)
 			w.clock.advance(look / 10)
 			w.events()
 		}
@@ -261,7 +333,7 @@ func yearOnTheLines(t *testing.T) {
 	for _, s := range sim.Seasons {
 		x := of[s]
 		t.Logf("%s: %d trips, %d never left or ended elsewhere, %d looks at one that waits, %d planned slower by fog or ice. The water was between %d and %d cm", s, x.trips, x.stayed, x.held, x.slower, x.lowest, x.highest)
-		if x.trips < 40 && !thinks {
+		if x.trips < 40 && !thinks && os.Getenv("LINE_LOOKS")+os.Getenv("LINE_ONLY") == "" {
 			t.Errorf("only %d trips in %s", x.trips, s)
 		}
 	}
@@ -286,7 +358,7 @@ func yearOnTheLines(t *testing.T) {
 	}
 	t.Logf("%s wagons: own ones have made %v trips, and rented ones %v", who, used, rented)
 	t.Logf("why a trip was not possible: %v", refused)
-	t.Logf("in the end, the company has EUR %d", w.cash()/sim.Euro)
+	t.Logf("in the end, the company has EUR %.2f, and the seed was %d", float64(w.cash())/100, seed)
 }
 
 func (w *world) customerIDs(l line, stop string) (list []string) {

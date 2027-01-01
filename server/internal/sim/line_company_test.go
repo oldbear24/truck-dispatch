@@ -28,6 +28,7 @@ type lineOffer struct {
 	sim.LineOrder
 	expires     time.Duration
 	due         time.Duration
+	isOwn       bool
 	first, last int64 // metres of the trucks
 }
 
@@ -56,6 +57,8 @@ type ownLine struct {
 	waits  bool // trucks or vans wait at the goal, and nobody has to send them
 	longer float64
 	who    string
+	land   map[sim.LandKind]int // levels at the first stop
+	own    time.Duration        // the next time when the customers of the shed come
 
 	lineLog
 }
@@ -87,6 +90,7 @@ type tuning struct {
 	longer float64 // others are on the way, so a trip takes this share longer
 	half   bool    // one pays half of it now, and the rest later
 	who    string  // naive, middle or the sensible one, see TestAYearOnTheLines
+	land   map[sim.LandKind]int
 }
 
 func (t tuning) of(k sim.LineKind) sim.LineKind {
@@ -115,7 +119,7 @@ func (t tuning) of(k sim.LineKind) sim.LineKind {
 func openLine(k sim.LineKind, model string, seed uint64, now time.Duration, t tuning) *ownLine {
 	k = t.of(k)
 	own := k.With(model)
-	l := &ownLine{waits: t.waits, longer: t.longer, who: t.who, kind: own, usual: k, meters: lineMeters[k.ID], rng: rand.New(rand.NewPCG(seed, 77)), since: now, free: now, looked: now}
+	l := &ownLine{waits: t.waits, longer: t.longer, who: t.who, land: t.land, kind: own, usual: k, meters: lineMeters[k.ID], rng: rand.New(rand.NewPCG(seed, 77)), since: now, free: now, looked: now}
 	l.paid = l.kind.Usual().Price
 	if k.Water != nil {
 		l.river = riverFor(seed, 56*4+10)
@@ -169,7 +173,7 @@ func (l *ownLine) newOffers(now time.Duration) {
 	for ; l.looked <= now; l.looked += o.NewAfter {
 		for i := range l.offers {
 			l.offers[i] = slices.DeleteFunc(l.offers[i], func(x lineOffer) bool { return x.expires <= l.looked })
-			for len(l.offers[i]) < o.Open {
+			for l.openTo(i, false) < o.Open {
 				easy := !slices.ContainsFunc(l.offers[i], func(x lineOffer) bool { return x.Loads == o.EasyLoads })
 				x := lineOffer{first: l.road(), last: l.road()}
 				x.LineOrder = o.New(l.rng, o.Goods[l.rng.IntN(len(o.Goods))], l.meters, x.first+x.last, easy)
@@ -180,9 +184,40 @@ func (l *ownLine) newOffers(now time.Duration) {
 	}
 }
 
+// does is what a building does at a stop. Only the first one has any.
+func (l *ownLine) does(stop int, k sim.LandKind) sim.LandLevel {
+	if stop != 0 {
+		return sim.LandLevel{}
+	}
+	return k.Level(l.land[k])
+}
+
+func (l *ownLine) openTo(stop int, isOwn bool) (n int) {
+	for _, o := range l.offers[stop] {
+		if o.isOwn == isOwn {
+			n++
+		}
+	}
+	return n
+}
+
+// newOwn lets the customers of the shed come, as those of a warehouse do.
+func (l *ownLine) newOwn(now time.Duration) {
+	o := l.usual.Orders.OfShed()
+	for ; l.own <= now; l.own += l.usual.ShedEvery() {
+		for l.openTo(0, true) < l.does(0, sim.GoodsShed).Orders {
+			x := lineOffer{first: l.road(), last: l.road(), isOwn: true}
+			x.LineOrder = o.New(l.rng, o.Goods[l.rng.IntN(len(o.Goods))], l.meters, x.first+x.last, false)
+			x.Pay, x.expires = sim.Money(float64(x.Pay)*sim.OwnLoadPay), l.own+x.OpenFor
+			l.offers[0] = append(l.offers[0], x)
+		}
+	}
+}
+
 // until lets everything happen that the player does not see, and returns the money that came.
 func (l *ownLine) until(now time.Duration) (sum sim.Money) {
 	l.newOffers(now)
+	l.newOwn(now)
 	rent := sim.Money(0)
 	for l.lease != nil && l.due <= now {
 		rent, l.due = rent+l.lease.Payment, l.due+time.Duration(l.lease.Days)*24*time.Hour
@@ -219,6 +254,7 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 	}
 	for _, o := range l.aboard {
 		price, takes := l.truck(o.last)
+		price -= price * l.does(l.at, sim.LineOffice).TrucksOff / 100
 		costs += price * sim.Money(o.Loads)
 		if l.orders++; !l.waits {
 			l.clicks++
@@ -262,10 +298,14 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 			continue
 		}
 		price, drive := l.truck(o.first)
+		price -= price * l.does(l.at, sim.LineOffice).TrucksOff / 100
 		takes = append(takes, o)
 		loads, tonnes, trucks, brings, ready = loads+o.Loads, tonnes+more, trucks+price*sim.Money(o.Loads), brings+l.net(o)*sim.Money(o.Loads), max(ready, now+drive)
 	}
-	departs := ready + l.kind.Closes
+	quicker := func(stop int, d time.Duration) time.Duration {
+		return d * time.Duration(100-l.kind.CraneLess(l.land[sim.Crane]*(1-stop))) / 100
+	}
+	departs := ready + quicker(l.at, l.kind.Closes)
 	if every := l.kind.Every; every > 0 {
 		departs = (departs + every - 1) / every * every
 	}
@@ -285,7 +325,10 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 		needs = int(float64(needs) * (1 + l.longer)) // it burns fuel in its circles, too
 	}
 	care := sim.Money(float64(l.kind.Machine.PerKm)*float64(l.meters)/1000) + l.kind.Machine.CheckPrice*sim.Money(l.meters)/sim.Money(l.kind.Machine.CheckEvery)
-	trip := l.kind.Cost(l.meters, loads) + l.kind.Machine.Energy.Costs(needs, l.kind.Machine.Energy.Price) + care
+	care -= care * l.does(l.at, sim.Works).PartsOff / 100 // where it has arrived
+	energy := l.kind.Machine.Energy.Costs(needs, l.kind.Machine.Energy.Price)
+	energy -= energy * sim.Money(l.does(l.at, sim.EnergyStore).PercentOff) / 100
+	trip := l.kind.Cost(l.meters, loads) + energy + care
 	if l.kind.Air != nil && l.rng.Float64() < 0.34 { // it takes off or lands in a night
 		trip += l.kind.Air.NightFee
 	}
@@ -329,7 +372,7 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 		costs, drive = costs+c.Price, drive+c.Takes+e.Waits
 	}
 	l.trips, l.loads = l.trips+1, l.loads+loads
-	l.at, l.free, l.gone = 1-l.at, departs+drive+l.kind.Unload, l.gone+l.meters
+	l.at, l.free, l.gone = 1-l.at, departs+drive+quicker(1-l.at, l.kind.Unload), l.gone+l.meters
 	return costs
 }
 

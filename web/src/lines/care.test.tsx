@@ -43,6 +43,10 @@ describe('the energy of a trip', () => {
     expect(energyText(fuel)).toBe('360 kg are in the tank, and 230 kg are bought for €271, at €118.00 for 100 kg. After a quiet trip, 300 kg are left.');
     expect(energyText({ ...fuel, buys: 0, price: 0 })).toBe('The tank is full enough, so nothing has to be bought. After a quiet trip, 300 kg are left.');
     expect(energyText({ ...fuel, unit: 'kWh', needs: 5_200, per100: 1_400, price: 72_800 })).toBe('It needs 5,200 kWh for €728, at €14.00 for 100 kWh.');
+    const current = { ...fuel, unit: 'kWh' as const, needs: 5_200, buys: 5_200, per100: 1_400, ownPer100: 1_150 };
+    expect(energyText({ ...current, own: 3_000, price: 65_300 })).toBe('It needs 5,200 kWh for €653. 3,000 kWh of it come from your own store at €11.50 for 100 kWh, and the rest costs €14.00 for 100 kWh.');
+    expect(energyText({ ...current, own: 5_200, price: 59_800 })).toBe('It needs 5,200 kWh for €598, all of it from your own store at €11.50 for 100 kWh.');
+    expect(energyText({ ...fuel, own: 230, ownPer100: 10_900, price: 25_070 })).toMatch(/^360 kg are in the tank, and 230 kg are filled in for €251, all of it from your own store at €109\.00 for 100 kg\./);
   });
 
   it('is cheaper for a train at night', () => {

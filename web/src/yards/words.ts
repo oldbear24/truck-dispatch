@@ -1,4 +1,4 @@
-import type { LevelTerms, Plot, Yard, YardCatalogue } from '../api';
+import type { LevelTerms, Plot, Yard } from '../api';
 import { money, plural } from '../format';
 import type { YardSize } from '../yard/plan';
 import type { YardNews } from './useYardNews';
@@ -44,25 +44,30 @@ export const viewOf = ({ kind, level, site }: Plot, now: number): PlotView => ({
 
 const workFor: Record<SiteStep, string> = { 1: 'The workers dig and lay the ground.', 2: 'The walls grow.', 3: 'It stands. Now it gets its roof and its paint.' };
 const changes: Record<SiteStep, string> = { 1: 'The scaffold is up. The old building works on.', 2: 'The new frame grows around the old building, which works on.', 3: 'It stands. Now it gets its roof and its paint.' };
-export const siteText = (plot: Plot, now: number): string => (plot.level ? changes : workFor)[stepAt(plot.site!, now)];
+/** A crane has neither walls nor a roof. */
+const workForCrane: Record<SiteStep, string> = { 1: workFor[1], 2: 'Its frame of steel grows.', 3: 'It stands. Now it gets its motors and its paint.' };
+export const siteText = (plot: Pick<Plot, 'level' | 'site'> & { kind?: string | null }, now: number): string => (plot.level ? changes : plot.kind === 'crane' ? workForCrane : workFor)[stepAt(plot.site!, now)];
 
-export interface Offer { kind: BuildingKind; level: BuildingLevel; terms: LevelTerms; /** Why it cannot be built now. */ why: string | null; /** Only a larger yard helps, whatever the player has. */ needsLand: boolean }
+export interface Offer<K extends string = BuildingKind> { kind: K; level: BuildingLevel; terms: LevelTerms; /** Why it cannot be built now. */ why: string | null; /** Only a larger yard helps, whatever the player has. */ needsLand: boolean }
+/** What counts of a plot here, in a yard or anywhere else. */
+type Spot<K extends string> = Pick<Plot, 'level' | 'site'> & { kind: K | null };
+interface Terms<K extends string> { sizes: Record<YardSize, { sites: number; allows: Record<K, { level: BuildingLevel; count: number }> }>; buildings: Record<K, LevelTerms[]> }
 
 /** What can be built on a plot next. A free plot offers one of each kind, and a building its next level. */
-export function offersFor(plot: Plot, plots: readonly Plot[], size: YardSize, { sizes, buildings }: YardCatalogue, balance: number | null): Offer[] {
+export function offersFor<K extends string = BuildingKind>(plot: Spot<K>, plots: readonly Spot<K>[], size: YardSize, { sizes, buildings }: Terms<K>, balance: number | null, kinds: readonly K[] = buildingKinds as readonly string[] as readonly K[], { larger, here } = { larger: 'a larger yard', here: 'into this yard' }): Offer<K>[] {
   const { sites, allows } = sizes[size];
   const isBusy = plots.filter((p) => p.site).length >= sites;
-  return buildingKinds.flatMap((kind): Offer[] => {
+  return kinds.flatMap((kind): Offer<K>[] => {
     if (plot.site || (plot.kind && plot.kind !== kind)) return [];
     const level = (plot.level + 1) as BuildingLevel;
-    // A server from before the museum does not know it.
+    // An older server does not know every kind.
     const terms = buildings[kind]?.[level - 1];
     if (!terms) return [];
     const { level: most, count } = allows[kind];
     const has = plots.filter((p) => p.kind === kind).length;
     const missing = terms.price - (balance ?? 0);
-    const why = level > most ? 'This needs a larger yard.'
-      : !plot.kind && has >= count ? (count === 1 ? 'You have one here already.' : `Only ${count} fit into this yard.`)
+    const why = level > most ? `This needs ${larger}.`
+      : !plot.kind && has >= count ? (count === 1 ? 'You have one here already.' : `Only ${count} fit ${here}.`)
       : isBusy ? 'The workers are busy with another building.'
       : missing > 0 ? `You need ${money(missing)} more.` : null;
     return [{ kind, level, terms, why, needsLand: level > most }];
@@ -70,11 +75,11 @@ export function offersFor(plot: Plot, plots: readonly Plot[], size: YardSize, { 
 }
 
 /** Such as "Workshop, level 2" for the list, with what happens there. */
-export function plotLine({ kind, level, site }: Plot): { title: string; state: string } {
+export function plotLine({ kind, level, site }: Spot<string>, nameOf = (k: string) => buildingNames[k as BuildingKind]): { title: string; state: string } {
   if (!kind) return { title: 'Free', state: 'Choose a building' };
-  const name = buildingNames[kind];
+  const name = nameOf(kind);
   return { title: name, state: site ? (level ? `Level ${level}, level ${site.level} is being built` : 'Is being built') : `Level ${level}` };
 }
 
 /** Such as "The workshop is ready". */
-export const newsText = (n: YardNews): string => (n.what === 'land' ? `Your yard is larger now: ${sizeNames[n.size].toLowerCase()}` : `The ${buildingNames[n.kind].toLowerCase()} is ready${n.level > 1 ? `, level ${n.level}` : ''}`);
+export const newsText = (n: YardNews): string => (n.what === 'land' ? (n.place ? `Your land at ${n.place} is larger now` : `Your yard is larger now: ${sizeNames[n.size].toLowerCase()}`) : `The ${n.name.toLowerCase()} ${n.name.endsWith('works') ? 'are' : 'is'} ready${n.level > 1 ? `, level ${n.level}` : ''}`);

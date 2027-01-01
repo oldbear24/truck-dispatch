@@ -26,7 +26,7 @@ export interface Turn { around: number; above: number }
 /** The opening of the camera from top to bottom, in degrees. */
 export const lens = 32;
 /** The point that the camera looks at. It is a little nearer to the street than the middle of the yard. */
-export const targetOf = ({ left, back }: YardPlan): Vec => [(left + yard.right) / 2, 1.5, (back + yard.front) / 2 + 2.5];
+export const targetOf = ({ left, back, middle }: YardPlan): Vec => middle ?? [(left + yard.right) / 2, 1.5, (back + yard.front) / 2 + 2.5];
 /** The top of the trailers at the wall stays on the screen, however far the view is turned. */
 const limit = { around: 24, down: -7, up: 8 };
 const [nearest, farthest] = [20, 620];
@@ -80,6 +80,12 @@ export function frameAround(size: Size, free: Free, { x, z, turn }: Place, wide:
   const corners = [-w, w].flatMap((dx) => [-d, d].flatMap((dz) => [0, high].map((y): Vec => [x + dx, y, z + dz])));
   return fit(size, free, [x, high * 0.35, z], corners, 0.74);
 }
+
+/** The same for the land of a line, which has other corners. */
+export const frameForLand = (size: Size, free: Free, corners: [number, number, number][]): Frame => {
+  const [xs, zs] = [corners.map((c) => c[0]), corners.map((c) => c[2])];
+  return fit(size, free, [(Math.min(...xs) + Math.max(...xs)) / 2, 1.5, (Math.min(...zs) + Math.max(...zs)) / 2 + 2], corners, 1);
+};
 
 function fit(size: Size, free: Free, target: Vec, corners: Vec[], share: number): Frame {
   const [width, height] = [free.right - free.left, free.bottom - free.top];

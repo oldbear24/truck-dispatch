@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { modelOf } from '../garage/catalogue/vehicles';
 import type { Outline } from './framing';
 import type { Company } from './models/decor';
@@ -25,14 +26,14 @@ const paints: Record<BuildingKind, { wall: string; band: string; roof: string }>
 };
 
 /** @param open A surface that looks up, with the snow on it. `lamp` is how much the lamps are on, from 0 to 1. */
-export function StillPlots({ plots, marked, lit, open, lamp, colours }: { plots: readonly PlotView[]; marked: number | null; lit: Lit; open: Lit; lamp: number; colours: Company['colours'] }) {
+export function StillPlots({ plots, marked, lit, open, lamp, colours, draw }: { /** Something else than the usual building, by the number of the plot. */ draw?: (i: number) => ReactNode; plots: readonly PlotView[]; marked: number | null; lit: Lit; open: Lit; lamp: number; colours: Company['colours'] }) {
   return plots.map((plot, i) => (
     <g key={i} transform={`translate(${plotX(i)} 0)`}>
       {i === marked && <rect x={-wide / 2 - 0.4} y={-0.1} width={wide + 0.8} height={0.35} fill="#ffb81c" />}
       {!plot.kind ? <Sign lit={lit} open={open} /> : (
         <>
           {plot.level > 0 && plot.kind === 'museum' && <Museum level={plot.level as 1 | 2 | 3} guests={plot.site?.step === 3 ? [] : plot.guests ?? []} lit={lit} open={open} lamp={lamp} />}
-          {plot.level > 0 && plot.kind !== 'museum' && <Building kind={plot.kind} high={tall(heightOf(plot.kind, plot.level as 1 | 2 | 3))} level={plot.level} lit={lit} open={open} lamp={lamp} />}
+          {plot.level > 0 && plot.kind !== 'museum' && (draw?.(i) || <Building kind={plot.kind} high={tall(heightOf(plot.kind, plot.level as 1 | 2 | 3))} level={plot.level} lit={lit} open={open} lamp={lamp} />)}
           {plot.site && <Site plot={plot} lit={lit} lamp={lamp} />}
           {baysOf(plot).map(({ turn }) => <g key={turn} transform={turn === 180 ? 'translate(2.6 -0.05)' : 'translate(-2.5 0.12)'}><ServiceTruck lit={lit} colours={colours} /></g>)}
         </>
@@ -60,7 +61,7 @@ function ServiceTruck({ lit, colours: [main, second] }: { lit: Lit; colours: Com
   );
 }
 
-function Sign({ lit, open }: { lit: Lit; open: Lit }) {
+export function Sign({ lit, open }: { lit: Lit; open: Lit }) {
   return (
     <>
       <rect x={-wide / 2} y={-0.25} width={wide} height={0.25} fill={open('#7a9858')} />
@@ -152,7 +153,7 @@ function Guest({ at: [x, y], vehicle, lit }: { at: [number, number]; vehicle: No
 }
 
 /** Raw walls up to where they are now, with a scaffold and a crane. */
-function Site({ plot: { kind, level, site }, lit, lamp }: { plot: PlotView; lit: Lit; lamp: number }) {
+export function Site({ plot: { kind, level, site }, lit, lamp }: { plot: PlotView; lit: Lit; lamp: number }) {
   const high = highOf({ kind, level: 0, site });
   const top = tall(heightOf(kind!, site!.level)) + 2.4;
   const half = wide / 2;

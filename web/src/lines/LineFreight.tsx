@@ -13,9 +13,10 @@ import { type Line, type LineOrder, type Lines } from './api';
 import { Broken } from './Broken';
 import { paintOf } from './carrier';
 import { FirstTrip, firstStep } from './FirstTrip';
-import { DoneLine, OrderCard } from './Order';
+import { DoneLine, OnlyYours, OrderCard } from './Order';
 import { countBy, pilesAt } from './store';
 import { TakeOrders } from './TakeOrders';
+import { ClosedRunways } from './ClosedRunways';
 import { worksText } from './stayWords';
 import { goodsOf, kindOf, nameOf, questions } from './words';
 
@@ -94,7 +95,7 @@ function Row({ line, order, now, chosen, isGone = false }: { line: Line; order: 
       <span className="place">{goal ? names.city(goal) : kindOf[line.kind].name}</span>
       <span className="far">{kilometres(line.meters)}</span>
       <span className="pay">{money(order.pay)}</span>
-      <span className="cargo"><i className="box" style={{ background: paintOf(order.cargo) }} />{isGone ? 'No longer available' : goodsOf(order)}</span>
+      <span className="cargo"><i className="box" style={{ background: paintOf(order.cargo) }} />{isGone ? 'No longer available' : goodsOf(order)}{order.isOwn && !isGone && <OnlyYours />}</span>
       <span className="rate">{money(order.pay / order.loads)} each</span>
       <Lane load={order as unknown as Load} />
       <span className={isLate ? 'known is-late' : 'known'}>{isOwn ? `${delivered} of ${order.loads} delivered${order.dueAt !== null ? `, ${isLate ? 'late since' : 'by'} ${clock(order.dueAt)}` : ''}` : `${duration(order.dueMs)} to deliver it`}</span>
@@ -114,6 +115,7 @@ function OfferPage({ line, order, now }: { line: Line; order: LineOrder; now: nu
   return (
     <section className="order-page">
       <h2>{goodsOf(order)}</h2>
+      {order.isOwn && <p><OnlyYours /></p>}
       <p className="order-sum"><strong>{money(order.pay)}</strong> when all of it is delivered, {money(order.pay / order.loads)} for each load</p>
       <ol className="order-way">
         <li><Icon name="warehouse" /><span>{at(order.fromPlace)}</span></li>
@@ -142,6 +144,7 @@ function OrdersPage({ line, taken, fleet, now, low }: { line: Line; taken: reado
       <FirstTrip line={line} />
       <h2>{taken.length ? 'Your orders' : 'Choose an order'}</h2>
       {taken.length === 0 && <p className="hint">Choose one from the list. Trucks bring its loads to the {kindOf[line.kind].stop}, your {low} takes them to the other side, and trucks bring them to the customer. It pays when all of its loads are there.</p>}
+      <ClosedRunways line={line} list={line.closedRunways} now={now} />
       {works.length > 0 && <ul className="stays" aria-label="Work on the line">{works.map((w) => <li key={`${w.startsAt}-${w.where}`}>{worksText(w, now)}</li>)}</ul>}
       <ul className="line-list">{taken.map((o) => <OrderCard key={o.id} line={line} order={o} fleet={fleet} now={now} />)}</ul>
       {taken.length > 0 && <NextStep line={line} now={now} />}

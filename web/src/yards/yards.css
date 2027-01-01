@@ -118,3 +118,8 @@
 .place-link .icon { width: 1.125rem; height: 1.125rem; }
 .land-place { display: flex; flex-wrap: wrap; gap: 0 0.75rem; }
 .land-place span { color: var(--haze); }
+
+/* Land beside a terminal, an airport or a port */
+.stop-lands { display: grid; gap: 0.5rem; margin-top: 0.625rem; }
+.stop-lands li { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: center; justify-content: space-between; }
+.stop-lands small { display: block; color: var(--haze); font-size: 0.875rem; }

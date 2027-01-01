@@ -67,11 +67,15 @@ export const energyName = (unit: LineEnergy['unit'], kind?: CarrierKind): string
 export const energyAmount = (n: number, unit: LineEnergy['unit']): string => `${Math.round(n).toLocaleString('en-GB')} ${units[unit].unit}`;
 
 /** What the energy of a trip costs, and where it comes from. */
-export function energyText({ unit, needs, amount, buys, per100, price, left }: EnergyQuote, kind?: CarrierKind): string {
-  const per = `${exactMoney(per100)} for 100 ${units[unit].unit}`;
+export function energyText({ unit, needs, amount, buys, per100, price, left, own = 0, ownPer100 = 0 }: EnergyQuote, kind?: CarrierKind): string {
+  const u = units[unit].unit;
+  const per = `${exactMoney(per100)} for 100 ${u}`;
+  const ownPer = `${exactMoney(ownPer100)} for 100 ${u}`;
+  /** Where it comes from, if something of it is from the own store. */
+  const from = own <= 0 ? `, at ${per}` : own >= buys ? `, all of it from your own store at ${ownPer}` : `. ${energyAmount(own, unit)} of it come from your own store at ${ownPer}, and the rest costs ${per}`;
   // Coal lies in the tender, and a locomotive has no tank.
-  if (unit === 'kWh' || kind === 'train') return `It needs ${energyAmount(needs, unit)} for ${money(price)}, at ${per}.`;
-  return `${buys > 0 ? `${energyAmount(amount - buys, unit)} are in the tank, and ${energyAmount(buys, unit)} are bought for ${money(price)}, at ${per}.` : 'The tank is full enough, so nothing has to be bought.'} After a quiet trip, ${energyAmount(left, unit)} are left.`;
+  if (unit === 'kWh' || kind === 'train') return `It needs ${energyAmount(needs, unit)} for ${money(price)}${from}.`;
+  return `${buys > 0 ? `${energyAmount(amount - buys, unit)} are in the tank, and ${energyAmount(buys, unit)} are ${own >= buys ? 'filled in' : 'bought'} for ${money(price)}${from}.` : 'The tank is full enough, so nothing has to be bought.'} After a quiet trip, ${energyAmount(left, unit)} are left.`;
 }
 
 /** The price of the current at this hour of a game day: "cheap", "usual" or "dear". Undefined where it is always the same. */

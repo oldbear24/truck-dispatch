@@ -18,6 +18,7 @@ import { Bill, missing } from '../shop/Bill';
 import '../shop/shop.css';
 import { type Carrier, type CarrierPart, getLineCare, type Line, type LineCare, type LineQuality, type LineWork, setLineCare, workOnCarrier } from './api';
 import { effectTexts, partNames, partOf, ruleText } from './careWords';
+import { landBuilding } from './landWords';
 import { type Colours, firstLook } from './look';
 import { reloadLines } from './useLines';
 import { useWorkQuote } from './useQuote';
@@ -56,6 +57,7 @@ export function CarrierCare({ line, carrier, company, balance }: Props) {
               <>
                 <Rule line={line} carrier={carrier} care={care} onDone={reload} />
                 <Now line={line} model={carrier.model} care={care} />
+                {care.works && <p className="own-works"><Icon name="workshop" /><span>It stands at your own {landBuilding(line.kind, 'works').toLowerCase()}. New parts cost {care.works.partsPercentOff}% less here, and the work takes {care.works.percentLess}% less time.</span></p>}
                 {care.defect && <p className="notice"><b>{partOf(line.kind, care.defect.part, carrier.model).name}: {care.defect.words}</b> The first repair is a big one, but only once. It costs {money(care.defect.price)}.</p>}
                 <section>
                   <h3>The parts</h3>

@@ -108,13 +108,14 @@ func (g *Game) ProcessDue(ctx context.Context) (int, error) {
 // meantime should not find empty cities.
 func (g *Game) processOne(ctx context.Context) (bool, error) {
 	var id, changed int64
-	var owner int64    // of the changed truck, if nobody else may know about the change
-	isPublic := false  // something on the roads that everybody sees
-	inYards := false   // something that vehicles count with that leave from there
-	isOnMap := false   // a yard looks different on the map
-	hasOpened := false // a border
-	onLine := int64(0) // the company for which something has changed on a line
-	newOffers := false // of a line, for everybody
+	var owner int64     // of the changed truck, if nobody else may know about the change
+	isPublic := false   // something on the roads that everybody sees
+	inYards := false    // something that vehicles count with that leave from there
+	isOnMap := false    // a yard looks different on the map
+	hasNewLand := false // the same for land at a stop of a line
+	hasOpened := false  // a border
+	onLine := int64(0)  // the company for which something has changed on a line
+	newOffers := false  // of a line, for everybody
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) (err error) {
 		var kind string
 		var payload json.RawMessage
@@ -259,6 +260,9 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			}
 			owner, err = g.billYards(ctx, tx, p)
 			inYards = true
+			if g.HasLines() {
+				onLine = owner // its land is on the same bill
+			}
 		case nextTrouble:
 			err, isPublic = g.beginNextTrouble(ctx, tx), true
 		case nextClosure:
@@ -367,12 +371,33 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			newOffers, err = g.bringLineOffers(ctx, tx, p)
+		case runwayNews:
+			newOffers = true // everybody looks at the lines again
 		case lineStep:
 			var p lineStepPayload
 			if err := json.Unmarshal(payload, &p); err != nil {
 				return err
 			}
 			onLine, err = g.stepOnLine(ctx, tx, p)
+		case lineShed:
+			var p lineShedPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.bringShedOrders(ctx, tx, p)
+		case lineEnergy:
+			var p lineEnergyPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.fillStore(ctx, tx, p)
+		case lineLandReady:
+			var p lineLandPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.finishOnLand(ctx, tx, p)
+			hasNewLand = onLine != 0
 		case lineGoOn:
 			var p lineGoOnPayload
 			if err := json.Unmarshal(payload, &p); err != nil {
@@ -429,6 +454,9 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 	return true, caught(fmt.Sprintf("what follows event %d", id), func() error {
 		if onLine != 0 || newOffers {
 			g.tellLines(onLine)
+		}
+		if hasNewLand {
+			g.landsChanged(ctx, onLine)
 		}
 		if hasOpened {
 			if err := g.afterOpening(ctx); err != nil {

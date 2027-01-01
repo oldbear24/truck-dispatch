@@ -27,10 +27,10 @@ export const sampleSpots: readonly SpotOnLand[] = ([
   // A real one at the D1 motorway
   ['services', 14.54258, 50.01031, 'd1'],
 ] as const).map(([kind, lon, lat, id = kind]) => ({ id, kind, at: [lon, lat] }));
+const places: Record<string, LngLat> = { prague: [14.58603, 50.03758], hamburg: [10.10754, 53.51133], dresden: [13.70757, 51.06161], magdeburg: [11.68193, 52.20496] };
 /** The same as the game makes from its lines. */
 export const sampleBerths = async (): Promise<readonly SpotOnLand[]> => {
   const [{ default: rail }, { default: river }] = await Promise.all([import('./rail.json'), import('./river.json')]);
-  const places: Record<string, LngLat> = { prague: [14.58603, 50.03758], hamburg: [10.10754, 53.51133], dresden: [13.70757, 51.06161], magdeburg: [11.68193, 52.20496] };
   const stops = (a: string, b: string): Line['stops'] => [a, b].map((place) => ({ id: place, place, city: place, name: place, at: places[place]! })) as Line['stops'];
   return berthsOf([{ stops: stops('prague', 'hamburg'), id: 'rail', kind: 'train', points: rail.points as LngLat[], meters: rail.meters }, { stops: stops('dresden', 'magdeburg'), id: 'river', kind: 'boat', points: river.points as LngLat[], meters: river.meters }], (place) => places[place]);
 };
@@ -50,6 +50,6 @@ export async function sampleLands(size: YardSize | null): Promise<readonly LandO
   const built = (kind: 'crane' | 'works' | 'store' | 'office' | 'tank') => ({ kind, level, site: null });
   return lines.flatMap((line) => line.stops.flatMap(({ id }): LandOnMap[] => {
     const along = wayBeside(line, id);
-    return along ? [{ id: `land ${id}`, kind: line.kind, size, along, key: size, make: () => ({ company: { name: 'Novák Trans', colours: ['#5fa23f', '#f3e6c3'] }, places: { crane: built('crane'), works: built('works'), plots: (['store', 'tank', 'office', 'store', 'store', 'office', 'tank', 'store', 'office', 'tank'] as const).map(built) } }) }] : [];
+    return along ? [{ id: `land ${id}`, kind: line.kind, size, along, ...(places[id] && { near: places[id] }), key: size, make: () => ({ company: { name: 'Novák Trans', colours: ['#5fa23f', '#f3e6c3'] }, places: { crane: built('crane'), works: built('works'), plots: (['store', 'tank', 'office', 'store', 'store', 'office', 'tank', 'store', 'office', 'tank'] as const).map(built) } }) }] : [];
   }));
 }

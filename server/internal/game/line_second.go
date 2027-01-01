@@ -1,0 +1,53 @@
+package game
+
+import (
+	"time"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// An order can go in two trips. The customer pays when its last load is there, so its time has to be enough for that:
+// there, back, and there again. The page says so before somebody takes an order, and rather once too often that it would
+// be too late.
+
+const (
+	// looksAgain is how long a carrier waits at a stop until somebody looks in, in real time, for somebody who does
+	// that a few times a day.
+	looksAgain = 3 * time.Hour
+	reserve    = 10 // percent, for others on the way and for the weather
+)
+
+// TripTimes are how long two trips from the same stop take in real time, for the usual model with its loads.
+type TripTimes struct {
+	First int64 `json:"firstMs"` // from the store here to the one at the goal
+	Again int64 `json:"againMs"` // from then on until the next loads from here are there, too, with the way back
+
+	AgainAtAnchor *int64 `json:"againAtAnchorMs,omitempty"` // the same for a boat that rests in the nights
+}
+
+func (g *Game) tripTimes(l line, water *LineWater) map[string]TripTimes {
+	k, km := l.kind, float64(l.way.Meters)/1000
+	m := k.Usual()
+	moves := func(isBack bool) time.Duration {
+		switch {
+		case k.Air != nil:
+			return k.Air.Flight(float64(l.way.Meters))
+		case k.Water != nil:
+			return time.Duration(km / k.Water.Speed(water.Today.Cm, !isBack) * float64(time.Hour))
+		}
+		return time.Duration(km / m.Speed(m.MaxTonnes) * float64(time.Hour))
+	}
+	store := k.Closes + k.Unload
+	real := func(d time.Duration) time.Duration { return g.clock.Real(d * (100 + reserve) / 100) }
+	list := map[string]TripTimes{}
+	for i, stop := range l.stops {
+		there, both := moves(i == 1), moves(true)+moves(false)
+		t := TripTimes{First: real(there + store).Milliseconds(), Again: (real(both+2*store) + 2*looksAgain).Milliseconds()}
+		if k.Water != nil {
+			rests := both * 24 / time.Duration((24*time.Hour-sim.AnchorFor)/time.Hour)
+			t.AgainAtAnchor = new((real(rests+2*store) + 2*looksAgain).Milliseconds())
+		}
+		list[stop] = t
+	}
+	return list
+}

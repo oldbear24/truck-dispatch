@@ -50,8 +50,9 @@ func (l line) end(t carrierTrip, e sim.LineEnd) string {
 // choices are those that make sense on a trip: for one that comes from the airport beside the line, to
 // land there is the same as to turn back. Where the trip is when something happens decides some prices.
 func (l line) choices(t carrierTrip) (list []sim.LineChoice) {
+	l = l.on(t)
 	for _, c := range l.kind.Emergency.Choices {
-		if c.Ends != sim.AtAlternate || l.alternate != nil && t.from != l.alternate.ID {
+		if c.Ends != sim.AtAlternate || l.alternate != nil && t.from != l.alternate.ID && l.fallback() == l.alternate.ID {
 			if t.isWorn {
 				c.Price, c.Nearest = sim.WornFee(c.Price), sim.WornFee(c.Nearest)
 			}
@@ -146,7 +147,7 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 		q, n, _ := l.place(t, to)
 		part := LinePart{StartsAt: now.UnixMilli(), EndsAt: until.UnixMilli(), FromMeters: m, ToMeters: n, Stay: stay}
 		if !isOnLine {
-			part.Off = &OffLine{p, q}
+			part.Off = &OffLine{From: p, To: q}
 		}
 		x.parts = append(x.parts, part)
 		now, gone, at = until, to, q
@@ -181,7 +182,7 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 		_, m, _ := l.place(t, gone)
 		to := l.position(stop)
 		until := now.Add(g.clock.Real(l.kind.Air.Flight(straight(at, to)) - l.kind.Air.UpAndDown/2)).Truncate(time.Millisecond)
-		x.parts = append(x.parts, LinePart{StartsAt: now.UnixMilli(), EndsAt: until.UnixMilli(), FromMeters: m, ToMeters: m, Off: &OffLine{at, to}})
+		x.parts = append(x.parts, LinePart{StartsAt: now.UnixMilli(), EndsAt: until.UnixMilli(), FromMeters: m, ToMeters: m, Off: &OffLine{From: at, To: to}})
 		now, at = until, to
 	}
 	// sail goes on to some part of the way, and for a boat past the shallow place if that is in between.
@@ -241,7 +242,7 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 				if t.wait > 0 {
 					move(x.until, close)
 				}
-				land(l.alternate.ID)
+				land(l.fallback())
 				isElsewhere = true
 			}
 		}
@@ -250,7 +251,7 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 	_, m, isOnLine := l.place(t, gone)
 	last := LinePart{StartsAt: now.UnixMilli(), EndsAt: x.arrives.UnixMilli(), FromMeters: m, ToMeters: m}
 	if isElsewhere || !isOnLine {
-		last.Off = &OffLine{at, at}
+		last.Off = &OffLine{From: at, To: at}
 	}
 	x.parts = append(x.parts, last)
 	return x

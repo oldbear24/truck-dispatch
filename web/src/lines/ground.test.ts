@@ -57,30 +57,37 @@ describe('a plane on the ground', () => {
   });
 });
 
-// The second runways are in the list of the generator, and come into this one together with their server.
-describe.skipIf(!places.ways.some((w) => w.id === 'prague-b'))('a plane that uses the other runway', () => {
+describe('a plane that uses the other runway', () => {
   const line = wayOf([[14.24, 50.105], [14.9, 49.7], [16.5, 48.1]], 290_000);
   const curve = () => placeOf('prague-b')!.points!;
   const [up, joins] = [() => curve()[0]!, () => curve().at(-1)!];
-  const part = (startsAt: number, endsAt: number, from: LngLat, to: LngLat) => ({ startsAt, endsAt, fromMeters: 0, toMeters: 0, off: { from, to, runway: 'prague-b' } });
+  const part = (startsAt: number, endsAt: number, fromMeters: number, toMeters: number, from: LngLat, to: LngLat) => ({ startsAt, endsAt, fromMeters, toMeters, off: { from, to, runway: 'prague-b' } });
   const middle = (): LngLat => [(up()[0] + joins()[0]) / 2, (up()[1] + joins()[1]) / 2];
   const at = (parts: Parameters<typeof flightOf>[0], now: number) => { const f = flightOf(parts, line, false, now); return placeAt(f.way, f.meters); };
-  it('flies one curve, also when its climb has several parts', () => {
-    const parts = [part(0, 1000, up(), middle()), part(1000, 4000, middle(), joins()), { startsAt: 4000, endsAt: 90_000, fromMeters: 30_000, toMeters: 290_000 }];
+  it('flies one curve, and is as far on it as on the metres of the line', () => {
+    // It climbs slowly and then goes on much quicker.
+    const parts = [part(0, 1000, 0, 12_000, up(), middle()), part(1000, 1600, 12_000, 30_000, middle(), joins()), { startsAt: 1600, endsAt: 90_000, fromMeters: 30_000, toMeters: 290_000 }];
     expect(far(at(parts, 0), up())).toBeLessThan(1);
-    expect(far(at(parts, 3999), joins())).toBeLessThan(20);
-    for (let t = 10, last = at(parts, 0); t < 4000; t += 10) { const now = at(parts, t); expect(far(last, now), String(t)).toBeLessThan(90); last = now; }
+    const flown = flightOf(parts, line, false, 1000);
+    expect(flown.meters / flown.way.meters).toBeCloseTo(0.4, 3);
+    expect(far(at(parts, 1599), joins())).toBeLessThan(60);
+    for (let t = 2, last = at(parts, 0); t < 1600; t += 2) { const now = at(parts, t); expect(far(last, now), String(t)).toBeLessThan(70); last = now; }
   });
   it('comes down on it and leaves it where its way to the stand begins', () => {
     const leaves = placeOf('prague-b-2-in')!.points![0]!;
-    const parts = [{ startsAt: 0, endsAt: 1000, fromMeters: 290_000, toMeters: 30_000 }, part(1000, 4000, joins(), up()), { startsAt: 4000, endsAt: 5000, fromMeters: 0, toMeters: 0, ground: { way: 'prague-b-2-in', from: 0, to: 1500 } }];
+    const parts = [{ startsAt: 0, endsAt: 1000, fromMeters: 290_000, toMeters: 30_000 }, part(1000, 4000, 30_000, 0, joins(), up()), { startsAt: 4000, endsAt: 5000, fromMeters: 0, toMeters: 0, ground: { way: 'prague-b-2-in', from: 0, to: 1500 } }];
     expect(far(at(parts, 1000), joins())).toBeLessThan(1);
+    const half = flightOf(parts, line, true, 2200);
+    expect(half.meters / half.way.meters).toBeCloseTo(0.4, 3);
     expect(far(at(parts, 3999), leaves)).toBeLessThan(20);
     expect(heightAt(flightOf(parts, line, true, 3999).way, flightOf(parts, line, true, 3999).meters)).toBe(0);
   });
-  it('can turn back to the same runway', () => {
-    const parts = [part(0, 1000, up(), middle()), part(1000, 2000, middle(), up())];
-    expect(far(at(parts, 1999), up())).toBeLessThan(30);
+  it('does the same at the other end of its line', () => {
+    const far35 = wayOf([[14.24, 50.105], [16.57, 48.11]], 290_000);
+    const points = placeOf('vienna-b')!.points!;
+    const off = { from: points.at(-1)!, to: points[0]!, runway: 'vienna-b' };
+    const f = flightOf([{ startsAt: 0, endsAt: 1000, fromMeters: 255_000, toMeters: 290_000, off }], far35, false, 400);
+    expect(f.meters / f.way.meters).toBeCloseTo(0.4, 3);
   });
 });
 

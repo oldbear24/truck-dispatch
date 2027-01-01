@@ -134,6 +134,11 @@ type crewFactors struct{ Energy, Wear float64 }
 // go up and down with the fuel for trucks in the same city. Current depends on the country and on the
 // hour.
 func (g *Game) energyPrice(l line, stop string, departs time.Time) sim.Money {
+	return g.energyAt(l, stop, sim.EnergyHours[g.clock.Game(departs).UTC().Hour()])
+}
+
+// energyAt is the same for an hour that costs so many percent. Only current cares about that.
+func (g *Game) energyAt(l line, stop string, hour int) sim.Money {
 	e, city := l.kind.Machine.Energy, g.atlas.cityOf(stop)
 	if l.alternate != nil && stop == l.alternate.ID { // no world has it as a place
 		city = l.alternate.City
@@ -146,7 +151,7 @@ func (g *Game) energyPrice(l line, stop string, departs time.Time) sim.Money {
 		if !ok {
 			percent = 100
 		}
-		return (e.Price*sim.Money(percent)*sim.Money(sim.EnergyHours[g.clock.Game(departs).UTC().Hour()]) + 5_000) / 10_000
+		return (e.Price*sim.Money(percent)*sim.Money(hour) + 5_000) / 10_000
 	}
 	now := g.pricesOn(g.clock.Day(g.now())).in(city)
 	return (e.Price*now + g.rates().FuelPerLitre/2) / g.rates().FuelPerLitre
@@ -192,6 +197,9 @@ type EnergyPlan struct {
 	Per100 sim.Money `json:"per100"`
 	Price  sim.Money `json:"price"` // a part of the cost of the trip
 	Left   int       `json:"left"`  // in the tank after a quiet trip
+
+	Own       int       `json:"own"`       // of those that it buys, from the own store at the stop
+	OwnPer100 sim.Money `json:"ownPer100"` // 0 without any
 }
 
 // EffectsView is what worn parts do to a trip, in percent.
@@ -228,6 +236,7 @@ func (g *Game) planEnergy(p *CarrierPlan, c carrier, needs, least int, most int,
 		}
 	}
 	x.Price = e.Costs(x.Buys, x.Per100)
+	x.fromStore(e, p.store)
 	p.Cost += x.Price
 }
 
@@ -306,18 +315,19 @@ type carrierJob struct {
 	parts       []int
 	isCheap     []bool
 	check, wash bool
+	by          shop
 }
 
 func (j carrierJob) costs(m sim.Machine, d *defect) (price sim.Money, takes time.Duration) {
 	for n, i := range j.parts {
-		one, lasts := d.repair(m, m.Parts[i], j.isCheap[n])
+		one, lasts := j.by.repair(d, m, m.Parts[i], j.isCheap[n])
 		price, takes = price+one, takes+lasts
 	}
 	if j.check {
-		price, takes = price+m.CheckPrice, takes+m.CheckTakes
+		price, takes = price+j.by.price(m.CheckPrice), takes+j.by.lasts(m.CheckTakes)
 	}
 	if j.wash {
-		price, takes = price+m.WashPrice, takes+m.WashTakes
+		price, takes = price+m.WashPrice, takes+j.by.lasts(m.WashTakes)
 	}
 	return price, takes
 }
@@ -328,7 +338,7 @@ func (g *Game) works(ctx context.Context, tx pgx.Tx, l line, c carrier, now cond
 	m := l.kind.Machine
 	for n, i := range j.parts {
 		p := m.Parts[i]
-		price, _ := c.Defect.repair(m, p, j.isCheap[n])
+		price, _ := j.by.repair(c.Defect, m, p, j.isCheap[n])
 		if err := addCarrierWork(ctx, tx, c, carrierWork{at: at, what: p.ID, was: &now.list[i], becomes: new(100.0), isCheap: j.isCheap[n], price: price, stop: c.Stop, by: by}); err != nil {
 			return err
 		}
@@ -339,7 +349,7 @@ func (g *Game) works(ctx context.Context, tx pgx.Tx, l line, c carrier, now cond
 		}
 	}
 	if j.check {
-		if err := addCarrierWork(ctx, tx, c, carrierWork{at: at, what: workCheck, price: m.CheckPrice, stop: c.Stop, by: by}); err != nil {
+		if err := addCarrierWork(ctx, tx, c, carrierWork{at: at, what: workCheck, price: j.by.price(m.CheckPrice), stop: c.Stop, by: by}); err != nil {
 			return err
 		}
 	}
@@ -349,8 +359,8 @@ func (g *Game) works(ctx context.Context, tx pgx.Tx, l line, c carrier, now cond
 		}
 	}
 	_, takes := j.costs(m, c.Defect)
-	_, err := tx.Exec(ctx, `UPDATE carrier SET busy_until = $2, checked_meters = CASE WHEN $3 THEN meters ELSE checked_meters END, washed_meters = CASE WHEN $4 THEN meters ELSE washed_meters END WHERE id = $1`,
-		c.ID, g.workBegins(c, at).Add(g.clock.Real(takes)).Truncate(time.Millisecond), j.check, j.wash)
+	_, err := tx.Exec(ctx, `UPDATE carrier SET busy_until = $2, in_works = $5, checked_meters = CASE WHEN $3 THEN meters ELSE checked_meters END, washed_meters = CASE WHEN $4 THEN meters ELSE washed_meters END WHERE id = $1`,
+		c.ID, g.workBegins(c, at).Add(g.clock.Real(takes)).Truncate(time.Millisecond), j.check, j.wash, j.by.isOwn())
 	return err
 }
 
@@ -370,13 +380,16 @@ func (g *Game) careByRule(ctx context.Context, tx pgx.Tx, l line, companyID, car
 		return err
 	}
 	m, most := l.kind.Machine, min(cash, c.CareUpTo)
-	var j carrierJob
-	var sum sim.Money
-	if now.checkIn <= 0 && m.CheckPrice <= most {
-		j.check, sum = true, m.CheckPrice
+	by, err := g.shopFor(ctx, tx, c)
+	if err != nil {
+		return err
+	}
+	j, sum := carrierJob{by: by}, sim.Money(0)
+	if check := by.price(m.CheckPrice); now.checkIn <= 0 && check <= most {
+		j.check, sum = true, check
 	}
 	for _, i := range now.worst(float64(c.CareBelow)) {
-		if price, _ := c.Defect.repair(m, m.Parts[i], false); sum+price <= most {
+		if price, _ := by.repair(c.Defect, m, m.Parts[i], false); sum+price <= most {
 			j.parts, j.isCheap, sum = append(j.parts, i), append(j.isCheap, false), sum+price
 		}
 	}
@@ -403,6 +416,7 @@ type CarrierCare struct {
 	Why     *string            `json:"why"` // not now
 	Book    []CarrierBookEntry `json:"book"`
 	Defect  *DefectNow         `json:"defect"` // null for most
+	Works   *WorksHere         `json:"works"`  // the own ones that would do it, and all prices here are theirs. Null if somebody else does.
 }
 
 type CarrierPartView struct {
@@ -477,17 +491,21 @@ func (g *Game) CareOfCarrier(ctx context.Context, companyID, carrierID int64) (v
 		if err != nil {
 			return err
 		}
+		by, err := g.shopFor(ctx, tx, c)
+		if err != nil {
+			return err
+		}
 		lasts := func(d time.Duration) int64 { return g.clock.Real(d).Milliseconds() }
 		m := l.kind.Machine
 		v = CarrierCare{Way: c.Care, Below: c.CareBelow, UpTo: c.CareUpTo, Effects: effectsView(l.kind, now.effects), Chance: int(math.Ceil(100 * m.ChanceOf(now.effects))),
-			Check: CheckView{m.CheckEvery / 1000, int64(math.Floor(float64(now.checkIn) / 1000)), m.CheckPrice, lasts(m.CheckTakes)}, Wash: WashView{m.WashPrice, lasts(m.WashTakes)}}
+			Check: CheckView{m.CheckEvery / 1000, int64(math.Floor(float64(now.checkIn) / 1000)), by.price(m.CheckPrice), lasts(by.lasts(m.CheckTakes))}, Wash: WashView{m.WashPrice, lasts(by.lasts(m.WashTakes))}, Works: by.view()}
 		if d := c.Defect; d != nil {
 			v.Defect = &DefectNow{d.Part, d.Price, story.CarrierSellerByID(d.Seller).Mechanic}
 		}
 		for i, p := range m.Parts {
 			s := now.states[i]
-			original, takes := c.Defect.repair(m, p, false)
-			cheap, _ := c.Defect.repair(m, p, true)
+			original, takes := by.repair(c.Defect, m, p, false)
+			cheap, _ := by.repair(c.Defect, m, p, true)
 			v.Parts = append(v.Parts, CarrierPartView{p.ID, int(math.Floor(now.list[i])), m.KmLeft(p, s), quality(s.IsCheap), p.Does, lasts(takes), original, cheap, p.LifeKm(false), p.LifeKm(true)})
 		}
 		why, err := whyNoCare(ctx, tx, l, c)
@@ -593,14 +611,17 @@ func (g *Game) QuoteCarrierWork(ctx context.Context, companyID, carrierID int64,
 	if err != nil {
 		return v, err
 	}
+	if j.by, err = g.shopFor(ctx, g.db, c); err != nil {
+		return v, err
+	}
 	sum, takes := j.costs(m, c.Defect)
 	v = CarrierWorkQuote{sum, g.workBegins(c, g.now()).Add(g.clock.Real(takes)).UnixMilli(), []CarrierWorkLine{}}
 	for n, i := range j.parts {
-		one, _ := c.Defect.repair(m, m.Parts[i], j.isCheap[n])
+		one, _ := j.by.repair(c.Defect, m, m.Parts[i], j.isCheap[n])
 		v.Lines = append(v.Lines, CarrierWorkLine{m.Parts[i].ID, new(quality(j.isCheap[n])), one})
 	}
 	if check {
-		v.Lines = append(v.Lines, CarrierWorkLine{workCheck, nil, m.CheckPrice})
+		v.Lines = append(v.Lines, CarrierWorkLine{workCheck, nil, j.by.price(m.CheckPrice)})
 	}
 	if wash {
 		v.Lines = append(v.Lines, CarrierWorkLine{workWash, nil, m.WashPrice})
@@ -638,6 +659,9 @@ func (g *Game) WorkOnCarrier(ctx context.Context, companyID, carrierID int64, it
 			return 0, err
 		} else if why != "" {
 			return 0, Invalid(why)
+		}
+		if j.by, err = g.shopFor(ctx, tx, c); err != nil {
+			return 0, err
 		}
 		sum, _ := j.costs(l.kind.Machine, c.Defect)
 		if sum != price {

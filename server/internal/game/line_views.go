@@ -13,11 +13,14 @@ import (
 
 // LineView is a line as one company sees it. All metres count from its first stop.
 type LineView struct {
-	ID         string        `json:"id"`
-	Kind       string        `json:"kind"`
-	Vehicle    string        `json:"vehicle"` // for the first and the last kilometres
-	Stops      []LineStop    `json:"stops"`
-	Alternate  *LineStop     `json:"alternate"` // where one can land beside the line, null on the ground
+	ID        string     `json:"id"`
+	Kind      string     `json:"kind"`
+	Vehicle   string     `json:"vehicle"` // for the first and the last kilometres
+	Stops     []LineStop `json:"stops"`
+	Alternate *LineStop  `json:"alternate"` // where one can land beside the line, null on the ground
+
+	ClosedRunways []ClosedRunway `json:"closedRunways"` // that people know of, now or later
+
 	Meters     int64         `json:"meters"`
 	Points     [][2]float64  `json:"points"`
 	Models     []LineModel   `json:"models"`
@@ -30,6 +33,9 @@ type LineView struct {
 	Carriers   []CarrierView `json:"carriers"`
 
 	Wagons []WagonView `json:"wagons"` // own ones, null for planes and boats
+	Lands  []LandView  `json:"lands"`  // own ones at its stops
+
+	Trips map[string]TripTimes `json:"trips"` // from each stop, for an order that goes in two trips
 
 	HiresAtStart bool `json:"hiresAtStart"` // hired trucks left at once with the order that this company took last
 
@@ -91,9 +97,11 @@ type CarrierView struct {
 	Lease *CarrierLeaseNow `json:"lease"` // null if it is not leased
 	Debt  *CarrierDebt     `json:"debt"`  // what is still to pay for it, null for nothing
 
-	BusyUntil *int64    `json:"busyUntil"` // it is being repaired
-	Last      *LastTrip `json:"last"`      // null before the first one has ended
-	Stand     *string   `json:"stand"`     // the taxiway from where a plane stands, null for all others and without a free stand
+	BusyUntil *int64    `json:"busyUntil"`          // it is being repaired
+	InWorks   bool      `json:"inWorks"`            // in the own ones at its stop
+	ClosesMs  *int64    `json:"closesMs,omitempty"` // with an own crane where it stands, otherwise it is that of the line
+	Last      *LastTrip `json:"last"`               // null before the first one has ended
+	Stand     *string   `json:"stand"`              // the taxiway from where a plane stands, null for all others and without a free stand
 }
 
 // TankNow is what is in a tank, in the unit of the line.
@@ -129,9 +137,14 @@ type CarrierTripView struct {
 	Crew   []TripSeatView `json:"crew"`
 	EndsAt string         `json:"endsAt"` // the stop where it lands, as far as anybody knows
 	FuelKg *int           `json:"fuelKg"`
-	Hold   *HoldView      `json:"hold"` // nobody can land at the goal, or a second boat comes
+
+	Elsewhere *string `json:"elsewhere"` // the stop where it lands if it cannot land at its goal. Null for all but planes.
+
+	Hold *HoldView `json:"hold"` // nobody can land at the goal, or a second boat comes
 
 	Wagons []WagonPlan `json:"wagons"` // that go along, null for planes and boats
+
+	OwnCrane *OwnCrane `json:"ownCrane"` // as in its plan
 }
 
 // HoldView is a plane that waits over its goal. Nobody knows when the weather gets better, only when the
@@ -168,6 +181,8 @@ type LinePart struct {
 type OffLine struct {
 	From [2]float64 `json:"from"`
 	To   [2]float64 `json:"to"`
+
+	Runway string `json:"runway,omitempty"` // it flies between the line and this runway, which is not the usual one
 }
 
 type EmergencyView struct {
@@ -193,6 +208,7 @@ type ChoiceView struct {
 
 type LineOrderView struct {
 	ID          int64          `json:"id"`
+	IsOwn       bool           `json:"isOwn"` // from the customers of the own goods shed, so nobody else sees it
 	From        string         `json:"from"`
 	To          string         `json:"to"`
 	FromPlace   string         `json:"fromPlace"`
@@ -259,6 +275,14 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 			if a := l.alternate; a != nil {
 				v.Alternate = &LineStop{a.ID, a.ID, a.City, a.Name, [2]float64{a.Lon, a.Lat}}
 			}
+			v.ClosedRunways = []ClosedRunway{}
+			if l.kind.Air != nil {
+				closed, err := g.readRunways(ctx, tx)
+				if err != nil {
+					return err
+				}
+				v.ClosedRunways = closed.view(func(x closedRunway) bool { return x.to.After(g.now()) })
+			}
 			models := l.kind.Models
 			var hasOld bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM carrier WHERE company_id = $1 AND model = $2 AND gone_at IS NULL)`, companyID, l.kind.Old().ID).Scan(&hasOld); err != nil {
@@ -277,10 +301,16 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 				}
 				v.Models = append(v.Models, x)
 			}
-			for _, t := range g.departures(l.kind, lineDepartures) {
+			// An own crane still reaches some that the others cannot any more.
+			cranes, err := g.cranesOf(ctx, tx, companyID, l.id, l.stops[0], l.stops[1])
+			if err != nil {
+				return err
+			}
+			soon := l.kind
+			soon.Closes = soon.Sooner(soon.Closes, max(cranes[0], cranes[1]))
+			for _, t := range g.departures(soon, lineDepartures) {
 				v.Departures = append(v.Departures, t.UnixMilli())
 			}
-			var err error
 			if v.Water, err = g.lineWater(ctx, tx, l); err != nil {
 				return err
 			}
@@ -290,13 +320,17 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 			if v.Wagons, err = g.wagonViews(ctx, tx, companyID, l); err != nil {
 				return err
 			}
+			if v.Lands, err = g.landViews(ctx, tx, companyID, l.id); err != nil {
+				return err
+			}
 			if v.Carriers, err = g.carrierViews(ctx, tx, l, companyID); err != nil {
 				return err
 			}
-			if v.Offers, err = g.lineOrderViews(ctx, tx, `o.line = $1 AND o.state = 'open' AND o.expires_at > $2`, `o.is_easy DESC, o.id`, l.id, g.now()); err != nil {
+			v.Trips = g.tripTimes(l, v.Water)
+			if v.Offers, err = g.lineOrderViews(ctx, tx, companyID, `o.line = $1 AND o.state = 'open' AND o.expires_at > $2 AND (o.own_for IS NULL OR o.own_for = $3)`, `o.is_easy DESC, o.id`, l.id, g.now(), companyID); err != nil {
 				return err
 			}
-			if v.Orders, err = g.lineOrderViews(ctx, tx, `o.line = $1 AND o.company_id = $2 AND (o.state = 'taken' OR o.id IN (SELECT x.id FROM line_order x WHERE x.line = $1 AND x.company_id = $2 AND x.state IN ('done', 'given_back') ORDER BY x.ended_at DESC, x.id DESC LIMIT $3))`,
+			if v.Orders, err = g.lineOrderViews(ctx, tx, companyID, `o.line = $1 AND o.company_id = $2 AND (o.state = 'taken' OR o.id IN (SELECT x.id FROM line_order x WHERE x.line = $1 AND x.company_id = $2 AND x.state IN ('done', 'given_back') ORDER BY x.ended_at DESC, x.id DESC LIMIT $3))`,
 				`o.state <> 'taken', o.due_at, o.id`, l.id, companyID, lineOrdersShown); err != nil {
 				return err
 			}
@@ -335,8 +369,17 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 				v.Stand = &way.ID
 			}
 		}
+		if c.Stop != nil {
+			crane, err := g.worksAt(ctx, q, companyID, c.Line, *c.Stop, sim.Crane)
+			if err != nil {
+				return nil, err
+			}
+			if crane > 0 {
+				v.ClosesMs = new(g.clock.Real(l.kind.Sooner(l.kind.Closes, crane)).Milliseconds())
+			}
+		}
 		if c.Busy != nil && c.Busy.After(g.now()) {
-			v.BusyUntil = milli(c.Busy)
+			v.BusyUntil, v.InWorks = milli(c.Busy), c.InWorks
 		}
 		now, err := conditionOf(ctx, q, l.kind, c)
 		if err != nil {
@@ -382,7 +425,7 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 }
 
 func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrierTrip) (*CarrierTripView, error) {
-	v := &CarrierTripView{ID: t.id, From: t.from, To: t.to, State: t.state, Mode: t.mode, GoOn: t.bringsOn, DepartsAt: t.departs.UnixMilli(), ArrivesAt: t.arrives.UnixMilli(), Tonnes: t.tonnes, Cost: t.cost}
+	v := &CarrierTripView{ID: t.id, From: t.from, To: t.to, State: t.state, Mode: t.mode, GoOn: t.bringsOn, DepartsAt: t.departs.UnixMilli(), ArrivesAt: t.arrives.UnixMilli(), Tonnes: t.tonnes, Cost: t.cost, OwnCrane: ownCrane(t.cranes)}
 	if err := q.QueryRow(ctx, `SELECT coalesce(array_agg(id ORDER BY place), '{}') FROM line_load WHERE trip_id = $1`, t.id).Scan(&v.Loads); err != nil {
 		return nil, err
 	}
@@ -401,6 +444,9 @@ func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrier
 	v.Parts, v.FuelKg, v.EndsAt = l.today(x.parts), t.fuel, t.to
 	if t.endsAt != nil {
 		v.EndsAt = *t.endsAt
+	}
+	if l.alternate != nil {
+		v.Elsewhere = new(l.fallback())
 	}
 	if t.asked != nil {
 		e := l.kind.Emergency
@@ -456,8 +502,12 @@ func lastTripOf(ctx context.Context, q querier, carrierID int64) (*LastTrip, err
 	return &v, err
 }
 
-func (g *Game) lineOrderViews(ctx context.Context, q querier, where, order string, args ...any) ([]LineOrderView, error) {
-	rows, err := q.Query(ctx, `SELECT o.id, o.from_stop, o.to_stop, o.from_place, o.to_place, o.cargo, o.loads, o.tonnes, o.pay, o.expires_at, o.due_ms, o.due_at, o.state, o.paid, o.first_meters, o.first_ms, o.last_meters, o.last_ms, o.line
+func (g *Game) lineOrderViews(ctx context.Context, q querier, companyID int64, where, order string, args ...any) ([]LineOrderView, error) {
+	own, err := g.officesOf(ctx, q, companyID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.Query(ctx, `SELECT o.id, o.from_stop, o.to_stop, o.from_place, o.to_place, o.cargo, o.loads, o.tonnes, o.pay, o.expires_at, o.due_ms, o.due_at, o.state, o.paid, o.first_meters, o.first_ms, o.last_meters, o.last_ms, o.line, o.own_for IS NOT NULL
 		FROM line_order o WHERE `+where+` ORDER BY `+order, args...)
 	if err != nil {
 		return nil, err
@@ -468,7 +518,7 @@ func (g *Game) lineOrderViews(ctx context.Context, q querier, where, order strin
 		var expires time.Time
 		var due *time.Time
 		var o lineOrder
-		if err := row.Scan(&v.ID, &v.From, &v.To, &v.FromPlace, &v.ToPlace, &v.Cargo, &v.Loads, &v.Tonnes, &pay, &expires, &v.DueMs, &due, &v.State, &paid, &o.FirstMeters, &o.FirstMs, &o.LastMeters, &o.LastMs, &o.Line); err != nil {
+		if err := row.Scan(&v.ID, &v.From, &v.To, &v.FromPlace, &v.ToPlace, &v.Cargo, &v.Loads, &v.Tonnes, &pay, &expires, &v.DueMs, &due, &v.State, &paid, &o.FirstMeters, &o.FirstMs, &o.LastMeters, &o.LastMs, &o.Line, &v.IsOwn); err != nil {
 			return v, err
 		}
 		v.Pay, v.ExpiresAt, v.DueAt, v.Items = sim.Money(pay), expires.UnixMilli(), milli(due), []LineLoadView{}
@@ -478,9 +528,9 @@ func (g *Game) lineOrderViews(ctx context.Context, q querier, where, order strin
 		if v.GiveBackFee = sim.LineGiveBackFee(v.Pay); paid != nil {
 			v.Paid, v.Penalty = new(sim.Money(*paid)), new(v.Pay-sim.Money(*paid))
 		}
-		o.ToPlace = v.ToPlace
+		o.ToPlace, o.FromStop, o.ToStop = v.ToPlace, v.From, v.To
 		offer := func(on legOf) HireView {
-			price, takes, meters := g.hire(o, on)
+			price, takes, meters, _ := g.hireFor(own, o, on)
 			return HireView{price, meters, takes.Milliseconds()}
 		}
 		v.Hire = HireViews{First: offer(firstLeg), Last: offer(lastLeg)}

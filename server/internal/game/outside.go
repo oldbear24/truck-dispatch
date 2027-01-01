@@ -104,6 +104,9 @@ func (g *Game) beginDay(ctx context.Context, tx pgx.Tx) error {
 	if err := g.dealWeather(ctx, tx, today); err != nil {
 		return err
 	}
+	if err := g.planRunways(ctx, tx, today); err != nil {
+		return err
+	}
 	_, err := tx.Exec(ctx, `INSERT INTO game_event (run_at, kind, payload) SELECT $1, $2, '{}'
 		WHERE NOT EXISTS (SELECT FROM game_event WHERE kind = $2 AND done_at IS NULL AND run_at > $3)`, g.clock.DayStart(today+1), newDay, g.now())
 	return err

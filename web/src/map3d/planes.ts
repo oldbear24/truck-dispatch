@@ -1,7 +1,8 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, DoubleSide, DynamicDrawUsage, Group, type Material, Mesh, MeshBasicMaterial } from 'three';
 import { join } from '../ride/scene/shapes';
+import { seenSize } from './faraway';
 
-// Jets with their white trails, and small private planes in low circles. Simple models for now, and larger than they are, or one would not see them.
+// Jets with their white trails, and small private planes in low circles. Simple models for now. Far away they are larger than in reality, or one would not see them.
 
 const box = (w: number, h: number, d: number, x: number, y: number, z = 0) => new BoxGeometry(w, h, d).toNonIndexed().translate(x, y, z);
 /** Both fly towards X. */
@@ -12,7 +13,9 @@ interface Jet { x: number; z: number; y: number; dx: number; dz: number; trail: 
 interface Small { cx: number; cz: number; wide: number; at: number; way: 1 | -1; mesh: Mesh; shadow: Mesh }
 /** Points of a trail, and the metres between them. */
 const [points, apart] = [70, 150];
-const [jetSpeed, smallSpeed, jetSize, smallSize, low] = [230, 48, 3.4, 2.4, 330];
+const [jetSpeed, smallSpeed, low] = [230, 48, 330];
+/** Up to so many metres from the camera they have their real size, and then they are at most so many times as large. */
+const [jetSeen, smallSeen] = [[2600, 3.4], [900, 2.4]] as const;
 
 export class Planes {
   readonly group = new Group();
@@ -38,7 +41,8 @@ export class Planes {
     for (let i = 0; i < smalls; i++) this.smalls.push({ cx: 0, cz: 0, wide: 0, at: 0, way: 1, mesh: add(small, skin), shadow: add(small, dark) });
   }
 
-  step(seconds: number, quick: number, middle: { x: number; z: number }, reach: number, heightAt: (x: number, z: number) => number | null, base: { x: number; z: number }, light: number, /** Metres towards the camera for each metre of height, so that something high up is in the middle of the picture. */ lean: { x: number; z: number }): void {
+  step(seconds: number, quick: number, middle: { x: number; z: number }, reach: number, heightAt: (x: number, z: number) => number | null, base: { x: number; z: number }, light: number, /** Metres towards the camera for each metre of height, so that something high up is in the middle of the picture. */ lean: { x: number; z: number }, /** The camera, seen from `base`. */ eye: { x: number; y: number; z: number }): void {
+    const sizeAt = (x: number, y: number, z: number, [real, most]: readonly [number, number]) => seenSize(Math.hypot(x - base.x - eye.x, y - eye.y, z - base.z - eye.z), real, most);
     const put = (mesh: Mesh, x: number, y: number, z: number, dx: number, dz: number, size: number, bank = 0, isFlat = false) => {
       const [c, s] = [Math.cos(bank) * size, Math.sin(bank) * size];
       mesh.matrix.set(dx * size, dz * s, -dz * c, x - base.x, 0, isFlat ? 0.001 : c, isFlat ? 0 : s, y, dz * size, -dx * s, dx * c, z - base.z, 0, 0, 0, 1);
@@ -58,15 +62,16 @@ export class Planes {
       jet.x += jet.dx * jetSpeed * quick * seconds;
       jet.z += jet.dz * jetSpeed * quick * seconds;
       if (Math.hypot(jet.x - jet.trail[0]!.x, jet.z - jet.trail[0]!.z) > apart) { jet.trail.pop(); jet.trail.unshift({ x: jet.x, z: jet.z }); }
-      put(jet.mesh, jet.x, jet.y, jet.z, jet.dx, jet.dz, jetSize);
+      const size = sizeAt(jet.x, jet.y, jet.z, jetSeen);
+      put(jet.mesh, jet.x, jet.y, jet.z, jet.dx, jet.dz, size);
       const land = heightAt(jet.x, jet.z);
       jet.shadow.visible = land !== null && light > 0.4;
-      if (land !== null) put(jet.shadow, jet.x + jet.y * 0.5, land + 4, jet.z, jet.dx, jet.dz, jetSize, 0, true);
+      if (land !== null) put(jet.shadow, jet.x + jet.y * 0.5, land + 4, jet.z, jet.dx, jet.dz, size, 0, true);
       const [position, tint] = [jet.cloud.geometry.getAttribute('position') as BufferAttribute, jet.cloud.geometry.getAttribute('color') as BufferAttribute];
       jet.trail.forEach(({ x, z }, k) => {
         const old = k / points;
-        const wide = 9 + 75 * old;
-        const [px, pz] = k ? [x, z] : [jet.x - jet.dx * 60, jet.z - jet.dz * 60];
+        const wide = 2.6 * size + 75 * old;
+        const [px, pz] = k ? [x, z] : [jet.x - jet.dx * 18 * size, jet.z - jet.dz * 18 * size];
         for (const side of [0, 1]) {
           position.setXYZ(k * 2 + side, px - base.x - jet.dz * wide * (side - 0.5) * 2, jet.y, pz - base.z + jet.dx * wide * (side - 0.5) * 2);
           tint.setXYZW(k * 2 + side, this.white.r * light, this.white.g * light, this.white.b * light, 0.85 * (1 - old) ** 1.3);
@@ -86,8 +91,9 @@ export class Planes {
       const land = heightAt(x, z);
       small.mesh.visible = small.shadow.visible = land !== null;
       if (land === null) continue;
-      put(small.mesh, x, land + low, z, ux / long, uz / long, smallSize, 0.32 * small.way);
-      put(small.shadow, x + low * 0.6, (heightAt(x + low * 0.6, z) ?? land) + 1.5, z, ux / long, uz / long, smallSize, 0, true);
+      const size = sizeAt(x, land + low, z, smallSeen);
+      put(small.mesh, x, land + low, z, ux / long, uz / long, size, 0.32 * small.way);
+      put(small.shadow, x + low * 0.6, (heightAt(x + low * 0.6, z) ?? land) + 1.5, z, ux / long, uz / long, size, 0, true);
     }
   }
 }

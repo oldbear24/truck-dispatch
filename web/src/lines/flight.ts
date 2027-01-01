@@ -77,15 +77,15 @@ export function flightOf(parts: readonly LinePart[], line: Way, isBack: boolean,
   }
   const landsAt = part.off?.runway ? landingAt(part) : null;
   if (part.off?.runway && landsAt !== null) {
-    // The take-off, the climb and so on are parts of one curve. Whoever turns back to the same runway begins another one.
-    const isSame = (p: LinePart | undefined) => !!p && p.off?.runway === part.off!.runway && landingAt(p) === landsAt;
-    let [first, last] = [i, i];
-    while (isSame(parts[first - 1])) first--;
-    while (isSame(parts[last + 1])) last++;
-    const goal = landsAt ? parts.slice(last + 1).find((p) => p.ground)?.ground?.way : undefined;
+    const goal = landsAt ? parts.slice(i + 1).find((p) => p.ground)?.ground?.way : undefined;
     const curve = curveOf(part.off.runway, landsAt, goal ? placeOf(goal)?.points?.[0] : undefined);
-    const [begins, ends] = [parts[first]!.startsAt, parts[last]!.endsAt];
-    if (curve) return { way: curve, meters: curve.meters * Math.max(0, Math.min(1, (now - begins) / Math.max(1, ends - begins))), isBack: false };
+    if (curve) {
+      // The server counts the metres of the line, and the curve takes the place of the first or the last ones of them.
+      const metres = part.fromMeters + (part.toMeters - part.fromMeters) * share;
+      const isAtStart = metersBetween(placeAt(line, 0), part.off.to) < metersBetween(placeAt(line, line.meters), part.off.to);
+      const away = (isAtStart ? metres : line.meters - metres) / (placeOf(part.off.runway)?.joins || 1);
+      return { way: curve, meters: curve.meters * Math.max(0, Math.min(1, landsAt ? 1 - away : away)), isBack: false };
+    }
   }
   if (part.off) {
     const meters = metersBetween(part.off.from, part.off.to);

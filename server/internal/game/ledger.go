@@ -35,14 +35,15 @@ type about struct {
 	trip, truck, trailer, yard *int64
 
 	carrier, order *int64 // of a line
+	land           *int64 // at a stop of a line
 
-	what string // in a yard, empty for everything else
+	what string // in a yard or on land, empty for everything else
 }
 
 func bookAll(ctx context.Context, tx pgx.Tx, companyID int64, at time.Time, kind string, a about, reason *string, entries ...entry) error {
 	var id int64
-	if err := tx.QueryRow(ctx, `INSERT INTO money_transaction (company_id, at, kind, trip_id, truck_id, trailer_id, reason, yard_id, what, carrier_id, line_order) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, nullif($9, ''), $10, $11) RETURNING id`,
-		companyID, at, kind, a.trip, a.truck, a.trailer, reason, a.yard, a.what, a.carrier, a.order).Scan(&id); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO money_transaction (company_id, at, kind, trip_id, truck_id, trailer_id, reason, yard_id, what, carrier_id, line_order, land_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, nullif($9, ''), $10, $11, $12) RETURNING id`,
+		companyID, at, kind, a.trip, a.truck, a.trailer, reason, a.yard, a.what, a.carrier, a.order, a.land).Scan(&id); err != nil {
 		return err
 	}
 	var total sim.Money

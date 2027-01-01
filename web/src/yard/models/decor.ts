@@ -2,7 +2,7 @@ import { CanvasTexture, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpac
 import type { DecorId, YardLook } from '../decor/catalogue';
 import { flagsAt, signAt, spots } from '../decor/spots';
 import type { Nature } from '../outside';
-import { beds, yard, type YardPlan } from '../plan';
+import { beds, type Place, yard, type YardPlan } from '../plan';
 import { blend, type Builder, type Look } from './kit';
 import { dark, plastic, steel } from './looks';
 import { lampsAre } from './materials';
@@ -282,14 +282,22 @@ function pitTree(b: Builder, shade: number, nature: Nature): void {
 
 /** Everything of a look that stands in or before the yard, without the wall, the gate, the lamps and the kennel. */
 export function addDecor(b: Builder, plan: YardPlan, look: YardLook, nature: Nature, company: Company): void {
-  for (const [slot, id] of Object.entries(look) as [keyof YardLook, DecorId][]) {
-    const at = spots[plan.size][slot];
-    const build = things[id];
-    if (at && build) b.place([at.x, 0, at.z], { y: at.turn }, () => build(b, nature, company));
-  }
-  const count = look.flags === 'flags-four' ? 4 : look.flags === 'flags-two' ? 2 : 0;
-  flagsAt.slice(0, count).forEach(({ x, z }, i) => flag(b, x, z, company.colours[i % 2]!, company.colours[(i + 1) % 2]!));
+  addThings(b, spots[plan.size], look, nature, company);
+  addFlags(b, flagsAt, look, company);
   if (look.sign) signFrame(b, look.sign);
+}
+
+/** What stands on the spots of a yard, or of the land of a line. */
+export function addThings(b: Builder, at: Partial<Record<keyof YardLook, Place>>, look: YardLook, nature: Nature, company: Company): void {
+  for (const [slot, id] of Object.entries(look) as [keyof YardLook, DecorId][]) {
+    const place = at[slot];
+    const build = things[id];
+    if (place && build) b.place([place.x, 0, place.z], { y: place.turn }, () => build(b, nature, company));
+  }
+}
+export function addFlags(b: Builder, at: readonly { x: number; z: number }[], look: YardLook, company: Company): void {
+  const count = look.flags === 'flags-four' ? 4 : look.flags === 'flags-two' ? 2 : 0;
+  at.slice(0, count).forEach(({ x, z }, i) => flag(b, x, z, company.colours[i % 2]!, company.colours[(i + 1) % 2]!));
 }
 
 function flag(b: Builder, x: number, z: number, main: string, second: string): void {
@@ -305,7 +313,7 @@ function flag(b: Builder, x: number, z: number, main: string, second: string): v
 
 const letters = { y: 2.75, high: 1.15 };
 
-function signFrame(b: Builder, id: DecorId): void {
+export function signFrame(b: Builder, id: DecorId): void {
   const { x, z, wide } = signAt;
   for (const side of [-1, 1]) b.box([0.14, id === 'sign-light' ? 3.6 : 4, 0.14], [x + side * (wide / 2 - 0.4), 0, z - 0.1], '#2f3943', steel);
   if (id === 'sign-board') return void b.block([wide, letters.high + 0.35, 0.12], [x, letters.y - 0.17, z], '#1660bf', { gloss: 0.4 }, 0.04);

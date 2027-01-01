@@ -64,6 +64,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	nextKey := func() string { mu.Lock(); defer mu.Unlock(); keys++; return key(keys) }
 	fine := append(slices.Clone(fineToo), ErrOrderGone, ErrOrderOver, ErrLoadsMove, ErrLoadNotHere, ErrCarrierBusy, ErrDeparted, ErrNoQuestion, ErrCarrierLeased, ErrCarrierNotLeased, ErrLineFull, ErrAdGone, ErrTalkOver, ErrFindGone, ErrNotHere, ErrCovered, ErrStepDone, ErrMechanics, ErrNoDebt)
 	fine = append(fine, crewAnswers...)
+	fine = append(fine, landAnswers...)
 	note := func(what string, err error) bool {
 		mu.Lock()
 		defer mu.Unlock()
@@ -95,6 +96,9 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 		v, k, twice := views[r.IntN(len(views))], nextKey(), 1+r.IntN(3)/2 // now and then a double click
 		if r.IntN(3) == 0 {                                                // and something with the crews on top
 			w.actWithCrew(g, r, company, views, nextKey(), twice, note)
+		}
+		if r.IntN(3) == 0 {
+			w.actWithLand(g, r, company, v, nextKey(), twice, note)
 		}
 		var orders []LineOrderView
 		for _, o := range v.Orders {
@@ -213,7 +217,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 				if x := v.Offers[r.IntN(len(v.Offers))]; x.ID != o.ID {
 					list = append(list, x.ID)
 				}
-				q, err := g.QuoteTake(ctx, list, hires)
+				q, err := g.QuoteTake(ctx, company, list, hires)
 				if !note("take quote", err) {
 					return
 				}
@@ -417,6 +421,12 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	var taken sim.Money // what our company does not have for one round
 	holes := rand.New(rand.NewPCG(seed, 9))
 	for round := range rounds {
+		if holes.IntN(5) == 0 { // somewhere, a runway is closed, now or soon
+			stop := []string{"prague-airport", "vienna-airport", "brno-airport"}[holes.IntN(3)]
+			list, known := runwaysAt(stop), w.clock.now().Add(time.Duration(holes.IntN(20))*time.Minute)
+			w.exec(`INSERT INTO runway_closure (stop, runway, kind, known_at, starts_at, ends_at) SELECT $1, $2, 'broken', $3, $4, $5
+				WHERE NOT EXISTS (SELECT FROM runway_closure WHERE stop = $1 AND starts_at < $5 AND ends_at > $4)`, stop, list[holes.IntN(len(list))].ID, known, known.Add(w.Game.clock.Real(30*time.Minute)), known.Add(w.Game.clock.Real(3*time.Hour)))
+		}
 		if holes.IntN(4) == 0 { // a road is stored without its points, as some in old worlds
 			w.exec(`UPDATE route_cache SET points = '[]' WHERE id = (SELECT id FROM route_cache ORDER BY id OFFSET $1 % (SELECT count(*) FROM route_cache) LIMIT 1)`, holes.Int64N(1000))
 		}
@@ -490,7 +500,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 		t.Errorf("%d times: %s", n, x)
 	}
 	for _, what := range []string{"get rail", "get air", "get river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "set care", "cancel", "used buy", "wagons buy", "wagons sell", "load for a truck", "load for a van",
-		"crew advert", "crew hire", "crew seat", "crew dismiss"} {
+		"crew advert", "crew hire", "crew seat", "crew dismiss", "land buy", "land build"} {
 		// The only driver of a van can have learned another job, and then all tries fail.
 		if n := did[what]; n == 0 && rounds >= 40 && (what != "load for a van" || did["("+what+")"] == 0) {
 			t.Errorf("nobody has done this: %s", what)
@@ -520,7 +530,7 @@ func (w *world) wantLinesFit(ctx context.Context) {
 		}
 	}
 	models := `(VALUES ` + strings.Join(rows, ", ") + `) m (id, loads, tonnes, tank, land)`
-	for _, x := range []struct{ what, sql string }{
+	for _, x := range append(landChecks(w.Game), []struct{ what, sql string }{
 		{"orders without all of their loads", `SELECT o.id::text FROM line_order o WHERE o.company_id IS NOT NULL AND o.loads <> (SELECT count(*) FROM line_load l WHERE l.order_id = o.id)`},
 		{"loads at a customer or in the far store that nobody can fetch", `SELECT l.id::text FROM line_load l JOIN line_order o ON o.id = l.order_id LEFT JOIN freight f ON f.id = l.freight_id
 			WHERE o.state = 'taken' AND l.state IN ('customer', 'far') AND (f.id IS NULL OR f.line_load <> l.id OR f.company_id IS NOT NULL
@@ -574,7 +584,7 @@ func (w *world) wantLinesFit(ctx context.Context) {
 		{"own trips that were paid for such a load", `SELECT t.id::text FROM trip t JOIN freight f ON f.id = t.freight_id AND f.line_load IS NOT NULL JOIN money_transaction m ON m.trip_id = t.id AND m.kind = 'freight'`},
 		{"transactions that do not add up", `SELECT transaction_id::text FROM ledger_entry GROUP BY transaction_id HAVING sum(amount) <> 0`},
 		{"events that have failed", `SELECT kind || ' ' || payload::text || ': ' || last_error FROM game_event WHERE attempts > 0 AND done_at IS NULL`},
-	} {
+	}...) {
 		rows, err := w.db.Query(ctx, x.sql)
 		must(w.t, err)
 		list, err := pgx.CollectRows(rows, pgx.RowTo[string])

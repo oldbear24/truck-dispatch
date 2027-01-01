@@ -5,6 +5,9 @@ import { clock, duration, money, plural } from '../format';
 import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
+import type { Line } from '../lines/api';
+import { LineLands, NewLineLand } from '../lines/LandPart';
+import { ownLands } from '../lines/landWords';
 import { leave } from '../navigation';
 import type { Notes } from '../notebook';
 import { Trouble } from '../panels/Trouble';
@@ -19,6 +22,8 @@ import './yards.css';
 
 interface Props {
   yards: Yard[];
+  /** Of trains, planes and boats, with the land there. */
+  lines?: readonly Line[];
   /** What the own vehicles have seen. Null until it is loaded. */
   notes: Notes | null;
   balance: number | null;
@@ -28,20 +33,23 @@ interface Props {
 }
 
 /** All yards of the company: how large they are, how they grow, and land in other cities. */
-export function LandPanel({ yards, notes, balance, speed, now }: Props) {
+export function LandPanel({ yards, lines = [], notes, balance, speed, now }: Props) {
   const { data: catalogue, error, reload } = useLoaded(() => getYardCatalogue(), 'catalogue');
+  const lands = ownLands(lines);
   return (
     <section className="card details plot-panel" tabIndex={-1} aria-label="Your land">
       <header>
-        <p>{plural(yards.length, 'yard')}</p>
+        <p>{plural(yards.length, 'yard')}{lands.length > 0 && ` and ${plural(lands.length, 'piece of land', 'pieces of land')}`}</p>
         <h2>Your land</h2>
         <button type="button" className="quiet" onClick={() => leave({ panel: 'home' })}><Icon name="close" /><span className="sr-only">Close</span></button>
       </header>
       <div className="plot-body">
         {error && !catalogue && <Trouble what="The prices for land" isOld={false} error={error} onRetry={reload} />}
         {catalogue && yards.map((yard) => <Land key={yard.id} {...{ yard, catalogue, balance, speed, now }} onReload={reload} />)}
-        <BooksPart yards={yards} billDays={catalogue?.billDays ?? 7} />
+        <LineLands lines={lines} {...{ balance, speed, now }} />
+        <BooksPart yards={yards} lands={lands} billDays={catalogue?.billDays ?? 7} />
         {catalogue && <NewLand {...{ yards, notes, catalogue }} />}
+        <NewLineLand lines={lines} balance={balance} />
       </div>
     </section>
   );

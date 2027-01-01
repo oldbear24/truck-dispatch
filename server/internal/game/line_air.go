@@ -101,7 +101,7 @@ func (g *Game) planFlight(p *CarrierPlan, c carrier, mode sim.WayMode, wind floa
 	a.Kmh, a.UpAndDown, more = a.Kmh+wind, a.UpAndDown+mode.Climbs, more*mode.Energy
 	way := p.meters()
 	f := &FuelPlan{MostKg: a.Most(freight, less), KgPerMinute: a.KgPerMinute * g.clock.Speed * more}
-	f.WayKg, f.ReserveKg = a.Fuel(way, straight(p.line.position(p.to), p.line.position(p.line.alternate.ID)), more)
+	f.WayKg, f.ReserveKg = a.Fuel(way, straight(p.line.position(p.to), p.line.position(p.line.fallback())), more)
 	f.WayKg += a.Kg(circles.Minutes() * a.KgPerMinute * more)
 	f.LeastKg = f.WayKg + f.ReserveKg
 	g.planEnergy(p, c, f.WayKg, f.LeastKg, f.MostKg, wish, hinder)
@@ -138,7 +138,7 @@ func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []
 		vans, later = vans+price, max(later, takes-usual)
 	}
 	hop := func(from string) time.Duration {
-		return g.clock.Real(a.Flight(straight(p.line.position(from), p.line.position(p.line.alternate.ID))))
+		return g.clock.Real(a.Flight(straight(p.line.position(from), p.line.position(p.line.fallback()))))
 	}
 	for _, sky := range []sim.Sky{sim.Fog, sim.Storm} {
 		waits := time.Duration(math.Round(float64(p.wait) * g.clock.Speed))
@@ -148,6 +148,10 @@ func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []
 		} else {
 			r.CostsAtMost = a.LandElsewhere + vans
 			r.LateAtMost = g.later(p, p.wait+hop(p.to)+later).Milliseconds()
+			if p.line.fallback() != p.line.alternate.ID { // it is back at a stop of the line, and has to fly once more
+				r.CostsAtMost = a.LandElsewhere + p.Cost
+				r.LateAtMost = g.later(p, p.wait+hop(p.to)+2*p.unload+p.drive+g.clock.Real(p.line.kind.Closes)).Milliseconds()
+			}
 		}
 		p.Risks = append(p.Risks, r)
 	}
@@ -218,10 +222,11 @@ func (g *Game) clearsUp(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip) 
 
 // landElsewhere is for a plane that cannot wait any longer.
 func (g *Game) landElsewhere(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip, at time.Time) error {
-	t.endsAt, t.why = &l.alternate.ID, t.hold
+	l = l.on(*t)
+	t.endsAt, t.why = new(l.fallback()), t.hold
 	if t.legs != nil {
 		if err := g.nextLeg(ctx, tx, l, t, func(last tripLeg, taken sim.Taken) (tripLeg, []sim.Slot) {
-			return g.fliesTo(l, *t, last, l.alternate.ID, at, *t.hold, taken)
+			return g.fliesTo(l, *t, last, l.fallback(), at, *t.hold, taken)
 		}); err != nil {
 			return err
 		}

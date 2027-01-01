@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { FlightQuote, Risk } from './api';
-import { landsOf, riskTexts, troubleAtGoal, waitChoices } from './flightWords';
+import type { ClosedRunway, FlightQuote, Risk } from './api';
+import { closedText, flyBackText, landsOf, riskTexts, troubleAtGoal, waitChoices } from './flightWords';
 
 const cities = { start: 'Prague', goal: 'Vienna', other: 'Brno' };
 const min = 60_000;
@@ -42,5 +42,26 @@ describe('what a flight plan says', () => {
   it('offers times to wait that the tank allows, at each speed of the game', () => {
     const at = (kgPerMinute: number) => waitChoices({ leastKg: 590, kgPerMinute }, 1600);
     expect([at(20), at(5), at(120)]).toEqual([[15, 30, 45], [60, 120, 180], [2, 4, 6]]);
+  });
+});
+
+describe('a closed runway', () => {
+  const at = (h: number) => new Date(2027, 0, 1, h).getTime();
+  const closed = (more: Partial<ClosedRunway> = {}): ClosedRunway => ({ stop: 'prague-airport', runway: 'prague-b', name: '12/30', kind: 'maintenance', isUsual: false, startsAt: at(8), endsAt: at(16), ...more });
+  it('says which one, why, and until when', () => {
+    expect(closedText(closed(), 'Prague', true, at(9))).toBe('Runway 12/30 in Prague is closed until 16:00 because of maintenance. All planes use the other one.');
+    expect(closedText(closed({ kind: 'snow' }), 'Prague', true, at(7))).toBe('Runway 12/30 in Prague is closed from 08:00 to 16:00 because its snow is being cleared. All planes use the other one.');
+    expect(closedText(closed({ kind: 'broken' }), 'Vienna', true, at(9))).toContain('because a broken plane stands on it');
+    expect(closedText(closed({ kind: 'parade' }), 'Vienna', true, at(9))).toBe('Runway 12/30 in Vienna is closed until 16:00. All planes use the other one.');
+    expect(closedText(closed({ name: '09/27' }), 'Brno', false, at(9))).toBe('The airport of Brno is closed until 16:00 because of maintenance. It has only one runway.');
+  });
+  it('sends a plane back only if the other airport is the closed one', () => {
+    const cities = { start: 'Prague', goal: 'Vienna', other: 'Prague' };
+    const brno = closed({ stop: 'brno-airport' });
+    expect(flyBackText({ elsewhere: 'prague-airport', closedRunways: [brno] }, 'brno-airport', cities, 'Brno')).toBe('Brno is closed then. If the plane cannot land in Vienna, it flies back to Prague. So it needs more fuel and can carry less.');
+    expect([flyBackText({ elsewhere: 'brno-airport', closedRunways: [closed()] }, 'brno-airport', cities, 'Brno'), flyBackText({}, 'brno-airport', cities, 'Brno'), flyBackText({ elsewhere: null, closedRunways: [] }, undefined, cities, 'Brno')]).toEqual([undefined, undefined, undefined]);
+    const fog = { risks: [{ kind: 'fog' as const, chance: 100, lands: 0, costsAtMost: 50_000, lateAtMost: 0 }], fuel: { waitsMs: 0 } as FlightQuote['fuel'] };
+    expect(riskTexts(fog, cities)[0]!.text).toContain('it cannot land there and flies back to Prague');
+    expect(riskTexts(fog, { ...cities, other: 'Brno' })[0]!.text).toContain('it cannot land there and goes to Brno');
   });
 });
