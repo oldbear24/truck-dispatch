@@ -120,10 +120,12 @@ func TestNextLoadGoesAsQuoted(t *testing.T) {
 			w.clock.advance(5 * time.Minute) // the preview must not depend on when somebody looks
 			if k := w.truck(); k.Next == nil || k.AfterNext != nil || k.Trip.ID != first.ID {
 				t.Fatalf("truck = %+v, want the first trip and a next load", k)
-			} else if want := (NextView{FreightID: id, From: "hamburg", To: "kiel", Legs: q.Legs, Cargo: "steel", Tonnes: 24, Meters: q.Meters,
+			} else if want := (NextView{Step: keyB, Kind: StepLoad, OpensMarket: true, Time: k.Next.Time, FreightID: id, From: "hamburg", To: "kiel", Legs: q.Legs, Cargo: "steel", Tonnes: 24, Meters: q.Meters,
 				Reward: 1_000 * sim.Euro, Income: q.Income, Costs: q.Costs, Profit: q.Profit, DueAt: k.Next.DueAt,
-				DepartsAt: q.DepartsAt, ArrivesAt: q.ArrivesAt, Segments: q.Segments, Detours: q.Detours, CancelFee: sim.CancelFee, Behind: q.Behind, Fuel: &q.Fuel.FuelView}); !reflect.DeepEqual(*k.Next, want) {
+				DepartsAt: q.DepartsAt, ArrivesAt: q.ArrivesAt, Segments: q.Segments, Detours: q.Detours, CancelFee: sim.CancelFee, Fees: k.Next.Fees, Behind: q.Behind, Fuel: &q.Fuel.FuelView}); !reflect.DeepEqual(*k.Next, want) {
 				t.Errorf("next = %+v, want %+v", *k.Next, want)
+			} else if x := k.Next.Time; x.SpareMs != k.Next.DueAt-q.ArrivesAt || (x.Reason != nil) != tc.late {
+				t.Errorf("the time to spare is %+v, late is %v", x, tc.late)
 			}
 
 			w.arrive()
@@ -267,9 +269,8 @@ func TestLoadsThatCannotBeNext(t *testing.T) {
 	quote(next(w.offer("prague", "kiel", 1_000*sim.Euro, 2*day, 5*day)), ErrNotOnTrip)
 
 	w.dispatch(keyA)
-	empty := Invalid("only freight can be booked ahead, not an empty trip")
-	quote(Order{TruckID: 1, To: "kiel", Next: true}, empty)
-	book(0, empty)
+	quote(Order{TruckID: 1, To: "kiel", Next: true}, nil) // an empty drive is only for a draft, but it has a quote
+	book(0, Invalid("only a load or an empty drive to a city can be booked ahead"))
 	fromPrague := w.offer("prague", "kiel", 1_000*sim.Euro, 2*day, 5*day) // where the trip started
 	quote(next(fromPrague), ErrFreightGone)
 	book(fromPrague, ErrFreightGone)
@@ -283,9 +284,11 @@ func TestLoadsThatCannotBeNext(t *testing.T) {
 	w.book(good, keyB)
 	w.book(w.offer("kiel", "berlin", 1_000*sim.Euro, 2*day, 5*day), "00000000-0000-4000-8000-00000000000c")
 	third := w.offer("berlin", "dresden", 1_000*sim.Euro, 2*day, 5*day)
-	quote(next(third), ErrNextBooked)
-	book(third, ErrNextBooked)
-	if !w.onMarket(third) || !w.onMarket(fromPrague) {
+	w.book(third, keyD)
+	fourth := w.offer("berlin", "kiel", 1_000*sim.Euro, 2*day, 5*day)
+	quote(next(fourth), ErrNextBooked)
+	book(fourth, ErrNextBooked)
+	if !w.onMarket(fourth) || !w.onMarket(fromPrague) {
 		t.Error("a refused booking must leave the offer on the market")
 	}
 }

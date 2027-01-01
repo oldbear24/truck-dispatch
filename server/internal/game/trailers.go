@@ -147,6 +147,11 @@ var freeTrailer = fmt.Sprintf(`r.city_id IS NOT NULL AND NOT EXISTS (SELECT FROM
 // it goes with the one that it has. An empty kind means that any will do, also none.
 // With an id, it has to be this one. The caller has locked the truck.
 func (g *Game) hitch(ctx context.Context, tx pgx.Tx, companyID int64, w whereabouts, kind sim.TrailerKind, id int64) (*Towed, error) {
+	return g.hitchOther(ctx, tx, companyID, w, kind, id, nil)
+}
+
+// hitchOther leaves some trailers out, which the steps before this one take.
+func (g *Game) hitchOther(ctx context.Context, tx pgx.Tx, companyID int64, w whereabouts, kind sim.TrailerKind, id int64, taken []int64) (*Towed, error) {
 	if w.vehicle.ID != sim.Truck.ID {
 		return nil, nil
 	}
@@ -168,8 +173,8 @@ func (g *Game) hitch(ctx context.Context, tx pgx.Tx, companyID int64, w whereabo
 		return nil, g.noTrailer(ctx, tx, companyID, kind, w)
 	}
 	var t Towed
-	err := tx.QueryRow(ctx, `SELECT r.id, r.number, r.kind FROM trailer r WHERE r.company_id = $1 AND r.kind = $2 AND r.city_id = $3 AND $4::bigint IN (0, r.id) AND `+freeTrailer+`
-		ORDER BY r.number LIMIT 1`, companyID, kind, w.city, id).Scan(&t.ID, &t.Number, &t.Kind)
+	err := tx.QueryRow(ctx, `SELECT r.id, r.number, r.kind FROM trailer r WHERE r.company_id = $1 AND r.kind = $2 AND r.city_id = $3 AND $4::bigint IN (0, r.id) AND r.id <> ALL (coalesce($5::bigint[], '{}')) AND `+freeTrailer+`
+		ORDER BY r.number LIMIT 1`, companyID, kind, w.city, id, taken).Scan(&t.ID, &t.Number, &t.Kind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, g.noTrailer(ctx, tx, companyID, kind, w)
 	}

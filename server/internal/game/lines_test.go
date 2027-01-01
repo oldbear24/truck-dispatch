@@ -18,9 +18,20 @@ func newLines(t *testing.T) *world {
 	if err := w.openLines(t.Context(), LinesTest); err != nil {
 		t.Fatal(err)
 	}
+	w.calm()
 	w.gift(w.ours, 200_000*sim.Euro)
 	w.events()
 	return w
+}
+
+// calm lets nobody meet anything on the way: no other trains, no wind and no bends. So a test can count
+// the minutes of what it is about.
+func (w *world) calm() {
+	w.Game.lines = slices.Clone(w.Game.lines)
+	for i := range w.Game.lines {
+		l := &w.Game.lines[i]
+		l.kind.Way.Spots, l.kind.Way.Windy, l.kind.Way.Queue, l.kind.Way.Rush, l.nightStop = nil, 0, 0, 0, ""
+	}
 }
 
 func (w *world) gift(company int64, money sim.Money) {
@@ -294,6 +305,7 @@ func (w *world) again(mode LinesMode) {
 	g, err := New(w.t.Context(), w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities, Lines: mode})
 	w.ok(err)
 	w.Game = g
+	w.calm()
 }
 
 // A restart loses nothing and does nothing twice. While the switch is off, everything stands still,

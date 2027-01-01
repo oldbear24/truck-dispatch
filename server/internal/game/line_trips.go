@@ -71,6 +71,9 @@ type carrierTrip struct {
 	clears  *time.Time // secret until isClear
 	isClear bool
 
+	mode  string
+	stays []tripStay // that were known before
+
 	needs      *int // energy for the way, nil for a trip from before
 	bought     int
 	energyCost sim.Money
@@ -78,11 +81,11 @@ type carrierTrip struct {
 	isWorn     bool    // it was worn already
 }
 
-const carrierTripRow = `t.id, t.carrier_id, c.company_id, c.line, t.from_stop, t.to_stop, t.state, t.departs_at, t.drive_ms, t.unload_ms, t.arrives_at, t.tonnes, t.cost, t.strikes_at, t.asked_at, t.decide_until, t.choice, t.goes_on_at, t.ends_at, t.why, t.fuel_kg, t.wait_ms, t.near_at, t.hold_kind, t.clears_at, t.is_clear, t.needs, t.bought, t.energy_cost, t.part, t.is_worn`
+const carrierTripRow = `t.id, t.carrier_id, c.company_id, c.line, t.from_stop, t.to_stop, t.state, t.departs_at, t.drive_ms, t.unload_ms, t.arrives_at, t.tonnes, t.cost, t.strikes_at, t.asked_at, t.decide_until, t.choice, t.goes_on_at, t.ends_at, t.why, t.fuel_kg, t.wait_ms, t.near_at, t.hold_kind, t.clears_at, t.is_clear, t.needs, t.bought, t.energy_cost, t.part, t.is_worn, t.mode, t.stays`
 
 func scanCarrierTrip(row pgx.CollectableRow) (t carrierTrip, err error) {
 	var drive, unload, cost, wait, energy int64
-	err = row.Scan(&t.id, &t.carrierID, &t.companyID, &t.line, &t.from, &t.to, &t.state, &t.departs, &drive, &unload, &t.arrives, &t.tonnes, &cost, &t.strikes, &t.asked, &t.until, &t.choice, &t.goesOn, &t.endsAt, &t.why, &t.fuel, &wait, &t.near, &t.hold, &t.clears, &t.isClear, &t.needs, &t.bought, &energy, &t.part, &t.isWorn)
+	err = row.Scan(&t.id, &t.carrierID, &t.companyID, &t.line, &t.from, &t.to, &t.state, &t.departs, &drive, &unload, &t.arrives, &t.tonnes, &cost, &t.strikes, &t.asked, &t.until, &t.choice, &t.goesOn, &t.endsAt, &t.why, &t.fuel, &wait, &t.near, &t.hold, &t.clears, &t.isClear, &t.needs, &t.bought, &energy, &t.part, &t.isWorn, &t.mode, &t.stays)
 	t.drive, t.unload, t.cost, t.wait = ms(drive), ms(unload), sim.Money(cost), ms(wait)
 	t.energyCost = sim.Money(energy)
 	return t, err
@@ -141,6 +144,7 @@ type CarrierOrder struct {
 	DepartsAt *int64  `json:"departsAt"` // null for as soon as everything is on board, only on a line without fixed times
 	Fuel      *int    `json:"fuel"`      // in the tank at the departure, null for the least. Only for a plane or a boat.
 	FuelKg    *int    `json:"fuelKg"`    // the same for a plane
+	Mode      string  `json:"mode"`      // the slot, the height or the pace. Empty for the usual one.
 	To        string  `json:"to"`        // only from a place beside the line, where both stops are possible
 }
 
@@ -164,6 +168,7 @@ type CarrierPlan struct {
 	Weather *SkyPlan    `json:"weather"`
 
 	Water *WaterPlan `json:"water"` // only for a boat
+	Way   WayPlan    `json:"way"`
 	Risks []Risk     `json:"risks"`
 
 	chance  float64 // of an emergency
@@ -175,14 +180,16 @@ type CarrierPlan struct {
 	drive   time.Duration
 	unload  time.Duration
 	wait    time.Duration
+	stays   []tripStay
+	startCm int        // the water at the departure
 	loads   []lineLoad // in the order of the player
 	departs time.Time
 	arrives time.Time
 }
 
-// planCarrier works a trip out and changes nothing. An error is only for a question without any
+// planOne works a trip out and changes nothing. An error is only for a question without any
 // sense. Everything else that is in the way is in the plan.
-func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID int64, order CarrierOrder) (p CarrierPlan, err error) {
+func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int64, order CarrierOrder) (p CarrierPlan, err error) {
 	ids := order.Loads
 	if err := checkLoads(ids); err != nil {
 		return p, err
@@ -209,6 +216,11 @@ func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID 
 	if err != nil {
 		return p, err
 	}
+	mode, ok := kind.Way.Mode(order.Mode)
+	if !ok {
+		return p, Invalid("choose one of the three ways to go from the list")
+	}
+	p.Way = WayPlan{Mode: mode.ID, Stays: []StayView{}}
 	worn, crew := machine.effects, usualCrew
 	p.chance, p.Effects, p.hasWorn = kind.Machine.ChanceOf(worn), effectsView(kind, worn), machine.canFail()
 	less := kind.Carries() * worn.Weight
@@ -329,7 +341,16 @@ func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID 
 	speed := m.Speed(p.Tonnes) * (1 - worn.Slower)
 	game := time.Duration(float64(p.line.way.Meters) / 1000 / speed * float64(time.Hour))
 	if kind.Air != nil {
-		game = g.planFlight(&p, c, wish, less, (1+worn.Energy)*crew.Energy, hinder)
+		wind := 0.0
+		if slices.Contains(p.line.stops[:], p.from) {
+			sky, err := g.outlook(ctx, q, p.line, p.from, p.departs)
+			if err != nil {
+				return p, err
+			}
+			wind = g.windOn(&p, sky.Kind) * mode.Wind
+		}
+		p.Way.Wind = new(int(math.Round(wind)))
+		game = g.planFlight(&p, c, mode, wind, wish, less, (1+worn.Energy)*crew.Energy, hinder)
 	} else if p.Tonnes > m.MaxTonnes {
 		hinder(Invalid(fmt.Sprintf("this is %.0f tonnes, and it can take %.0f", p.Tonnes, m.MaxTonnes)))
 	} else if p.Tonnes > m.MaxTonnes-less {
@@ -340,14 +361,35 @@ func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID 
 		if water, err = g.riverOn(ctx, q, p.line, g.clock.Day(now)); err != nil {
 			return p, err
 		}
-		speed, game = g.planWater(water, &p, worn.Slower, hinder)
+		sky, err := g.outlook(ctx, q, p.line, p.from, p.departs)
+		if err != nil {
+			return p, err
+		}
+		share, why := sim.RiverSlower(sky.Kind)
+		if why != "" {
+			p.Way.Slower = &why
+		}
+		speed, game = g.planWater(water, &p, mode.Speed*share*(1-worn.Slower), hinder)
 	}
 	if kind.Air == nil {
 		e, hours := kind.Machine.Energy, time.Duration(float64(p.line.way.Meters)/1000/speed*float64(time.Hour))
-		needs := e.Needs(p.line.way.Meters, p.Tonnes, hours, (1+worn.Energy)*crew.Energy)
+		needs := e.Needs(p.line.way.Meters, p.Tonnes, hours, (1+worn.Energy)*crew.Energy*mode.Energy)
 		g.planEnergy(&p, c, needs, min(needs+needs/fuelReserve, e.Tank), e.Tank, wish, hinder)
 	}
-	p.drive = max(g.clock.Real(game).Truncate(time.Millisecond), time.Millisecond)
+	p.Cost += mode.Price
+	var cargo []string
+	for _, o := range parts {
+		cargo = append(cargo, o.Cargo)
+	}
+	stands, err := g.planStays(ctx, q, &p, mode, game, cargo)
+	if err != nil {
+		return p, err
+	}
+	p.drive = max(g.clock.Real(game).Truncate(time.Millisecond), time.Millisecond) + stands
+	if g.isNightAt(p.line, p.from, p.departs) || g.isNightAt(p.line, p.to, p.departs.Add(p.drive)) {
+		p.Way.NightFee = kind.Air.NightFee
+		p.Cost += p.Way.NightFee
+	}
 	p.unload = time.Duration(float64(g.clock.Real(kind.Unload)) * (1 + worn.Stop)).Truncate(time.Millisecond)
 	p.arrives = p.departs.Add(p.drive + p.unload)
 	p.Kmh = int(math.Round(speed))
@@ -397,7 +439,7 @@ func (g *Game) QuoteCarrier(ctx context.Context, companyID, carrierID int64, o C
 // trip is paid now. It returns its id.
 func (g *Game) PlanCarrierTrip(ctx context.Context, companyID, carrierID int64, o CarrierOrder, price sim.Money, key string) (int64, error) {
 	return g.onLines(ctx, companyID, key, map[string]any{"do": "plan carrier", "carrier": carrierID, "order": o, "price": price}, func(tx pgx.Tx) (id int64, err error) {
-		p, err := g.planCarrier(ctx, tx, companyID, carrierID, o)
+		p, err := g.planOne(ctx, tx, companyID, carrierID, o)
 		if err != nil {
 			return 0, err
 		}
@@ -411,8 +453,8 @@ func (g *Game) PlanCarrierTrip(ctx context.Context, companyID, carrierID int64, 
 		if p.Fuel != nil {
 			fuel = &p.Fuel.Kg
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO carrier_trip (carrier_id, from_stop, to_stop, departs_at, drive_ms, unload_ms, arrives_at, tonnes, cost, fuel_kg, wait_ms, needs, bought, energy_cost)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`, carrierID, p.from, p.to, p.departs, p.drive.Milliseconds(), p.unload.Milliseconds(), p.arrives, p.Tonnes, int64(p.Cost), fuel, p.wait.Milliseconds(), p.Energy.Needs, p.Energy.Buys, int64(p.Energy.Price)).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO carrier_trip (carrier_id, from_stop, to_stop, departs_at, drive_ms, unload_ms, arrives_at, tonnes, cost, fuel_kg, wait_ms, needs, bought, energy_cost, mode, stays)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`, carrierID, p.from, p.to, p.departs, p.drive.Milliseconds(), p.unload.Milliseconds(), p.arrives, p.Tonnes, int64(p.Cost), fuel, p.wait.Milliseconds(), p.Energy.Needs, p.Energy.Buys, int64(p.Energy.Price), p.Way.Mode, listed(p.stays)).Scan(&id); err != nil {
 			return 0, err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE carrier SET tank = tank + $2 WHERE id = $1`, carrierID, p.Energy.Buys); err != nil {

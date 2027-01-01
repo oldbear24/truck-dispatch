@@ -116,6 +116,7 @@ type TruckMove struct {
 	Next    *EndedLoad `json:"next"`
 
 	AfterNext *EndedLoad `json:"afterNext"`
+	Last      *EndedLoad `json:"last,omitempty"` // the third one
 }
 
 type EndedTrip struct {
@@ -253,7 +254,7 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 	}
 	if w.stop != nil {
 		was.Stop = &w.stop.StopRef
-	} else if !w.onTrip {
+	} else if !w.onTrip || w.waits {
 		was.City, was.Place = &w.city, &w.place
 	}
 	if w.paused {
@@ -291,7 +292,8 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 	if err != nil {
 		return was, err
 	}
-	for i, load := range []**EndedLoad{&was.Next, &was.AfterNext} {
+	loads = slices.DeleteFunc(loads, booked.isEmpty)
+	for i, load := range []**EndedLoad{&was.Next, &was.AfterNext, &was.Last} {
 		if i < len(loads) {
 			if *load, err = endedLoad(ctx, tx, loads[i].ID); err != nil {
 				return was, err

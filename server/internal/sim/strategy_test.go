@@ -432,8 +432,12 @@ func (n notes) add(city int, open []offer) {
 	}
 }
 
+// usual is what a player expects from a city, and from any for -1.
 func (n notes) usual(city int) float64 {
-	seen := n[city]
+	seen := struct{ sum, offers float64 }{}
+	if city >= 0 {
+		seen = n[city]
+	}
 	if seen.offers == 0 { // never been there, so expect the average
 		for _, c := range n {
 			seen.sum, seen.offers = seen.sum+c.sum, seen.offers+c.offers

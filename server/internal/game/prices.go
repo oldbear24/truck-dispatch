@@ -23,9 +23,25 @@ type prices struct {
 }
 
 // yardLevels are for all land and all buildings, in percent of what the code says.
-type yardLevels struct{ prices, costs, earnings, calls int64 }
+type yardLevels struct {
+	prices, costs, earnings, calls int64
+
+	isBeforePoland bool // no admin can change that, see usualPrices
+}
 
 func (l yardLevels) price(m sim.Money) sim.Money { return m * sim.Money(l.prices) / 100 }
+
+// of returns what a level of a building does in this world. Ask it wherever it matters what the
+// building earns. The first bill after the opening has the new number for its whole week, also for
+// the days before. That is at most 20 EUR for a workshop, once, and to count those days apart would
+// lock all yards while the border opens.
+func (l yardLevels) of(k sim.BuildingKind, level int) sim.BuildingLevel {
+	t := k.Level(level)
+	if l.isBeforePoland && k == sim.Workshop && level == 2 {
+		t.Earns = sim.WorkshopBefore
+	}
+	return t
+}
 
 // fuelLevels say what fuel costs in each country, in percent of the usual price.
 type fuelLevels struct{ germany, czechia, poland, slovakia, austria int64 }
@@ -36,7 +52,7 @@ func (l fuelLevels) byCountry() map[string]int64 {
 
 var standardPrices = prices{rates: sim.StandardRates, freightPay: 100,
 	fuel:  fuelLevels{sim.FuelCountries["DE"], sim.FuelCountries["CZ"], sim.FuelCountries["PL"], sim.FuelCountries["SK"], sim.FuelCountries["AT"]},
-	yards: yardLevels{100, 100, 100, 100}}
+	yards: yardLevels{prices: 100, costs: 100, earnings: 100, calls: 100}}
 
 type priceRule struct {
 	name, unit string
@@ -79,6 +95,7 @@ func (g *Game) usualPrices() prices {
 	p := standardPrices
 	if g.isBeforePoland() {
 		p.fuel.poland = sim.FuelInPolandBefore
+		p.yards.isBeforePoland = true
 	}
 	return p
 }

@@ -18,7 +18,21 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
 )
 
-func TestMain(m *testing.M) { testdb.Main(m) }
+func TestMain(m *testing.M) {
+	testdb.Tracer = locks
+	testdb.Main(watched{m})
+}
+
+// watched also fails if somebody has taken locks in the wrong order.
+type watched struct{ *testing.M }
+
+func (m watched) Run() int {
+	result := m.M.Run()
+	if locks.report() && result == 0 {
+		result = 1
+	}
+	return result
+}
 
 // fakeRouter knows two kinds of roads: from city to city, and short ones within
 // a city.

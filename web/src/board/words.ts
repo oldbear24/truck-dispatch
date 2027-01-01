@@ -1,5 +1,5 @@
 import type { Dispatcher, Rules, Truck } from '../api';
-import { endOf, nextLoads } from '../fleet';
+import { endOf, stepsOf } from '../fleet';
 import { clock, duration, kilometres, perKm } from '../format';
 import { type Names, standsAt, tripEnds } from '../names';
 import { isWithoutDriver } from '../people/crew';
@@ -12,7 +12,7 @@ import type { Block } from './blocks';
 export function blockText({ id, load, startsAt, endsAt, lateBy, byDispatcher, delays, refuel }: Block, names: Names): string {
   const goal = tripEnds(names, load).to.name;
   return [
-    id === 'now' ? `Now to ${goal}` : `Next load to ${goal}`,
+    id === 'now' ? `Now to ${goal}` : load.cargo === null ? `Then empty to ${goal}` : `Next load to ${goal}`,
     loadText(load), `${clock(startsAt)} to ${clock(endsAt)}`,
     lateBy > 0 && `${duration(lateBy)} late`,
     load.tooHeavy && heavyText(load.tooHeavy),
@@ -25,7 +25,7 @@ export function blockText({ id, load, startsAt, endsAt, lateBy, byDispatcher, de
 /** What a vehicle does after everything that is planned, and from when on. */
 export function freeText(truck: Truck, names: Names, now: number): { at: number; text: string; isBad: boolean } {
   const { city, place, at } = endOf(truck);
-  const last = nextLoads(truck).at(-1) ?? truck.trip;
+  const last = stepsOf(truck).at(-1) ?? truck.trip;
   if (!last && truck.at) return { at: now, text: `Stands on the road, at ${stopText(truck.at.stop)}`, isBad: true };
   const spot = last ? tripEnds(names, last).to.at : standsAt(names, city!, place).at;
   if (last) return { at, text: `Waits ${spot} from ${clock(at)}`, isBad: false };
@@ -38,14 +38,16 @@ export function freeText(truck: Truck, names: Names, now: number): { at: number;
 export interface PlanState { short: string; text: string; isBad: boolean }
 
 /** Null for a truck that the player plans, and while nobody has the job. */
-export function planState({ next, own, trailer }: Truck, person: Dispatcher['person'], now: number): PlanState | null {
+export function planState(truck: Truck, person: Dispatcher['person'], now: number): PlanState | null {
+  const { own, trailer } = truck;
+  const next = stepsOf(truck)[0];
   if (!own?.isPlanned || !person) return null;
   const { name, state } = person;
   const until = own.planPausedUntil ?? 0;
   if (state === 'unpaid') return { short: 'Not paid', text: `${name} does not plan until the wage is paid.`, isBad: true };
   if (state === 'waits') return { short: 'Waits', text: `${name} has stopped booking while you were away.`, isBad: true };
   if (until > now) return { short: 'Paused', text: `You cancelled a load, so ${name} leaves this truck to you until ${clock(until)}.`, isBad: false };
-  if (next) return { short: 'Planned', text: next.byDispatcher ? `${name} has booked the next load.` : 'The next load is yours. After it has started, ' + `${name} looks for another one.`, isBad: false };
+  if (next) return { short: 'Planned', text: next.byDispatcher ? `${name} has booked the next load.` : `The next ${next.kind} is yours. After it has started, ` + `${name} looks for another one.`, isBad: false };
   if (own.planNote === 'noLoad') return { short: 'No load fits', text: trailer === undefined || trailer === 'curtain' ? 'No load in sight fits your two rules.' : trailer === null ? 'It has no trailer, and the dispatcher never fetches one.' : 'No load in sight fits your two rules and its trailer.', isBad: true };
   return { short: 'Planned', text: `${name} looks for a next load.`, isBad: false };
 }

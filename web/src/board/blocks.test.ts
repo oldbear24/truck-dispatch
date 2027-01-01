@@ -49,7 +49,8 @@ describe('the row of a vehicle', () => {
 
   it('finds a trip by what stands in the address', () => {
     expect(blockOf(truck, 'now')?.load).toBe(trip);
-    expect(blockOf(truck, 21)?.load).toBe(next);
+    // A next load is one kind of step now, so the block says more than the load of the server.
+    expect(blockOf(truck, 21)?.load).toMatchObject({ ...next, kind: 'load' });
     expect([blockOf(truck, 99), blockOf(truck, undefined), blockOf(undefined, 'now')]).toEqual([null, null, null]);
   });
 });

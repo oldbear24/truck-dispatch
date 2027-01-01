@@ -441,7 +441,7 @@ func (g *Game) planTruck(ctx context.Context, tx pgx.Tx, truckID int64) (changed
 	}
 	w, err := g.available(ctx, tx, companyID, Order{TruckID: truckID, Next: true})
 	switch {
-	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNextBooked), errors.Is(err, ErrLeaves), errors.Is(err, ErrNoDriver), errors.Is(err, ErrPaused), errors.Is(err, ErrStopsSoon), errors.Is(err, ErrInMuseum):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNextBooked), errors.Is(err, ErrManySteps), errors.Is(err, ErrLeaves), errors.Is(err, ErrNoDriver), errors.Is(err, ErrPaused), errors.Is(err, ErrStopsSoon), errors.Is(err, ErrInMuseum):
 		return 0, 0, nil // it needs nothing from the dispatcher
 	case err != nil:
 		return 0, 0, err

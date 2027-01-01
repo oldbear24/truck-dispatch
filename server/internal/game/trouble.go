@@ -356,7 +356,7 @@ func (g *Game) addTrouble(ctx context.Context, tx pgx.Tx, r running, h happening
 	now := g.now()
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO incident (trip_id, kind, cause, trouble_id, leg, at_ms, happened_at, hold_ms) VALUES ($1, 'trouble', $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (trip_id, trouble_id, kind) DO NOTHING RETURNING id`, r.id, h.cause, h.trouble, h.leg, h.at.Milliseconds(), now, h.hold.Milliseconds()).Scan(&id)
+		ON CONFLICT DO NOTHING RETURNING id`, r.id, h.cause, h.trouble, h.leg, h.at.Milliseconds(), now, h.hold.Milliseconds()).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && !meets {
 		return nil
 	} else if err != nil {
@@ -419,7 +419,9 @@ func (g *Game) hit(ctx context.Context, tx pgx.Tx, e troublePayload) (changed in
 	return 0, nil
 }
 
-// goOn works out a trip again after an admin has ended a trouble.
+// goOn works out a trip again after an admin has ended a trouble. That counts from that
+// moment, although the server gets here a little later: a vehicle that has come there since then
+// has not waited. One that waited already goes on as planned.
 func (g *Game) goOn(ctx context.Context, tx pgx.Tx, e troublePayload) (changed int64, err error) {
 	r, err := g.lockTrip(ctx, tx, e.TripID)
 	if errors.Is(err, errNotRunning) {
@@ -427,8 +429,20 @@ func (g *Game) goOn(ctx context.Context, tx pgx.Tx, e troublePayload) (changed i
 	} else if err != nil {
 		return 0, err
 	}
-	if _, err := g.replan(ctx, tx, r, g.now()); errors.Is(err, errPast) {
-		return 0, nil // it waits there already, and goes on as planned
+	t, err := troubleByID(ctx, tx, e.TroubleID)
+	if err != nil {
+		return 0, err
+	}
+	by := t.ends
+	if s, ok := r.now(); ok && r.current > 0 && s.StartsAt > by.UnixMilli() {
+		by = time.UnixMilli(s.StartsAt)
+	}
+	if now := g.now(); by.After(now) {
+		by = now
+	}
+	if _, err := g.replan(ctx, tx, r, by); errors.Is(err, errPast) {
+		slog.Warn("a trip goes on as planned, although its trouble is over", "reason", err)
+		return 0, nil
 	} else if err != nil {
 		return 0, err
 	}

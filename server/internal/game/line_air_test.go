@@ -34,6 +34,7 @@ func newAir(t *testing.T, mode LinesMode) *world {
 	w := newWorld(t)
 	w.quiet()
 	w.ok(w.openLines(t.Context(), mode))
+	w.calm()
 	w.vanRoads()
 	w.gift(w.ours, 400_000*sim.Euro)
 	w.exec(`UPDATE weather SET kind = 'clear', early_kind = 'clear', late_kind = 'clear'`)
