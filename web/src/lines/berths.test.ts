@@ -17,3 +17,17 @@ describe('the terminals and quays of the lines', () => {
     expect(berthsOf([{ id: 'river', kind: 'boat', points, meters: 14_300 }, { id: 'air', kind: 'plane', points, meters: 14_300 }]).map((b) => b.kind)).toEqual(['quay', 'quay']);
   });
 });
+
+describe('the tile of a place', () => {
+  it('is the one with most of its rails, also when its stop lies exactly on a border', async () => {
+    // The worker talks to its page as soon as it is there.
+    (globalThis as { self?: unknown }).self ??= globalThis;
+    const { homeTile } = await import('../map3d/worker');
+    const border = (2163 / 4096) * 360 - 180;
+    const at: LngLat = [border, 53.51];
+    const along: LngLat[] = [at, [border + 0.001, 53.51], [border + 0.002, 53.51]];
+    expect(homeTile(at, along)[0]).toBe(2163);
+    expect(homeTile(at, along.map(([x, y]) => [2 * border - x - 1e-9, y] as LngLat))[0]).toBe(2162);
+    expect(homeTile([14.5, 50.1])).toEqual([2212, 1387]);
+  });
+});

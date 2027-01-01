@@ -25,6 +25,7 @@ const forHomes = allowed(['homes']);
 const forTown = allowed(['homes', 'none']);
 const forRows = allowed(['homes', 'shops', 'none']);
 const forWorks = allowed(['works', 'shops']);
+const forFreight = allowed(['works', 'shops', 'rails', 'paved']);
 
 /** How far the dense middle of a town reaches, in metres. A village has none. */
 export const coreOf = (people: number) => (people < 1800 ? 0 : Math.min(3300, 4 * Math.sqrt(people)));
@@ -34,7 +35,7 @@ export interface Wagon { x: number; z: number; turn: number; luck: number }
 export interface Town { houses: House[]; ground: Grid; taken: Grid; wagons: Wagon[]; /** Roads that go over others. */ raised: Map<Way, Edge[]>; crossings: Crossing[]; placed: Placed[]; airfield: Airfield | null }
 
 /** A place of the game that needs ground: a yard, a place to load, or a stop. */
-export interface Lot { id: string; kind: FootKind; x: number; z: number; /** The rails or the river from this stop on, for a terminal or a quay. */ along?: Points }
+export interface Lot { id: string; kind: FootKind; x: number; z: number; /** The rails or the river from this stop on, for a terminal or a quay. */ along?: Points; /** The place of the game to which it belongs, which has a road. */ near?: { x: number; z: number } }
 /** Where it stands: its origin near the gate, and its turn, which looks to the street along Z. */
 export interface Placed { id: string; kind: FootKind; x: number; z: number; turn: number; ring: Points; drive: Points; /** From the front of a terminal or a quay to the line, in metres. */ out?: number }
 /** The room between its front and the road, and that to everything else. */
@@ -62,7 +63,7 @@ const underCrane = 14;
  * A strip of ground along the rails or along the bank. The made houses do not stand yet, so only what the map knows is in its way: every building
  * counts, and roads and other rails count much more.
  */
-function placeBerth(tile: Tile, { id, kind, along }: Lot, taken: Grid, ground: Grid): (Placed & { isFree: boolean }) | null {
+function placeBerth(tile: Tile, { id, kind, along, near }: Lot, taken: Grid, ground: Grid): (Placed & { isFree: boolean }) | null {
   if (!along || along.length < 4) return null;
   const { left, right, back, front, reach } = footprints[kind];
   const [long, deep, isQuay] = [right - left, front - back, kind === 'quay'];
@@ -88,20 +89,23 @@ function placeBerth(tile: Tile, { id, kind, along }: Lot, taken: Grid, ground: G
           const [ox, oz] = [x - nx * out, z - nz * out];
           const ring = rectangle(ox - (nx * deep) / 2, oz - (nz * deep) / 2, turn, long, deep);
           if (ring.some((v) => v < edge || v > tile.size - edge)) continue;
-          let [harm, water, homes] = [0, 0, 0];
+          let [harm, water, odd] = [0, 0, 0];
           for (let u = -12; u <= 12; u++) {
             const [px, pz] = [ox + (dx * u * long) / 25, oz + (dz * u * long) / 25];
             if (isQuay && taken.at(px + nx * 7, pz + nz * 7) === wet) water++;
             for (let v = 0; v <= 9; v++) {
               const [vx, vz] = [px - (nx * v * deep) / 9, pz - (nz * v * deep) / 9];
               const value = taken.at(vx, vz);
-              if (forHomes(ground.at(vx, vz))) homes++;
+              const own = ground.at(vx, vz);
+              if (forHomes(own)) odd += 7;
+              else if (!forFreight(own)) odd++;
               harm += value === 0 ? 0 : value === wet ? (v ? 5 : 1) : value === built ? 1 : 6;
             }
           }
           if (isQuay && water < 17) continue;
-          // Nobody wants it in front of the window, and the cranes should reach the train.
-          const cost = harm + homes * 0.3 + out * 0.5 + (gone + at) * 0.05 + (isQuay || out < underCrane ? 0 : 70);
+          // It belongs to other works, to the side of its place, and not in front of a window. The cranes should reach the train.
+          const away = near ? Math.hypot(ox - near.x, oz - near.z) * 0.12 : 0;
+          const cost = harm + odd * 0.15 + away + out * (isQuay ? 0.5 : 2.5) + (gone + at) * 0.05 + (isQuay || out < underCrane ? 0 : 70);
           if (!best || cost < best.cost) best = { cost, harm, out, x: ox, z: oz, turn };
         }
       }
