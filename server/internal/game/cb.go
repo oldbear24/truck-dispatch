@@ -476,20 +476,9 @@ func (g *Game) SayOnCB(ctx context.Context, companyID, vehicle int64, say, key s
 		return v, ErrCBNotTrue
 	}
 	now := g.now()
-	var hears, companies []int64
-	for _, k := range trucks {
-		if k.ID == vehicle || k.IsShown {
-			continue
-		}
-		at, err := g.cbPosition(ctx, k, now)
-		if errors.Is(err, ErrNotFound) {
-			continue
-		} else if err != nil {
-			return v, err
-		}
-		if asTheCrowFlies(a.at, at) <= cbReach {
-			hears, companies = append(hears, k.ID), append(companies, k.CompanyID)
-		}
+	hears, companies, err := g.cbHearers(ctx, trucks, vehicle, a.at, now)
+	if err != nil {
+		return v, err
 	}
 	speaker, err := g.cbSpeaker(ctx, *a)
 	if err != nil {
@@ -535,6 +524,26 @@ func (g *Game) SayOnCB(ctx context.Context, companyID, vehicle int64, say, key s
 		}
 	}
 	return g.CB(ctx, companyID, vehicle)
+}
+
+// cbHearers returns all vehicles near a point with their companies, but not the one that talks. Where
+// one is goes by what the company that talks sees.
+func (g *Game) cbHearers(ctx context.Context, trucks []TruckView, talks int64, from routing.LonLat, now time.Time) (vehicles, companies []int64, err error) {
+	for _, k := range trucks {
+		if k.ID == talks || k.IsShown {
+			continue
+		}
+		at, err := g.cbPosition(ctx, k, now)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		} else if err != nil {
+			return nil, nil, err
+		}
+		if asTheCrowFlies(from, at) <= cbReach {
+			vehicles, companies = append(vehicles, k.ID), append(companies, k.CompanyID)
+		}
+	}
+	return vehicles, companies, nil
 }
 
 // CBNews changes when another company has said something that a vehicle of this one can hear.
