@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { getYardCatalogue, growYard, leaveYard, type Yard, type YardCatalogue } from '../api';
+import { useCar } from '../car/useCar';
 import { useCityName } from '../cities';
 import { clock, duration, money, plural } from '../format';
 import { useLoaded } from '../hooks/useLoaded';
@@ -98,14 +99,16 @@ function Land({ yard, catalogue, balance, speed, now, onReload }: PartProps & { 
 /** A yard in a city that somebody of the company knows. */
 function NewLand({ yards, notes, catalogue }: Pick<Props, 'yards' | 'notes'> & { catalogue: YardCatalogue }) {
   const cityName = useCityName();
-  const known = notes && [...notes.keys()].filter((city) => !yards.some((y) => y.city === city)).sort((a, b) => cityName(a).localeCompare(cityName(b)));
+  const own = useCar();
+  const been = own?.cities ?? [];
+  const known = notes && [...new Set([...notes.keys(), ...been])].filter((city) => !yards.some((y) => y.city === city)).sort((a, b) => cityName(a).localeCompare(cityName(b)));
   const [chosen, setChosen] = useState<string | null>(null);
   const city = chosen && known?.includes(chosen) ? chosen : known?.[0];
   const { price } = catalogue.land;
   return (
     <section className="land">
       <h3>A yard in another city</h3>
-      <p>A small yard with {catalogue.sizes.small.plots} plots costs {money(price)} everywhere. You can buy one where a vehicle of yours has been, and you choose its place on the map.</p>
+      <p>A small yard with {catalogue.sizes.small.plots} plots costs {money(price)} everywhere. You can buy one where a vehicle of yours{own?.car ? ' or your own car' : ''} has been, and you choose its place on the map.</p>
       {known && !city && <p className="hint">Send a vehicle to another city first.</p>}
       {city && (
         <div className="land-ways">

@@ -23,6 +23,8 @@ import { TrailerDeal, TrailerModels } from '../trailers/TrailerDeal';
 import { trailerName } from '../trailers/words';
 import { TruckSign } from '../TruckSign';
 import { getAds, getCarrierAds } from '../used/api';
+import { CarDeal, CarModels, isCarOffer, useCarOffer } from '../car/CarDeal';
+import { carName } from '../car/words';
 import { AdsLink } from '../used/AdsLink';
 import { typeName, vehicleTypes } from '../vehicles';
 import { Bill, missing } from './Bill';
@@ -65,8 +67,10 @@ export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, h
   const waits = chosen !== undefined && !carriers && isCarrierModel(chosen);
   const trailer = data?.trailers?.find((t) => t.kind === chosen);
   const wagon = useWagon(chosen);
+  const smallCar = useCarOffer(chosen);
+  const waitsForCar = !smallCar && isCarOffer(chosen);
   const waitsForWagon = chosen?.startsWith('wagon-') && lines === null;
-  const model = trailer || carrier || wagon || waitsForWagon ? undefined : all.find((m) => m.id === chosen) ?? (isPhone || waits ? undefined : all[0]);
+  const model = trailer || carrier || wagon || smallCar || waitsForCar || waitsForWagon ? undefined : all.find((m) => m.id === chosen) ?? (isPhone || waits ? undefined : all[0]);
   const list = (
     <>
       <button type="button" className="quiet way-back" onClick={() => leave({ panel: 'trucks' })}><Icon name="back" />Your vehicles</button>
@@ -81,15 +85,18 @@ export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, h
           <ul>{all.filter((m) => m.type === type).map((m) => <li key={m.id}><Line model={m} isChosen={m === model} balance={balance} /></li>)}</ul>
         </section>
       ))}
+      <CarModels chosen={chosen} balance={balance} />
       {carriers && <CarrierModels models={carriers.models} chosen={chosen} balance={balance} />}
       <WagonModels chosen={chosen} balance={balance} />
       {!!data?.trailers?.length && <TrailerModels all={data.trailers} chosen={chosen} fleet={fleet} balance={balance} />}
     </>
   );
   return (
-    <Split id="trucks" list={list} about={wagon ? wagonName[wagon[0]!.wagons.kind] : carrier ? carrier.name : trailer ? trailerName[trailer.kind] : model ? nameOf(model.id) : 'Models'} isChosen={chosen !== undefined} back="All models">
+    <Split id="trucks" list={list} about={wagon ? wagonName[wagon[0]!.wagons.kind] : carrier ? carrier.name : smallCar ? carName[smallCar.model] : trailer ? trailerName[trailer.kind] : model ? nameOf(model.id) : 'Models'} isChosen={chosen !== undefined} back="All models">
       {carrier && carriers && lines ? <CarrierDeal key={carrier.id} models={carriers.models.filter((m) => m.id === carrier.id)} all={carriers.models} lines={lines} taken={fleet.map((t) => t.name)} balance={balance} speed={speed} onNew={onNewCarrier} />
         : wagon ? <WagonDeal key={wagon[0]!.wagons.kind} all={wagon} balance={balance} onSay={onSay} />
+        : smallCar ? <CarDeal key={chosen} offer={smallCar} taken={fleet.map((t) => t.name)} balance={balance} onSay={onSay} />
+        : waitsForCar ? <div className="scroll"><p className="hint">The dealer does not have this small car now. Everybody needs only one.</p></div>
         : trailer ? <TrailerDeal key={trailer.kind} offer={trailer} fleet={fleet} market={market} homeCity={homeCity} balance={balance} speed={speed} onNew={onNewTrailer} />
         : model ? <Details key={model.id} model={model} all={all} fleet={fleet} balance={balance} crew={crew} speed={speed} onNew={onNew} />
         : waits || waitsForWagon ? <div className="scroll"><p className="hint" role="status">Opening the gate of the dealer…</p></div>

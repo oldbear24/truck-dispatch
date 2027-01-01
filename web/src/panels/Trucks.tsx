@@ -57,6 +57,9 @@ import { Ads } from '../used/Ads';
 import { CarePage } from '../care/CarePage';
 import { CareShort, WearLine } from '../care/CarePart';
 import { FleetCare } from '../care/FleetCare';
+import { CarStudio } from '../car/CarDeal';
+import { CarPage, CarRow } from '../car/CarPage';
+import { useCar } from '../car/useCar';
 import { Diary } from '../diary/Diary';
 import { Flag } from '../diary/Flag';
 import { GoneVehicles } from '../diary/Gone';
@@ -116,6 +119,7 @@ interface Props {
 
 /** The company's trucks and vans, and what the chosen one is doing. From here the player also gets to the dealer and to the workshop. */
 export function Trucks(props: Props) {
+  const ownCar = useCar();
   const { fleet, address, isPhone, balance, crew, speed, market, homeCity, finds, onNew, onNewTrailer, onDressed } = props;
   // What the player tries on a vehicle stays until it is paid or the page is loaded again.
   const [drafts, setDrafts] = useState<ReadonlyMap<number, Draft>>(new Map());
@@ -145,6 +149,7 @@ export function Trucks(props: Props) {
     return <section className="panel" aria-label="From a barn" data-panel="trucks" tabIndex={-1}><div className="scroll"><p className="hint" role="status">{finds.list ? 'This is not there any more. The farmer has not waited, or it drives again.' : 'Looking for the key of the barn…'}</p><Link to={{ panel: 'trucks' }} className="plain">Your vehicles</Link></div></section>;
   }
   if (cared) return <CarePage key={cared.id} truck={cared} balance={balance} speed={speed} isNew={cared.id === bought} />;
+  if (address.isCar && address.isLook && ownCar?.car) return <section className="panel" aria-label="Paint your car" data-panel="trucks" tabIndex={-1}><CarStudio key={ownCar.car.id} own={{ ...ownCar, car: ownCar.car }} balance={balance} /></section>;
   if (address.isCare && address.truck !== undefined && address.truck === newest) return <section className="panel" aria-label="Care" data-panel="trucks" tabIndex={-1}><div className="scroll"><p className="hint" role="status">Somebody hands you the keys…</p></div></section>;
   return <Fleet {...props} drafts={drafts} newest={newest} />;
 }
@@ -155,11 +160,12 @@ function Fleet({ fleet, lines, company, onSay, greatRoads, finds, market, addres
   const { truck: chosen, trailer: chosenTrailer } = address;
   const trailer = useTrailers()?.find((t) => t.id === chosenTrailer);
   const own = carrierIn(lines, address.carrier);
-  const truck = chosenTrailer !== undefined || address.carrier !== undefined ? undefined : fleet.find((t) => t.id === chosen) ?? (isPhone ? undefined : fleet[0]);
+  const ownCar = useCar();
+  const truck = address.isCar || chosenTrailer !== undefined || address.carrier !== undefined ? undefined : fleet.find((t) => t.id === chosen) ?? (isPhone ? undefined : fleet[0]);
   const kinds = lines?.lines.filter((l) => l.carriers.length > 0) ?? [];
   const needing = fleet.filter((t) => (t.own?.care?.due.length ?? 0) > 0).length + kinds.reduce((sum, l) => sum + l.carriers.filter((c) => c.due?.length).length, 0);
   // Headings only help when there is something else than trucks and vans.
-  const groups = kinds.length ? vehicleTypes.map((type) => ({ name: `${typeName[type]}s`, trucks: fleet.filter((t) => t.type === type) })).filter((g) => g.trucks.length > 0) : [{ name: null, trucks: fleet }];
+  const groups = kinds.length || ownCar?.car ? vehicleTypes.map((type) => ({ name: `${typeName[type]}s`, trucks: fleet.filter((t) => t.type === type) })).filter((g) => g.trucks.length > 0) : [{ name: null, trucks: fleet }];
   const list = (
     <>
       {groups.map(({ name, trucks }) => (
@@ -181,6 +187,7 @@ function Fleet({ fleet, lines, company, onSay, greatRoads, finds, market, addres
           </ul>
         </Fragment>
       ))}
+      {ownCar?.car && <><h3 className="fleet-kind">Your own car</h3><ul className="fleet"><CarRow car={ownCar.car} now={now} isChosen={address.isCar} /></ul></>}
       {kinds.map((line) => (
         <Fragment key={line.id}>
           <h3 className="fleet-kind">{kindOf[line.kind].name}s{kinds.some((l) => l !== line && l.kind === line.kind) && <small>{laneOf(line, names)}</small>}</h3>
@@ -197,8 +204,9 @@ function Fleet({ fleet, lines, company, onSay, greatRoads, finds, market, addres
     </>
   );
   return (
-    <Split id="trucks" list={list} about={address.isDiary ? 'Diary' : trailer ? titleOf(trailer) : own ? nameOf(own.line.kind, own.carrier) : truck ? truck.name : 'Vehicle'} isChosen={chosen !== undefined || address.carrier !== undefined || chosenTrailer !== undefined || address.isCare === true} back="All vehicles">
-      {address.carrier !== undefined ? (
+    <Split id="trucks" list={list} about={address.isCar ? ownCar?.car?.name ?? 'Your own car' : address.isDiary ? 'Diary' : trailer ? titleOf(trailer) : own ? nameOf(own.line.kind, own.carrier) : truck ? truck.name : 'Vehicle'} isChosen={address.isCar === true || chosen !== undefined || address.carrier !== undefined || chosenTrailer !== undefined || address.isCare === true} back="All vehicles">
+      {address.isCar ? (ownCar?.car ? <CarPage key={ownCar.car.id} own={{ ...ownCar, car: ownCar.car }} balance={rest.balance} now={now} onSay={onSay} /> : <div className="scroll"><p className="hint" role="status">{ownCar ? 'You have no small car of your own.' : 'Looking for it…'}</p></div>)
+        : address.carrier !== undefined ? (
         !own ? <div className="scroll"><p className="hint" role="status">{lines ? 'This one does not belong to your company.' : 'Looking for it…'}</p></div>
           : address.isDiary && own.carrier.look ? <div className="scroll"><CarrierDiary key={own.carrier.id} {...own} company={company} /></div>
           : address.isBook && own.carrier.parts ? <div className="scroll"><CarrierBook key={own.carrier.id} {...own} /></div>

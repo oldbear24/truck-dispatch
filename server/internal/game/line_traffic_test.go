@@ -27,6 +27,9 @@ func (w *world) wantSlotsFit() {
 	if n := w.count(`SELECT count(*) FROM line_slot s JOIN carrier_trip t ON t.id = s.trip_id WHERE t.state NOT IN ('planned', 'underway') AND s.moved_from IS NULL`); n != 0 {
 		w.t.Errorf("%d places belong to trips that are over", n)
 	}
+	// This server may not have read yet that a runway is closed, and then it knows nothing of those that come for that.
+	_, err := w.readRunways(ctx, w.db)
+	must(w.t, err)
 	rows, err := w.db.Query(ctx, `SELECT line, place, cell, trip_id, moved_from FROM line_slot`)
 	must(w.t, err)
 	type taken struct {

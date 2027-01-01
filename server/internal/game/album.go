@@ -31,19 +31,20 @@ var ErrNotDriving = errors.New("you can only find something while the vehicle is
 type Sticker struct {
 	Sticker string `json:"sticker"`
 	At      int64  `json:"at"`
-	City    string `json:"city"` // the next one to where the vehicle was
-	TruckID int64  `json:"truckId"`
+	City    string `json:"city"`    // the next one to where the vehicle was
+	TruckID int64  `json:"truckId"` // 0 for the small car of the owner
+	ByCar   bool   `json:"byCar,omitempty"`
 }
 
 // Album returns the stickers of a company, the newest first. Nobody else ever sees them.
 func (g *Game) Album(ctx context.Context, companyID int64) ([]Sticker, error) {
-	rows, err := g.db.Query(ctx, `SELECT sticker, at, city_id, truck_id FROM sticker WHERE company_id = $1 ORDER BY at DESC, sticker`, companyID)
+	rows, err := g.db.Query(ctx, `SELECT sticker, at, city_id, coalesce(truck_id, 0), car_id IS NOT NULL FROM sticker WHERE company_id = $1 ORDER BY at DESC, sticker`, companyID)
 	if err != nil {
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (s Sticker, err error) {
 		var at time.Time
-		err = row.Scan(&s.Sticker, &at, &s.City, &s.TruckID)
+		err = row.Scan(&s.Sticker, &at, &s.City, &s.TruckID, &s.ByCar)
 		s.At = at.UnixMilli()
 		return s, err
 	})

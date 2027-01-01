@@ -216,14 +216,23 @@ func between(points []routing.Point, from, to int64) (line []routing.LonLat) {
 }
 
 // drawTrips adds what is new on some finished trips of one company, the oldest first.
-func drawTrips(ctx context.Context, tx pgx.Tx) (int, error) {
+func drawTrips(ctx context.Context, tx pgx.Tx) (n int, err error) {
+	for _, j := range allJourneys {
+		if n, err = drawJourneys(ctx, tx, j); err != nil || n > 0 {
+			break
+		}
+	}
+	return n, err
+}
+
+func drawJourneys(ctx context.Context, tx pgx.Tx, j journeys) (int, error) {
 	type trip struct {
 		id    int64
 		parts []part
 	}
 	var company int64
-	rows, err := tx.Query(ctx, `WITH one AS (SELECT k.company_id AS id FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.state = 'done' AND NOT t.is_on_map ORDER BY t.id LIMIT 1)
-		SELECT t.id, k.company_id, `+drivenParts+` FROM one JOIN truck k ON k.company_id = one.id JOIN trip t ON t.truck_id = k.id
+	rows, err := tx.Query(ctx, `WITH one AS (SELECT x.company_id AS id FROM `+j.from+` WHERE t.state = 'done' AND NOT t.is_on_map ORDER BY t.id LIMIT 1)
+		SELECT t.id, x.company_id, `+j.parts+` FROM `+j.from+` JOIN one ON one.id = x.company_id
 		WHERE t.state = 'done' AND NOT t.is_on_map ORDER BY t.id LIMIT $1`, mapTripsOnce)
 	if err != nil {
 		return 0, err
@@ -271,12 +280,12 @@ func drawTrips(ctx context.Context, tx pgx.Tx) (int, error) {
 		if len(d.squares) == 0 {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO driven_road (trip_id, company_id, squares, meters, lines) VALUES ($1, $2, $3, $4, $5)`,
+		if _, err := tx.Exec(ctx, `INSERT INTO driven_road (`+j.column+`, company_id, squares, meters, lines) VALUES ($1, $2, $3, $4, $5)`,
 			t.id, company, d.squares, int64(math.Round(d.meters)), d.lines); err != nil {
 			return 0, err
 		}
 	}
-	_, err = tx.Exec(ctx, `UPDATE trip SET is_on_map = true WHERE id = ANY ($1)`, ids)
+	_, err = tx.Exec(ctx, `UPDATE `+j.table+` SET is_on_map = true WHERE id = ANY ($1)`, ids)
 	return len(ids), err
 }
 
@@ -362,7 +371,7 @@ func (g *Game) RoadMap(ctx context.Context, companyID int64) (m RoadMap, err err
 		return m, err
 	}
 	m.Percent.All = percentOf(allDriven, allOfThem)
-	if rows, err = g.db.Query(ctx, `SELECT meters, lines FROM driven_road WHERE company_id = $1 ORDER BY trip_id`, companyID); err != nil {
+	if rows, err = g.db.Query(ctx, `SELECT meters, lines FROM driven_road WHERE company_id = $1 ORDER BY trip_id, car_trip_id`, companyID); err != nil {
 		return m, err
 	}
 	var meters int64

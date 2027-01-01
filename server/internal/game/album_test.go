@@ -38,7 +38,7 @@ func TestAlbumOfTheRoad(t *testing.T) {
 	// Half of the way from Prague to Hamburg is near Berlin or Dresden, and the page gets the next city.
 	w.exec(`UPDATE route_cache r SET points = format('[[%s,%s,0],[13.4,52.5,%s],[10.0,53.5,%s]]', a.lon, a.lat, r.drive_ms / 2, r.drive_ms)::jsonb FROM place a WHERE a.id = r.from_place AND r.to_city = 'hamburg'`)
 	w.dispatch(keyA)
-	if !stick(w.ours, "cow", 1) || w.album(w.ours)[0] != (Sticker{"cow", w.clock.now().UnixMilli(), "prague", 1}) {
+	if !stick(w.ours, "cow", 1) || w.album(w.ours)[0] != (Sticker{"cow", w.clock.now().UnixMilli(), "prague", 1, false}) {
 		t.Errorf("album = %+v", w.album(w.ours))
 	}
 	w.clock.advance(tripTime / 2)

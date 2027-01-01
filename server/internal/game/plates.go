@@ -151,6 +151,7 @@ const (
 	PlateOfTruck        PlateOf = "truck" // also of a van
 	PlateOfTrailer      PlateOf = "trailer"
 	PlateOfServiceTruck PlateOf = "service_truck"
+	PlateOfCar          PlateOf = "owner_car"
 )
 
 // plateHome says for each kind whose vehicle x is and in which city it is at home.
@@ -158,6 +159,7 @@ var plateHome = map[PlateOf]string{
 	PlateOfTruck:        `SELECT x.id, c.id AS company, c.home_city AS city FROM truck x JOIN company c ON c.id = x.company_id`,
 	PlateOfTrailer:      `SELECT x.id, c.id AS company, c.home_city AS city FROM trailer x JOIN company c ON c.id = x.company_id`,
 	PlateOfServiceTruck: `SELECT x.id, y.company_id AS company, y.city_id AS city FROM service_truck x JOIN yard y ON y.id = x.yard_id`,
+	PlateOfCar:          `SELECT x.id, c.id AS company, c.home_city AS city FROM owner_car x JOIN company c ON c.id = x.company_id`,
 }
 
 // plateFor is a subquery for the plate of vehicle x, such as "k.id" for a truck.
@@ -206,7 +208,7 @@ func (g *Game) givePlate(ctx context.Context, tx pgx.Tx, kind PlateOf, id int64,
 // givePlates gives one to all vehicles that have none: when the server starts, those from
 // before there were any. With a company, only its own.
 func (g *Game) givePlates(ctx context.Context, tx pgx.Tx, companyID int64) error {
-	for _, kind := range []PlateOf{PlateOfTruck, PlateOfTrailer, PlateOfServiceTruck} {
+	for _, kind := range []PlateOf{PlateOfTruck, PlateOfTrailer, PlateOfServiceTruck, PlateOfCar} {
 		rows, err := tx.Query(ctx, `SELECT id, city FROM (`+plateHome[kind]+`) h WHERE NOT EXISTS (SELECT FROM plate p WHERE p.`+string(kind)+`_id = h.id) AND ($1 = 0 OR company = $1) ORDER BY id`, companyID)
 		if err != nil {
 			return err
@@ -242,7 +244,7 @@ func (g *Game) SetPlate(ctx context.Context, companyID int64, kind PlateOf, id i
 		var city, before string
 		var yard *int64
 		if err := tx.QueryRow(ctx, `SELECT h.city, p.text, (SELECT s.yard_id FROM service_truck s WHERE s.id = p.service_truck_id) FROM (`+plateHome[kind]+`) h JOIN plate p ON p.`+string(kind)+`_id = h.id
-			WHERE h.id = $1 AND company = $2 AND NOT EXISTS (SELECT FROM truck k WHERE k.id = p.truck_id AND k.gone_at IS NOT NULL) AND NOT EXISTS (SELECT FROM trailer r WHERE r.id = p.trailer_id AND r.gone_at IS NOT NULL) FOR UPDATE OF p`,
+			WHERE h.id = $1 AND company = $2 AND NOT EXISTS (SELECT FROM truck k WHERE k.id = p.truck_id AND k.gone_at IS NOT NULL) AND NOT EXISTS (SELECT FROM trailer r WHERE r.id = p.trailer_id AND r.gone_at IS NOT NULL) AND NOT EXISTS (SELECT FROM owner_car o WHERE o.id = p.owner_car_id AND o.gone_at IS NOT NULL) FOR UPDATE OF p`,
 			id, companyID).Scan(&city, &before, &yard); err != nil {
 			return 0, missing("vehicle", err)
 		}
@@ -304,6 +306,10 @@ func (g *Game) plateChanged(ctx context.Context, companyID int64, kind PlateOf, 
 			return
 		}
 	}
+	if kind == PlateOfCar {
+		g.tellCar(companyID)
+		return
+	}
 	if kind == PlateOfServiceTruck {
 		truck = 0
 	}
@@ -325,15 +331,15 @@ type PlateReset struct {
 func (g *Game) ResetPlate(ctx context.Context, text string, also func(tx pgx.Tx, r PlateReset) error) (companyID int64, err error) {
 	var r PlateReset
 	err = pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-		var truck, trailer, service *int64
+		var truck, trailer, service, car *int64
 		var isOwn bool
-		if err := tx.QueryRow(ctx, `SELECT text, is_own, truck_id, trailer_id, service_truck_id FROM plate WHERE plain = $1 FOR UPDATE`, plain(strings.ToUpper(text))).Scan(&r.Before, &isOwn, &truck, &trailer, &service); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT text, is_own, truck_id, trailer_id, service_truck_id, owner_car_id FROM plate WHERE plain = $1 FOR UPDATE`, plain(strings.ToUpper(text))).Scan(&r.Before, &isOwn, &truck, &trailer, &service, &car); err != nil {
 			return missing("number plate", err)
 		}
 		if !isOwn {
 			return Invalid("nobody has chosen this text, it is a usual number plate")
 		}
-		for kind, id := range map[PlateOf]*int64{PlateOfTruck: truck, PlateOfTrailer: trailer, PlateOfServiceTruck: service} {
+		for kind, id := range map[PlateOf]*int64{PlateOfTruck: truck, PlateOfTrailer: trailer, PlateOfServiceTruck: service, PlateOfCar: car} {
 			if id != nil {
 				r.Of, r.ID = kind, *id
 			}

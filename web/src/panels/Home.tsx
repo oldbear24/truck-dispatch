@@ -1,3 +1,5 @@
+import { CarRow } from '../car/CarPage';
+import { useCar } from '../car/useCar';
 import { Activity, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountCard, CodeHint } from '../account/NewCode';
 import { DisasterCards, WeatherCard } from '../almanac/AlmanacCards';
@@ -264,6 +266,7 @@ const latest = 5;
 
 /** What the vehicles do and what they need, and what happened lately. Each line leads to its panel. */
 function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, lines = null, finds, market, balance, now, homeCity, almanac, seasonNumber, yards, yard, yardCount, yardNews, onSeen, service, own: land = null }: CardsProps) {
+  const ownCar = useCar();
   const own = lines?.lines.flatMap((line) => line.carriers.map((carrier) => ({ line, carrier, rank: doingOf(line, carrier, now).rank }))) ?? [];
   const fleet = onlyDriving(all);
   const [hasCode, setHasCode] = useState(me.hasRecoveryCode);
@@ -328,6 +331,7 @@ function Cards({ me, serverNews, unreadLetters, mail, absence, fleet: all, lines
               </li>
             );
           })}
+          {ownCar?.car && <CarRow car={ownCar.car} now={now} />}
           {own.filter((c) => c.rank > 0).map((c) => <CarrierRow key={`c${c.carrier.id}`} line={c.line} carrier={c.carrier} now={now} />)}
         </ul>
       </section>

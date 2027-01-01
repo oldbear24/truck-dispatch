@@ -1,5 +1,5 @@
 import '../stop/stop.css';
-import { type Map as MapLibre, type Marker, Popup } from 'maplibre-gl';
+import { type LngLatLike, type Map as MapLibre, type Marker, Popup } from 'maplibre-gl';
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { City, Place, RoutePoint, Segment, Trip, Truck } from '../api';
@@ -152,7 +152,7 @@ export function Traffic(props: Props) {
         }
       }
       land?.show(onLand);
-      if (latest.current.isFollowing && selected !== null && !map.isZooming()) follow(map, pins.current.get(selected), latest.current.free);
+      if (latest.current.isFollowing && selected !== null && !map.isZooming()) follow(map, pins.current.get(selected)?.getLngLat(), latest.current.free);
 
       // The line runs from the start to the destination, to show the direction.
       const road = latest.current.lit === null ? undefined : roads.get(latest.current.lit);
@@ -215,9 +215,10 @@ function makeRoom(map: MapLibre, card: HTMLElement, free: View): void {
 }
 
 /** Keeps a truck in the middle of the free part of the map, and catches up softly. */
-function follow(map: MapLibre, pin: Marker | undefined, free: View): void {
-  if (!pin) return;
-  const at = map.project(pin.getLngLat());
+/** Moves the map a little with each picture, until a place is in the middle of what is free of it. */
+export function follow(map: MapLibre, place: LngLatLike | undefined, free: View): void {
+  if (!place) return;
+  const at = map.project(place);
   const goal = middle(free);
   const step = isCalm() ? 1 : 0.12;
   const { clientWidth, clientHeight } = map.getContainer();

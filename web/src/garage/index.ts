@@ -15,6 +15,8 @@ export { type Aim, start as firstLookAt } from './view/camera';
 export { type ChosenPart, VehicleView } from './view/VehicleView';
 export { partText, vehicleText } from './view/words';
 export { CarrierPicture } from './carriers/CarrierPicture';
+export { CarPicture, CarView } from './cars/CarPicture';
+export { type CarLook, type CarModelId, carModels, carPaint } from './cars/look';
 export { CarrierView } from './carriers/CarrierView';
 export { findSteps, oldModel } from './carriers/found';
 export type { WagonKind } from './carriers/wagons';

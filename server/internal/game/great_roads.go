@@ -94,14 +94,23 @@ func findGreatRoads(ctx context.Context, tx pgx.Tx) (int, error) {
 }
 
 // giveBadges looks for great roads on some finished trips of any company.
-func giveBadges(ctx context.Context, tx pgx.Tx) (int, error) {
+func giveBadges(ctx context.Context, tx pgx.Tx) (n int, err error) {
+	for _, j := range allJourneys {
+		if n, err = giveBadgesFor(ctx, tx, j); err != nil || n > 0 {
+			break
+		}
+	}
+	return n, err
+}
+
+func giveBadgesFor(ctx context.Context, tx pgx.Tx, j journeys) (int, error) {
 	type trip struct {
 		id, company int64
 		at          time.Time
 		parts       []part
 	}
 	whole := len(places.GreatRoads())
-	rows, err := tx.Query(ctx, `SELECT t.id, k.company_id, t.arrives_at, `+drivenParts+` FROM trip t JOIN truck k ON k.id = t.truck_id
+	rows, err := tx.Query(ctx, `SELECT t.id, x.company_id, t.arrives_at, `+j.parts+` FROM `+j.from+`
 		WHERE t.state = 'done' AND t.great_roads < $1 ORDER BY t.id LIMIT $2`, whole, badgeTripsOnce)
 	if err != nil {
 		return 0, err
@@ -142,13 +151,13 @@ func giveBadges(ctx context.Context, tx pgx.Tx) (int, error) {
 			for _, s := range great[p.Road] {
 				if p.From <= s.from && p.To >= s.to {
 					// A trip with a lower number can be over later.
-					batch.Queue(`INSERT INTO great_road AS b (company_id, road, trip_id, at) VALUES ($1, $2, $3, $4) ON CONFLICT (company_id, road)
-						DO UPDATE SET trip_id = excluded.trip_id, at = excluded.at WHERE (excluded.at, excluded.trip_id) < (b.at, b.trip_id)`, t.company, s.road, t.id, t.at)
+					batch.Queue(`INSERT INTO great_road AS b (company_id, road, `+j.column+`, at) VALUES ($1, $2, $3, $4) ON CONFLICT (company_id, road)
+						DO UPDATE SET trip_id = excluded.trip_id, car_trip_id = excluded.car_trip_id, at = excluded.at WHERE (excluded.at, coalesce(excluded.trip_id, 0)) < (b.at, coalesce(b.trip_id, 0))`, t.company, s.road, t.id, t.at)
 				}
 			}
 		}
 	}
-	batch.Queue(`UPDATE trip SET great_roads = $2 WHERE id = ANY ($1)`, ids, whole)
+	batch.Queue(`UPDATE `+j.table+` SET great_roads = $2 WHERE id = ANY ($1)`, ids, whole)
 	return len(ids), tx.SendBatch(ctx, batch).Close()
 }
 
@@ -177,7 +186,8 @@ type GreatRoadBadge struct {
 	ID     string     `json:"id"`
 	At     int64      `json:"at"`
 	Truck  BadgeTruck `json:"truck"`
-	Driver *string    `json:"driver"` // null for a trip from before there were drivers
+	Driver *string    `json:"driver"`          // null for a trip from before there were drivers
+	ByCar  bool       `json:"byCar,omitempty"` // the small car of the owner, which is no vehicle with a number
 }
 
 type BadgeTruck struct {
@@ -187,14 +197,15 @@ type BadgeTruck struct {
 
 // GreatRoads returns those of a company, the newest first. Nobody else ever sees them.
 func (g *Game) GreatRoads(ctx context.Context, companyID int64) ([]GreatRoadBadge, error) {
-	rows, err := g.db.Query(ctx, `SELECT b.road, b.at, k.id, k.name, d.name FROM great_road b JOIN trip t ON t.id = b.trip_id JOIN truck k ON k.id = t.truck_id LEFT JOIN driver d ON d.id = t.driver_id
+	rows, err := g.db.Query(ctx, `SELECT b.road, b.at, coalesce(k.id, 0), coalesce(k.name, c.name), d.name, c.id IS NOT NULL FROM great_road b LEFT JOIN trip t ON t.id = b.trip_id LEFT JOIN truck k ON k.id = t.truck_id LEFT JOIN driver d ON d.id = t.driver_id
+			LEFT JOIN car_trip ct ON ct.id = b.car_trip_id LEFT JOIN owner_car c ON c.id = ct.car_id
 		WHERE b.company_id = $1 ORDER BY b.at DESC, b.road`, companyID)
 	if err != nil {
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (b GreatRoadBadge, err error) {
 		var at time.Time
-		err = row.Scan(&b.ID, &at, &b.Truck.ID, &b.Truck.Name, &b.Driver)
+		err = row.Scan(&b.ID, &at, &b.Truck.ID, &b.Truck.Name, &b.Driver, &b.ByCar)
 		b.At = at.UnixMilli()
 		return b, err
 	})

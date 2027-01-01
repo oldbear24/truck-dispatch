@@ -8,8 +8,8 @@ import { widthOf } from './widths';
 // Cars and trucks that drive on the real roads of the map. They are only there to give it life: the sample knows no real trips.
 
 interface Road { gates: { id: string; from: number; to: number }[]; points: Float32Array; decks: Float32Array | null; along: Float32Array; long: number; isOneWay: boolean; /** Others drive there, too. Small streets are only for the vehicles of the game. */ isBusy: boolean; side: number; kmh: number; x: number; z: number; cx: number; cz: number }
-/** A place on a road, in the lane of somebody who drives in a direction. */
-export interface OnRoad { x: number; z: number; deck: number; road: object }
+/** A place on a road, in the lane of somebody who drives in a direction, which is that of the road there. */
+export interface OnRoad { x: number; z: number; deck: number; road: object; dx: number; dz: number }
 interface Vehicle { road: Road; at: number; way: 1 | -1; speed: number; isTruck: boolean }
 
 const box = (w: number, h: number, d: number, x: number, y: number) => new BoxGeometry(w, h, d).toNonIndexed().translate(x, y + h / 2, 0);
@@ -121,7 +121,7 @@ export class Traffic {
       const way = straight < 0 ? -1 : 1;
       const [from, to] = decks ? [decks[i - 1]!, decks[i]!] : [NaN, NaN];
       best = far;
-      found = { road, x: px - uz * way * road.side, z: pz + ux * way * road.side, deck: Number.isNaN(from) ? to : Number.isNaN(to) ? from : from + (to - from) * (t / long) };
+      found = { road, dx: ux * way, dz: uz * way, x: px - uz * way * road.side, z: pz + ux * way * road.side, deck: Number.isNaN(from) ? to : Number.isNaN(to) ? from : from + (to - from) * (t / long) };
     }
     return found;
   }
