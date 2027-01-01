@@ -71,6 +71,10 @@ export interface Land {
   sit: (seat: Seat | null) => void;
   /** Whether one sees it already. Before that, the land around it is still on its way. */
   readonly isSitting: boolean;
+  /** How much of the land around the seat is there, from 0 to 1. */
+  readonly ready: number;
+  /** Plans the land around some places before somebody looks at it. */
+  prepare: (at: readonly LngLat[]) => void;
   trains: (list: readonly TrainOnLand[]) => void;
   yards: (list: readonly YardOnLand[]) => void;
   /** The middle of a yard. The game knows only a point on the road near by, and the land has found free ground beside it. */
@@ -102,7 +106,15 @@ export const yardsPlaced = (map: MapLibre): void => waiting.get(map)?.forEach((t
 
 const lands = new WeakMap<MapLibre, Land>();
 export const landOf = (map: MapLibre): Land | undefined => lands.get(map);
-export const setLand = (map: MapLibre, land: Land | null): void => { if (land) lands.set(map, land); else lands.delete(map); };
+/** The land of the map in the game, as long as there is one. */
+let open: Land | null = null;
+export const setLand = (map: MapLibre, land: Land | null): void => { if (land) lands.set(map, land); else lands.delete(map); open = land; };
+/** Somebody may ride along soon. So the land there is planned already, or at least the file for the 3D map is loaded. */
+export function prepareLand(at: readonly LngLat[]): void {
+  if (!wantsLand()) return;
+  if (open) open.prepare(at);
+  else void import('../map3d/attach').catch(() => {});
+}
 
 const key = 'map-3d';
 /** Whether the land is there when one comes near. At first, only where a graphics card draws it, and never on a phone. */

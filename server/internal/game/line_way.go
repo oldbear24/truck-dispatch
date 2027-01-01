@@ -26,6 +26,10 @@ type tripStay struct {
 	Part   float64   `json:"part"`   // of the way of this trip that is behind it then, from 0 to 1
 	Ms     int64     `json:"ms"`     // real time
 	Price  sim.Money `json:"price"`
+
+	By     *StayBy `json:"by,omitempty"`     // for whom it waits
+	Before int     `json:"before,omitempty"` // how many are in front of it
+	Ups    []int64 `json:"ups,omitempty"`    // so many ms after its beginning, one of them has gone
 }
 
 // stands is how long a trip stops on its way as planned.
@@ -99,6 +103,10 @@ type StayView struct {
 	Meters int64     `json:"meters"`
 	Lasts  int64     `json:"lasts"`
 	Price  sim.Money `json:"price"`
+
+	StartsAt int64   `json:"startsAt"`
+	By       *StayBy `json:"by"`     // for whom it waits, the same id as in the movements. Null for works, snow, ice and the bridge.
+	Before   int     `json:"before"` // how many are in front of it in the queue
 }
 
 type WayPlan struct {
@@ -171,59 +179,53 @@ func (g *Game) planStays(ctx context.Context, q querier, p *CarrierPlan, m sim.W
 		return 0, err
 	}
 	for _, x := range p.stays {
-		p.Way.Stays = append(p.Way.Stays, StayView{x.Kind, x.Where, x.Meters, x.Ms, x.Price})
 		p.Cost, sum = p.Cost+x.Price, sum+ms(x.Ms)
+	}
+	run := g.runs(carrierTrip{atAnchor: p.atAnchor}, tripLeg{At: p.departs.UnixMilli(), Ms: (g.clock.Real(moves) + sum).Milliseconds(), Stays: p.stays})
+	stood := time.Duration(0)
+	for _, x := range p.stays {
+		starts := run.when(time.Duration(float64(run.moves())*x.Part) + stood)
+		stood += ms(x.Ms)
+		p.Way.Stays = append(p.Way.Stays, StayView{x.Kind, x.Where, x.Meters, x.Ms, x.Price, starts.UnixMilli(), x.By, x.Before})
 	}
 	return sum, nil
 }
 
-// staysOn is the same without changing the plan.
+// staysOn is the same without changing the plan, but it keeps the places that the trip needs and whether there is one
+// for it. They are for the last duration that somebody has asked for.
 func (g *Game) staysOn(ctx context.Context, q querier, p *CarrierPlan, m sim.WayMode, moves time.Duration, cargo []string) (stays []tripStay, err error) {
 	k, l := p.line.kind, p.line
 	sky, err := g.outlook(ctx, q, l, p.from, p.departs)
 	if err != nil {
 		return nil, err
 	}
-	luck, hour := g.dayLuck(l, p.from, p.departs.UnixMilli()/g.clock.Real(time.Hour).Milliseconds()), g.hourOf(p.departs)
-	isBack := p.from == l.stops[1]
-	part := func(meters int64) float64 {
-		x := float64(meters) / float64(l.way.Meters)
-		if isBack {
-			x = 1 - x
+	if p.taken == nil {
+		if p.taken, err = g.takenOn(ctx, q, l, 0); err != nil {
+			return nil, err
 		}
-		return max(0, min(x, 1))
 	}
-	var list []sim.Stay
+	taken := p.taken
+	if !k.Way.HasOthers {
+		taken = func(sim.Slot) *sim.Who { return nil }
+	}
+	run := g.runOf(l, p.from, p.to, p.departs, moves, p.unload, p.atAnchor)
+	run.Stands = p.stand
+	var fixed fixedStops
 	switch {
 	case k.Air != nil:
-		at := sim.WaySpot{Name: g.stopName(l, p.from)}
-		if isBack {
+		at := sim.WaySpot{Name: p.from}
+		if run.IsBack {
 			at.Meters = l.way.Meters
 		}
-		list = k.Way.AirStays(luck, hour, sky.Kind, sky.degrees, at)
+		fixed.ice = k.Way.AirStays(sky.Kind, sky.degrees, at)
 	case k.Water != nil:
-		hourAt := func(s sim.WaySpot) int {
-			return g.hourOf(g.afterMoving(p.atAnchor, p.departs, g.clock.Real(time.Duration(float64(moves)*part(s.Meters)))))
-		}
-		list = k.Way.RiverStays(luck, hourAt, p.startCm, slices.Contains(cargo, "containers"))
+		fixed.bridge = sim.NeedsWater(p.startCm, slices.Contains(cargo, "containers"))
 	default:
-		list = k.Way.RailStays(luck, hour, m, g.worksOn(l, g.clock.Day(p.departs)), sky.Kind)
+		fixed.rail = k.Way.RailStays(g.worksOn(l, g.clock.Day(p.departs)), sky.Kind)
 	}
-	if isBack && k.Air == nil {
-		slices.Reverse(list)
-	}
-	for _, s := range list {
-		takes := s.Takes
-		if k.Water != nil && g.isLineTest {
-			takes /= quickTestBoats
-		}
-		x := tripStay{Kind: s.Kind, Where: s.Spot.Name, Meters: s.Spot.Meters, Ms: g.clock.Real(takes).Milliseconds(), Price: s.Price}
-		if k.Air == nil {
-			x.Part = part(s.Spot.Meters)
-		}
-		stays = append(stays, x)
-	}
-	return stays, nil
+	found := g.findPlace(l, run, m, fixed, taken)
+	p.slots, p.isFull = found.Slots, !found.IsOk
+	return l.staysOf(g, run, found), nil
 }
 
 // stopName is the name of a stop for people.

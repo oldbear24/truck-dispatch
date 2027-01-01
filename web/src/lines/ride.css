@@ -2,7 +2,10 @@
 .carrier-ride { position: absolute; inset: 0; z-index: 8; touch-action: none; user-select: none; cursor: grab; }
 .carrier-ride:active { cursor: grabbing; }
 .carrier-ride:focus-visible { outline: 3px solid var(--headlight); outline-offset: -3px; }
-.carrier-ride-wait { position: absolute; top: 42%; left: 50%; translate: -50%; margin: 0; padding: 0.5rem 1rem; color: var(--headlight); background: var(--asphalt); border-radius: 0.5rem; }
+/* Over the land until all of it is there */
+.carrier-ride-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.75rem; color: var(--headlight); background: var(--asphalt); cursor: default; }
+.carrier-ride-wait p { margin: 0; font-size: 1.125rem; }
+.carrier-ride-wait progress { width: 14rem; height: 0.5rem; accent-color: var(--amber); }
 .carrier-ride-bar {
   position: absolute; left: 50%; bottom: 1rem; translate: -50%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; max-width: calc(100% - 1.5rem); padding: 0.5rem 0.625rem 0.5rem 1rem;
   color: var(--headlight); background: color-mix(in srgb, var(--asphalt) 92%, transparent); border: 1px solid var(--haze); border-radius: 0.75rem; cursor: default;

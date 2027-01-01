@@ -28,11 +28,15 @@ interface Props {
 const clamp = (v: number, [low, high]: readonly [number, number]) => Math.max(low, Math.min(high, v));
 /** The map stays near it, because its land comes from there. In milliseconds. */
 const follows = 1500;
+/** And at most so long one waits for the last piece of land. */
+const mostPatience = 7000;
 
 /** Goes along beside an own train, plane or boat, in the land of the 3D map. One turns around it with the mouse or a finger, and zooms with the wheel. */
 export function CarrierRide({ map, line, carrier, quick, now, tick, onClose }: Props) {
   const [seat, setSeat] = useState<Seat>(() => firstSeat(carrier.id, line.kind, carrier.model));
-  const [isThere, setIsThere] = useState(false);
+  /** How much of the land is there. At 1 it stays so, because what is still missing later comes by itself. */
+  const [ready, setReady] = useState(0);
+  const isThere = ready >= 1;
   const box = useRef<HTMLDivElement>(null);
   const isInside = seat.place === 'inside';
 
@@ -48,11 +52,21 @@ export function CarrierRide({ map, line, carrier, quick, now, tick, onClose }: P
   useEffect(() => {
     const go = () => map.jumpTo({ center: place().at, zoom: 16.5 });
     go();
-    const timer = window.setInterval(() => { go(); setIsThere(landOf(map)?.isSitting ?? false); }, follows);
+    const timer = window.setInterval(go, follows);
+    const began = performance.now();
+    // On a slow device nobody waits for ever for the last piece.
+    const look = window.setInterval(() => {
+      const land = landOf(map);
+      const now = land?.ready ?? 0;
+      const isLate = performance.now() - began > mostPatience && (land?.isSitting ?? false);
+      setReady((old) => (old >= 1 || isLate ? 1 : now));
+      if (now >= 1 || isLate) window.clearInterval(look);
+    }, 120);
     map.getContainer().classList.add('is-ridden');
     box.current?.focus({ preventScroll: true });
     return () => {
       window.clearInterval(timer);
+      window.clearInterval(look);
       map.getContainer().classList.remove('is-ridden');
       landOf(map)?.sit(null);
     };
@@ -122,7 +136,7 @@ export function CarrierRide({ map, line, carrier, quick, now, tick, onClose }: P
     <div ref={box} className="carrier-ride" role="group" tabIndex={0} aria-label={`Ride along with ${name}. The arrow keys turn the view, plus and minus zoom, Home begins again, and Escape leaves.`} onKeyDown={onKey}
       onPointerDown={(e) => { if ((e.target as Element).closest('button')) return; if (hasSound) wake(); held.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); e.currentTarget.setPointerCapture(e.pointerId); }}
       onPointerMove={onMove} onPointerUp={drop} onPointerCancel={drop} onDoubleClick={() => setSeat((s) => ({ ...s, turn: 0, tilt: 0, zoom: 1 }))}>
-      {!isThere && <p className="carrier-ride-wait" role="status">The land is on its way…</p>}
+      {!isThere && <div className="carrier-ride-wait" role="status"><p>Preparing the ride</p><progress value={ready} aria-hidden="true" /></div>}
       <div className="carrier-ride-bar">
         <div>
           <b>{name}</b>

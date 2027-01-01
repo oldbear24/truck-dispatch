@@ -90,6 +90,7 @@ type CarrierView struct {
 
 	BusyUntil *int64    `json:"busyUntil"` // it is being repaired
 	Last      *LastTrip `json:"last"`      // null before the first one has ended
+	Stand     *string   `json:"stand"`     // the taxiway from where a plane stands, null for all others and without a free stand
 }
 
 // TankNow is what is in a tank, in the unit of the line.
@@ -138,8 +139,9 @@ type HoldView struct {
 
 // PartStay is a stop that was known before, such as another train that passes.
 type PartStay struct {
-	Kind  string `json:"kind"`
-	Where string `json:"where"`
+	Kind  string  `json:"kind"`
+	Where string  `json:"where"`
+	By    *StayBy `json:"by"` // for whom it waits. Null for nobody, and for a trip from before.
 }
 
 // LinePart says where a carrier is at which time. While it stands, both places are the same.
@@ -152,6 +154,10 @@ type LinePart struct {
 	Off *OffLine `json:"off"` // it is not on the line, but goes straight between two points. Null for most.
 
 	Stay *PartStay `json:"stay"` // why it stands. Null while it moves, in an emergency and at the goal.
+
+	Phase  string      `json:"phase"`            // what it does. Empty for a trip from before.
+	Before *int        `json:"before,omitempty"` // in the queue for the runway: how many are in front of it
+	Ground *PartGround `json:"ground,omitempty"` // beside the line, on the way with that name
 }
 
 type OffLine struct {
@@ -299,6 +305,12 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 	if err != nil {
 		return nil, err
 	}
+	var stands map[int64]int
+	if l.kind.Air != nil {
+		if stands, err = standsOf(ctx, q, companyID, l.id); err != nil {
+			return nil, err
+		}
+	}
 	list := []CarrierView{}
 	for _, c := range stored {
 		l := l
@@ -306,6 +318,11 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 		v := CarrierView{ID: c.ID, Number: c.Number, Model: c.Model, Stop: c.Stop, Name: c.Name, IsOwnSign: c.IsOwnSign, Home: c.Home, Look: carrierLook(l.kind.Look, c.Look)}
 		if c.Sign != nil {
 			v.Sign = *c.Sign
+		}
+		if n := stands[c.ID]; n > 0 && c.Stop != nil {
+			if way, ok := l.ground("out", *c.Stop, n); ok {
+				v.Stand = &way.ID
+			}
 		}
 		if c.Busy != nil && c.Busy.After(g.now()) {
 			v.BusyUntil = milli(c.Busy)
@@ -362,13 +379,19 @@ func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrier
 	}
 	if t.asked != nil {
 		e := l.kind.Emergency
-		_, meters, _ := l.place(t, t.struck())
+		_, meters := l.struckAt(t)
 		v.Emergency = &EmergencyView{Kind: e.Kind, At: t.asked.UnixMilli(), DecideUntil: t.until.UnixMilli(), Meters: meters, Safe: l.safe(t).ID, Chosen: t.choice, GoesOnAt: milli(t.goesOn)}
 		if t.part != nil {
 			v.Emergency.Part = *t.part
 		}
+		var taken sim.Taken // as long as there is something to choose, it counts with the others
+		if t.legs != nil && t.asks() {
+			if taken, err = g.takenOn(ctx, q, l, t.id); err != nil {
+				return nil, err
+			}
+		}
 		for _, c := range l.choices(t) {
-			v.Emergency.Choices = append(v.Emergency.Choices, ChoiceView{c.ID, c.Price, g.clock.Real(c.Takes).Milliseconds(), l.end(t, c.Ends), g.arrivesWith(l, t, c)})
+			v.Emergency.Choices = append(v.Emergency.Choices, ChoiceView{c.ID, c.Price, g.clock.Real(c.Takes).Milliseconds(), l.end(t, c.Ends), g.arrivesWith(l, t, c, taken)})
 		}
 	}
 	if t.holds() {
@@ -378,13 +401,21 @@ func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrier
 }
 
 // arrivesWith is when the loads of a trip are in a store, if the player makes a choice now.
-func (g *Game) arrivesWith(l line, t carrierTrip, c sim.LineChoice) int64 {
+func (g *Game) arrivesWith(l line, t carrierTrip, c sim.LineChoice, taken sim.Taken) int64 {
 	at := g.now()
 	if t.choice != nil { // it is the past, so all choices count from the moment of that one
 		made, _ := l.kind.Emergency.Choice(*t.choice)
 		at = t.goesOn.Add(-g.clock.Real(made.Takes))
 	}
 	t.choice, t.goesOn = &c.ID, new(at.Add(g.clock.Real(c.Takes)).Truncate(time.Millisecond))
+	if t.legs != nil { // the one that was cut, and then as it would go on
+		i := slices.IndexFunc(t.legs, func(x tripLeg) bool { return x.Cut != nil && x.Cut.At == t.asked.UnixMilli() })
+		if i < 0 {
+			return t.arrives.UnixMilli()
+		}
+		x, _ := g.legAfterChoice(l, t, t.legs[i], c, *t.goesOn, taken)
+		t.legs, t.hold = append(slices.Clone(t.legs[:i+1]), x), nil
+	}
 	return g.timeTable(l, t).arrives.UnixMilli()
 }
 
