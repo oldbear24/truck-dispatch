@@ -10,6 +10,9 @@ import type { BerthKind, SpotKind } from '../map3d/footprints';
 import type { Dress } from '../yard/models/yard';
 import type { Outside } from '../yard/outside';
 import type { YardSize } from '../yard/plan';
+import type { Company } from '../yard/models/decor';
+import type { LandPlaces } from '../yard/models/lineLand';
+import type { LandKind } from '../yard/models/works';
 import type { PlotView } from '../yard/plots';
 import type { Parked } from '../yard/vehicle';
 import type { Stay } from './spotOf';
@@ -60,6 +63,17 @@ export interface YardOnLand {
   /** The own vehicles that are at home there. */
   vehicles: readonly number[];
 }
+/** The own siding, hangar or berth of a company at its real place. */
+export interface LandOnMap {
+  id: string;
+  kind: LandKind;
+  size: YardSize;
+  /** From its stop along the track, the river or the taxiway. */
+  along: readonly LngLat[];
+  /** It is made again when this changes. */
+  key: string;
+  make: () => { places: LandPlaces; company: Company };
+}
 /** A place to load or a stop that gets a model of its own. */
 export interface SpotOnLand { id: string; kind: SpotKind | BerthKind; at: LngLat; /** The line from here on, for a terminal or a quay. */ along?: readonly LngLat[]; /** The place to which it belongs. */ near?: LngLat }
 /** The hour of the game, the season and the weather at a place. */
@@ -80,6 +94,8 @@ export interface Land {
   prepare: (at: readonly LngLat[]) => void;
   trains: (list: readonly TrainOnLand[]) => void;
   yards: (list: readonly YardOnLand[]) => void;
+  /** The same for the own land at the lines. */
+  lands: (list: readonly LandOnMap[]) => void;
   /** The middle of a yard. The game knows only a point on the road near by, and the land has found free ground beside it. */
   yardAt: (id: number) => LngLat | null;
   /** The same for a place to load. */

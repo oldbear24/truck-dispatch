@@ -33,6 +33,11 @@ export const loadGround = (): Promise<void> => (asked ??= import('./places.json'
 }));
 /** Until they are there, everything stays on its line. */
 export const placeOf = (id: string): Place | undefined => places.get(id);
+/** The way from the first stand of an airport to its runway, which all planes there use. */
+export function wayOutOf(stop: string): Way | null {
+  const first = [...places.values()].find((p) => p.kind === 'out' && p.stop === stop && p.points);
+  return first ? wayOf(first.points!, first.meters) : null;
+}
 
 const [lonMeters, latMeters] = [111_320, 110_574];
 /** Beside a point, as seen in a direction: metres to the right, and metres ahead. */

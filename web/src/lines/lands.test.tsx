@@ -12,6 +12,7 @@ import { spotText } from './LandView';
 import { CraneNote } from './CraneNote';
 import type { Land, LandPlace } from './landApi';
 import { LandCard } from './LandCard';
+import { everyLand, landsOnMap } from './landMap';
 import { freeStops, NewLineLand } from './LandPart';
 import { InWorks, Saved } from './LandPlot';
 import { craneText, grownOf, landBuilding, landFacts, landGround, landSlots, officeText, ownLands, spotName, worksAt } from './landWords';
@@ -137,5 +138,24 @@ describe('the picture of a land', () => {
     const empty = { kind: null, level: 0 as const, site: null };
     const views = sitesOf({ crane: { kind: 'crane', level: 1, site: null }, works: empty, plots: [{ kind: 'tank', level: 0, site: { level: 1, step: 1 } }, empty] });
     expect(views.map((v) => v.kind)).toEqual([null, null, 'fuel', null]);
+  });
+});
+
+describe('the land on the 3D map', () => {
+  const company = { name: 'Ours', main: '#112233', second: '#445566' };
+  const way = { points: [[14, 50], [14.2, 50.1]], meters: 18_000 } as unknown as Partial<Line>;
+  const other = { id: 9, stop: 'b', companyId: 5, name: 'Others', colours: ['#000000', '#ffffff'] as [string, string], size: 'small' as const, places: [{ place: 'crane', kind: 'crane', level: 2 as const, site: null }] };
+  const ours = line({ ...way, lands: [land({ places: [place('crane'), place('works'), place('1', 'store', { level: 0, site: { level: 1, startedAt: 0, endsAt: 900, back: [] } })] })] });
+
+  it('has the own land as it is now, and that of others from the server', () => {
+    const at = (now: number) => everyLand([ours], [other, { ...other, id: 3, stop: 'a' }], company, now);
+    expect(at(0).map((l) => [l.id, l.name])).toEqual([[3, 'Ours'], [9, 'Others']]);
+    expect([at(0), at(700)].map((all) => all[0]!.places[2]!.site!.step)).toEqual([1, 3]);
+  });
+  it('is made again only when it looks different, and is left out at a stop without a line', () => {
+    const on = (now: number) => landsOnMap([ours], everyLand([ours], [other, { ...other, id: 10, stop: 'nowhere' }], company, now));
+    expect(on(0).map((l) => [l.id, l.kind, l.size])).toEqual([['3', 'train', 'small'], ['9', 'train', 'small']]);
+    expect([on(0)[0]!.key === on(100)[0]!.key, on(0)[0]!.key === on(700)[0]!.key]).toEqual([true, false]);
+    expect(on(0)[1]!.make()).toMatchObject({ company: { name: 'Others' }, places: { crane: { kind: 'crane', level: 2 }, works: { kind: null }, plots: [{ kind: null }, { kind: null }, { kind: null }] } });
   });
 });

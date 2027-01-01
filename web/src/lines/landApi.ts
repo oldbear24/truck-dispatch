@@ -1,7 +1,7 @@
 import { type Back, type LevelTerms, type Plot, request } from '../api';
 import type { Owned, YardLook } from '../yard/decor/catalogue';
 import type { YardSize } from '../yard/plan';
-import type { BuildingLevel } from '../yard/plots';
+import type { BuildingLevel, SiteStep } from '../yard/plots';
 import type { Line } from './api';
 
 // Own land beside a terminal, an airport or a port. It has the forms of a yard, so the pages of a yard can show it. See 10.7 in the contract.
@@ -59,3 +59,16 @@ export const stopOn = (land: number, place: string, key: string) => request<{ am
 export const tearDownOn = (land: number, place: string, key: string) => request<{ amount: number }>(`/api/line-lands/${land}/tear-down`, { place, key });
 export const dressLand = (land: number, look: YardLook, price: number, key: string) => request<unknown>(`/api/line-lands/${land}/look`, { look, price, key });
 export const orderEnergy = (land: number, amount: number, price: number, key: string) => request<unknown>(`/api/line-lands/${land}/tank`, { amount, price, key });
+
+/** The land of any company, as the map shows it. Everybody sees what stands there, as with a yard. */
+export interface PublicLand {
+  id: number;
+  stop: string;
+  companyId: number;
+  /** Of the company. */
+  name: string;
+  colours: [string, string];
+  size: YardSize;
+  places: { place: string; kind: string | null; level: 0 | BuildingLevel; site: { level: BuildingLevel; step: SiteStep } | null }[];
+}
+export const getLandMap = () => request<PublicLand[]>('/api/line-lands/map');

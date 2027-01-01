@@ -1,4 +1,4 @@
-import { type Place, plotSize, type YardPlan, type YardSize } from './plan';
+import { landSizes, type Place, plotSize, type YardPlan, type YardSize } from './plan';
 import type { BuildingLevel, PlotView, SiteStep } from './plots';
 
 // The land of a line as plain numbers, so that the page can find its places without three.js. X goes along its front, where the track, the plane or
@@ -19,7 +19,8 @@ export const standIn: Record<LandKind, { x: number; z: number; turn: number }> =
 export interface LandPlan { wide: number; deep: number; /** The middle of each of the two fixed places, along the front. */ works: number; crane: number; plots: readonly Place[]; /** The middle of the lane from the gate, which is at the right end. */ lane: number }
 /** The free strip between the fence and what stands on the land. */
 export const edge = 0.7;
-const planOf = (wide: number, deep: number, count: number, more: readonly Place[] = []): LandPlan => {
+const planOf = (size: YardSize, count: number, more: readonly Place[] = []): LandPlan => {
+  const { wide, deep } = landSizes[size];
   const works = -wide / 2 + 3 + worksSize.wide / 2;
   const back = -deep + edge + plotSize.depth / 2;
   // They begin at the right end, near the gate, as the plots of a yard. A crane for a building needs room beside it.
@@ -28,10 +29,10 @@ const planOf = (wide: number, deep: number, count: number, more: readonly Place[
 };
 
 export const landPlans: Record<YardSize, LandPlan> = {
-  small: planOf(86, 45.5, 3),
-  medium: planOf(131, 45.5, 6),
+  small: planOf('small', 3),
+  medium: planOf('medium', 6),
   // Two plots look at the open ground from the right end.
-  large: planOf(159, 73, 8, [{ x: 72.8, z: -20, turn: -90 }, { x: 72.8, z: -35, turn: -90 }]),
+  large: planOf('large', 8, [{ x: 72.8, z: -20, turn: -90 }, { x: 72.8, z: -35, turn: -90 }]),
 };
 /** Where the track runs: through the workshop and under the crane. */
 export const track = -7.2;

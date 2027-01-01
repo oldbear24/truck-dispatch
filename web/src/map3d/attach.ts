@@ -1,5 +1,5 @@
 import type { Map as MapLibre } from 'maplibre-gl';
-import type { Air, Land, OnLand, SpotOnLand, TrainOnLand, YardOnLand } from '../map/land';
+import type { Air, Land, OnLand, SpotOnLand, TrainOnLand, LandOnMap, YardOnLand } from '../map/land';
 import type { LngLat } from '../map/style';
 import type { Season } from '../yard/outside';
 import { begins, Map3d, pitchAt, whole } from './Map3d';
@@ -10,9 +10,9 @@ import { Names } from './names';
 /** As near as one can come, with the land and without it. */
 const [nearest, usual] = [20.5, 16];
 
-export function attach(map: MapLibre, known: ReadonlySet<string>, season: Season | undefined, yards: readonly YardOnLand[], spots: Promise<readonly SpotOnLand[]>): Land {
+export function attach(map: MapLibre, known: ReadonlySet<string>, season: Season | undefined, yards: readonly YardOnLand[], spots: Promise<readonly SpotOnLand[]>, lands: readonly LandOnMap[] = []): Land {
   const { lng, lat } = map.getCenter();
-  const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lng, lat], season, yards, spots);
+  const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lng, lat], season, yards, spots, lands);
   land.quick = 4;
 
   // The nearer one is, the more the map tilts, and one can tilt it by hand, too.
@@ -55,6 +55,7 @@ export function attach(map: MapLibre, known: ReadonlySet<string>, season: Season
     show: (vehicles: readonly OnLand[]) => land.show(vehicles),
     trains: (list: readonly TrainOnLand[]) => { land.ownTrains = list; },
     yards: (list: readonly YardOnLand[]) => land.setYards(list),
+    lands: (list: readonly LandOnMap[]) => land.setLands(list),
     yardAt: (id: number) => land.yardAt(id),
     spotAt: (id: string) => land.spotAt(id),
     standAt: (id: number) => land.standAt(id),

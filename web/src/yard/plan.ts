@@ -13,6 +13,9 @@ export const kinds = ['truck', 'van', 'trailer'] as const satisfies readonly Kin
 export type YardSize = 'small' | 'medium' | 'large';
 export const yardSizes = ['small', 'medium', 'large'] as const satisfies readonly YardSize[];
 
+/** The own land at a terminal, an airport or a quay has the same three sizes, in metres: along its front, and from there to its back. */
+export const landSizes: Record<YardSize, { wide: number; deep: number }> = { small: { wide: 86, deep: 45.5 }, medium: { wide: 131, deep: 45.5 }, large: { wide: 159, deep: 73 } };
+
 /** What is the same in every size: the corner with the gate, the first places and the dog. The gate is on the side towards the street, along Z. */
 export const yard = {
   right: 24,

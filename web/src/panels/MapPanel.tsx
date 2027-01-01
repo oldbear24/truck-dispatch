@@ -1,5 +1,7 @@
 import { CarrierRide } from '../lines/CarrierRide';
 import { LandSigns } from '../map/LandSigns';
+import type { Line } from '../lines/api';
+import { useLandsOnMap } from '../lines/landMap';
 import { LineSigns } from '../map/LineSigns';
 import { useLines } from '../lines/useLines';
 import { coloursOfCompany, yardsOnLand } from './landYards';
@@ -113,6 +115,7 @@ const callCardHeight = 460;
 /** The mouse can run over a long list. Only where it stays, the road is loaded and the map moves. */
 const settlesIn = { road: 150, camera: 400 };
 
+const noLines: readonly Line[] = [];
 /** The map with all trucks. It is kept while other panels are open, so that it opens at once and where it was, but it does nothing until then. */
 export const MapPanel = memo(function MapPanel({ isShown, address, cities, greatRoads, trucks, fleet, companyId, homeCity, yards, yardMap, service, balance, market, notes, almanac, troubles, closed, radio, cb, crew, season, gameTimeAt, isPhone, speed, now, tick }: Props) {
   const lines = useLines();
@@ -261,6 +264,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const built = yardsOnLand(yards, everyYard, fleet, trailers, companyId, now());
   const looks = built.map((y) => `${y.id} ${y.at.join()} ${y.key}`).join('\n');
   const onLand = useMemo(() => built, [looks]);
+  const landsThere = useLandsOnMap(lines?.lines ?? noLines, company, isShown, now());
   const waiting = fleet.flatMap((t) => (t.trip ? [] : t.cityId ?? [])).sort().join();
   const own = useMemo(() => new Set([homeCity, ...waiting.split(',')]), [homeCity, waiting]);
   const dry = useMemo(() => new Set(cities.filter((c) => disasterIn(almanac, c.id)).map((c) => c.id)), [cities, almanac]);
@@ -270,7 +274,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
     <section ref={panel} className={isShown ? 'panel map-panel' : 'panel map-panel is-resting'} aria-label="Map" data-panel="map" tabIndex={-1}
       style={{ '--free-left': `${free.left}px`, '--free-bottom': `${(size?.height ?? 0) - free.bottom}px` } as CSSProperties}>
       {size && (
-        <MapView ref={setCamera} cities={cities} free={free} airAt={(place) => ({ hour: hourOf(gameTimeAt(now())), outside: { season, ...weatherAt(almanac, cities, place) } })} yards={onLand} needsLand={ownRide !== undefined} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
+        <MapView ref={setCamera} cities={cities} free={free} airAt={(place) => ({ hour: hourOf(gameTimeAt(now())), outside: { season, ...weatherAt(almanac, cities, place) } })} yards={onLand} lands={landsThere} needsLand={ownRide !== undefined} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
           tools={(<>
             <button type="button" className="tool map-switch" aria-label="My roads" aria-pressed={hasDriven}
               title={`My roads: ${hasDriven ? 'shown' : 'hidden'}`} onClick={() => showDriven(!hasDriven)}><Icon name="roads" /></button>

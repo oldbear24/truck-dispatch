@@ -4,7 +4,7 @@ import {
   MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Sphere, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
 } from 'three';
 import { LngLat, type LngLatLike, type Map as MapLibre, Point } from 'maplibre-gl';
-import { isSlow, type OnLand, type SpotOnLand, type TrainOnLand, type YardOnLand, yardsPlaced } from '../map/land';
+import { isSlow, type LandOnMap, type OnLand, type SpotOnLand, type TrainOnLand, type YardOnLand, yardsPlaced } from '../map/land';
 import type { Light } from '../yard/light';
 import { type Outdoors, under } from '../yard/models/materials';
 import { lightFor, natureOf, type Outside, type Season, weatherOf } from '../yard/outside';
@@ -25,6 +25,7 @@ import { Trains } from './trains';
 import { Berths } from './berths';
 import { freeSide, type Seat, viewFrom } from './seat';
 import { Spots } from './spots';
+import { Lands } from './lands';
 import { yardId, Yards } from './yards';
 import type { Answer, Spot, Order } from './worker';
 import { later, soon, stepsAhead } from './ahead';
@@ -93,6 +94,7 @@ export class Map3d {
   ownTrains: readonly TrainOnLand[] = [];
   private planes: Planes;
   private yards: Yards;
+  private lands: Lands;
   private showers: Showers;
   /** Rain and snow that fall now, how far the camera has moved between them, and where it was. */
   private falls = { rain: 0, snowfall: 0 };
@@ -124,13 +126,15 @@ export class Map3d {
   onPlaces: (places: { place: Place; at: [lon: number, lat: number] }[]) => void = () => {};
   onNumbers: (numbers: Numbers) => void = () => {};
 
-  constructor(private map: MapLibre, urls: { map: string; heights: string }, at: [lon: number, lat: number], season: Season = 'spring', yards: readonly YardOnLand[] = [], spots: Promise<readonly SpotOnLand[]> | readonly SpotOnLand[] = []) {
+  constructor(private map: MapLibre, urls: { map: string; heights: string }, at: [lon: number, lat: number], season: Season = 'spring', yards: readonly YardOnLand[] = [], spots: Promise<readonly SpotOnLand[]> | readonly SpotOnLand[] = [], lands: readonly LandOnMap[] = []) {
     const concrete = new MeshLambertMaterial({ color: '#9b9a92' });
     this.yards = new Yards(season, concrete);
     this.spots = new Spots(season, concrete);
     this.berths = new Berths(season, concrete);
     this.showers = new Showers(matchMedia('(pointer: coarse)').matches);
     this.yards.list = yards;
+    this.lands = new Lands(season, concrete);
+    this.lands.list = lands;
     this.shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, natureOf(season).isBare) };
     const [x, y] = tileOf(at);
     const size = tileMetres(at[1], tileZoom);
@@ -149,6 +153,7 @@ export class Map3d {
     }
     // What never changes comes first, so that a new yard moves nothing else.
     const own = [...yards].sort((a, b) => a.id - b.id).map(({ id, at, size: s }): Spot => ({ id: yardId(id), kind: `yard-${s}`, at }));
+    for (const { id, kind, size: s, along } of [...lands].sort((a, b) => (a.id < b.id ? -1 : 1))) own.push({ id, kind: `${kind}-land-${s}`, at: along[0]!, along });
     const send = (list: readonly SpotOnLand[]) => { for (const worker of this.workers) worker.postMessage({ do: 'spots', spots: [...list, ...own] } satisfies Order); };
     Promise.resolve(spots).then(send, () => send([]));
     this.sun.castShadow = true;
@@ -166,7 +171,7 @@ export class Map3d {
     this.lines = new OwnTrains(this.skins.vehicles);
     this.planes = new Planes(this.skins.vehicles, this.isSmall ? 1 : 3, this.isSmall ? 1 : 2);
     this.moving.add(this.trains.group, this.lines.group, ...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
-    this.scene.add(this.showers.group, this.yards.group, this.spots.group, this.berths.group, this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
+    this.scene.add(this.showers.group, this.yards.group, this.lands.group, this.spots.group, this.berths.group, this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
     this.scene.fog = new Fog('#ffffff', 1, 2);
     this.shine(12, { season });
     this.loop = this.loop.bind(this);
@@ -246,6 +251,9 @@ export class Map3d {
   /** Only what stands in them. A yard at another place needs new land. */
   setYards(list: readonly YardOnLand[]): void {
     this.yards.list = list;
+  }
+  setLands(list: readonly LandOnMap[]): void {
+    this.lands.list = list;
     this.isShadowOld = true;
   }
 
@@ -260,6 +268,8 @@ export class Map3d {
     if (this.fleet.show(this.share ? this.vehicles : [], { toLand: this.toLand, laneAt: (x, z, dx, dz, last) => this.traffic.laneAt(x, z, dx, dz, last), heightAt: this.heightAt, poseOf: (id, share, road) => this.spots.poseOf(id, share, road), base, camera: camera.position, lamps: lamps.value, seconds })) this.isShadowOld = true;
     this.yards.group.visible = this.land.visible;
     this.yards.step(camera.position, base, lamps.value);
+    this.lands.group.visible = this.land.visible;
+    if (this.lands.step(camera.position, base)) this.isShadowOld = true;
     this.spots.group.visible = this.land.visible;
     if (this.spots.step(camera.position, base)) this.isShadowOld = true;
     this.berths.group.visible = this.land.visible;
@@ -743,6 +753,7 @@ export class Map3d {
       this.trains.add((answer.x - frame.left) * frame.size, (answer.y - frame.top) * frame.size, `${answer.x} ${answer.y}`, answer.tracks, answer.gates);
 const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) * frame.size, z: y.z + (answer.y - frame.top) * frame.size }));
       this.yards.add(sites);
+      this.lands.add(sites);
       this.spots.add(sites);
       this.berths.add(sites);
       if (sites.length) yardsPlaced(this.map);
@@ -878,6 +889,7 @@ const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) 
     this.fleet.dispose();
     this.lines.dispose();
     this.yards.dispose();
+    this.lands.dispose();
     this.spots.dispose();
     this.showers.dispose();
     this.routes.dispose();
