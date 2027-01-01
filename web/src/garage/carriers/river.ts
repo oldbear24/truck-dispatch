@@ -1,18 +1,20 @@
 import type { Kit, Point, Vec } from '../models/kit';
 import { bright, chrome, dark, iron, plastic, steel, white } from '../models/looks';
 import type { CarrierLook } from './look';
-import { carrierParts, heldOn } from './look';
+import { addContainer } from './container';
+import { carrierParts, heldOn, inkAt, onDeck } from './look';
 import { darkWindow } from './window';
 
 // A river barge of 80 m with its bridge and its home at the back. It looks along X, and the water is at 0.
 
 const parts = carrierParts.boat;
-const [half, deck, keel] = [4.75, 1.7, -1.1];
+export const [half, deck] = [4.75, 1.7];
+const keel = -1.1;
 /** The edge of the deck from the stern over the side to the bow, seen from above. */
 const edge: Point[] = [[-40, 2.2], [-39.2, 3.6], [-36.5, 4.5], [-33, half], [30, half], [34, 4.35], [37, 3.3], [39, 1.9], [40.2, 0.25]];
 /** The same at the water, which is narrower at both ends. */
 const below: Point[] = [[-38.2, 1.9], [-37.6, 3.1], [-35.6, 4.2], [-32.6, half], [29, half], [32.4, 4.0], [34.8, 2.7], [36.3, 1.4], [37.2, 0.1]];
-const sheer = (x: number) => deck + (x > 28 ? ((x - 28) / 12) ** 2 * 1.15 : x < -34 ? ((-34 - x) / 6) ** 2 * 0.35 : 0);
+export const sheer = (x: number) => deck + (x > 28 ? ((x - 28) / 12) ** 2 * 1.15 : x < -34 ? ((-34 - x) / 6) ** 2 * 0.35 : 0);
 
 export function addBarge(b: Kit, look: CarrierLook): void {
   b.anchor(parts.engine, [-35.9, deck + 3.3, 1.7]).anchor(parts.gearbox, [-34, 0.9, half]).anchor(parts.screw, [-36.6, 0.1, 1.6]).anchor(parts.rudder, [-38.4, 0.3, 1.3]).anchor(parts.pumps, [30.6, sheer(30.6) + 0.5, 2.9]).anchor(parts.hull, [10, 0.9, half]);
@@ -48,13 +50,12 @@ function addHull(b: Kit, look: CarrierLook): void {
       // How deep it lies in the water
       for (let i = 0; i < 6; i++) b.box([0.2, 0.05, 0.02], [27.5, 0.35 + i * 0.18, half + 0.015], '#f2f4f5', plastic);
     });
-    b.picture({ kind: 'text', text: look.name, style: 'bare', colours: ['#00000000', '#ffffff'] }, [3.4, 0.72], [33.1, 1.35, 4.42], [0.985, 0.04, -0.17], [0, 1, 0]);
-    b.picture({ kind: 'text', text: look.company, style: 'bare', colours: ['#00000000', '#ffffff'] }, [9, 0.9], [4, 0.86, half + 0.02], [1, 0, 0], [0, 1, 0]);
-    b.picture({ kind: 'text', text: look.registration, style: 'bare', colours: ['#00000000', '#ffffff'] }, [2.3, 0.36], [-31.6, 0.95, half + 0.02], [1, 0, 0], [0, 1, 0]);
+    b.picture({ kind: 'text', text: look.company, style: 'bare', colours: ['#00000000', inkAt(look, -5, 0.84, 11, 0.8)] }, [12.6, 1.2], [-5, 0.84, half + 0.02], [1, 0, 0], [0, 1, 0]);
+    b.picture({ kind: 'text', text: look.registration, style: 'bare', colours: ['#00000000', inkAt(look, -31.6, 0.95, 3, 0.4)] }, [3.2, 0.5], [-31.6, 0.95, half + 0.02], [1, 0, 0], [0, 1, 0]);
   });
   // The stern with its name and the home port
   b.faces([[[-40, sheer(-40), -2.2], [-38.2, 0.25, -1.9], [-38.2, 0.25, 1.9], [-40, sheer(-40), 2.2]]], ...b.paint());
-  b.picture({ kind: 'text', text: look.home ? `${look.name}  ${look.home}` : look.name, style: 'bare', colours: ['#00000000', '#ffffff'] }, [3.3, 0.5], [-39.45, 1.3, 0], [0, 0, 1], [-0.72, 0.69, 0]);
+  b.picture({ kind: 'text', text: look.home ? `${look.name}  ${look.home}` : look.name, style: 'bare', colours: ['#00000000', inkAt(look, -39.45, 1.3, 1, 0.4)] }, [3.3, 0.5], [-39.45, 1.3, 0], [0, 0, 1], [-0.72, 0.69, 0]);
 }
 
 /** The long hold with its high edge. Containers and covers come on top of it. */
@@ -71,15 +72,15 @@ function addHold(b: Kit): void {
 function addLoads(b: Kit, loads: readonly string[]): void {
   loads.forEach((colour, i) => {
     const [x, y, z] = [21.6 - Math.floor((i % 12) / 3) * 13.9, deck + 0.12 + Math.floor(i / 12) * 2.62, ((i % 3) - 1) * 2.55];
-    b.block([13.4, 2.58, 2.46], [x, y, z], colour, { gloss: 0.35, rust: 0.7 }, 0.03);
-    b.fine(() => {
-      // Ribs along the side, the corners, and the doors at the back
-      for (let k = -9; k <= 9; k++) b.mirrored(() => b.box([0.16, 2.2, 0.03], [x + k * 0.68, y + 0.19, z + 1.235], colour, { gloss: 0.2 }));
-      for (const sx of [-6.68, 6.68]) for (const sz of [-1.2, 1.2]) b.box([0.14, 2.6, 0.12], [x + sx, y, z + sz], '#39424b', steel);
-      for (const s of [-0.5, 0.5]) b.rod(0.03, 2.2, [x - 6.74, y + 1.28, z + s], 'y', bright, chrome, 6);
-    });
+    addContainer(b, [x, y, z], colour);
   });
 }
+
+/** How much higher the bridge stands with so many containers on board: with a second layer, the windows have to be above it. */
+export const bridgeLift = (containers: number): number => (containers > onDeck / 2 ? 2.6 : 0);
+
+/** The height of the roof of the bridge. */
+export const bridgeTop = (look: CarrierLook): number => deck + 4.36 + bridgeLift(heldOn(look.loads ?? []).length);
 
 function addHouse(b: Kit, look: CarrierLook): void {
   const cream = '#f3efe4';
@@ -91,7 +92,17 @@ function addHouse(b: Kit, look: CarrierLook): void {
     b.fine(() => { b.box([0.75, 1.5, 0.03], [-30, deck + 0.1, 4.06], '#8a5a34', plastic); b.rod(0.05, 0.05, [-29.75, deck + 0.85, 4.1], 'z', bright, chrome, 8); });
   });
   // The bridge, with windows to all sides
-  const [x, y] = [-31.9, deck + 2.06];
+  // It is lifted when the containers in front of it would hide the river, as on real boats.
+  const lift = bridgeLift(heldOn(look.loads ?? []).length);
+  const [x, y] = [-31.9, deck + 2.06 + lift];
+  if (lift) {
+    b.mirrored(() => b.rod(0.2, lift + 0.1, [x - 0.9, y - lift / 2, 1.5], 'y', bright, chrome, 14));
+    b.block([1.6, lift, 1.7], [x + 0.6, y - lift, 0], '#59636c', steel, 0.05);
+    b.fine(() => {
+      for (const z of [-0.28, 0.28]) b.rod(0.03, lift + 0.5, [x - 2.25, y - lift / 2 + 0.2, z], 'y', bright, chrome, 6);
+      for (let step = 0.25; step < lift + 0.4; step += 0.3) b.rod(0.02, 0.56, [x - 2.25, y - lift + step, 0], 'z', bright, chrome, 6);
+    });
+  }
   b.block([4.2, 0.95, 5], [x, y, 0], cream, { gloss: 0.4 }, 0.08);
   b.block([4, 1.15, 4.8], [x, y + 0.95, 0], '#2a343c', { gloss: 0.5 }, 0.05);
   b.block([4.9, 0.2, 5.7], [x, y + 2.1, 0], look.main, { gloss: 0.6 }, 0.06);
@@ -110,7 +121,6 @@ function addHouse(b: Kit, look: CarrierLook): void {
     for (const z of [-1.1, 1.1]) { b.rod(0.17, 0.2, [x + 2.1, roof + 0.25, z], 'x', '#dfe5e8', chrome, 14); b.rod(0.14, 0.03, [x + 2.21, roof + 0.25, z], 'x', '#fff8e6', white, 14); b.box([0.06, 0.2, 0.06], [x + 2.05, roof, z], iron, steel); }
     // Life belts, a bench, flowers, a bicycle and a small car on the roof of the house
     b.mirrored(() => b.place([x - 0.2, y + 0.48, 2.54], {}, () => b.turned([[0.2, -0.05], [0.34, -0.06], [0.38, 0], [0.34, 0.06], [0.2, 0.05]], [0, 0, 0], '#e2552f', plastic, 18)));
-    for (const z of [-3.4, 3.4]) { b.block([1.6, 0.26, 0.4], [-35.2, deck + 2.06, z], '#8a5a34', plastic, 0.03); for (let i = 0; i < 6; i++) b.ball([0.24, 0.24, 0.24], [-35.85 + i * 0.26, deck + 2.4, z + (i % 2 ? 0.06 : -0.06)], ['#e04f6b', '#f2c23a', '#ffffff'][i % 3]!, { gloss: 0.1 }); }
   });
   b.part(parts.engine, () => {
     b.mirrored(() => b.rod(0.22, 1.5, [-35.9, deck + 2.7, 1.7], 'y', look.second, { gloss: 0.6 }, 14));
@@ -123,9 +133,8 @@ function addHouse(b: Kit, look: CarrierLook): void {
   b.ball([0.18, 0.18, 0.18], [x, roof + 2.5, 0], '#ffffff', { gloss: 1, glow: '#ffffff', glowPower: 0.9 });
   b.ball([0.24, 0.24, 0.16], [x + 1.2, y + 1.6, 2.62], '#27c36a', { gloss: 1, glow: '#2bff88', glowPower: 0.9 });
   b.ball([0.24, 0.24, 0.16], [x + 1.2, y + 1.6, -2.62], '#d8352a', { gloss: 1, glow: '#ff3a28', glowPower: 0.9 });
-  // The flag at the stern, in the colours of the company
+  // The pole for a flag at the stern
   b.pipe([[-39.6, sheer(-39.6), 0], [-40.4, sheer(-39.6) + 2.3, 0]], 0.03, bright, chrome, 6);
-  b.fine(() => { for (const [i, c] of [look.second, '#ffffff', look.main].entries()) b.place([-41.0, sheer(-39.6) + 1.1 + i * 0.3, 0], { y: 6 - i * 4 }, () => b.box([1.3, 0.3, 0.02], [0, 0, 0], c, { gloss: 0.05 })); });
 }
 
 function addBow(b: Kit, look: CarrierLook): void {

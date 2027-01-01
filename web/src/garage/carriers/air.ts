@@ -1,8 +1,6 @@
 import type { Kit, Point, Vec } from '../models/kit';
 import { bright, chrome, dark, iron, plastic, steel } from '../models/looks';
-import type { CarrierLook } from './look';
-import { carrierParts } from './look';
-import { darkWindow } from './window';
+import { type CarrierLook, carrierParts, inkAt, inkOn } from './look';
 
 // A small cargo plane with two propellers and its wings on top, so that vans can come close. It looks along X, stands on its wheels at 0, and is 20 m long.
 
@@ -19,8 +17,8 @@ const at = (x: number): [r: number, lift: number] => {
   return [ar + (br - ar) * t, al + (bl - al) * t];
 };
 /** A point on the hull. At 0 degrees it is on the right side, and at 90 on top. */
-const on = (x: number, angle: number, out = 0): Vec => { const [r, lift] = at(x); const a = (angle * Math.PI) / 180; return [x, middle + lift + Math.sin(a) * (r + out), Math.cos(a) * (r + out)]; };
-const wing = { y: middle + 1.3, root: 3.1, tip: 1.75, half: 13.2, front: 2.15 };
+export const on = (x: number, angle: number, out = 0): Vec => { const [r, lift] = at(x); const a = (angle * Math.PI) / 180; return [x, middle + lift + Math.sin(a) * (r + out), Math.cos(a) * (r + out)]; };
+export const wing = { y: middle + 1.3, root: 3.1, tip: 1.75, half: 13.2, front: 2.15 };
 
 export function addPlane(b: Kit, look: CarrierLook, isFlying: boolean): void {
   b.anchor(parts.right, [2.4, wing.y - 0.2, 4.8]).anchor(parts.left, [2.4, wing.y - 0.2, -4.8]).anchor(parts.propellers, [4.5, wing.y - 0.1, 4.2]).anchor(parts.tyres, [-0.3, 0.45, 2]).anchor(parts.flaps, [-0.6, wing.y + 0.2, 8]).anchor(parts.instruments, [7.7, middle + 0.9, 0.5]).anchor(parts.hull, [-3, middle + 0.3, 1.35]);
@@ -35,14 +33,12 @@ export function addPlane(b: Kit, look: CarrierLook, isFlying: boolean): void {
 function addHull(b: Kit, look: CarrierLook): void {
   const sides = b.isSmall ? 10 : 32;
   const ring = (k: number, s: number): Vec => on(hull[k]![0], (s / sides) * 360);
-  for (let k = 1; k < hull.length; k++) b.faces(Array.from({ length: sides }, (_, s) => [ring(k - 1, s + 1), ring(k, s + 1), ring(k, s), ring(k - 1, s)] as [Vec, Vec, Vec, Vec]), ...b.paint());
-  const pane = (x0: number, x1: number, low: number, high: number, slant = 0): [Vec, Vec, Vec, Vec] => [on(x0, low, 0.014), on(x1, low, 0.014), on(x1 - slant, high, 0.014), on(x0, high, 0.014)];
-  // The windows of the pilots: two in front and two on each side
+  for (let k = 1; k < hull.length; k++) b.faces(Array.from({ length: sides }, (_, s) => [ring(k - 1, s), ring(k, s), ring(k, s + 1), ring(k - 1, s + 1)] as [Vec, Vec, Vec, Vec]), ...b.paint());
+  // The windows of the pilots follow the hull: two in front and two on each side
   b.mirrored(() => {
-    darkWindow(b, pane(6.62, 7.28, 12, 43, 0.14));
-    darkWindow(b, pane(7.36, 7.98, 16, 46, 0.24));
-    const [low, high] = [[8.06, 30], [7.58, 62]] as const;
-    darkWindow(b, [on(low[0], low[1], 0.014), on(low[0] + 0.06, 86, 0.014), on(high[0], 86, 0.014), on(high[0], high[1] - 12, 0.014)]);
+    pane(b, [[6.62, 12], [7.26, 14], [7.14, 45], [6.68, 45]]);
+    pane(b, [[7.38, 15], [7.96, 20], [7.66, 48], [7.26, 46]]);
+    pane(b, [[8.05, 24], [8.14, 86], [7.5, 86], [7.76, 50]]);
     // Two small windows, and the door for the crew
     b.fine(() => {
       for (const x of [3.7, 2.6, 1.5]) b.rod(0.17, 0.02, [x, middle + 0.28, 1.315], 'z', '#14202a', { gloss: 1 }, 16);
@@ -66,10 +62,26 @@ function addHull(b: Kit, look: CarrierLook): void {
     b.pipe([[3.3, middle + 1.72, 0], [-9.2, middle + 4.2, 0]], 0.008, '#2b3238', plastic, 4);
   }));
   b.mirrored(() => {
-    b.picture({ kind: 'text', text: look.company, style: 'bare', colours: ['#00000000', '#2b3640'] }, [4.3, 0.62], [1.4, middle + 0.42, 1.29], [1, 0, 0], [0, 0.95, -0.31]);
-    b.picture({ kind: 'text', text: look.registration, style: 'bare', colours: ['#00000000', '#2b3640'] }, [2.1, 0.46], [-6.1, middle + 0.52, 1.045], [1, 0.1, 0], [-0.08, 0.97, -0.2]);
-    if (look.name) b.picture({ kind: 'text', text: look.name, style: 'bare', colours: ['#00000000', '#8a2c22'] }, [1.1, 0.24], [6.35, middle - 0.42, 1.235], [1, 0, 0], [0, 1, 0.12]);
+    b.picture({ kind: 'text', text: look.company, style: 'bare', colours: ['#00000000', inkAt(look, 1.4, middle + 0.42, 4.3, 0.5)] }, [4.3, 0.62], [1.4, middle + 0.42, 1.29], [1, 0, 0], [0, 0.95, -0.31]);
+    b.picture({ kind: 'text', text: look.registration, style: 'bare', colours: ['#00000000', inkAt(look, -6.1, middle + 0.52, 2.1, 0.4)] }, [2.1, 0.46], [-6.1, middle + 0.52, 1.045], [1, 0.1, 0], [-0.08, 0.97, -0.2]);
+    if (look.name && !look.extras?.includes('sign-nose')) b.picture({ kind: 'text', text: look.name, style: 'bare', colours: ['#00000000', inkAt(look, 6.35, middle - 0.42, 1.1, 0.2)] }, [1.1, 0.24], [6.35, middle - 0.42, 1.235], [1, 0, 0], [0, 1, 0.12]);
   });
+}
+
+/** A dark window on the round hull with a frame. Its corners are X and the angle around the hull: below behind, below in front, above in front and above behind. */
+function pane(b: Kit, corners: readonly [Point, Point, Point, Point]): void {
+  const [p, q, r, s] = corners;
+  const middleOf = [0, 1].map((i) => (p[i]! + q[i]! + r[i]! + s[i]!) / 4) as [number, number];
+  const layer = (size: number, out: number, colour: string, look: object) => {
+    const spot = (u: number, v: number): Vec => {
+      const [x, a] = [0, 1].map((i) => { const whole = (p[i]! * (1 - u) + q[i]! * u) * (1 - v) + (s[i]! * (1 - u) + r[i]! * u) * v; return middleOf[i]! + (whole - middleOf[i]!) * size; }) as [number, number];
+      return on(x, a, out);
+    };
+    const [wide, high] = b.isSmall ? [2, 2] : [5, 7];
+    b.faces(Array.from({ length: wide * high }, (_, i) => { const [u, v] = [i % wide, Math.floor(i / wide)]; return [spot(u / wide, v / high), spot((u + 1) / wide, v / high), spot((u + 1) / wide, (v + 1) / high), spot(u / wide, (v + 1) / high)] as [Vec, Vec, Vec, Vec]; }), colour, look);
+  };
+  layer(1, 0.012, '#1c2228', { gloss: 0.3 });
+  layer(0.86, 0.02, '#16222c', { gloss: 1, metal: 0.1 });
 }
 
 /** The section of a wing: round in front and sharp behind. */
@@ -133,7 +145,7 @@ function addTail(b: Kit, look: CarrierLook): void {
   b.ball([0.9, 0.34, 0.3], [-9.3, foot + 3.36, 0], look.second, { gloss: 0.7 });
   b.ball([0.14, 0.14, 0.14], [-10.5, middle + 0.95, 0], '#ffffff', { gloss: 1, glow: '#ffffff', glowPower: 0.8 });
   b.ball([0.16, 0.2, 0.16], [-9.5, foot + 3.62, 0], '#d8352a', { gloss: 1, glow: '#ff3a28', glowPower: 0.9 });
-  b.mirrored(() => b.picture({ kind: 'text', text: look.company.slice(0, 1).toUpperCase(), style: 'bare', colours: ['#00000000', '#ffffff'] }, [1.25, 1.25], [-9.35, foot + 1.7, 0.16], [1, 0, 0], [0, 1, 0]));
+  b.mirrored(() => b.picture({ kind: 'text', text: look.company.slice(0, 1).toUpperCase(), style: 'bare', colours: ['#00000000', inkOn(look.second)] }, [1.25, 1.25], [-9.35, foot + 1.7, 0.16], [1, 0, 0], [0, 1, 0]));
 }
 
 function addGear(b: Kit): void {

@@ -1,7 +1,7 @@
 import type { Aim } from '../view/camera';
 import type { CarePart } from '../catalogue/maintenance';
 import { VehicleView } from '../view/VehicleView';
-import { type CarrierLook, carrierParts } from './look';
+import { type CarrierLook, carrierParts, shownWagons } from './look';
 import { wornAs } from './worn';
 
 interface Props {
@@ -17,8 +17,9 @@ interface Props {
   isInPage?: boolean;
 }
 
-/** A boat is so long that one begins at its bridge, and sees the rest when one zooms out or goes along it. */
-const firsts: Partial<Record<CarrierLook['kind'], Aim>> = { boat: { around: 52, above: 15, zoom: 2.5, at: [0.2, 0.55, 0.5] } };
+/** A boat is so long that one begins at its bridge, and a train with wagons at its locomotive. One sees the rest when one zooms out. */
+const firstOf = ({ kind, loads }: CarrierLook): Aim | undefined =>
+  (kind === 'boat' ? { around: 52, above: 15, zoom: 2.5, at: [0.2, 0.55, 0.5] } : kind === 'train' && loads?.length ? { around: 46, above: 12, zoom: 1 + Math.min(shownWagons, loads.length) * 0.55, at: [1 - 9.5 / (19.5 + Math.min(shownWagons, loads.length) * 16.2), 0.45, 0.5] } : undefined);
 const words = { train: 'Locomotive', plane: 'Plane', boat: 'Boat' } as const;
 
 /**
@@ -30,10 +31,11 @@ const words = { train: 'Locomotive', plane: 'Plane', boat: 'Boat' } as const;
 export function CarrierView({ look, names, part = null, onSelectPart, ...rest }: Props) {
   const known: Readonly<Record<string, CarePart>> = carrierParts[look.kind];
   const parts = Object.entries(names ?? {}).flatMap(([id, name]) => (known[id] ? [{ part: known[id], name, percent: look.condition?.[id] ?? 100 }] : []));
+  const first = firstOf(look);
   const own = part === null ? undefined : known[part];
   const text = `${words[look.kind]}${look.name ? ` ${look.name}` : ''}, ${look.registration}, of ${look.company}`;
   return (
-    <VehicleView vehicle={wornAs(look)} carrier={{ look, parts, text }} part={own ? { of: 'vehicle', part: own } : null} {...(firsts[look.kind] && { first: firsts[look.kind]! })} {...rest}
+    <VehicleView vehicle={wornAs(look)} carrier={{ look, parts, text }} part={own ? { of: 'vehicle', part: own } : null} {...(first && { first })} {...rest}
       {...(onSelectPart && names && { onSelectPart: (chosen) => onSelectPart(chosen ? Object.keys(known).find((id) => known[id] === chosen.part) ?? null : null) })} />
   );
 }

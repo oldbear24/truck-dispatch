@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { careAt } from '../catalogue/maintenance';
 import { buildCarrier } from './build';
-import { type CarrierKind, carrierParts, heldOn, onDeck, plainLook } from './look';
+import { extrasOf } from './extras';
+import { type CarrierKind, carrierParts, heldOn, inkAt, inkOn, onDeck, plainLook } from './look';
 import { wornAs } from './worn';
 
 const kinds = Object.keys(plainLook) as CarrierKind[];
@@ -38,6 +39,19 @@ describe.each(kinds)('the model of a %s', (kind) => {
     expect(new Set(Object.values(carrierParts[kind])).size).toBe(Object.keys(carrierParts[kind]).length);
   });
 
+  it('turns its outside to the one who looks at it', () => {
+    // On a closed shape, the corners add up to its volume. Inside out it would be negative.
+    for (const kit of [full, small]) {
+      const { position: p, index } = kit.body;
+      let volume = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => p.slice(index[i + k]! * 3, index[i + k]! * 3 + 3)) as [number[], number[], number[]];
+        volume += (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) + a[1]! * (b[2]! * c[0]! - b[0]! * c[2]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6;
+      }
+      expect(volume).toBeGreaterThan({ train: 100, plane: 60, boat: 500 }[kind]);
+    }
+  });
+
   it('has nothing broken in its shape', () => {
     for (const { position, normal } of [full.body, small.body, full.glass]) for (const v of [...position, ...normal]) if (!Number.isFinite(v)) throw new Error('a corner is not a number');
   });
@@ -60,5 +74,41 @@ describe('a carrier', () => {
     expect(many).toHaveLength(onDeck);
     expect(many.filter((l) => l === 'salt')).toHaveLength(6);
     expect(corners(many)).toBe(corners([...many, ...many]));
+  });
+  it('lifts the bridge of a boat over its containers, but not over an empty hold', () => {
+    const top = (count: number) => buildCarrier({ ...plainLook.boat, loads: Array(count).fill('#ff0000') }).body.position.reduce((most, v, i) => (i % 3 === 1 ? Math.max(most, v) : most), -Infinity);
+    expect(top(12)).toBeCloseTo(top(0));
+    expect(top(13)).toBeGreaterThan(top(12) + 2);
+    expect(top(24)).toBeCloseTo(top(13));
+  });
+  it('shows every extra that one can buy, and nothing for an unknown one', () => {
+    const names = { train: ['lamps-long', 'horn-deep', 'sign-front', 'flags'], plane: ['nose-stripe', 'lights-bright', 'sign-nose', 'flag-tail'], boat: ['flag-stern', 'lamps-deck', 'horn-deep', 'sign-bow', 'flowers'] };
+    for (const kind of kinds) {
+      expect(extrasOf(kind).toSorted()).toEqual(names[kind].toSorted());
+      const plain = buildCarrier(plainLook[kind]);
+      const size = (kit: typeof plain) => kit.body.index.length + kit.pictures.index.length + kit.arts.length * 1000;
+      for (const extra of names[kind]) {
+        const kit = buildCarrier({ ...plainLook[kind], extras: [extra] });
+        expect(size(kit) !== size(plain) || JSON.stringify(kit.arts) !== JSON.stringify(plain.arts), extra).toBe(true);
+        expect(kit.coats[0]!.area, extra).toEqual(plain.coats[0]!.area);
+      }
+      expect(size(buildCarrier({ ...plainLook[kind], extras: ['unknown'] }))).toBe(size(plain));
+      expect(buildCarrier({ ...plainLook[kind], extras: names[kind] }).body.index.length / 3).toBeLessThan(30_000);
+    }
+  });
+  it('keeps the pattern of a boat in its place when it is loaded', () => {
+    expect(buildCarrier({ ...plainLook.boat, loads: Array(24).fill('#ff0000') }).coats[0]!.area).toEqual(buildCarrier(plainLook.boat).coats[0]!.area);
+  });
+  it('writes so that one can read it on every colour', () => {
+    expect([inkOn('#f4f6f7'), inkOn('#14181c'), inkOn('#ffd35a')]).toEqual(['#2b3640', '#ffffff', '#2b3640']);
+    // The wave of this locomotive is red below its name, and the name would be red, too.
+    const wave = { ...plainLook.train, main: '#f0f0ea', second: '#c9402f', scheme: 'wave' } as const;
+    expect(inkAt(wave, 0, 1.5, 6, 0.6, wave.second)).not.toBe(wave.second);
+    expect(inkAt(plainLook.train, 0, 1.5, 6, 0.6, plainLook.train.second)).toBe(plainLook.train.second);
+  });
+  it('has its first wagons behind a locomotive, and they touch it', () => {
+    const back = (loads: string[]) => buildCarrier({ ...plainLook.train, loads }).body.position.reduce((least, v, i) => (i % 3 === 0 ? Math.min(least, v) : least), Infinity);
+    expect(back(['#ff0000'])).toBeCloseTo(-9.75 - 16.2, 0);
+    expect(back(Array(20).fill('#ff0000'))).toBeCloseTo(-9.75 - 4 * 16.2, 0);
   });
 });
