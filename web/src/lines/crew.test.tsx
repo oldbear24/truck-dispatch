@@ -35,6 +35,8 @@ describe('the people of a carrier', () => {
     expect(seatText({ ...seat, member: null, price: 29_000 }, undefined)).toEqual({ isBad: false, text: 'A hired person, €290' });
     expect(seatText(seat, marta)).toEqual({ isBad: false, text: 'Marta, €140' });
     expect(seatText({ ...seat, why: 'tired', readyAt: now, price: 29_000 }, marta)).toEqual({ isBad: true, text: 'Marta is too tired until 12:00. A hired person goes instead, for €290' });
+    expect(seatText({ ...seat, member: null, why: 'coming', readyAt: now, price: 29_000 }, marta).text).toBe('Marta is not there before 12:00. A hired person goes instead, for €290');
+    expect(seatText({ ...seat, member: null, why: 'coming', price: 29_000 }, marta).text).toBe('Marta is not there yet. A hired person goes instead, for €290');
     expect([savesText({ saves: 27_500 }), savesText({ saves: 0 }), savesText({ saves: -500 })]).toEqual(['Your own people make this trip €275 cheaper.', undefined, 'Your own people make this trip €5 dearer.']);
   });
 
@@ -46,6 +48,8 @@ describe('the people of a carrier', () => {
 
   it('stand on the page of the carrier, and nothing does with an older server', () => {
     expect(renderToStaticMarkup(<CrewSeats line={line} carrier={carrier} now={now} />)).toMatch(/First half of the way.*A hired person.*Second half of the way.*Your people/s);
+    const pupil = { ...carrier, crew: [{ seat: 'pupil', role: 'engineDriver', member: 9 }] } as unknown as Carrier;
+    expect(renderToStaticMarkup(<CrewSeats line={line} carrier={pupil} now={now} />)).toMatch(/Learns beside the others(?!.*<select)/s);
     expect(renderToStaticMarkup(<CrewSeats line={line} carrier={{ ...carrier, crew: undefined }} now={now} />)).toBe('');
   });
 

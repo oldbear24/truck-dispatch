@@ -7,9 +7,9 @@ export const roleName: Record<Role, string> = { engineDriver: 'Engine driver', c
 export const lowRole = (role: Role): string => roleName[role].toLowerCase();
 export const withArticle = (role: Role): string => `${role === 'engineDriver' ? 'an' : 'a'} ${lowRole(role)}`;
 
-export const seatName: Record<Seat, string> = {
+export const seatName: Record<Seat | 'pupil', string> = {
   driver1: 'First half of the way', driver2: 'Second half of the way', captain: 'Captain', firstOfficer: 'First officer',
-  skipper: 'Skipper', deckhand: 'Deckhand', skipper2: 'Skipper of the second crew', deckhand2: 'Deckhand of the second crew',
+  skipper: 'Skipper', deckhand: 'Deckhand', skipper2: 'Skipper of the second crew', deckhand2: 'Deckhand of the second crew', pupil: 'Learns beside the others',
 };
 
 /** What somebody does now. */
@@ -31,7 +31,11 @@ export const fitting = ({ members }: Pick<Crew, 'members'>, role: Role): Member[
 /** One seat in a plan: who sits there and what that costs. `isBad` if the own person cannot go. */
 export function seatText({ member, why, readyAt, price }: CrewQuote['seats'][number], owner: Pick<Member, 'name'> | undefined): { text: string; isBad: boolean } {
   const own = owner?.name ?? 'Your own person';
-  if (why) return { isBad: true, text: `${own} ${why === 'tired' ? 'is too tired' : 'is not there yet'}${readyAt === null ? '' : ` until ${clock(readyAt)}`}. A hired person goes instead, for ${money(price)}` };
+  if (why) {
+    const when = readyAt === null ? '' : clock(readyAt);
+    const state = why === 'tired' ? `is too tired${when && ` until ${when}`}` : `is not there ${when ? `before ${when}` : 'yet'}`;
+    return { isBad: true, text: `${own} ${state}. A hired person goes instead, for ${money(price)}` };
+  }
   return { isBad: false, text: member === null ? `A hired person, ${money(price)}` : `${own}, ${money(price)}` };
 }
 

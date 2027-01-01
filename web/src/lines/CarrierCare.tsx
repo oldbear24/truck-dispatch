@@ -4,6 +4,7 @@ import { limit, leftText, stateName, stateOf } from '../care/words';
 import { StateMark, WearBar } from '../care/Wear';
 import { useCityName } from '../cities';
 import { said } from '../diary/words';
+import { sentence } from '../api';
 import { Failed } from '../Failed';
 import { clock, duration, money, past } from '../format';
 import { CarrierView } from '../garage';
@@ -173,7 +174,7 @@ function Work({ line, carrier, care, work, balance, onDone }: { line: Line; carr
   const { run, isBusy, failure } = useDecision(`line-work-${carrier.id}`);
   const names = [...work.items.map((i) => partOf(line.kind, i.part).low), ...(work.check ? ['a check'] : []), ...(work.wash ? ['washing'] : [])];
   const { quote, error, isBusy: isAsking } = useWorkQuote(carrier.id, names.length ? work : null, care);
-  if (!names.length) return <div className="actions"><p className="hint">{care.canNow ? `Choose a part, here or on the ${kindOf[line.kind].low}.` : care.why ?? 'Work is only possible while it stands at a stop.'}</p></div>;
+  if (!names.length) return <div className="actions"><p className="hint">{care.canNow ? `Choose a part, here or on the ${kindOf[line.kind].low}.` : sentence(care.why ?? 'Work is only possible while it stands at a stop')}</p></div>;
   const price = quote?.price ?? 0;
   const canDo = care.canNow && quote !== null && !isAsking && !error && missing(price, balance) === 0 && balance !== null;
   const send = async () => {
@@ -185,7 +186,7 @@ function Work({ line, carrier, care, work, balance, onDone }: { line: Line; carr
       <p><b>On the list:</b> {listText(names)}</p>
       <Failed failure={failure} />
       {error && <p className="notice" role="alert">{error}</p>}
-      {!care.canNow && <p className="notice">{care.why ?? 'Work is only possible while it stands at a stop.'}</p>}
+      {!care.canNow && <p className="notice">{sentence(care.why ?? 'Work is only possible while it stands at a stop')}</p>}
       {missing(price, balance) > 0 && <p className="notice">There is not enough money in the bank for that.</p>}
       {!quote && !error && <p className="hint" role="status">Asking the workshop…</p>}
       {quote && <div className="result">

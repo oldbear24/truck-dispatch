@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getPeople } from '../api';
+import { getPeople, sentence } from '../api';
 import { useCityName } from '../cities';
 import { Failed } from '../Failed';
 import { clock, exactMoney, money, past, plural } from '../format';
@@ -133,7 +133,7 @@ function Jobs({ line, jobs, balance }: { line: Line; jobs: Crew['adverts']; bala
           const canPlace = a.canPlace && lacks === 0 && balance !== null;
           return (
             <li key={a.role}>
-              <span><b>{roleName[a.role]} wanted</b>{!a.canPlace && a.why ? <small>{a.why}</small> : lacks > 0 ? <small>There is not enough money in the bank for that.</small> : <small>For your {kindOf[line.kind].low}s</small>}</span>
+              <span><b>{roleName[a.role]} wanted</b>{!a.canPlace && a.why ? <small>{sentence(a.why)}</small> : lacks > 0 ? <small>There is not enough money in the bank for that.</small> : <small>For your {kindOf[line.kind].low}s</small>}</span>
               <button type="button" className="plain" aria-disabled={!canPlace || isBusy} aria-label={`Place an advert for ${withArticle(a.role)} for ${money(a.price)}`} onClick={() => canPlace && place(a)}>Place an advert, {money(a.price)}</button>
             </li>
           );
@@ -147,7 +147,8 @@ function Jobs({ line, jobs, balance }: { line: Line; jobs: Crew['adverts']; bala
 function School({ line, crew, balance }: { line: Line; crew: Crew; balance: number | null }) {
   const lessons = crew.school.filter((s) => s.line === line.id);
   const { data } = useLoaded(async () => (lessons.length ? getPeople() : null), crew);
-  const drivers = data?.drivers.filter((d) => !d.isOwner) ?? [];
+  // The player and the first helper always stay with the trucks.
+  const drivers = data?.drivers.filter((d) => d.canLeave) ?? [];
   const [driver, setDriver] = useState<number | null>(null);
   const [on, setOn] = useState<Carrier['id'] | null>(null);
   const [isAsking, setAsking] = useState(false);
@@ -167,7 +168,7 @@ function School({ line, crew, balance }: { line: Line; crew: Crew; balance: numb
     <section aria-label="Learn a new job">
       <h3>Truck drivers can learn it</h3>
       <p className="hint">One of your truck drivers becomes {withArticle(lesson.role)} after {plural(lesson.trips, 'trip')} beside the others, for half of the wage. The truck needs somebody else then.</p>
-      {lesson.why ? <p className="notice">{lesson.why}</p> : drivers.length === 0 ? <p className="hint">You have no truck driver who could do that.</p> : (
+      {lesson.why ? <p className="notice">{sentence(lesson.why)}</p> : drivers.length === 0 ? <p className="hint">You have no truck driver who could do that.</p> : (
         <div className="seat-change">
           <select aria-label="Truck driver" value={driver ?? ''} onChange={(e) => setDriver(e.target.value === '' ? null : Number(e.target.value))}>
             <option value="">Choose a driver</option>

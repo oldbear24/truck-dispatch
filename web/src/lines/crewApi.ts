@@ -37,12 +37,12 @@ export interface Crew {
   school: { role: Role; line: Line['id']; price: number; trips: number; why: string | null; /** Truck drivers who have begun or finished this already, and so pay nothing. */ licensed?: number[] }[];
 }
 /** Who sits where. `member` is null for a hired person. */
-export interface SeatOf { seat: Seat; role: Role; member: number | null }
+export interface SeatOf { seat: Seat | 'pupil'; role: Role; member: number | null }
 /** The same on a trip, with the person as it was then. */
 export interface SeatOnTrip extends SeatOf { name: string | null; face: number | null; age: number | null }
 export interface CrewQuote {
   /** `why` says why the own person of this seat cannot go, and `readyAt` when that is over. */
-  seats: { seat: Seat; role: Role; member: number | null; why: 'tired' | 'coming' | null; readyAt: number | null; hoursMs: number; price: number; hiredPrice: number }[];
+  seats: { seat: Seat | 'pupil'; role: Role; member: number | null; why: 'tired' | 'coming' | null; readyAt: number | null; hoursMs: number; price: number; hiredPrice: number }[];
   /** Less than with hired people only. */
   saves: number;
   /** From this departure on, all own people can go. Null if they can now, or if there are none. */

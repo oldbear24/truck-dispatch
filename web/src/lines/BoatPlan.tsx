@@ -102,7 +102,7 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
 
       <WayPart line={line} quote={quote} onMode={setMode} />
 
-      <CrewPart quote={quote} night={{ atAnchor, other: (atAnchor ? sails : sleeps).quote, onChange: setAtAnchor }} />
+      <CrewPart quote={quote} seats={carrier.crew} night={{ atAnchor, other: (atAnchor ? sails : sleeps).quote, onChange: setAtAnchor }} />
 
       <EnergyPart line={line} energy={quote?.energy} effects={quote?.effects} fuel={fuel} onFuel={setFuel} />
 

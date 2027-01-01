@@ -36,13 +36,16 @@ function SeatLine({ line, carrier, seat, crew, now }: { line: Line; carrier: Car
   const { run, isBusy, failure } = useDecision(`seat-${carrier.id}-${seat.seat}`);
   const member = crew?.members.find((m) => m.id === seat.member);
   const who = isOnTrip(seat) && seat.name !== null ? { name: seat.name, face: seat.face ?? 0, age: seat.age ?? 40 } : member;
-  const people = crew ? fitting(crew, seat.role).filter((m) => m.id !== seat.member) : [];
+  // Nobody can be put there or taken away from there: the lessons are for one person.
+  const place = seat.seat;
+  const isPupil = place === 'pupil';
+  const people = crew && !isPupil ? fitting(crew, seat.role).filter((m) => m.id !== seat.member) : [];
   // That somebody works here says the seat already.
   const isWaiting = member && ((member.readyAt ?? 0) > now || (member.restedAt ?? 0) > now);
-  const canChange = carrier.trip === null && (people.length > 0 || seat.member !== null);
+  const canChange = !isPupil && carrier.trip === null && (people.length > 0 || seat.member !== null);
   const wanted = chosen === undefined ? seat.member : chosen;
   const change = async () => {
-    if (isBusy || await run([seat.seat, wanted], (key) => setSeat(carrier.id, seat.seat, wanted, key)) === undefined) return;
+    if (isBusy || place === 'pupil' || await run([place, wanted], (key) => setSeat(carrier.id, place, wanted, key)) === undefined) return;
     setChosen(undefined);
     void reloadLines();
     void reloadCrew();
