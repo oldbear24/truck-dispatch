@@ -12,6 +12,7 @@ import (
 
 	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
 	"github.com/oldbear24/truck-dispatch/server/internal/houses"
+	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 	"github.com/oldbear24/truck-dispatch/server/internal/sites"
 )
@@ -640,5 +641,28 @@ func TestBedAtHome(t *testing.T) {
 				t.Errorf("another driver is rested after %v, too", rest)
 			}
 		})
+	}
+}
+
+// The small car is at home only in the city itself, and not wherever that is the nearest one.
+func TestBedAndTheSmallCar(t *testing.T) {
+	w, _ := newCarWorld(t)
+	w.buysCar(1)
+	at := w.car().At
+	for _, tc := range []struct {
+		km      float64
+		level   int
+		isFresh bool
+	}{{0, 0, false}, {0, 3, true}, {8, 3, true}, {90, 3, false}} {
+		to := routing.LonLat{Lon: at.Lon, Lat: at.Lat - tc.km/111.2}
+		if city, err := w.carCity(to); err != nil || city != "prague" {
+			t.Fatalf("%.0f km away, the nearest city is %s, %v", tc.km, city, err)
+		}
+		w.furnish(catalogue.HomeLook{"bed": bestThing("bed", tc.level)})
+		w.exec(`UPDATE owner_car SET at = jsonb_build_object('lon', $1::float8, 'lat', $2::float8, 'name', 'x'), hours = $3, hours_at = $4`, to.Lon, to.Lat,
+			sim.DriverHours{SinceBreak: 2 * time.Hour, DrivenToday: 9 * time.Hour, OnShift: 12 * time.Hour}, w.clock.now().Add(-sim.BedRest[3]/4-time.Second))
+		if got := w.carHours(w.car()).DrivenToday == 0; got != tc.isFresh {
+			t.Errorf("%.0f km away with bed %d, the owner is rested: %v", tc.km, tc.level, got)
+		}
 	}
 }

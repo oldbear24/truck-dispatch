@@ -577,10 +577,8 @@ func (g *Game) QuoteCar(ctx context.Context, companyID int64, lon, lat float64) 
 // carHours are those of the owner after the car has stood for some time.
 func (g *Game) carHours(c *Car) sim.DriverHours {
 	rules := sim.EURules
-	if c.At != nil {
-		if city, err := g.carCity(c.At.position()); err == nil {
-			rules = c.home.helpIn(city).Rested(rules)
-		}
+	if c.At != nil && c.home != nil && g.isInCity(c.At.position(), c.home.City) {
+		rules = c.home.helpIn(c.home.City).Rested(rules)
 	}
 	return c.hours.AfterIdle(rules, g.clock.Game(c.hoursAt), g.clock.Game(g.now()))
 }
@@ -832,24 +830,24 @@ func (g *Game) carCities(ctx context.Context, q querier, companyID int64) ([]str
 		return nil, err
 	}
 	list := []string{}
-	for id, t := range g.atlas {
-		var spots []routing.LonLat
-		for _, p := range t.places {
-			if p.Kind != sim.Sight && p.Kind != sim.Town { // those can be far away
-				spots = append(spots, p.position())
-			}
-		}
-		for _, s := range sites.In(id) {
-			spots = append(spots, routing.LonLat{Lon: s.Lon, Lat: s.Lat})
-		}
-		if slices.ContainsFunc(been, func(at routing.LonLat) bool {
-			return slices.ContainsFunc(spots, func(p routing.LonLat) bool { return asTheCrowFlies(at, p) <= carInCity })
-		}) {
+	for id := range g.atlas {
+		if slices.ContainsFunc(been, func(at routing.LonLat) bool { return g.isInCity(at, id) }) {
 			list = append(list, id)
 		}
 	}
 	slices.Sort(list)
 	return list, nil
+}
+
+// isInCity reports whether somewhere is still in a city: not far from a place where trucks load, or from one for a yard.
+func (g *Game) isInCity(at routing.LonLat, city string) bool {
+	t := g.atlas[city]
+	if t == nil {
+		return false
+	}
+	near := func(p routing.LonLat) bool { return asTheCrowFlies(at, p) <= carInCity }
+	return slices.ContainsFunc(t.places, func(p Place) bool { return p.Kind != sim.Sight && p.Kind != sim.Town && near(p.position()) }) || // those can be far away
+		slices.ContainsFunc(sites.In(city), func(s sites.Site) bool { return near(routing.LonLat{Lon: s.Lon, Lat: s.Lat}) })
 }
 
 // CarSeen returns all of them, with when the owner of a company was there.
