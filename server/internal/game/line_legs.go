@@ -151,7 +151,7 @@ func (g *Game) goesOnFrom(l line, t carrierTrip, last tripLeg, at time.Time, mov
 	if last.Off != nil {
 		x.Off = &OffLine{last.Cut.Point, last.Off.To}
 	}
-	run := g.runOf(l, t.from, t.to, at, g.gameTime(moves), t.unload, t.atAnchor)
+	run := g.runOf(l, t.from, t.to, at, g.gameTime(moves), t.unload, t.atAnchor, t.cranes)
 	run.IsUnderway, run.Behind, run.IsFirst = true, run.Part(last.Cut.Meters), l.isFirst(why)
 	if last.Off != nil {
 		run.Behind = last.Cut.Part
@@ -209,7 +209,11 @@ func (g *Game) fliesTo(l line, t carrierTrip, last tripLeg, stop string, at time
 	takes := l.kind.Air.Flight(straight(last.Cut.Point, to)) - l.kind.Air.UpAndDown/2
 	x = tripLeg{At: at.UnixMilli(), From: last.Cut.Meters, To: last.Cut.Meters, Off: &OffLine{last.Cut.Point, to}, Ends: stop, Why: why, Stays: []tripStay{}}
 	if taken != nil && l.kind.Way.HasOthers {
-		run := g.runOf(l, t.from, stop, at, takes, t.unload, false)
+		cranes := t.cranes
+		if stop != t.to {
+			cranes[1] = 0 // the own one is not here
+		}
+		run := g.runOf(l, t.from, stop, at, takes, t.unloadsAt(stop), false, cranes)
 		run.IsUnderway, run.IsFirst = true, l.isFirst(why)
 		found := g.findPlace(l, run, sim.WayMode{}, fixedStops{}, taken)
 		for _, s := range found.Stays {
@@ -333,7 +337,7 @@ func (g *Game) legTable(l line, t carrierTrip) (x lineTime) {
 	last := legs[len(legs)-1]
 	r := g.runs(t, last)
 	lands := r.when(ms(last.Ms))
-	x.arrives = lands.Add(t.unload)
+	x.arrives = lands.Add(t.unloadsAt(last.Ends))
 	x.parts = append(x.parts, g.afterComing(l, last, lands, x.arrives)...)
 
 	// What a plane sees near its goal, and a boat at the shallow place.
@@ -555,7 +559,7 @@ func (g *Game) beforeLeaving(l line, t carrierTrip, leg tripLeg) (parts []LinePa
 		}
 		parts = append(parts, p)
 	}
-	begins := t.departs.Add(-g.clock.Real(l.kind.Closes)).Truncate(time.Millisecond)
+	begins := t.departs.Add(-g.clock.Real(sim.Sooner(l.kind.Closes, t.cranes[0]))).Truncate(time.Millisecond)
 	if l.kind.Air == nil {
 		var ground *PartGround
 		if p, ok := l.ground("track", t.from, leg.Starts); ok && leg.Starts > 0 {

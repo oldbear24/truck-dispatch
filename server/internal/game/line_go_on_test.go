@@ -22,7 +22,7 @@ func TestTakeSeveralOrders(t *testing.T) {
 		}
 	}
 	list := []int64{from[2].ID, from[0].ID, from[1].ID}
-	q, err := w.QuoteTake(ctx, list, true)
+	q, err := w.QuoteTake(ctx, w.ours, list, true)
 	w.ok(err)
 	price, last := sim.Money(0), int64(0)
 	for _, o := range from {
@@ -31,7 +31,7 @@ func TestTakeSeveralOrders(t *testing.T) {
 	if q.Price != price || q.ArrivesAt == nil || max(*q.ArrivesAt-last, last-*q.ArrivesAt) > 1 {
 		t.Fatalf("quote = %+v, want %d at %d", q, price, last)
 	}
-	if q, err := w.QuoteTake(ctx, list, false); err != nil || q.Price != 0 || q.ArrivesAt != nil {
+	if q, err := w.QuoteTake(ctx, w.ours, list, false); err != nil || q.Price != 0 || q.ArrivesAt != nil {
 		t.Errorf("a quote without trucks = %+v, %v", q, err)
 	}
 	for _, tc := range []struct {

@@ -103,6 +103,27 @@ const OwnLoadPercent = 3
 // Levels returns all levels of a building, beginning with 1.
 func (k LandKind) Levels() []LandLevel { return landBuildings[k] }
 
+// trainFilling is what a usual train needs for one trip, because it has no tank.
+const trainFilling = 10_000 // kWh
+
+// Filling is what goes into the usual carrier of a line, as the measure for an energy store.
+func (k LineKind) Filling() int {
+	if k.Machine.Energy.Tank == 0 {
+		return trainFilling
+	}
+	return k.Machine.Energy.Tank
+}
+
+// Sooner is how long loading or unloading takes with a crane of this level.
+func Sooner(usual time.Duration, crane int) time.Duration {
+	return usual * time.Duration(100-Crane.Level(crane).Quicker) / 100
+}
+
+// Later is the usual time again.
+func Later(sooner time.Duration, crane int) time.Duration {
+	return sooner * 100 / time.Duration(100-Crane.Level(crane).Quicker)
+}
+
 // Level returns one of them. Without a building, that is one that does nothing.
 func (k LandKind) Level(n int) LandLevel {
 	if n < 1 || n > len(landBuildings[k]) {
@@ -110,6 +131,9 @@ func (k LandKind) Level(n int) LandLevel {
 	}
 	return landBuildings[k][n-1]
 }
+
+// CooledFrom is the level of a shed from which on its customers have cooled goods, too.
+const CooledFrom = 2
 
 // shedLoads is the most in an order of the own shed. The smallest usual one of a boat has 10 loads, and with so
 // many, a shed would pay for itself in two weeks.

@@ -26,6 +26,8 @@ var (
 	ErrOnlySomeHere  = errors.New("there is no room for another one of these on this land")
 	ErrLargestLand   = errors.New("this land cannot get any larger")
 	ErrLandGrows     = errors.New("this land is growing already")
+	ErrWorksBusy     = errors.New("somebody stands in the works right now, so wait until the work is ready")
+	ErrCraneBusy     = errors.New("the crane is loading or unloading right now, so wait until it is ready")
 	errNoSuchPlace   = Invalid("this land has no such place for this building")
 	errWhatOnTheLand = Invalid("choose a building from the list")
 )
@@ -239,8 +241,24 @@ func (g *Game) GrowLand(ctx context.Context, companyID, landID int64, price sim.
 // LeaveLand gives it up, with everything on it. It returns what the company gets back.
 func (g *Game) LeaveLand(ctx context.Context, companyID, landID int64, key string) (sim.Money, error) {
 	back, err := g.onLand(ctx, companyID, landID, key, map[string]any{"do": "leave land"}, func(tx pgx.Tx, l *land) (int64, error) {
+		if isBusy, err := g.isCraneBusy(ctx, tx, l); err != nil {
+			return 0, err
+		} else if isBusy {
+			return 0, ErrCraneBusy
+		}
+		if inside, err := g.inWorks(ctx, tx, companyID, l.line, l.stop); err != nil {
+			return 0, err
+		} else if len(inside) > 0 {
+			return 0, ErrWorksBusy
+		}
 		sum := l.leaving(g.now())
 		if _, err := tx.Exec(ctx, `DELETE FROM line_building WHERE land_id = $1`, l.id); err != nil {
+			return 0, err
+		}
+		if err := emptyStore(ctx, tx, l.id); err != nil {
+			return 0, err
+		}
+		if err := endShedOrders(ctx, tx, l); err != nil {
 			return 0, err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE line_land SET left_at = $2, grows_since = NULL, grows_until = NULL WHERE id = $1`, l.id, g.now()); err != nil {
@@ -343,14 +361,41 @@ func (g *Game) StopOnLand(ctx context.Context, companyID, landID int64, place, k
 // TearDownOnLand takes a building away. It returns what the company gets back.
 func (g *Game) TearDownOnLand(ctx context.Context, companyID, landID int64, place, key string) (sim.Money, error) {
 	back, err := g.onLand(ctx, companyID, landID, key, map[string]any{"do": "tear down on land", "place": place}, func(tx pgx.Tx, l *land) (int64, error) {
-		b := l.on(place)
-		if b == nil {
+		at := l.on(place)
+		if at == nil {
 			return 0, ErrNoBuilding
-		} else if b.isSite() {
+		}
+		b := *at
+		if b.isSite() {
 			return 0, ErrStopFirst
+		}
+		if b.What == sim.Works {
+			if inside, err := g.inWorks(ctx, tx, companyID, l.line, l.stop); err != nil {
+				return 0, err
+			} else if len(inside) > 0 {
+				return 0, ErrWorksBusy
+			}
+		}
+		if b.What == sim.Crane {
+			if isBusy, err := g.isCraneBusy(ctx, tx, l); err != nil {
+				return 0, err
+			} else if isBusy {
+				return 0, ErrCraneBusy
+			}
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM line_building WHERE land_id = $1 AND place = $2`, l.id, place); err != nil {
 			return 0, err
+		}
+		l.buildings = slices.DeleteFunc(l.buildings, func(x landBuilding) bool { return x.Place == place })
+		if n, _ := l.shedOrders(); b.What == sim.GoodsShed && n == 0 {
+			if err := endShedOrders(ctx, tx, l); err != nil {
+				return 0, err
+			}
+		}
+		if b.What == sim.EnergyStore {
+			if err := emptyStore(ctx, tx, l.id); err != nil {
+				return 0, err
+			}
 		}
 		return int64(b.tearing()), g.getBack(ctx, tx, companyID, "building", about{land: &l.id, what: landLevelName(b.What, b.Level)}, b.tearing())
 	})
@@ -425,6 +470,11 @@ func (g *Game) finishOnLand(ctx context.Context, tx pgx.Tx, p lineLandPayload) (
 	if _, err := tx.Exec(ctx, `UPDATE line_building SET level = level + 1, paid = paid + site_paid, site_since = NULL, site_until = NULL, site_paid = NULL WHERE land_id = $1 AND place = $2`, l.id, p.Place); err != nil {
 		return 0, err
 	}
+	if b.What == sim.GoodsShed { // also a larger one has new customers at once
+		if err := nextShedOrders(ctx, tx, l.id, at); err != nil {
+			return 0, err
+		}
+	}
 	return companyID, g.openBooks(ctx, tx, companyID, at, *b.Since)
 }
 
@@ -439,7 +489,7 @@ type LandView struct {
 	Look       catalogue.YardLook `json:"look"`
 	Owned      map[string]int     `json:"owned"`
 	Places     []LandPlace        `json:"places"` // all of them
-	Tank       *struct{}          `json:"tank"`   // null without an energy store
+	Tank       *LandTank          `json:"tank"`   // null without an energy store
 	Books      BooksView          `json:"books"`
 	Back       []Back             `json:"back"` // for giving it up
 }
@@ -448,9 +498,10 @@ type LandPlace struct {
 	Place string           `json:"place"`
 	Kind  *sim.LandKind    `json:"kind"` // null if it is free
 	Level int              `json:"level"`
-	Site  *BuildingSite    `json:"site"` // what is built there now, or null
-	Back  []Back           `json:"back"` // for tearing it down. Null as long as nothing is finished.
-	Does  map[string]int64 `json:"does"` // as in the catalogue, for the level that works now. Null without one.
+	Site  *BuildingSite    `json:"site"`  // what is built there now, or null
+	Back  []Back           `json:"back"`  // for tearing it down. Null as long as nothing is finished.
+	Does  map[string]int64 `json:"does"`  // as in the catalogue, for the level that works now. Null without one.
+	Saved *Saved           `json:"saved"` // only for an office, as soon as somebody has hired a truck there
 }
 
 // landViews returns the land of a company on one line.
@@ -461,6 +512,10 @@ func (g *Game) landViews(ctx context.Context, q querier, companyID int64, lineID
 		return list, err
 	}
 	b, err := readBooks(ctx, q, companyID)
+	if err != nil {
+		return nil, err
+	}
+	of, err := g.line(lineID)
 	if err != nil {
 		return nil, err
 	}
@@ -481,19 +536,27 @@ func (g *Game) landViews(ctx context.Context, q querier, companyID int64, lineID
 					p.Site = &BuildingSite{x.Level + 1, x.Since.UnixMilli(), x.Until.UnixMilli(), backs(now, []building{x.building}, x.stopping)}
 				}
 				if x.Level > 0 {
-					p.Back, p.Does = []Back{{x.tearing(), nil}}, landDoes(x.What, x.Level, percent)
+					p.Back, p.Does = []Back{{x.tearing(), nil}}, landDoes(x.What, x.Level, percent, of.kind)
+					if x.What == sim.LineOffice {
+						if p.Saved, err = g.savedOn(ctx, q, l.id); err != nil {
+							return nil, err
+						}
+					}
 				}
 			}
 			v.Places = append(v.Places, p)
 		}
 		v.Back = backs(now, sites, l.leaving)
+		if v.Tank, err = g.tankView(ctx, q, companyID, of, l.stop); err != nil {
+			return nil, err
+		}
 		list = append(list, v)
 	}
 	return list, nil
 }
 
 // landDoes has only what a level does, so the names depend on the building.
-func landDoes(k sim.LandKind, level int, percent yardLevels) map[string]int64 {
+func landDoes(k sim.LandKind, level int, percent yardLevels, of sim.LineKind) map[string]int64 {
 	l := k.Level(level)
 	list := map[string]int64{"earns": int64(l.Earns) * percent.earnings / 100}
 	switch k {
@@ -501,12 +564,15 @@ func landDoes(k sim.LandKind, level int, percent yardLevels) map[string]int64 {
 		list["percentLess"] = int64(l.Quicker)
 	case sim.GoodsShed:
 		list["loads"], list["percentMore"] = int64(l.Orders), sim.OwnLoadPercent
+		if level >= sim.CooledFrom && slices.ContainsFunc(of.Orders.Goods, func(c sim.Cargo) bool { return c.Trailer == sim.Reefer }) {
+			list["isCooled"] = 1
+		}
 	case sim.Works:
 		list["partsPercentOff"], list["percentLess"], list["carriers"] = int64(l.PartsOff), int64(l.WorkQuicker), int64(l.Carriers)
 	case sim.LineOffice:
 		list["trucksPercentOff"] = int64(l.TrucksOff)
 	case sim.EnergyStore:
-		list["percentOff"] = l.PercentOff
+		list["percentOff"], list["size"] = l.PercentOff, int64(l.Fillings*of.Filling())
 	}
 	for name, n := range list {
 		if n == 0 {
@@ -539,9 +605,11 @@ type LandPriceTerms struct {
 
 // LandCatalogue returns what somebody can build at a stop. Nobody can say yet when it has paid for itself.
 func (g *Game) LandCatalogue(stop string) (LandCatalogue, error) {
-	if !slices.ContainsFunc(g.lines, func(l line) bool { return slices.Contains(l.stops[:], stop) }) {
+	i := slices.IndexFunc(g.lines, func(l line) bool { return slices.Contains(l.stops[:], stop) })
+	if i < 0 {
 		return LandCatalogue{}, fmt.Errorf("stop: %w", ErrNotFound)
 	}
+	of := g.lines[i].kind
 	percent := g.yardPrices()
 	c := LandCatalogue{Sizes: map[sim.YardSize]LandSizeTerms{}, Buildings: map[sim.LandKind][]LevelForSale{}, BillDays: sim.YardBillDays,
 		Stop: StopTerms{int(sim.StopFree.Minutes()), sim.StopLater}, Land: LandPriceTerms{percent.price(sim.LandPrice), sim.PercentBack}}
@@ -558,7 +626,7 @@ func (g *Game) LandCatalogue(stop string) (LandCatalogue, error) {
 	}
 	for _, kind := range sim.LandKinds {
 		for i, l := range kind.Levels() {
-			c.Buildings[kind] = append(c.Buildings[kind], LevelForSale{Price: percent.price(l.Price), Hours: l.Takes.Hours(), Costs: l.Costs * sim.Money(percent.costs) / 100, Does: landDoes(kind, i+1, percent)})
+			c.Buildings[kind] = append(c.Buildings[kind], LevelForSale{Price: percent.price(l.Price), Hours: l.Takes.Hours(), Costs: l.Costs * sim.Money(percent.costs) / 100, Does: landDoes(kind, i+1, percent, of)})
 		}
 	}
 	return c, nil

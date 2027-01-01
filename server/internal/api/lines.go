@@ -228,7 +228,7 @@ func (s *server) quoteTake(w http.ResponseWriter, r *http.Request, me account.Me
 		Hire   bool    `json:"hire"`
 	}
 	if read(w, r, &in) {
-		v, err := s.game.QuoteTake(r.Context(), in.Orders, in.Hire)
+		v, err := s.game.QuoteTake(r.Context(), me.Company.ID, in.Orders, in.Hire)
 		reply(w, r, v, err)
 	}
 }

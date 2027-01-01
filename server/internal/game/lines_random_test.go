@@ -213,7 +213,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 				if x := v.Offers[r.IntN(len(v.Offers))]; x.ID != o.ID {
 					list = append(list, x.ID)
 				}
-				q, err := g.QuoteTake(ctx, list, hires)
+				q, err := g.QuoteTake(ctx, company, list, hires)
 				if !note("take quote", err) {
 					return
 				}

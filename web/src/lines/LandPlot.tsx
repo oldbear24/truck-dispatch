@@ -20,7 +20,7 @@ export function LandPlot({ own: { line, stop, land }, place, balance, speed, now
   const unit = line.energy?.unit ?? 'l';
   return (
     <GroundPanel ground={ground} plot={{ ...place, plot: place.place }} title={place.kind ? stop.name : spotName(line.kind, place.place)} {...{ balance, speed, now, onPreview }}
-      station={place.level > 0 && (place.kind === 'works' ? !land.isAsleep && <InWorks line={line} stop={land.stop} now={now} /> : place.kind === 'office' && place.saved && <Saved saved={place.saved} speed={speed} van={line.vehicle ?? 'truck'} />)}
+      station={place.level > 0 && (place.kind === 'works' ? !land.isAsleep && <InWorks line={line} stop={land.stop} room={place.does?.carriers} now={now} /> : place.kind === 'office' && place.saved && <Saved saved={place.saved} speed={speed} van={line.vehicle ?? 'truck'} />)}
       tank={place.kind === 'tank' && tank && (
         <TankStation about={`energy-${land.id}`} tank={tank} now={now} text={(n) => energyAmount(n, unit)} perText={(cents) => `${exactMoney(cents)} for 100 ${unit}`} costs={(n) => (n * tank.offer.price) / 100}
           what={line.kind === 'train' ? 'current' : 'fuel'} order={async (amount, price, key) => { await orderEnergy(land.id, amount, price, key); await reloadLines(); return true; }} />
@@ -38,12 +38,13 @@ export const Saved = ({ saved: { amount, days }, speed, van }: { saved: NonNulla
 );
 
 /** Who stands in the own works now. */
-export function InWorks({ line, stop, now }: Pick<OwnLand, 'line'> & { stop: string; now: number }) {
+export function InWorks({ line, stop, room, now }: Pick<OwnLand, 'line'> & { stop: string; /** So many have room in it at once. */ room?: number; now: number }) {
   const inside = line.carriers.filter((c) => c.inWorks && c.stop === stop);
   return (
     <section className="station">
       <h3>In it now</h3>
       {inside.length === 0 && <p className="hint">Nobody. Work that you order here begins at once.</p>}
+      {room !== undefined && inside.length >= room && <p className="hint">It is full. Work on another one here costs the usual price until then.</p>}
       {inside.map((c) => <p key={c.id}><Link to={{ panel: 'trucks', line: line.id, carrier: c.id }} className="with-icon"><Icon name="wrench" />{nameOf(line.kind, c)}</Link>{c.busyUntil && c.busyUntil > now && <>, until {clock(c.busyUntil)}, for {duration(c.busyUntil - now)} more</>}</p>)}
     </section>
   );

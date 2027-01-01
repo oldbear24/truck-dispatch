@@ -27,6 +27,11 @@ const mostOrdersAtOnce = 20
 // hireLoads lets somebody else bring some loads on, from the moment that it gets, and returns what that
 // costs. Nobody has paid yet. The caller has locked the lines.
 func (g *Game) hireLoads(ctx context.Context, tx pgx.Tx, companyID int64, loads []lineLoad, now time.Time) (sum sim.Money, err error) {
+	own, err := g.officesOf(ctx, tx, companyID)
+	if err != nil {
+		return 0, err
+	}
+	saved := map[int64]sim.Money{}
 	orders := map[int64]lineOrder{}
 	for _, l := range loads {
 		o, ok := orders[l.OrderID]
@@ -46,8 +51,9 @@ func (g *Game) hireLoads(ctx context.Context, tx pgx.Tx, companyID int64, loads 
 		if on == firstLeg {
 			state = "hired"
 		}
-		fee, takes, _ := g.hire(o, on)
+		fee, takes, _, saves := g.hireFor(own, o, on)
 		sum += fee
+		saved[own.at(o, on).land] += saves
 		at := now.Add(takes).Truncate(time.Millisecond)
 		if _, err := tx.Exec(ctx, `UPDATE line_load SET state = $2, arrives_at = $3, stop = NULL, waits_for = NULL WHERE id = $1`, l.ID, state, at); err != nil {
 			return 0, err
@@ -55,6 +61,9 @@ func (g *Game) hireLoads(ctx context.Context, tx pgx.Tx, companyID int64, loads 
 		if err := schedule(ctx, tx, at, lineTruck, lineTruckPayload{l.ID, at.UnixMilli()}); err != nil {
 			return 0, err
 		}
+	}
+	if err := noteSavings(ctx, tx, saved, now); err != nil {
+		return 0, err
 	}
 	return sum, keepFromTrucks(ctx, tx, companyID, loads)
 }
@@ -89,22 +98,26 @@ type TakeQuote struct {
 }
 
 // QuoteTake says what it costs to take some orders, if hired trucks leave at the same moment.
-func (g *Game) QuoteTake(ctx context.Context, ids []int64, hires bool) (v TakeQuote, err error) {
+func (g *Game) QuoteTake(ctx context.Context, companyID int64, ids []int64, hires bool) (v TakeQuote, err error) {
 	if !g.HasLines() {
 		return v, ErrNotFound
 	}
 	if ids, err = checkOrders(ids); err != nil || !hires {
 		return v, err
 	}
-	rows, err := g.db.Query(ctx, `SELECT line, loads, first_meters, first_ms FROM line_order WHERE id = ANY ($1) AND state = 'open' AND expires_at > $2`, ids, g.now())
+	own, err := g.officesOf(ctx, g.db, companyID)
+	if err != nil {
+		return v, err
+	}
+	rows, err := g.db.Query(ctx, `SELECT line, from_stop, loads, first_meters, first_ms FROM line_order WHERE id = ANY ($1) AND state = 'open' AND expires_at > $2 AND (own_for IS NULL OR own_for = $3)`, ids, g.now(), companyID)
 	if err != nil {
 		return v, err
 	}
 	var o lineOrder
 	n := 0
 	var last time.Time
-	if _, err := pgx.ForEachRow(rows, []any{&o.Line, &o.Loads, &o.FirstMeters, &o.FirstMs}, func() error {
-		price, takes, _ := g.hire(o, firstLeg)
+	if _, err := pgx.ForEachRow(rows, []any{&o.Line, &o.FromStop, &o.Loads, &o.FirstMeters, &o.FirstMs}, func() error {
+		price, takes, _, _ := g.hireFor(own, o, firstLeg)
 		v.Price += price * sim.Money(o.Loads)
 		if at := g.now().Add(takes); at.After(last) {
 			last = at
@@ -179,6 +192,10 @@ func (g *Game) bringOn(ctx context.Context, tx pgx.Tx, companyID int64, loads []
 	if err != nil {
 		return err
 	}
+	own, err := g.officesOf(ctx, tx, companyID)
+	if err != nil {
+		return err
+	}
 	var goes []lineLoad
 	var waits []int64
 	for _, id := range orders {
@@ -188,7 +205,7 @@ func (g *Game) bringOn(ctx context.Context, tx pgx.Tx, companyID int64, loads []
 		}
 		var costs sim.Money
 		for _, l := range byOrder[id] {
-			fee, _, _ := g.hire(o, l.leg())
+			fee, _, _, _ := g.hireFor(own, o, l.leg())
 			costs += fee
 		}
 		if costs <= cash {

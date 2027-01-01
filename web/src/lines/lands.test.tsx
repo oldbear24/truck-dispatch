@@ -69,6 +69,8 @@ describe('the land of a line', () => {
   it('shows who is in the works, and what the office has saved', () => {
     const inside = (c: object) => renderToStaticMarkup(<InWorks line={line({ carriers: [{ id: 1, number: 1, stop: 'a', name: 'Ingrida', ...c }] as Line['carriers'] })} stop="a" now={0} />);
     expect(inside({ inWorks: true, busyUntil: 600_000 })).toMatch(/Ingrida.*for 10 min more/s);
+    const full = (room: number) => renderToStaticMarkup(<InWorks line={line({ carriers: [{ id: 1, number: 1, stop: 'a', inWorks: true }] as Line['carriers'] })} stop="a" room={room} now={0} />).includes('It is full.');
+    expect([full(1), full(2)]).toEqual([true, false]);
     expect([inside({}), inside({ inWorks: true, stop: 'b' })].map((h) => h.includes('Nobody.'))).toEqual([true, true]);
     expect(renderToStaticMarkup(<Saved saved={{ amount: 41_200, days: 28 }} speed={4} van="truck" />)).toMatch(/€412<\/b> in the last 28 game days.*So much less have hired trucks cost you here/s);
     expect(renderToStaticMarkup(<Saved saved={{ amount: 0, days: 2 }} speed={4} van="van" />)).toContain('It saves with each van that you hire here.');
