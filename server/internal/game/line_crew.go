@@ -211,7 +211,7 @@ func (g *Game) crewIsBack(ctx context.Context, tx pgx.Tx, l line, t carrierTrip)
 	if err != nil || len(people) == 0 {
 		return err
 	}
-	moves := g.gameTime(t.arrives.Sub(t.departs) - t.unload - g.restsBetween(t, t.departs, t.arrives))
+	moves := g.gameTime(t.arrives.Sub(t.departs) - t.unloads() - g.restsBetween(t, t.departs, t.arrives))
 	var writes *crewMember
 	kind := "arrived"
 	for i, p := range people {

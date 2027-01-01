@@ -91,7 +91,7 @@ func (w *world) wantPlaces(l line, t carrierTrip, has []sim.Slot) {
 		needs = append(needs, space.Slots(stop, max(n, 1), w.Game.clock.Moment(time.UnixMilli(from)), lasts)...)
 	}
 	last := t.legs[len(t.legs)-1]
-	comes := w.timeTable(l, t).arrives.Add(-t.unload).UnixMilli()
+	comes := w.timeTable(l, t).arrives.Add(-t.unloadsAt(last.Ends)).UnixMilli()
 	switch {
 	case l.kind.Air != nil:
 		for _, p := range w.timeTable(l, t).parts {

@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -854,5 +855,39 @@ func TestWordsOfLandInTheBank(t *testing.T) {
 		if got := landLevelName(k, 2); got != want[k]+", level 2" {
 			t.Errorf("%s is called %q", k, got)
 		}
+	}
+}
+
+// An own crane changes nothing for all others: they are at the same places at the same time, whoever looks.
+func TestACraneMovesNobodyElse(t *testing.T) {
+	w := newRiver(t, LinesOn)
+	ctx := t.Context()
+	w.gift(w.ours, 1_000_000*sim.Euro)
+	w.real()
+	id := w.buysBoat(dresden)
+	l, err := w.line("river")
+	w.ok(err)
+	at := func(l line) (list []string) {
+		t.Helper()
+		taken, err := w.takenOn(ctx, w.db, l, 0)
+		w.ok(err)
+		now := w.Game.clock.Moment(w.clock.now())
+		for _, stop := range l.stops {
+			for n := range sim.Berth.Count {
+				for _, s := range sim.Berth.Slots(stop, n+1, now, 72*time.Hour) {
+					if who := taken(s); who != nil {
+						list = append(list, fmt.Sprint(s, who.ID))
+					}
+				}
+			}
+		}
+		return list
+	}
+	usual := at(l)
+	w.hasBuilt("river", dresden, sim.Crane, 3)
+	p, err := w.planOne(ctx, w.db, w.ours, id, CarrierOrder{})
+	w.ok(err)
+	if len(usual) == 0 || !slices.Equal(at(p.line), usual) {
+		t.Errorf("with a crane, others are at %v, and without at %v", at(p.line), usual)
 	}
 }
