@@ -157,18 +157,21 @@ func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []
 	if w.Start.ahead == 0 && w.Start.Kind == sim.Storm {
 		hinder(Invalid(fmt.Sprintf("there is a storm in %s at that time, so it cannot take off", g.atlas[g.atlas.cityOf(p.from)].name)))
 	}
-	fire := Risk{Kind: e.Kind, Chance: int(math.Ceil(100 * p.chance))}
+	fire, first := Risk{Kind: e.Kind, Chance: int(math.Ceil(100 * p.chance))}, time.Duration(0) // it lands before all others
+	if p.line.kind.Way.HasOthers {
+		first = g.clock.Real(sim.FirstAgain)
+	}
 	for _, c := range p.line.choices(carrierTrip{from: p.from, to: p.to, isWorn: p.hasWorn}) {
 		costs, late := c.Price, g.asksFor(e)+g.clock.Real(c.Takes)
 		switch c.Ends {
 		case sim.AtAlternate:
-			costs, late = costs+vans, late+hop(p.from)+later
+			costs, late = costs+vans, late+hop(p.from)+later+first
 		case sim.AtStart: // and then once more, after the repair
-			costs, late = costs+p.Cost, late+2*p.drive+p.unload+g.clock.Real(p.line.kind.Repair+p.line.kind.Closes)
+			costs, late = costs+p.Cost, g.later(p, late+2*p.drive+p.unload+first+g.clock.Real(p.line.kind.Repair+p.line.kind.Closes))
 		default:
-			late += time.Duration(float64(p.drive) * max(c.Slow-1, 0))
+			late += time.Duration(float64(p.drive)*max(c.Slow-1, 0)) + first
 		}
-		fire.CostsAtMost, fire.LateAtMost = max(fire.CostsAtMost, costs), max(fire.LateAtMost, g.later(p, late).Milliseconds())
+		fire.CostsAtMost, fire.LateAtMost = max(fire.CostsAtMost, costs), max(fire.LateAtMost, late.Milliseconds())
 	}
 	p.Risks = append(p.Risks, fire)
 	return nil

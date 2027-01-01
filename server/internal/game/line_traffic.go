@@ -155,26 +155,103 @@ func (g *Game) otherAt(l line, s sim.Slot) (who *sim.Who) {
 
 // takenOn reads what is taken on a line: by the others, and by all trips of companies but one.
 func (g *Game) takenOn(ctx context.Context, q querier, l line, but int64) (sim.Taken, error) {
-	own := map[sim.Slot]*sim.Who{}
-	rows, err := q.Query(ctx, `SELECT place, cell, trip_id, is_going FROM line_slot WHERE line = $1 AND trip_id <> $2`, l.id, but)
+	x, err := g.slotsOn(ctx, q, l, but)
+	return x.who, err
+}
+
+// lineSlots is what is taken on a line. All others follow from the day, but some have made room for a plane that had
+// to land first.
+type lineSlots struct {
+	g     *Game
+	l     line
+	has   map[sim.Slot]*sim.Who
+	moved map[sim.Slot]sim.Slot // from the cell that one of the others had to the one that it has now
+	from  map[sim.Slot]sim.Slot // and the other way round
+}
+
+func (g *Game) slotsOn(ctx context.Context, q querier, l line, but int64) (x lineSlots, err error) {
+	x = lineSlots{g, l, map[sim.Slot]*sim.Who{}, map[sim.Slot]sim.Slot{}, map[sim.Slot]sim.Slot{}}
+	rows, err := q.Query(ctx, `SELECT place, cell, trip_id, is_going, moved_from FROM line_slot WHERE line = $1 AND (trip_id <> $2 OR moved_from IS NOT NULL)`, l.id, but)
 	if err != nil {
-		return nil, err
+		return x, err
 	}
 	var s sim.Slot
 	var trip int64
 	var isGoing bool
-	if _, err := pgx.ForEachRow(rows, []any{&s.Place, &s.Cell, &trip, &isGoing}, func() error {
-		own[s] = &sim.Who{ID: playerID(trip), Kind: l.kind.ID, IsPlayer: true, IsGoing: isGoing}
-		return nil
-	}); err != nil {
-		return nil, err
-	}
-	return func(s sim.Slot) *sim.Who {
-		if w := own[s]; w != nil {
-			return w
+	var before *int64
+	_, err = pgx.ForEachRow(rows, []any{&s.Place, &s.Cell, &trip, &isGoing, &before}, func() error {
+		if before == nil {
+			x.has[s] = &sim.Who{ID: playerID(trip), Kind: l.kind.ID, IsPlayer: true, IsGoing: isGoing}
+			return nil
 		}
-		return g.otherAt(l, s)
-	}, nil
+		old := sim.Slot{Place: s.Place, Cell: *before}
+		if who := g.otherAt(l, old); who != nil {
+			x.has[s], x.moved[old], x.from[s] = who, s, old
+		}
+		return nil
+	})
+	return x, err
+}
+
+// who has a cell, or nil.
+func (x lineSlots) who(s sim.Slot) *sim.Who {
+	if w := x.has[s]; w != nil {
+		return w
+	}
+	if _, hasGone := x.moved[s]; hasGone {
+		return nil
+	}
+	return x.g.otherAt(x.l, s)
+}
+
+// room is one of the others that gives its cell away and gets a later one.
+type room struct {
+	had, gets sim.Slot
+	first     int64 // the cell that it had at the very beginning
+	isGoing   bool
+}
+
+// roomFor is who has to make room, so that somebody can have a cell: whoever is there takes the next one, the one
+// behind it, too, and so on until there is a gap. So they stay in their order. The planes of players never move.
+func (x lineSlots) roomFor(s sim.Slot) (list []room) {
+	for who := x.who(s); who != nil && !who.IsPlayer; {
+		gets := s
+		next := (*sim.Who)(nil)
+		for gets.Cell++; ; gets.Cell++ {
+			if next = x.who(gets); next == nil || !next.IsPlayer {
+				break
+			}
+		}
+		first := s.Cell
+		if old, ok := x.from[s]; ok {
+			first = old.Cell
+		}
+		list = append(list, room{s, gets, first, who.IsGoing})
+		s, who = gets, next
+	}
+	return list
+}
+
+const roomKept = 2 * time.Hour // of the game, as long as somebody can still see who has made room
+
+// makeRoom moves those of the others that have what a plane needs which lands first. The caller holds lockTraffic.
+func (x lineSlots) makeRoom(ctx context.Context, tx pgx.Tx, tripID int64, slots []sim.Slot) error {
+	old := int64(x.g.clock.Moment(x.g.now()).Add(-roomKept) / sim.Moment(sim.Runway.Cell))
+	if _, err := tx.Exec(ctx, `DELETE FROM line_slot WHERE line = $1 AND moved_from IS NOT NULL AND cell < $2`, x.l.id, old); err != nil {
+		return err
+	}
+	for _, s := range slots {
+		list := x.roomFor(s)
+		for _, r := range slices.Backward(list) { // the last one goes first, so that its cell is free for the one before it
+			if _, err := tx.Exec(ctx, `DELETE FROM line_slot WHERE line = $1 AND place = $2 AND cell = $3 AND moved_from IS NOT NULL`, x.l.id, r.had.Place, r.had.Cell); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO line_slot (line, place, cell, trip_id, is_going, moved_from) VALUES ($1, $2, $3, $4, $5, $6)`, x.l.id, r.gets.Place, r.gets.Cell, tripID, r.isGoing, r.first); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // playerID is how others know a trip of a company.
@@ -195,7 +272,7 @@ func keepSlots(ctx context.Context, tx pgx.Tx, l line, tripID int64, from string
 
 // freeSlots gives back what a trip has still ahead of it at some moment. From the very beginning, that is everything.
 func (g *Game) freeSlots(ctx context.Context, tx pgx.Tx, t carrierTrip, from time.Time) error {
-	rows, err := tx.Query(ctx, `SELECT place, cell FROM line_slot WHERE trip_id = $1`, t.id)
+	rows, err := tx.Query(ctx, `SELECT place, cell FROM line_slot WHERE trip_id = $1 AND moved_from IS NULL`, t.id)
 	if err != nil {
 		return err
 	}
@@ -214,9 +291,9 @@ func (g *Game) freeSlots(ctx context.Context, tx pgx.Tx, t carrierTrip, from tim
 	return nil
 }
 
-// dropSlots is for a trip that is over. Nobody asks about the past.
+// dropSlots is for a trip that is over. Nobody asks about the past. Those that have made room for it keep their new places.
 func dropSlots(ctx context.Context, tx pgx.Tx, tripID int64) error {
-	_, err := tx.Exec(ctx, `DELETE FROM line_slot WHERE trip_id = $1`, tripID)
+	_, err := tx.Exec(ctx, `DELETE FROM line_slot WHERE trip_id = $1 AND moved_from IS NULL`, tripID)
 	return err
 }
 
@@ -272,7 +349,7 @@ func (l line) staysOf(g *Game, run sim.Run, found sim.Found) (list []tripStay) {
 			x.Ups = append(x.Ups, g.clock.Real(d).Milliseconds())
 		}
 		if s.By != nil {
-			x.By = &StayBy{s.By.ID, s.By.Kind, s.By.IsPlayer}
+			x.By = stayBy(s.By)
 		}
 		part := run.Part(s.Spot.Meters)
 		switch {
@@ -318,6 +395,43 @@ type StayBy struct {
 	ID       string `json:"id"`
 	Kind     string `json:"kind"`
 	IsPlayer bool   `json:"isPlayer"`
+}
+
+func stayBy(who *sim.Who) *StayBy {
+	if who == nil {
+		return nil
+	}
+	return &StayBy{who.ID, who.Kind, who.IsPlayer}
+}
+
+// seenNow changes for whom a plane waits, if that one has made room for a plane that lands first: then it waits for
+// the one that has come into its place. Its own slot stays the same.
+func (g *Game) seenNow(ctx context.Context, q querier, l line, t carrierTrip, parts []LinePart) error {
+	var slots *lineSlots
+	for i, p := range parts {
+		if l.kind.Air == nil || p.Stay == nil || p.Stay.By == nil || p.Stay.By.IsPlayer || p.EndsAt < g.now().UnixMilli() {
+			continue
+		}
+		if slots == nil {
+			x, err := g.slotsOn(ctx, q, l, t.id)
+			if err != nil {
+				return err
+			}
+			slots = &x
+		}
+		for old := range slots.moved {
+			if who := g.otherAt(l, old); who == nil || who.ID != p.Stay.By.ID {
+				continue
+			}
+			if who := slots.who(old); who != nil {
+				stay := *p.Stay // the list of the trip keeps what it has
+				stay.By = stayBy(who)
+				parts[i].Stay = &stay
+			}
+			break
+		}
+	}
+	return nil
 }
 
 // ground finds a place beside a line: of a kind, at a stop or with the name of a WaySpot, and with a number if there

@@ -373,6 +373,9 @@ func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrier
 		return nil, err
 	}
 	x := g.timeTable(l, t)
+	if err := g.seenNow(ctx, q, l, t, x.parts); err != nil {
+		return nil, err
+	}
 	v.Parts, v.FuelKg, v.EndsAt = x.parts, t.fuel, t.to
 	if t.endsAt != nil {
 		v.EndsAt = *t.endsAt
