@@ -91,14 +91,15 @@ var PragueVienna = Route{
 	Elsewhere: "brno",
 }
 
-// DresdenMagdeburg is the way of the boats on the Elbe.
+// DresdenMagdeburg is the way of the boats on the Elbe. Its usual water is 10 cm more than it was before boats kept 20 cm of
+// water below their keel: without that, a usual boat earned a fifth less than it should.
 var DresdenMagdeburg = Route{
 	Spots:   []WaySpot{{Name: "Meissen", Meters: 21_600}, {Name: "Riesa", Meters: 47_000}, {Name: "Torgau", Meters: 94_900}, {Name: "Wittenberg", Meters: 154_700}, {Name: "Rosslau", Meters: 196_700}, {Name: "Aken", Meters: 214_900}, {Name: "Barby", Meters: 232_300}},
 	Lock:    WaySpot{Name: "Magdeburg", Meters: 273_978},
 	Bridge:  "Torgau",
 	Shorter: 287_468 - 275_561,
 	Boats:   struct{ Day, Night int }{90, 5},
-	Stream: &Stream{Regions: []string{"bohemia", "saxony"}, Usual: [4]float64{190, 125, 145, 175}, Dry: 40, OfRain: 140, OfSnow: 150, LeastCm: 122, MostCm: 420,
+	Stream: &Stream{Regions: []string{"bohemia", "saxony"}, Usual: [4]float64{200, 135, 155, 185}, Dry: 40, OfRain: 140, OfSnow: 150, LeastCm: 132, MostCm: 420,
 		LowCm: 180, HighCm: 300, LockCm: 170, BridgeCm: 320, FloodCm: 390, Shallow: "Coswig", ShallowMeters: 181_000},
 }
 

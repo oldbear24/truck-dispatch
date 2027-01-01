@@ -99,13 +99,13 @@ func TestWhyTheWaterChanges(t *testing.T) {
 		then []WaterDay
 		want WaterLevel
 	}{
-		{"nothing", nil, WaterLevel{190, 0, WaterSame}},
-		{"rain", []WaterDay{{Season: Spring, Rain: 0.5}}, WaterLevel{260, 70, WaterRain}},
-		{"melting snow", []WaterDay{{Season: Spring, Rain: 0.1, Melted: 0.4}}, WaterLevel{264, 74, WaterSnow}},
-		{"after the rain", []WaterDay{{Season: Spring, Rain: 0.5}, {Season: Spring}}, WaterLevel{239, -21, WaterUsual}},
-		{"a drought", []WaterDay{{Season: Spring, IsDry: true}}, WaterLevel{178, -12, WaterDrought}},
-		{"less rain than before", []WaterDay{{Season: Spring, Rain: 1}, {Season: Spring, Rain: 0.1}}, WaterLevel{302, -28, WaterUsual}},
-		{"after a drought", append(slices.Repeat([]WaterDay{{Season: Spring, IsDry: true}}, 20), WaterDay{Season: Spring}), WaterLevel{162, 12, WaterUsual}},
+		{"nothing", nil, WaterLevel{200, 0, WaterSame}},
+		{"rain", []WaterDay{{Season: Spring, Rain: 0.5}}, WaterLevel{270, 70, WaterRain}},
+		{"melting snow", []WaterDay{{Season: Spring, Rain: 0.1, Melted: 0.4}}, WaterLevel{274, 74, WaterSnow}},
+		{"after the rain", []WaterDay{{Season: Spring, Rain: 0.5}, {Season: Spring}}, WaterLevel{249, -21, WaterUsual}},
+		{"a drought", []WaterDay{{Season: Spring, IsDry: true}}, WaterLevel{188, -12, WaterDrought}},
+		{"less rain than before", []WaterDay{{Season: Spring, Rain: 1}, {Season: Spring, Rain: 0.1}}, WaterLevel{312, -28, WaterUsual}},
+		{"after a drought", append(slices.Repeat([]WaterDay{{Season: Spring, IsDry: true}}, 20), WaterDay{Season: Spring}), WaterLevel{172, 12, WaterUsual}},
 	} {
 		list := elbe.WaterAfter(append(slices.Clone(still), tc.then...))
 		if got := list[len(list)-1]; got != tc.want {

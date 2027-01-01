@@ -50,7 +50,7 @@ func TestABoatKeepsTheWayOfItsPlan(t *testing.T) {
 						from = "magdeburg-hansehafen"
 					}
 					id := w.buysBoat(from)
-					o := w.bigOrder(from, 31, 25, 1) // 775 tonnes, and 780 are possible
+					o := w.bigOrder(from, 31, 25, 1) // 775 tonnes. 840 are possible, and 720 after the update.
 					for day := -2; day <= 3; day++ {
 						w.rain(day, 0)
 					}
@@ -63,7 +63,7 @@ func TestABoatKeepsTheWayOfItsPlan(t *testing.T) {
 						p, err = w.QuoteCarrier(ctx, w.ours, id, order)
 						w.ok(err)
 					}
-					if p.Why != nil || p.Water.Start.MostTonnes != 780 {
+					if p.Why != nil || p.Water.Start.MostTonnes != 840 {
 						t.Fatalf("%v at %+v", p.Why, p.Water.Start)
 					}
 					_, err = w.PlanCarrierTrip(ctx, w.ours, id, order, p.Cost, key(50))
@@ -85,7 +85,7 @@ func TestABoatKeepsTheWayOfItsPlan(t *testing.T) {
 					w.luck = luckIs(false, 0.5)
 					v := w.river()
 					x, today := v.Carriers[0].Trip, lines.WayOf("river")
-					if v.Meters != 275_561 || v.Water.KeelCm != 20 || v.Water.Today.MostTonnes != 660 || x.ArrivesAt != old.arrives.UnixMilli() || x.Tonnes != p.Tonnes || x.Cost != p.Cost {
+					if v.Meters != 275_561 || v.Water.KeelCm != 20 || v.Water.Today.MostTonnes != 720 || x.ArrivesAt != old.arrives.UnixMilli() || x.Tonnes != p.Tonnes || x.Cost != p.Cost {
 						t.Fatalf("after the update, %d m and %+v, its trip %+v", v.Meters, v.Water.Today, x)
 					}
 					w.wantParts(x)
@@ -180,10 +180,10 @@ func TestTheLockAtLowWater(t *testing.T) {
 	}
 	p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{Loads: ids(o, "inStore")})
 	w.ok(err)
-	if p.Water.Start.Cm != 190 || lock(p) != nil {
+	if p.Water.Start.Cm != 200 || lock(p) != nil {
 		t.Fatalf("at %d cm, it stops at %+v", p.Water.Start.Cm, lock(p))
 	}
-	// A drought for some days: 150 cm.
+	// A drought for some days: 160 cm.
 	day := w.Game.clock.Day(w.clock.now())
 	w.exec(`INSERT INTO world_event (kind, number, cities, warns_at, starts_at, ends_at, over_at, goal) VALUES ('drought', 1, '{dresden}', $1, $1, $2, $2, 1)`, w.Game.clock.DayStart(day-20), w.Game.clock.DayStart(day+20))
 	p, err = w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{Loads: ids(o, "inStore")})
