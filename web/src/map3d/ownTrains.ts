@@ -2,17 +2,17 @@ import { BoxGeometry, type BufferGeometry, Color, DynamicDrawUsage, Euler, Group
 import { carsAt, cornerAt, engineLong, wagonLong, type Way } from '../lines/way';
 import type { TrainOnLand } from '../map/land';
 import { cruise, heightAt as flightAt, leanOf, noseAt } from '../lines/flight';
-import { createCarrier } from '../garage/carriers/build';
-import { type CarrierLook, heldOn, onDeck } from '../garage/carriers/look';
+import { buildWagon, createCarrier } from '../garage/carriers/build';
+import type { CarrierLook } from '../garage/carriers/look';
+import { wagonPaint } from '../garage/carriers/wagons';
 import type { Model } from '../garage/models/model';
 import { join } from '../ride/scene/shapes';
 
 // The own trains, boats and planes of the game on their lines, with the models that their pages show. Wagons and containers are simpler, because there are many.
 
 const box = (w: number, h: number, d: number, x: number, y: number, z = 0) => new BoxGeometry(w, h, d).toNonIndexed().translate(x, y + h / 2, z);
-const wheels = (xs: readonly number[]): [BufferGeometry, string][] => xs.map((x) => [box(2.6, 0.95, 2.3, x, 0.05), '#1f2326']);
 const shapes = {
-  flat: (): BufferGeometry => join([[box(15, 0.42, 2.6, 0, 0.95), '#4a4f54'], [box(15.8, 0.25, 0.5, 0, 0.85), '#2b3034'], ...wheels([-5.6, -3.4, 3.4, 5.6])]),
+  flat: (): BufferGeometry => buildWagon({ kind: 'container', paint: wagonPaint.container, load: null, number: '' }, true).body.build(),
   load: (): BufferGeometry => join([[box(13.4, 2.7, 2.5, 0, 1.4), '#ffffff'], [box(13.45, 0.12, 2.54, 0, 1.38), '#c9ced2'], [box(13.45, 0.16, 2.54, 0, 3.98), '#c9ced2'], ...[-5.4, -2.7, 0, 2.7, 5.4].map((x): [BufferGeometry, string] => [box(0.12, 2.6, 2.56, x, 1.42), '#d9dde0'])]),
 };
 /** What a plane looks like from straight below: the nose, the right wing, the tail, and the same on the left. One piece, so that nothing in it is darker. */
@@ -78,7 +78,7 @@ export class OwnTrains {
       this.group.add(mesh);
       return mesh;
     };
-    this.meshes = { flat: many('flat', mostTrains * 20), load: many('load', mostTrains * 20 + 3 * onDeck) };
+    this.meshes = { flat: many('flat', mostTrains * 20), load: many('load', mostTrains * 20) };
     this.shade = new InstancedMesh(outline(), new MeshBasicMaterial({ color: '#10161c', transparent: true, opacity: 0.28, depthWrite: false }), 3);
     this.shade.frustumCulled = false;
     this.shade.count = 0;
@@ -122,17 +122,9 @@ export class OwnTrains {
         if (ground === null) continue;
         const reach = kind === 'boat' ? 60 : 250;
         const turn = dirAt(now, reach);
-        const put = (part: keyof typeof shapes, place: Matrix4, tone: string) => {
-          const mesh = this.meshes[part];
-          if (counts[part] >= mesh.instanceMatrix.count) return;
-          mesh.setMatrixAt(counts[part], place);
-          mesh.setColorAt(counts[part]++, colour.set(tone));
-        };
         if (kind === 'boat') {
           const place = new Matrix4().compose(new Vector3(here.x - base.x, ground + 0.6, here.z - base.z), new Quaternion().setFromEuler(new Euler(0, turn, 0)), new Vector3(1, 1, 1));
-          stand(`boat ${id}`, look, false, place);
-          // From the front to the back, first the lower layer
-          heldOn(loads).forEach((tone, i) => put('load', place.clone().multiply(new Matrix4().makeTranslation(21.6 - Math.floor((i % 12) / 3) * 13.9, 0.4 + Math.floor(i / 12) * 2.62, ((i % 3) - 1) * 2.55)), tone));
+          stand(`boat ${id}`, { ...look, loads }, false, place);
         } else {
           const bend = dirAt(Math.min(way.meters, now + (isBack ? -400 : 400)), reach) - turn;
           const lean = flightAt(way, now) > 30 ? leanOf(Math.atan2(Math.sin(bend), Math.cos(bend)), 400) : 0;

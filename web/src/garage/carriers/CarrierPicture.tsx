@@ -13,7 +13,9 @@ interface Props extends Omit<PictureOptions, 'trailer'> {
 }
 
 /** A small still picture of a locomotive, a plane or a boat, for lists. */
-export function CarrierPicture({ carrier, width, height, alt, ...options }: Props) {
+export function CarrierPicture({ carrier: given, width, height, alt, ...options }: Props) {
+  // A train would be too long for a small picture, so there is only its locomotive.
+  const carrier = given.kind === 'train' ? { ...given, loads: [] } : given;
   const key = JSON.stringify([carrier, width, height, options]);
   const [src, setSrc] = useState<string>();
   useEffect(() => {

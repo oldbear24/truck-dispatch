@@ -1,13 +1,16 @@
 import '../styles.css';
 import { AmbientLight, Box3, Color, DirectionalLight, HemisphereLight, Mesh, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer } from 'three';
-import { createCarrier } from '../garage/carriers/build';
+import { createCarrier, createWagon } from '../garage/carriers/build';
 import { extrasOf } from '../garage/carriers/extras';
+import { wagonKinds, wagonPaint } from '../garage/carriers/wagons';
 import { type CarrierKind, plainLook } from '../garage/carriers/look';
 
 // Only for looking at the models: ?kind=train&around=35&above=14&zoom=1&x=0&loads=24&flying, and with &view as the page of the game shows them
 
 const query = new URLSearchParams(location.search);
 const number = (name: string, usual: number) => Number(query.get(name) ?? usual);
+// ?wagons=full or ?wagons=empty shows one of each kind in two rows
+const wagons = query.get('wagons');
 const kind = (query.get('kind') ?? 'train') as CarrierKind;
 const look = { ...plainLook[kind], ...Object.fromEntries(['main', 'second', 'scheme', 'name', 'registration'].flatMap((k) => (query.has(k) ? [[k, query.get(k)!]] : []))), dirt: number('dirt', 0), extras: query.has('extras') ? extrasOf(kind) : [], loads: Array.from({ length: number('loads', 0) }, (_, i) => ['#b5452c', '#2f6f9f', '#4d7a3a', '#c79a2b', '#7a7f86'][i % 5]!) };
 const start = performance.now();
@@ -15,6 +18,11 @@ const model = createCarrier(look, query.has('flying'));
 const ms = Math.round(performance.now() - start);
 const scene = new Scene();
 scene.background = new Color('#a9c3d6');
+if (wagons) {
+  model.group.clear();
+  const loads = ['#b5452c', '#2b2f33', '#2f6f9f', '#ef8a2c', '#3f8f5a', '#c9402f'];
+  wagonKinds.forEach((k, i) => { const { group } = createWagon({ kind: k, paint: wagonPaint[k], load: wagons === 'full' ? loads[i]! : null, number: '31 54 456 1 204-7' }); group.position.set(i % 2 ? 8.1 : -8.1, 0, (Math.floor(i / 2) - 1) * 6); model.group.add(group); });
+}
 scene.add(model.group, new HemisphereLight('#dcebf5', '#8a8f80', 1.5), new AmbientLight('#ffffff', 0.35));
 const sun = new DirectionalLight('#fff3dd', 2.6);
 const size = new Box3().setFromObject(model.group).getSize(new Vector3());

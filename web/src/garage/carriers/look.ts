@@ -20,7 +20,7 @@ export interface CarrierLook {
   extras?: readonly string[];
   /** How dirty it is, from 0 to 1. */
   dirt?: number;
-  /** The colours of the loads that are on board, in their order. Only a boat shows them by itself, see `heldOn`. */
+  /** The colours of the loads that are on board, in their order. A boat shows them as in `heldOn`, and behind a locomotive there are the first wagons. */
   loads?: readonly string[];
   /** In percent for each part. What is missing is new. */
   condition?: Readonly<Record<string, number>>;
@@ -49,6 +49,9 @@ export function inkAt({ kind, main, second, scheme }: CarrierLook, x: number, y:
   if (worst(wish) > 1.8) return wish;
   return worst('#ffffff') > worst('#1c252d') ? '#ffffff' : '#1c252d';
 }
+
+/** So many wagons stand behind a locomotive on its page. A whole train would be 340 m long, and one could see nothing of it. */
+export const shownWagons = 4;
 
 /** So many containers a boat shows: three beside each other, four behind each other, in two layers. */
 export const onDeck = 24;

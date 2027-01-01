@@ -106,4 +106,9 @@ describe('a carrier', () => {
     expect(inkAt(wave, 0, 1.5, 6, 0.6, wave.second)).not.toBe(wave.second);
     expect(inkAt(plainLook.train, 0, 1.5, 6, 0.6, plainLook.train.second)).toBe(plainLook.train.second);
   });
+  it('has its first wagons behind a locomotive, and they touch it', () => {
+    const back = (loads: string[]) => buildCarrier({ ...plainLook.train, loads }).body.position.reduce((least, v, i) => (i % 3 === 0 ? Math.min(least, v) : least), Infinity);
+    expect(back(['#ff0000'])).toBeCloseTo(-9.75 - 16.2, 0);
+    expect(back(Array(20).fill('#ff0000'))).toBeCloseTo(-9.75 - 4 * 16.2, 0);
+  });
 });
