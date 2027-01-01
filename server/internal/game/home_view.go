@@ -33,6 +33,7 @@ type WageView struct {
 	Most       sim.Money `json:"most"`
 	BillsAYear float64   `json:"billsAYear"`
 	NextAt     *int64    `json:"nextAt"`
+	Ready      sim.Money `json:"ready"` // since their bills, and paid as soon as the page tells that the player is there
 	Waits      *string   `json:"waits"` // money or away: why the last one was not paid
 	Keeps      sim.Money `json:"keeps"` // what has to be left after the wage
 	Reserve    sim.Money `json:"reserve"`
@@ -116,7 +117,7 @@ func (g *Game) Home(ctx context.Context, companyID int64) (v HomeView, err error
 			v.Address = &house
 		}
 	}
-	v.Wage = WageView{Amount: h.wage, Step: sim.WageStep, Most: sim.MostWage, BillsAYear: 365. / sim.YardBillDays, NextAt: milli(h.next), Waits: h.waits, Reserve: sim.WageReserve,
+	v.Wage = WageView{Amount: h.wage, Step: sim.WageStep, Most: sim.MostWage, BillsAYear: 365. / sim.YardBillDays, NextAt: milli(h.next), Ready: h.ready, Waits: h.waits, Reserve: sim.WageReserve,
 		Days: int(g.gameTime(sim.DispatcherWaits).Hours() / 24), Balance: h.cash}
 	if v.Wage.Due, err = g.dueUntil(ctx, g.db, companyID, now.Add(sim.DispatcherWaits)); err != nil {
 		return v, err

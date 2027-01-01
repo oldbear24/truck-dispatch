@@ -11,11 +11,11 @@ const (
 	MostWage = 2_000 * Euro
 
 	// WageReserve is what the company keeps for fuel and the like, besides everything that
-	// it has to pay as long as a wage comes without anybody who looks in.
+	// it has to pay until nobody gets a wage any more who does not look in again.
 	WageReserve = 2_000 * Euro
 )
 
-// WageWaits says whether a company needs its money more than the player his wage.
+// WageWaits says whether a company needs its money more than the player his wage, when he looks in.
 func WageWaits(cash, wage, due Money) bool { return cash-wage < due+WageReserve }
 
 // HomeHelp is what the things in a home do, each with a level from 0 to 3.

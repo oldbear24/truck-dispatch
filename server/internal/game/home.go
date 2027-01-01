@@ -20,8 +20,9 @@ import (
 // The own home of the player. Everybody has a small flat as a present. What stands in it is bought with private money,
 // and only a wage from the company brings that, as much as the player chooses. Private money never goes back.
 //
-// Nobody gets into trouble because of a wage while he is away: it waits if nobody has looked in for too long, and it
-// waits if the company needs the money for everything that it has to pay until then. What was not paid is not owed.
+// Nobody gets into trouble because of a wage while he is away: it only lies ready with each bill, and the money moves
+// when he looks in. So a company that is alone has the same money as one without a wage. Then the company still keeps
+// enough for everything that it has to pay soon, and what it cannot spare is not owed.
 
 // ErrPrivateMoney is for somebody who wants more than he has paid himself.
 var ErrPrivateMoney = errors.New("there is not enough private money for this")
@@ -115,6 +116,7 @@ type home struct {
 	wage          sim.Money
 	next          *time.Time
 	waits         *string
+	ready         sim.Money  // wages that wait for a look
 	seen          *time.Time // when the player was there the last time, nil without a wage
 	private, cash sim.Money
 }
@@ -122,17 +124,18 @@ type home struct {
 // readHome reads that of a company, with both kinds of money.
 func readHome(ctx context.Context, q querier, companyID int64) (*home, error) {
 	var h home
-	var wage, private int64
+	var wage, private, ready int64
 	err := q.QueryRow(ctx, `SELECT d.kind, d.city_id, d.house_id, d.look, d.owned, d.wage, d.next_at, d.waits, CASE WHEN d.chosen_at IS NOT NULL THEN greatest(d.chosen_at, `+lastSeen+`) END,
-			(SELECT coalesce(sum(e.amount), 0)::bigint FROM money_transaction t JOIN ledger_entry e ON e.transaction_id = t.id AND e.account = 'private' WHERE t.company_id = d.company_id)
+			(SELECT coalesce(sum(e.amount), 0)::bigint FROM money_transaction t JOIN ledger_entry e ON e.transaction_id = t.id AND e.account = 'private' WHERE t.company_id = d.company_id),
+			(SELECT coalesce(sum(w.amount), 0)::bigint FROM home_wage w WHERE w.company_id = d.company_id)
 		FROM home d WHERE d.company_id = $1`, companyID).
-		Scan(&h.kind, &h.city, &h.house, &h.look, &h.owned, &wage, &h.next, &h.waits, &h.seen, &private)
+		Scan(&h.kind, &h.city, &h.house, &h.look, &h.owned, &wage, &h.next, &h.waits, &h.seen, &private, &ready)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("home: %w", ErrNotFound)
 	} else if err != nil {
 		return nil, err
 	}
-	h.wage, h.private = sim.Money(wage), sim.Money(private)
+	h.wage, h.private, h.ready = sim.Money(wage), sim.Money(private), sim.Money(ready)
 	h.cash, err = balance(ctx, q, companyID)
 	return &h, err
 }
@@ -254,9 +257,9 @@ func (g *Game) SetWage(ctx context.Context, companyID int64, amount sim.Money, k
 	return err
 }
 
-// payWage pays the player, or lets the wage wait and looks again every game day. It returns the company if something
-// has changed.
-func (g *Game) payWage(ctx context.Context, tx pgx.Tx, p homeWagePayload) (owner int64, err error) {
+// layWage lays a wage ready with its bill. No money moves here. If nobody has looked in for too long, there is none. It
+// returns the company if the page has something new to show.
+func (g *Game) layWage(ctx context.Context, tx pgx.Tx, p homeWagePayload) (owner int64, err error) {
 	if err := lockFleet(ctx, tx, p.CompanyID); err != nil {
 		return 0, err
 	}
@@ -268,34 +271,77 @@ func (g *Game) payWage(ctx context.Context, tx pgx.Tx, p homeWagePayload) (owner
 	if h.next == nil || !h.next.Equal(at) {
 		return 0, nil // the player has ended it, and maybe begun again
 	}
-	due, err := g.dueUntil(ctx, tx, p.CompanyID, at.Add(sim.DispatcherWaits))
-	if err != nil {
-		return 0, err
-	}
-	var waits *string
-	next := g.nextPayment(at, sim.YardBillDays)
-	switch {
-	case !at.Before(h.seen.Add(sim.DispatcherWaits)):
-		waits = new("away")
-	case sim.WageWaits(h.cash, h.wage, due.sum()):
-		waits = new("money")
-		if h.waits == nil || *h.waits != *waits {
-			if err := g.Tell(ctx, tx, p.CompanyID, "Your own wage of "+euros(h.wage)+" waits. The company keeps its money for what it has to pay soon. As soon as there is enough, the wage comes again by itself."); err != nil {
-				return 0, err
-			}
-		}
-	default:
-		if err := bookAll(ctx, tx, p.CompanyID, at, "own_wage", about{}, nil, entry{"private", -h.wage}); err != nil {
+	if !at.After(h.seen.Add(sim.DispatcherWaits)) {
+		if _, err := tx.Exec(ctx, `INSERT INTO home_wage (company_id, at, amount) VALUES ($1, $2, $3)`, p.CompanyID, at, int64(h.wage)); err != nil {
 			return 0, err
 		}
+	} else {
+		h.waits = new("away")
 	}
-	if waits != nil {
-		next = at.Add(g.clock.Real(askAgain)).Truncate(time.Millisecond)
-	}
-	if _, err := tx.Exec(ctx, `UPDATE home SET waits = $2, next_at = $3 WHERE company_id = $1`, p.CompanyID, waits, next); err != nil {
+	next := g.nextPayment(at, sim.YardBillDays)
+	if _, err := tx.Exec(ctx, `UPDATE home SET waits = $2, next_at = $3 WHERE company_id = $1`, p.CompanyID, h.waits, next); err != nil {
 		return 0, err
 	}
 	return p.CompanyID, schedule(ctx, tx, next, homeWage, homeWagePayload{p.CompanyID, next.UnixMilli()})
+}
+
+// payWages pays all wages that lie ready, the oldest first, because the player looks in now. One that the company cannot
+// spare is gone, and nobody owes it.
+func (g *Game) payWages(ctx context.Context, companyID int64) error {
+	// The page tells once a minute that somebody is there, so there is nearly never anything to do.
+	var has bool
+	if err := g.db.QueryRow(ctx, `SELECT EXISTS (SELECT FROM home_wage WHERE company_id = $1)`, companyID).Scan(&has); err != nil || !has {
+		return err
+	}
+	if err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
+		if err := lockFleet(ctx, tx, companyID); err != nil {
+			return err
+		}
+		// Only who takes them away may pay them. Another device can have been quicker.
+		rows, err := tx.Query(ctx, `WITH w AS (DELETE FROM home_wage WHERE company_id = $1 RETURNING at, amount) SELECT amount FROM w ORDER BY at`, companyID)
+		if err != nil {
+			return err
+		}
+		wages, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil || len(wages) == 0 {
+			return err
+		}
+		h, err := readHome(ctx, tx, companyID)
+		if err != nil {
+			return err
+		}
+		now := g.now()
+		due, err := g.dueUntil(ctx, tx, companyID, now.Add(sim.DispatcherWaits))
+		if err != nil {
+			return err
+		}
+		waited := h.waits
+		for _, amount := range wages {
+			wage := sim.Money(amount)
+			if waited = nil; sim.WageWaits(h.cash, wage, due.sum()) {
+				waited = new("money")
+				continue
+			}
+			if err := bookAll(ctx, tx, companyID, now, "own_wage", about{}, nil, entry{"private", -wage}); err != nil {
+				return err
+			}
+			h.cash -= wage
+		}
+		if h.waits != nil && *h.waits == "away" {
+			return nil // there was one more bill after these
+		}
+		if waited != nil && h.waits == nil {
+			if err := g.Tell(ctx, tx, companyID, "There was no own wage for you with the last bill. The company keeps its money for what it has to pay soon. The next one comes with the next bill, if there is enough then."); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `UPDATE home SET waits = $2 WHERE company_id = $1`, companyID, waited)
+		return err
+	}); err != nil {
+		return err
+	}
+	g.OnNextChange(companyID, 0) // the balance
+	return nil
 }
 
 // DressHome changes what stands in the home. The player has to know the price, or nothing happens. Whatever was bought

@@ -208,7 +208,7 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			if err := json.Unmarshal(payload, &p); err != nil {
 				return err
 			}
-			owner, err = g.payWage(ctx, tx, p)
+			owner, err = g.layWage(ctx, tx, p)
 		case yardReady:
 			var p yardReadyPayload
 			if err := json.Unmarshal(payload, &p); err != nil {

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,17 +29,18 @@ func (w *world) wage(amount sim.Money, k int) {
 	must(w.t, w.SetWage(w.t.Context(), w.ours, amount, key(k)))
 }
 
-// looksIn is a player who has the page open now.
+// looksIn is what the page does once a minute while the player has it open.
 func (w *world) looksIn() {
 	w.t.Helper()
 	w.exec(`INSERT INTO account (username, password_hash, company_id, created_at) VALUES ('ours', 'x', $1, now()) ON CONFLICT DO NOTHING`, w.ours)
 	w.exec(`INSERT INTO presence (account_id, seen_at) SELECT id, $1 FROM account WHERE username = 'ours' ON CONFLICT (account_id) DO UPDATE SET seen_at = $1`, w.clock.now())
+	must(w.t, w.PlayerIsHere(w.t.Context(), w.ours))
 }
 
 // onlyMoney leaves only the events that book something, because a long time with all of them is slow.
 func (w *world) onlyMoney() {
 	w.t.Helper()
-	w.exec(`DELETE FROM game_event WHERE kind NOT IN ('home_wage', 'lease_due', 'yard_bill', 'dispatcher_wage') AND done_at IS NULL`)
+	w.exec(`DELETE FROM game_event WHERE NOT kind = ANY ($1) AND done_at IS NULL`, []string{homeWage, leaseDue, yardBill, dispatcherWage, lineLease, lineDebt})
 }
 
 // bestThing is the one of a kind with a level.
@@ -109,28 +111,61 @@ func TestOwnWage(t *testing.T) {
 	}
 	w.wage(300*sim.Euro, 3) // less, and the day stays
 	w.passGame(6 * day)
+	w.looksIn()
 	w.wage(200*sim.Euro, 4)
 	w.passGame(day)
+	if v := w.flat(); v.Money != 0 || w.cash() != before || v.Wage.Ready != 200*sim.Euro || *v.Wage.NextAt != first.Add(paymentEvery).UnixMilli() {
+		t.Errorf("with the first bill: %+v", v)
+	}
+	w.looksIn()
+	w.looksIn()
 	v := w.flat()
-	if v.Money != 200*sim.Euro || w.cash() != before-200*sim.Euro || len(v.Statement) != 1 || v.Statement[0].Kind != "wage" || v.Statement[0].Amount != 200*sim.Euro || v.Statement[0].At != first.UnixMilli() || v.Wage.LastWeek != 0 {
+	if v.Money != 200*sim.Euro || w.cash() != before-200*sim.Euro || v.Wage.Ready != 0 || len(v.Statement) != 1 || v.Statement[0].Kind != "wage" || v.Statement[0].Amount != 200*sim.Euro || v.Wage.LastWeek != 0 {
 		t.Errorf("after the first wage: %+v, and %d in the bank", v, w.cash())
 	}
 	if l := w.lines("own_wage"); len(l) != 1 || l[0].Amount != -200*sim.Euro || l[0].Parts["private"] != -200*100 {
 		t.Errorf("the bank says %+v", l)
 	}
-	w.passGame(14 * day)
-	if v := w.flat(); v.Money != 600*sim.Euro || *v.Wage.NextAt != first.Add(3*paymentEvery).UnixMilli() {
-		t.Errorf("after three wages: %+v", v)
-	}
-	w.wage(0, 5)
+
+	// Each wage is as large as it was at its bill.
+	w.passGame(7 * day)
+	w.wage(100*sim.Euro, 5)
+	w.passGame(7 * day)
+	w.wage(0, 6)
 	w.passGame(21 * day)
-	if v := w.flat(); v.Money != 600*sim.Euro || v.Wage.NextAt != nil || v.Wage.Amount != 0 {
+	if v := w.flat(); v.Money != 200*sim.Euro || v.Wage.Ready != 300*sim.Euro || v.Wage.NextAt != nil || v.Wage.Amount != 0 {
 		t.Errorf("without a wage: %+v", v)
 	}
-	w.wage(100*sim.Euro, 6) // an event from before may not count
+	w.looksIn()
+	if v := w.flat(); v.Money != 500*sim.Euro || v.Wage.Ready != 0 || v.Statement[0].Amount != 100*sim.Euro || v.Statement[1].Amount != 200*sim.Euro {
+		t.Errorf("after the next look: %+v", v)
+	}
+	w.wage(100*sim.Euro, 7) // an event from before may not count
 	w.passGame(7 * day)
-	if v := w.flat(); v.Money != 700*sim.Euro {
+	w.looksIn()
+	if v := w.flat(); v.Money != 600*sim.Euro {
 		t.Errorf("with a wage again: %+v", v)
+	}
+	w.wantBooksInOrder()
+}
+
+// Many devices at the same moment, on two servers.
+func TestWageIsPaidOnce(t *testing.T) {
+	w := newWorld(t)
+	other, err := New(t.Context(), w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities})
+	must(t, err)
+	before := w.cash()
+	w.wage(200*sim.Euro, 1)
+	w.passGame(14 * day)
+	var wg sync.WaitGroup
+	errs := make([]error, 12)
+	for i := range errs {
+		wg.Go(func() { errs[i] = []*Game{w.Game, other}[i%2].PlayerIsHere(t.Context(), w.ours) })
+	}
+	wg.Wait()
+	must(t, errors.Join(errs...))
+	if v := w.flat(); v.Money != 400*sim.Euro || w.cash() != before-400*sim.Euro || len(v.Statement) != 2 {
+		t.Errorf("two wages with many looks: %+v", v)
 	}
 	w.wantBooksInOrder()
 }
@@ -145,6 +180,7 @@ func TestWageComesWithTheBill(t *testing.T) {
 		t.Errorf("the wage comes at %d, want %d with the bill", got, want)
 	}
 	w.passGame(4 * day)
+	w.looksIn()
 	if v := w.flat(); v.Money != 100*sim.Euro || *v.Wage.NextAt != w.home().Books.NextAt {
 		t.Errorf("after the bill: %+v", v)
 	}
@@ -160,23 +196,38 @@ func TestWageWaitsForMoney(t *testing.T) {
 	if v.Due.Leases == 0 || v.Keeps != v.Due.Leases+sim.WageReserve || v.Days != 28 {
 		t.Fatalf("wage = %+v", v)
 	}
-	lease := v.Due.Leases / 4
-	told := `SELECT count(*) FROM news WHERE company_id = 1 AND text LIKE 'Your own wage%'`
-	w.earn(v.Keeps + 1_000*sim.Euro + lease - w.cash() - 1) // one cent is missing after the payment of that day
+	told := `SELECT count(*) FROM news WHERE company_id = 1 AND text LIKE 'There was no own wage%'`
+	bill := func(missing sim.Money) {
+		t.Helper()
+		w.passGame(7 * day)
+		v := w.flat().Wage
+		w.earn(v.Keeps + v.Ready - v.Balance - missing)
+		w.looksIn()
+	}
+	wants := func(money sim.Money, waits string, times int) {
+		t.Helper()
+		v, got := w.flat(), ""
+		if v.Wage.Waits != nil {
+			got = *v.Wage.Waits
+		}
+		if v.Money != money || got != waits || v.Wage.Ready != 0 || w.count(told) != times {
+			t.Errorf("%d private, waits for %q, told %d times, want %d, %q and %d: %+v", v.Money, got, w.count(told), money, waits, times, v.Wage)
+		}
+	}
+	bill(1) // one cent is missing
+	wants(0, "money", 1)
+	w.earn(10_000 * sim.Euro)
+	w.looksIn() // it is not owed
+	wants(0, "money", 1)
+	bill(1)
+	wants(0, "money", 1)
+	bill(0)
+	wants(1_000*sim.Euro, "", 1)
+
+	// Two lie ready, and there is only enough for one.
 	w.passGame(7 * day)
-	if v := w.flat(); v.Money != 0 || v.Wage.Waits == nil || *v.Wage.Waits != "money" || w.count(told) != 1 {
-		t.Errorf("one cent too little: %+v, told %d times", v, w.count(told))
-	}
-	w.passGame(3 * day)
-	if v := w.flat(); v.Money != 0 || w.count(told) != 1 || *v.Wage.NextAt != w.clock.now().Add(6*time.Hour).UnixMilli() {
-		t.Errorf("three days later: %+v, told %d times", v, w.count(told))
-	}
-	w.earn(1)
-	at := w.clock.now().Add(6 * time.Hour)
-	w.passGame(day)
-	if v := w.flat(); v.Money != 1_000*sim.Euro || v.Wage.Waits != nil || *v.Wage.NextAt != at.Add(paymentEvery).UnixMilli() {
-		t.Errorf("with that cent: %+v", v)
-	}
+	bill(1)
+	wants(2_000*sim.Euro, "money", 2)
 	w.wantBooksInOrder()
 }
 
@@ -215,79 +266,79 @@ func TestDueIsWhatComes(t *testing.T) {
 	}
 }
 
-// Nobody looks in for eight weeks, while leases and bills are due. A wage may only take what was paid in the first
-// week, and everything else is as without one.
+// Nobody looks in for eight weeks, while leases, debts and bills are due. On every day, the company is the same to the
+// cent as one without a wage. Then the player gets the wages of the first week, and only as far as the company can spare them.
 func TestWageOfSomebodyWhoIsAway(t *testing.T) {
 	type state struct {
-		cash, private sim.Money
-		vehicles      int
-		missed        int
+		cash             sim.Money
+		vehicles, missed int
 	}
-	const weeks = 8
-	play := func(t *testing.T, earned, wage sim.Money, models ...string) (days []state) {
-		w := newWorld(t)
-		w.earn(earned)
-		for i, m := range models {
-			w.acquire("lease", m, 10+i)
+	const days = 8 * 7
+	plane := func(w *world) { w.halfPaid("air_1", "prague-airport") }
+	lease := func(models ...string) func(w *world) {
+		return func(w *world) {
+			for i, m := range models {
+				w.acquire("lease", m, 10+i)
+			}
 		}
-		w.hire(20)
-		w.stands(1, sim.Office, 1) // costs something, and brings nothing
-		w.looksIn()
-		if wage > 0 {
-			w.wage(wage, 30)
-		}
-		w.onlyMoney()
-		for range weeks * 7 {
-			w.clock.advance(24 * time.Hour)
-			w.events()
-			days = append(days, state{w.cash(), w.flat().Money, w.count(`SELECT count(*) FROM truck WHERE company_id = 1 AND gone_at IS NULL`),
-				w.count(`SELECT coalesce(max(missed), 0) FROM lease`)})
-		}
-		w.wantBooksInOrder()
-		return days
 	}
 	for _, tc := range []struct {
-		name         string
-		earned, wage sim.Money
-		models       []string
+		name      string
+		world     func(t *testing.T) *world
+		has, wage sim.Money
+		buys      func(w *world)
+		paid      sim.Money // when the player comes back
 	}{
-		{"rich", 60_000 * sim.Euro, 2_000 * sim.Euro, []string{"regional", "longhaul"}},
-		{"one truck", 30_000 * sim.Euro, 500 * sim.Euro, []string{"regional"}},
-		{"nearly nothing", 20_000 * sim.Euro, 2_000 * sim.Euro, []string{"regional"}},
-		{"many leases", 70_000 * sim.Euro, 1_000 * sim.Euro, []string{"regional", "regional", "longhaul"}},
+		{"rich", newWorld, 70_000 * sim.Euro, 2_000 * sim.Euro, lease("regional", "longhaul"), 0},
+		{"very rich", newWorld, 100_000 * sim.Euro, 2_000 * sim.Euro, lease("regional", "longhaul"), 8_000 * sim.Euro},
+		{"one truck", newWorld, 40_000 * sim.Euro, 500 * sim.Euro, lease("regional"), 1_000 * sim.Euro},
+		{"nearly nothing", newWorld, 30_000 * sim.Euro, 2_000 * sim.Euro, lease("regional"), 0},
+		{"many leases", newWorld, 80_000 * sim.Euro, 1_000 * sim.Euro, lease("regional", "regional", "longhaul"), 0},
+		{"a plane and its debt", func(t *testing.T) *world { return newAir(t, LinesOn) }, 140_000 * sim.Euro, 1_000 * sim.Euro, plane, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			play := func(t *testing.T, wage sim.Money) (w *world, log []state) {
+				w = tc.world(t)
+				w.earn(tc.has - w.cash())
+				tc.buys(w)
+				w.hire(20)
+				w.stands(1, sim.Office, 1) // costs something, and brings nothing
+				w.looksIn()
+				if wage > 0 {
+					w.wage(wage, 30)
+				}
+				w.onlyMoney()
+				for range days {
+					w.clock.advance(24 * time.Hour)
+					w.events()
+					log = append(log, state{w.cash(), w.count(`SELECT (SELECT count(*) FROM truck WHERE company_id = 1 AND gone_at IS NULL) + (SELECT count(*) FROM carrier WHERE company_id = 1 AND gone_at IS NULL)`),
+						w.count(`SELECT (SELECT coalesce(sum(missed), 0) FROM lease) + (SELECT coalesce(sum(missed), 0) FROM carrier_debt)`)})
+				}
+				return w, log
+			}
 			var without, with []state
 			t.Run("both", func(t *testing.T) {
-				t.Run("without", func(t *testing.T) { without = play(t, tc.earned, 0, tc.models...) })
-				t.Run("with", func(t *testing.T) { with = play(t, tc.earned, tc.wage, tc.models...) })
+				t.Run("without", func(t *testing.T) { _, without = play(t, 0) })
+				t.Run("with", func(t *testing.T) {
+					var w *world
+					w, with = play(t, tc.wage)
+					if v := w.flat(); v.Money != 0 || v.Wage.Ready != 4*tc.wage || v.Wage.Waits == nil || *v.Wage.Waits != "away" {
+						t.Errorf("after eight weeks: %+v", v)
+					}
+					cash := w.cash()
+					w.looksIn()
+					v := w.flat()
+					if v.Money != tc.paid || v.Money+w.cash() != cash || v.Wage.Ready != 0 || v.Money > 0 && w.cash() < v.Wage.Keeps {
+						t.Errorf("after the first look, %d is private, want %d: %+v", v.Money, tc.paid, v.Wage)
+					}
+					w.wantBooksInOrder()
+				})
 			})
-			if len(with) != len(without) || len(with) == 0 {
-				t.Fatal("the worlds did not come to the end")
+			if len(with) != days || !slices.Equal(with, without) {
+				t.Errorf("with a wage, the company is not the same: %+v\nwant %+v", with, without)
 			}
-			lost := func(days []state) int {
-				return slices.IndexFunc(days, func(s state) bool { return s.vehicles < days[0].vehicles }) + 1
-			}
-			trouble := func(days []state) int { return slices.IndexFunc(days, func(s state) bool { return s.missed > 0 }) + 1 }
-			calm := len(with) // the days until the first payment is missed, with the wage or without it
-			for _, d := range []int{trouble(without), trouble(with)} {
-				if d > 0 {
-					calm = min(calm, d-1)
-				}
-			}
-			for d := range with {
-				if with[d].private != with[min(d, 6)].private {
-					t.Errorf("day %d: a wage was paid to somebody who has not looked in for a week", d+1)
-				}
-				if d < calm && with[d].cash+with[d].private != without[d].cash {
-					t.Errorf("day %d: %d and %d private, want %d together", d+1, with[d].cash, with[d].private, without[d].cash)
-				}
-			}
-			if calm < 14 && trouble(without) != calm+1 {
-				t.Errorf("the wage has brought the company into trouble on day %d", calm+1)
-			}
-			t.Logf("wage %s: %s private. Without it, the first payment is missed on day %d and the first vehicle goes on day %d, with it on day %d and %d. In the end %s, and %s with the wage",
-				euros(tc.wage), euros(with[len(with)-1].private), trouble(without), lost(without), trouble(with), lost(with), euros(without[len(without)-1].cash), euros(with[len(with)-1].cash))
+			last := without[len(without)-1]
+			t.Logf("in the end %s with %d vehicles and %d payments missed", euros(last.cash), last.vehicles, last.missed)
 		})
 	}
 }
