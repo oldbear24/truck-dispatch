@@ -25,6 +25,9 @@ import (
 //   - middle: fills it with the best orders, and leaves as soon as it is half full
 //   - wagons: as the sensible one, and with 60 wagons of his own
 //   - sensible: the same, but only leaves if the trip earns something, or after a whole day of the game
+//   - splits: as the sensible one, and if there is room left, he takes one more order, loads what fits, and brings
+//     the rest with the next trip from here, as long as that is in time. He takes those orders first that pay best for
+//     what runs out, which is mostly the weight, and if it is a bit too heavy then, he leaves a load here
 func TestAYearOnTheLines(t *testing.T) {
 	if os.Getenv("LINE_YEAR") == "" {
 		t.Skip("only if somebody asks for it: LINE_YEAR=sensible")
@@ -139,6 +142,7 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 	last, since := map[int64]int64{}, map[int64]time.Time{} // it has waited since then
 	type sums struct {
 		trips, loads, empty, waited int
+		splits, tooLate, left       int     // orders that went in two parts, and that could not because of the time, and loads that stayed here
 		most                        float64 // tonnes that it could take, together
 	}
 	by := map[string]*sums{"rail": {}, "air": {}, "river": {}}
@@ -210,8 +214,19 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 					return o.Pay/sim.Money(o.Loads) - o.Hire.First.Price - o.Hire.Last.Price
 				}
 				offers := slices.DeleteFunc(slices.Clone(v.Offers), func(o LineOrderView) bool { return o.From != *c.Stop })
+				// What fits beside what is on board already, for the one who splits orders.
+				fits := func(loads int, tonnes float64, o LineOrderView, n int) int {
+					each := o.Tonnes + m.EmptyTonnes
+					return max(0, min(n, m.MaxLoads-loads, int((most-tonnes)/each+1e-9)))
+				}
 				if thinks {
-					slices.SortStableFunc(offers, func(a, b LineOrderView) int { return int(net(b) - net(a)) })
+					best := func(o LineOrderView) float64 { return float64(net(o)) }
+					if who == "splits" {
+						best = func(o LineOrderView) float64 {
+							return float64(net(o)) / max(1/float64(m.MaxLoads), (o.Tonnes+m.EmptyTonnes)/most)
+						}
+					}
+					slices.SortStableFunc(offers, func(a, b LineOrderView) int { return cmp.Compare(best(b), best(a)) })
 					var brings sim.Money
 					n, heavy := 0, 0.0
 					for _, o := range append(slices.Clone(offers), v.Orders...) {
@@ -224,6 +239,28 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 							continue
 						}
 						n, heavy, brings = n+count, heavy+more, brings+net(o)*sim.Money(count)
+					}
+					if who == "splits" { // the rest of the last time first, then whole orders, and then a part of one
+						n, heavy, brings = 0, 0, 0
+						add := func(o LineOrderView, count int) {
+							n, heavy, brings = n+count, heavy+float64(count)*(o.Tonnes+m.EmptyTonnes), brings+net(o)*sim.Money(count)
+						}
+						for _, o := range v.Orders {
+							if o.From == *c.Stop {
+								add(o, fits(n, heavy, o, len(ids(o, "inStore"))))
+							}
+						}
+						var rest []LineOrderView
+						for _, o := range offers {
+							if fits(n, heavy, o, o.Loads) == o.Loads {
+								add(o, o.Loads)
+							} else {
+								rest = append(rest, o)
+							}
+						}
+						if len(rest) > 0 {
+							add(rest[0], fits(n, heavy, rest[0], rest[0].Loads))
+						}
 					}
 					var ask CarrierOrder
 					if len(v.Departures) > 0 {
@@ -251,8 +288,20 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 						continue
 					}
 				}
+				var split *LineOrderView // the best one that does not fit as a whole
+				if who == "splits" {
+					for _, o := range v.Orders {
+						if waiting := ids(o, "inStore"); o.From == *c.Stop {
+							n := fits(len(loads), tonnes, o, len(waiting))
+							loads, tonnes = append(loads, waiting[:n]...), tonnes+float64(n)*(o.Tonnes+m.EmptyTonnes)
+						}
+					}
+				}
 				for _, o := range offers {
 					more := float64(o.Loads) * (o.Tonnes + m.EmptyTonnes)
+					if who == "splits" && split == nil && o.From == *c.Stop && (len(loads)+o.Loads > m.MaxLoads || tonnes+more > most) {
+						split = &o
+					}
 					if o.From != *c.Stop || len(loads)+o.Loads > m.MaxLoads || tonnes+more > most {
 						continue
 					}
@@ -263,8 +312,29 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 					w.ok(w.HireTrucks(ctx, w.ours, got, sim.Money(len(got))*x.Hire.First.Price, next()))
 					loads, tonnes = append(loads, got...), tonnes+more
 				}
+				if split != nil {
+					// There, back and there again, with the time until somebody looks.
+					quote, err := w.QuoteCarrier(ctx, w.ours, c.ID, CarrierOrder{DepartsAt: first(v.Departures)})
+					w.ok(err)
+					trip := quote.ArrivesAt - w.clock.now().UnixMilli()
+					n := fits(len(loads), tonnes, *split, split.Loads)
+					if n > 0 && 3*trip+(9*time.Hour).Milliseconds() < split.DueMs {
+						w.ok(w.TakeLineOrder(ctx, w.ours, split.ID, next()))
+						mine := w.lineOf(v.ID, w.ours).Orders
+						x := mine[slices.IndexFunc(mine, func(x LineOrderView) bool { return x.ID == split.ID })]
+						got := ids(x, "atCustomer")
+						w.ok(w.HireTrucks(ctx, w.ours, got, sim.Money(len(got))*x.Hire.First.Price, next()))
+						loads, tonnes = append(loads, got[:n]...), tonnes+float64(n)*(split.Tonnes+m.EmptyTonnes)
+						by[v.ID].splits++
+					} else if n > 0 {
+						by[v.ID].tooLate++
+					}
+				}
 				// Loads that could not leave the last time go first.
 				for _, o := range v.Orders {
+					if who == "splits" {
+						break // they are on board already
+					}
 					if waiting := ids(o, "inStore"); o.From == *c.Stop && len(loads)+len(waiting) <= m.MaxLoads && tonnes+float64(len(waiting))*(o.Tonnes+m.EmptyTonnes) <= most {
 						loads, tonnes = append(loads, waiting...), tonnes+float64(len(waiting))*(o.Tonnes+m.EmptyTonnes)
 					}
@@ -285,6 +355,13 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 					}
 				}
 				w.ok(err)
+				for who == "splits" && p.Why != nil && strings.Contains(*p.Why, "tonnes") && len(order.Loads) > 0 {
+					order.Loads = order.Loads[:len(order.Loads)-1]
+					p, err = w.QuoteCarrier(ctx, w.ours, c.ID, order)
+					w.ok(err)
+					loads = order.Loads
+					by[v.ID].left++
+				}
 				if p.Why != nil {
 					refused[*p.Why]++
 					if len(refused) > 60 {
@@ -356,6 +433,26 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 		t.Logf("%s %s: EUR %.0f in a real day, %.1f trips a day with %.1f loads, %d of them empty, %d looks without leaving, %d of %d orders late, a load pays %.0f and has %.2f t, %.0f and %.0f km by truck, and it can take %.0f t. In EUR: %s",
 			who+" "+size, id, float64(all)/100/days, float64(x.trips)/days, float64(x.loads)/float64(max(x.trips, 1)), x.empty, x.waited, late, done, each, tonnes, first, last, x.most/float64(max(x.trips, 1)), strings.Join(texts, ", "))
 	}
+	for id, x := range by {
+		if who == "splits" {
+			t.Logf("orders in two trips on %s: %d, and %d not because it would be too late. %d loads stayed here because of the weight", id, x.splits, x.tooLate, x.left)
+		}
+	}
+	// Where the time of the trips goes, in hours of the game for each one.
+	rows, err := w.db.Query(ctx, `SELECT c.line, x.what, x.n, x.hours FROM (SELECT DISTINCT line FROM carrier WHERE company_id = $1) c CROSS JOIN LATERAL (
+			SELECT 'from the departure to the end' AS what, count(*)::float8 AS n, avg(extract(epoch FROM t.arrives_at - t.departs_at))::float8 / 900 AS hours FROM carrier_trip t JOIN carrier k ON k.id = t.carrier_id WHERE k.company_id = $1 AND k.line = c.line AND t.state = 'done'
+			UNION ALL SELECT 'it unloads', count(*)::float8, avg(t.unload_ms)::float8 / 900000 FROM carrier_trip t JOIN carrier k ON k.id = t.carrier_id WHERE k.company_id = $1 AND k.line = c.line AND t.state = 'done'
+			UNION ALL SELECT 'from the end to the next departure', count(*)::float8, avg(extract(epoch FROM g.next - g.arrives_at))::float8 / 900 FROM (SELECT t.arrives_at, lead(t.departs_at) OVER (PARTITION BY t.carrier_id ORDER BY t.departs_at) AS next FROM carrier_trip t JOIN carrier k ON k.id = t.carrier_id WHERE k.company_id = $1 AND k.line = c.line AND t.state = 'done') g WHERE g.next IS NOT NULL
+			UNION ALL SELECT 'stops: ' || (y->>'kind'), count(*)::float8, sum((y->>'ms')::float8) / 3600000 * 4 / (SELECT count(*) FROM carrier_trip t JOIN carrier k ON k.id = t.carrier_id WHERE k.company_id = $1 AND k.line = c.line AND t.state = 'done')
+				FROM carrier_trip t JOIN carrier k ON k.id = t.carrier_id CROSS JOIN LATERAL jsonb_array_elements(t.stays::jsonb) y WHERE k.company_id = $1 AND k.line = c.line AND t.state = 'done' GROUP BY 1) x ORDER BY 1, 2`, w.ours)
+	w.ok(err)
+	var lineID, what string
+	var n, hours float64
+	_, err = pgx.ForEachRow(rows, []any{&lineID, &what, &n, &hours}, func() error {
+		t.Logf("time of %s: %s, %.0f times, %.2f h for each trip", lineID, what, n, hours)
+		return nil
+	})
+	w.ok(err)
 	t.Logf("%s wagons: own ones have made %v trips, and rented ones %v", who, used, rented)
 	t.Logf("why a trip was not possible: %v", refused)
 	t.Logf("in the end, the company has EUR %.2f, and the seed was %d", float64(w.cash())/100, seed)
@@ -387,4 +484,11 @@ func (w *world) realRoads() {
 			}
 		}
 	}
+}
+
+func first(list []int64) *int64 {
+	if len(list) == 0 {
+		return nil
+	}
+	return &list[0]
 }
