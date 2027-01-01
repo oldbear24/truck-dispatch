@@ -316,8 +316,14 @@ function signFrame(b: Builder, id: DecorId): void {
 
 /** The name of the company on its sign. It has a picture of its own, because no two companies have the same. Null when there is no sign, or nothing to draw it with. */
 export function createSignText(look: YardLook, { name }: Company): Mesh | null {
-  if (!look.sign || typeof document === 'undefined') return null;
-  const isLit = look.sign === 'sign-light';
+  const text = look.sign ? createName(name, signAt.wide - 0.4, letters.high, look.sign === 'sign-light') : null;
+  text?.position.set(signAt.x, letters.y + letters.high / 2, signAt.z + 0.09);
+  return text;
+}
+
+/** A name in large letters, `wide` by `high` metres. Its middle is the origin, and it looks along Z. */
+export function createName(name: string, wide: number, high: number, isLit = false): Mesh | null {
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [512, 96];
   const pen = canvas.getContext('2d');
@@ -331,8 +337,7 @@ export function createSignText(look: YardLook, { name }: Company): Mesh | null {
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 4;
   const material = new MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.6, ...(isLit && { emissive: '#ffffff', emissiveMap: map }) });
-  const text = new Mesh(new PlaneGeometry(signAt.wide - 0.4, letters.high), material);
-  text.position.set(signAt.x, letters.y + letters.high / 2, signAt.z + 0.09);
+  const text = new Mesh(new PlaneGeometry(wide, high), material);
   text.renderOrder = 1;
   text.onBeforeRender = () => { if (isLit) material.emissiveIntensity = 0.25 + 1.1 * lampsAre(); };
   return text;
