@@ -32,7 +32,7 @@ export function LandPlot({ own: { line, stop, land }, place, balance, speed, now
 export const Saved = ({ saved: { amount, days }, speed, van }: { saved: NonNullable<LandPlace['saved']>; speed: number; van: string }) => (
   <section className="station">
     <h3>What it has saved</h3>
-    <p className="station-tank"><b>{money(amount)}</b> in the last {days} game days, which are {about(realTime(days, speed))}</p>
+    <p className="station-tank"><b>{money(amount)}</b> {days === 1 ? 'since yesterday in the game' : <>in the last {days} game days, which are {about(realTime(days, speed))}</>}</p>
     <p className="hint">{amount > 0 ? `So much less have hired ${van}s cost you here.` : `It saves with each ${van} that you hire here.`}</p>
   </section>
 );

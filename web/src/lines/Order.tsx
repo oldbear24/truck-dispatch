@@ -35,8 +35,7 @@ export function Offer({ order, isTaken, now, onTake }: { order: LineOrder; isTak
     <li className={isTaken ? 'offer-line is-taken' : 'offer-line'}>
       <i className="box" style={{ background: paintOf(order.cargo) }} />
       <div>
-        <b>{goodsOf(order)}</b>
-        {order.isOwn && <OnlyYours />}
+        <b>{goodsOf(order)}{order.isOwn && <OnlyYours />}</b>
         <span>{placeText(order.fromPlace)} to {placeText(order.toPlace)}</span>
         <span>{isTaken ? 'It is in the list of your orders now.' : `${duration(order.dueMs)} to deliver it. Open for ${duration(order.expiresAt - now)}`}</span>
         <Failed failure={failure} />
@@ -58,7 +57,7 @@ export function OrderCard({ line, order, fleet, now }: { line: Line; order: Line
     <li className="line-card order-card">
       <div className="order-head">
         <i className="box" style={{ background: paintOf(order.cargo) }} />
-        <div><b>{goodsOf(order)}</b>{order.isOwn && <OnlyYours />}<span>{placeText(order.fromPlace)} to {placeText(order.toPlace)}</span></div>
+        <div><b>{goodsOf(order)}{order.isOwn && <OnlyYours />}</b><span>{placeText(order.fromPlace)} to {placeText(order.toPlace)}</span></div>
         <div className="order-pay"><strong>{money(order.pay)}</strong>{order.dueAt !== null && <span className={isLate ? 'is-bad' : undefined}>{isLate && <Icon name="warning" />}{isLate ? `Late since ${clock(order.dueAt)}` : `Deliver all by ${clock(order.dueAt)}`}</span>}</div>
       </div>
       <ol className="load-stages">

@@ -13,7 +13,7 @@ import { type Line, type LineOrder, type Lines } from './api';
 import { Broken } from './Broken';
 import { paintOf } from './carrier';
 import { FirstTrip, firstStep } from './FirstTrip';
-import { DoneLine, OrderCard } from './Order';
+import { DoneLine, OnlyYours, OrderCard } from './Order';
 import { countBy, pilesAt } from './store';
 import { TakeOrders } from './TakeOrders';
 import { ClosedRunways } from './ClosedRunways';
@@ -95,7 +95,7 @@ function Row({ line, order, now, chosen, isGone = false }: { line: Line; order: 
       <span className="place">{goal ? names.city(goal) : kindOf[line.kind].name}</span>
       <span className="far">{kilometres(line.meters)}</span>
       <span className="pay">{money(order.pay)}</span>
-      <span className="cargo"><i className="box" style={{ background: paintOf(order.cargo) }} />{isGone ? 'No longer available' : goodsOf(order)}</span>
+      <span className="cargo"><i className="box" style={{ background: paintOf(order.cargo) }} />{isGone ? 'No longer available' : goodsOf(order)}{order.isOwn && !isGone && <OnlyYours />}</span>
       <span className="rate">{money(order.pay / order.loads)} each</span>
       <Lane load={order as unknown as Load} />
       <span className={isLate ? 'known is-late' : 'known'}>{isOwn ? `${delivered} of ${order.loads} delivered${order.dueAt !== null ? `, ${isLate ? 'late since' : 'by'} ${clock(order.dueAt)}` : ''}` : `${duration(order.dueMs)} to deliver it`}</span>
@@ -115,6 +115,7 @@ function OfferPage({ line, order, now }: { line: Line; order: LineOrder; now: nu
   return (
     <section className="order-page">
       <h2>{goodsOf(order)}</h2>
+      {order.isOwn && <p><OnlyYours /></p>}
       <p className="order-sum"><strong>{money(order.pay)}</strong> when all of it is delivered, {money(order.pay / order.loads)} for each load</p>
       <ol className="order-way">
         <li><Icon name="warehouse" /><span>{at(order.fromPlace)}</span></li>

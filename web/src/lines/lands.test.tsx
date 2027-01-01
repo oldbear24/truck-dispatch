@@ -73,6 +73,7 @@ describe('the land of a line', () => {
     expect([full(1), full(2)]).toEqual([true, false]);
     expect([inside({}), inside({ inWorks: true, stop: 'b' })].map((h) => h.includes('Nobody.'))).toEqual([true, true]);
     expect(renderToStaticMarkup(<Saved saved={{ amount: 41_200, days: 28 }} speed={4} van="truck" />)).toMatch(/€412<\/b> in the last 28 game days.*So much less have hired trucks cost you here/s);
+    expect(renderToStaticMarkup(<Saved saved={{ amount: 600, days: 1 }} speed={4} van="truck" />)).toContain('€6</b> since yesterday in the game');
     expect(renderToStaticMarkup(<Saved saved={{ amount: 0, days: 2 }} speed={4} van="van" />)).toContain('It saves with each van that you hire here.');
     expect(officeText(line({ lands: [land({ places: [place('1', 'office', { does: { trucksPercentOff: 3 } })] })] }), 'a')).toBe('3% less, because of your office');
     expect([officeText(line(), 'a'), officeText(line({ lands: undefined }), 'a'), officeText(line({ lands: [land({ isAsleep: true, places: [place('1', 'office', { does: { trucksPercentOff: 3 } })] })] }), 'a')]).toEqual([undefined, undefined, undefined]);
