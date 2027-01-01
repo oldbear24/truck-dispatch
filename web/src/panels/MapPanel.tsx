@@ -46,7 +46,7 @@ import { isLocal } from '../names';
 import { go, leave } from '../navigation';
 import type { Notes } from '../notebook';
 import { lineOf, positionAt, roadIdsOf } from '../progress';
-import { Ride } from '../ride/Ride';
+import { Ride, WarmRide } from '../ride/Ride';
 import { type Service, jobOf, openCalls, positionOf } from '../service/service';
 import { standingIn, useTrailers } from '../trailers/trailers';
 import { typeName, vehicleTypes } from '../vehicles';
@@ -300,8 +300,9 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
               <Traffic map={map} isShown={isShown && !isRide} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? helpRoad} selected={truck?.id ?? null}
                 isFollowing={followed !== null && followed === truck?.id} free={free} now={now} tick={tick} onSelect={select}
                 card={truck && !isRide && (
+                  <><WarmRide truck={truck} isMine={truck.companyId === companyId} roads={roads} cities={cities} speed={speed} now={now} />
                   <TruckCard key={truck.id} truck={truck} isMine={truck.companyId === companyId} now={tick} balance={balance} isFollowing={followed === truck.id}
-                    onFollow={(on) => setFollowed(on ? truck.id : null)} onClose={() => leave()} />
+                    onFollow={(on) => setFollowed(on ? truck.id : null)} onClose={() => leave()} /></>
                 )} />
               </>}
             </>
