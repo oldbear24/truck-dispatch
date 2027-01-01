@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useMemo } from 'react';
-import type { City, Place } from './api';
+import type { City, Place, World } from './api';
 import { listText, type Names } from './names';
 
 /** The cities of the world by id. */
@@ -9,6 +9,17 @@ export const Cities = createContext<ReadonlyMap<string, City>>(new Map());
 export const isNotOpen = (city: Pick<City, 'isOpen'> | undefined): boolean => city?.isOpen === false;
 export const notOpenText = (names: readonly string[]): string =>
   `${listText(names)} ${names.length === 1 ? 'is' : 'are'} not open yet, because the game still waits for ${names.length === 1 ? 'its' : 'their'} part of the map.`;
+
+/**
+ * The world with a newer list of cities. What has not changed stays the same object, because the map is made again for every new one:
+ * it would go back to its first view, and build all of its land again.
+ */
+export function withCities(old: World, now: Pick<World, 'cities' | 'specialPlaces'>): World {
+  const same = (key: 'cities' | 'specialPlaces') => JSON.stringify(old[key]) === JSON.stringify(now[key]);
+  const [hasSameCities, hasSamePlaces] = [same('cities'), same('specialPlaces')];
+  if (hasSameCities && hasSamePlaces) return old;
+  return { ...old, ...(!hasSameCities && { cities: now.cities }), ...(!hasSamePlaces && { specialPlaces: now.specialPlaces }) };
+}
 
 /** The places of all cities by id. */
 export const Places = createContext<ReadonlyMap<string, Place>>(new Map());

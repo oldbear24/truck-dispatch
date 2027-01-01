@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { type Me, type Place, type World, getMe, getWorld } from './api';
-import { Cities, isNotOpen, Places } from './cities';
+import { Cities, isNotOpen, Places, withCities } from './cities';
 import { Entrance } from './Entrance';
 import { Game } from './Game';
 
@@ -27,7 +27,7 @@ export function App() {
   const isWaiting = world?.cities.some(isNotOpen) === true;
   useEffect(() => {
     if (!isWaiting) return;
-    const timer = setInterval(() => { getWorld().then(({ cities, specialPlaces }) => setWorld((old) => old && { ...old, cities, specialPlaces }), () => {}); }, asksAgain);
+    const timer = setInterval(() => { getWorld().then(({ cities, specialPlaces }) => setWorld((old) => old && withCities(old, { cities, specialPlaces })), () => {}); }, asksAgain);
     return () => clearInterval(timer);
   }, [isWaiting]);
 
