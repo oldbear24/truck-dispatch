@@ -21,6 +21,7 @@ type LineView struct {
 	Meters     int64           `json:"meters"`
 	Points     [][2]float64    `json:"points"`
 	Models     []LineModel     `json:"models"`
+	Looks      LookView        `json:"looks"`
 	Departures []int64         `json:"departures"`
 	ClosesMs   int64           `json:"closesMs"`
 	Water      *LineWater      `json:"water"` // null away from rivers
@@ -62,6 +63,12 @@ type CarrierView struct {
 	Model  string           `json:"model"`
 	Stop   *string          `json:"stop"` // null on the way
 	Trip   *CarrierTripView `json:"trip"`
+
+	Name      *string         `json:"name"` // null until the player has given it one
+	Sign      string          `json:"sign"`
+	IsOwnSign bool            `json:"isOwnSign"`
+	Home      string          `json:"home"` // the stop where it was bought
+	Look      sim.CarrierLook `json:"look"`
 
 	BusyUntil *int64    `json:"busyUntil"` // it is being repaired
 	Last      *LastTrip `json:"last"`      // null before the first one has ended
@@ -192,7 +199,7 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 	list = []LineView{}
 	err = pgx.BeginTxFunc(ctx, g.db, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
 		for _, l := range g.lines {
-			v := LineView{ID: l.id, Kind: l.kind.ID, Vehicle: l.kind.Vehicle.ID, Meters: l.way.Meters, Points: l.way.Points, Departures: []int64{}, ClosesMs: g.clock.Real(l.kind.Closes).Milliseconds()}
+			v := LineView{ID: l.id, Kind: l.kind.ID, Vehicle: l.kind.Vehicle.ID, Meters: l.way.Meters, Points: l.way.Points, Looks: lookView(l.kind), Departures: []int64{}, ClosesMs: g.clock.Real(l.kind.Closes).Milliseconds()}
 			for _, id := range l.stops {
 				p := g.placeOf(id)
 				v.Stops = append(v.Stops, LineStop{ID: id, Place: id, City: g.atlas.cityOf(id), Name: p.Name, At: [2]float64{p.Lon, p.Lat}})
@@ -245,7 +252,10 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 	}
 	list := []CarrierView{}
 	for _, c := range stored {
-		v := CarrierView{ID: c.ID, Number: c.Number, Model: c.Model, Stop: c.Stop}
+		v := CarrierView{ID: c.ID, Number: c.Number, Model: c.Model, Stop: c.Stop, Name: c.Name, IsOwnSign: c.IsOwnSign, Home: c.Home, Look: carrierLook(l.kind.Look, c.Look)}
+		if c.Sign != nil {
+			v.Sign = *c.Sign
+		}
 		if c.Busy != nil && c.Busy.After(g.now()) {
 			v.BusyUntil = milli(c.Busy)
 		}

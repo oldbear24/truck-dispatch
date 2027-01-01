@@ -35,7 +35,7 @@ var Plane = LineKind{
 	ID:     "plane",
 	Models: []CarrierModel{{ID: "air_1", Name: "Air 1", Price: 180_000 * Euro, MaxLoads: 8, MaxTonnes: 8.6, Fast: 370, Slow: 370}},
 	Closes: 30 * time.Minute, Unload: 30 * time.Minute, PerTrip: 1_400 * Euro,
-	Vehicle: Van,
+	Vehicle: Van, Look: planeLook,
 	Orders: LineOrders{Goods: express("small_parcels", "flowers", "medicine", "tools", "spare_parts"), Open: 5, NewAfter: time.Hour, DueIn: 10 * time.Hour, Waits: [2]time.Duration{6 * time.Hour, 12 * time.Hour},
 		Loads: [2]int{1, 6}, Tonnes: [2]float64{0.3, 1.2}, EasyLoads: 2, EasyTonnes: 0.6, Step: 0.1, PerLoad: 900 * Euro, PerTonne: 900 * Euro},
 	Hire: HiredVehicle{PerLoad: 35 * Euro, PerKm: 120, Comes: 30 * time.Minute, Loads: 20 * time.Minute},

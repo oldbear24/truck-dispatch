@@ -242,7 +242,7 @@ var Boat = LineKind{
 	Models: []CarrierModel{{ID: "river_1", Name: "River 1", Price: 150_000 * Euro, MaxLoads: 60, MaxTonnes: 1_350, Fast: 13, Slow: 8}},
 	Closes: 2 * time.Hour, Unload: 4 * time.Hour,
 	PerTrip: 1_800 * Euro, PerKm: 200, PerLoadKm: 5,
-	Vehicle: Truck,
+	Vehicle: Truck, Look: boatLook,
 	Orders: LineOrders{Goods: express("grain", "coal", "sand", "salt", "building_material", "containers", "steel"), Open: 3, NewAfter: 6 * time.Hour, Within: 60, DueIn: 168 * time.Hour, Waits: [2]time.Duration{24 * time.Hour, 48 * time.Hour},
 		Loads: [2]int{10, 40}, EasyLoads: 10, EasyTonnes: 25, Step: 1, PerLoad: 390 * Euro, PerRoadKm: 100},
 	Hire: HiredVehicle{PerLoad: 60 * Euro, PerKm: 150, Comes: time.Hour, Loads: time.Hour},

@@ -21,9 +21,16 @@ type carrier struct {
 	Model     string
 	Stop      *string // nil on the way
 	Busy      *time.Time
+
+	Name      *string
+	Sign      *string // nil only for a moment
+	IsOwnSign bool
+	Home      string
+	Look      *sim.CarrierLook // nil for the usual one
+	Bought    time.Time
 }
 
-const carrierRow = `c.id, c.company_id, c.line, c.number, c.model, c.stop, c.busy_until`
+const carrierRow = `c.id, c.company_id, c.line, c.number, c.model, c.stop, c.busy_until, c.name, c.sign, c.is_own_sign, c.home, c.look, c.bought_at`
 
 // carrierTrip is one trip of a carrier, with what only the server knows.
 type carrierTrip struct {
@@ -618,6 +625,9 @@ func (g *Game) arriveCarrier(ctx context.Context, tx pgx.Tx, l line, t carrierTr
 		ends = *t.endsAt
 	}
 	if _, err := tx.Exec(ctx, `UPDATE carrier_trip SET state = 'done' WHERE id = $1`, t.id); err != nil {
+		return err
+	}
+	if err := g.noteCarrierTrip(ctx, tx, l, t, `trip_id = $1 AND l.state = 'aboard'`); err != nil {
 		return err
 	}
 	var busy *time.Time

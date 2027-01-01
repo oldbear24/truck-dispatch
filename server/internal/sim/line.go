@@ -45,6 +45,8 @@ type LineKind struct {
 
 	Emergency LineEmergency
 	Repair    time.Duration // after one, before it can leave again
+
+	Look LookRules
 }
 
 // LineEmergency is what can happen once on a trip. The carrier stands still until the player
@@ -95,7 +97,7 @@ var Train = LineKind{
 	Models: []CarrierModel{{ID: "rail_1", Name: "Rail 1", Price: 120_000 * Euro, MaxLoads: 20, MaxTonnes: 720, Empty: 18, Fast: 90, Slow: 60}},
 	Every:  6 * time.Hour, Closes: time.Hour, Unload: time.Hour,
 	PerKm: 260, PerLoadKm: 30,
-	Vehicle: Truck,
+	Vehicle: Truck, Look: trainLook,
 	Orders: LineOrders{Goods: Cargoes, Open: 6, NewAfter: 2 * time.Hour, Within: 130, DueIn: 48 * time.Hour, Waits: [2]time.Duration{12 * time.Hour, 24 * time.Hour},
 		Loads: [2]int{2, 8}, EasyLoads: 4, EasyTonnes: 18, Step: 1, PerLoad: 300 * Euro, PerLineKm: 110, PerRoadKm: 150},
 	Hire: HiredVehicle{PerLoad: 90 * Euro, PerKm: 190, Comes: time.Hour, Loads: time.Hour},
