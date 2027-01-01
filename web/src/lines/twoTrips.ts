@@ -63,8 +63,8 @@ export function splitText(kind: Line['kind'], { order, now: fits, rest, isTooMuc
   return { ...after, text: `${fits} of ${order.loads} loads ${fits === 1 ? 'fits' : 'fit'} now. ${after.text}` };
 }
 
-/** One more order for a boat that is not full, if its rest is surely in time. The one that pays best for each load. */
+/** One more order for a boat that is not full, if its rest is surely in time. The one that pays best for each tonne, because a boat is full by its weight. */
 export function oneMore(others: readonly LineOrder[], free: Free, trips: Line['trips'], now: number): LineOrder | undefined {
-  return [...others].sort((a, b) => b.pay / b.loads - a.pay / a.loads).find((o) => { const n = fitIn(free, o.tonnes); return n > 0 && n < o.loads && isOfferInTime(o, trips, now) === true; });
+  return [...others].sort((a, b) => b.pay / (b.loads * b.tonnes) - a.pay / (a.loads * a.tonnes)).find((o) => { const n = fitIn(free, o.tonnes); return n > 0 && n < o.loads && isOfferInTime(o, trips, now) === true; });
 }
 export const oneMoreText = (order: LineOrder, { tonnes }: Free): string => `There is room for ${Math.floor(tonnes).toLocaleString('en-GB')} t more. One more order can go in two trips: ${goodsOf(order)}, for ${money(order.pay)}.`;

@@ -32,14 +32,32 @@ export function roomAt(line: Line, stop: string): Room | null {
   });
   return rooms.sort((a, b) => b.loads - a.loads)[0] ?? null;
 }
-/** The orders that pay best for each load, as long as all of their loads still fit beside the first one. */
+/** What is left of its pay after the hired trucks at both ends. */
+const brings = ({ pay, loads, hire }: LineOrder): number => pay - loads * (hire.first.price + hire.last.price);
+/**
+ * The orders that bring the most together, as long as all of their loads still fit beside the first one. A train is full by its wagons, and a plane
+ * and a boat nearly always by their weight, and then the heavy loads that pay most are not the best ones. So the room is filled in four ways, and the
+ * best of them counts. The first one is the simple one, so the others can only be better.
+ */
 export function fitting(first: LineOrder, others: readonly LineOrder[], room: Room): number[] {
-  let [loads, tonnes, count] = [room.loads - first.loads, room.tonnes - first.loads * first.tonnes, 1];
-  return [...others].sort((a, b) => b.pay / b.loads - a.pay / a.loads).filter((o) => {
-    if (o.loads > loads || o.loads * o.tonnes > tonnes || count >= mostAtOnce) return false;
-    [loads, tonnes, count] = [loads - o.loads, tonnes - o.loads * o.tonnes, count + 1];
-    return true;
-  }).map((o) => o.id);
+  const start = { loads: room.loads - first.loads, tonnes: room.tonnes - first.loads * first.tonnes };
+  const pick = (worth: (o: LineOrder) => number) => {
+    let [{ loads, tonnes }, count] = [start, 1];
+    return [...others].sort((a, b) => worth(b) - worth(a)).filter((o) => {
+      if (o.loads > loads || o.loads * o.tonnes > tonnes || count >= mostAtOnce) return false;
+      [loads, tonnes, count] = [loads - o.loads, tonnes - o.loads * o.tonnes, count + 1];
+      return true;
+    });
+  };
+  const ways: ((o: LineOrder) => number)[] = [
+    (o) => o.pay / o.loads,
+    (o) => brings(o) / o.loads,
+    (o) => brings(o) / (o.loads * o.tonnes),
+    // For the share of the room that it takes, by what ends first
+    (o) => brings(o) / Math.max(o.loads / Math.max(start.loads, 1e-9), (o.loads * o.tonnes) / Math.max(start.tonnes, 1e-9)),
+  ];
+  const sum = (list: readonly LineOrder[]) => list.reduce((all, o) => all + brings(o), 0);
+  return ways.map(pick).reduce((best, next) => (sum(next) > sum(best) ? next : best)).map((o) => o.id);
 }
 
 type Price = { price: number; arrivesAt: number | null };
