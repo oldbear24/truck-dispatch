@@ -9,6 +9,15 @@ import { titleOf } from '../trailers/words';
 import { apart, type Parked } from '../yard/vehicle';
 import { viewOf } from '../yards/words';
 
+/** The name of the company, and the colours of its first truck. */
+export function coloursOfCompany(fleet: readonly Truck[]): { name: string; main: string; second: string } {
+  const paint = fleet.find((t) => t.type === 'truck');
+  const worn = paint && vehicleOf(paint);
+  const { main, second } = worn ? { ...modelOf(worn.model).paint, ...worn.paint } : { main: '#ffb81c', second: '#f4f6f7' };
+  return { name: fleet[0]?.companyName ?? '', main, second };
+}
+export const paintOfCompany = (fleet: readonly Truck[]): string => coloursOfCompany(fleet).main;
+
 /** The yards of the game for the map in 3D: the own ones as on the page Home, and those of others with their wall and their colours. */
 export function yardsOnLand(own: readonly Yard[] | null, everybody: readonly YardOnMap[], fleet: readonly Truck[], trailers: readonly Trailer[] | null, companyId: number, now: number): YardOnLand[] {
   const mine = (own ?? []).flatMap(({ id, site, size, city, plots, look, isHome }): YardOnLand[] => {

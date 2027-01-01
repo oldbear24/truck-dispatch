@@ -134,8 +134,8 @@ function roofThings(s: Stand, u: number, v: number, top: number, shade: number, 
 /** A large building with its real outline. In the old middle of a town, the map joins whole blocks of houses to one outline: they get roofs around a yard. */
 export function addBuilding(to: SolidBuilder, { rings, box, high, area }: Building, where: Ground, isDense: boolean, low: number, ground: number, isNear: boolean): void {
   const shade = chance(box[0], box[1], 95);
-  const isOld = isDense && where !== 'works' && where !== 'rails' && high < 40 && (where !== 'shops' || shade < 0.8);
-  const isHall = !isOld && (where === 'works' || where === 'shops' || where === 'rails' || area > 9000);
+  const isOld = isDense && where !== 'works' && where !== 'rails' && where !== 'airfield' && high < 40 && (where !== 'shops' || shade < 0.8);
+  const isHall = !isOld && (where === 'works' || where === 'shops' || where === 'rails' || where === 'airfield' || area > 9000);
   // The map only knows steps of twenty metres.
   const rough = high >= 60 ? 48 + 12 * shade : high >= 40 ? 27 + 9 * shade : isHall ? 8 + 5 * shade : isDense ? 14 + 4 * shade : 9.5 + 5 * shade;
   const tall = isHall ? rough : Math.round(rough / 3) * 3 + 0.5;

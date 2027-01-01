@@ -77,6 +77,26 @@ export class Trains {
     this.since = 9;
   }
 
+  /** Where the own trains of the game are and will be soon: barriers close there, and no other train is near. */
+  own: readonly { x: number; z: number }[] = [];
+
+  /** The height of the rails on a bridge or in a tunnel, or null where they lie on the land. */
+  deckAt(x: number, z: number): number | null {
+    let [best, deck] = [36, null as number | null];
+    for (const { points, decks, cx, cz, mx, mz, long } of this.near) {
+      if (!decks || Math.hypot(mx - x, mz - z) > long + 60) continue;
+      for (let i = 2; i < points.length; i += 2) {
+        const [ax, az, bx, bz] = [cx + points[i - 2]!, cz + points[i - 1]!, cx + points[i]!, cz + points[i + 1]!];
+        const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 || 1)));
+        const far = (ax + (bx - ax) * t - x) ** 2 + (az + (bz - az) * t - z) ** 2;
+        if (far >= best) continue;
+        const [from, to] = [decks[i / 2 - 1]!, decks[i / 2]!];
+        [best, deck] = [far, Number.isNaN(from) ? (Number.isNaN(to) ? null : to) : Number.isNaN(to) ? from : from + (to - from) * t];
+      }
+    }
+    return deck;
+  }
+
   isClosed(id: string): boolean {
     return (this.gates.get(id)?.closed ?? 0) > 0.12;
   }
@@ -131,7 +151,7 @@ export class Trains {
       if (rail) this.trains.push({ parts: [{ rail, way: Math.random() < 0.5 ? 1 : -1, start: 0 }], head: Math.random() * rail.long, speed: isFreight ? 20 : 32, cars: isFreight ? 9 + Math.floor(Math.random() * 14) : 3 + Math.floor(Math.random() * 5), isFreight, colour: Math.floor(Math.random() * 97) });
     }
     const counts = { loco: 0, coach: 0, wagon: 0 };
-    for (const gate of gates) gate.isClosing = false;
+    for (const gate of gates) gate.isClosing = this.own.some((s) => Math.hypot(s.x - gate.x, s.z - gate.z) < 30);
     this.trains = this.trains.filter((train) => {
       const each = train.isFreight ? lengths.wagon : lengths.coach;
       const front = this.placeOf(train, train.head);
@@ -168,7 +188,7 @@ export class Trains {
       const paint = paints[train.colour % paints.length]!;
       place('loco', train.head - 9, 6, train.isFreight ? paints[(train.colour * 3) % paints.length]! : paint);
       for (let i = 0; i < train.cars; i++) place(train.isFreight ? 'wagon' : 'coach', train.head - 19.5 - each * (i + 0.5), each * 0.36, train.isFreight ? freights[(train.colour + (i % 7 === 3 ? 1 : 0)) % freights.length]! : paint);
-      return train.head - long < last() && front !== null && Math.hypot(front.x - middle.x, front.z - middle.z) < reach * 1.7;
+      return train.head - long < last() && front !== null && !this.own.some((s) => Math.hypot(s.x - front.x, s.z - front.z) < 350) && Math.hypot(front.x - middle.x, front.z - middle.z) < reach * 1.7;
     });
     for (const kind of ['loco', 'coach', 'wagon'] as const) this.send(this.meshes[kind], counts[kind]);
 

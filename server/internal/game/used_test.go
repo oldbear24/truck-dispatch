@@ -91,6 +91,8 @@ func TestAdsKeepTheirSecret(t *testing.T) {
 	if _, err := w.CheckAd(t.Context(), w.ours, ad.ID, 1, key(1)); !errors.Is(err, ErrOtherPrice) {
 		t.Errorf("err = %v", err)
 	}
+	var told [][2]int64
+	w.OnNextChange = func(company, truck int64) { told = append(told, [2]int64{company, truck}) }
 	for range 2 {
 		v, err := w.CheckAd(t.Context(), w.ours, ad.ID, sim.CheckPrice, key(2))
 		must(t, err)
@@ -111,6 +113,10 @@ func TestAdsKeepTheirSecret(t *testing.T) {
 			t.Errorf("the check tells too much: %s", text)
 		}
 	}
+	if want := [2]int64{w.ours, 0}; len(told) == 0 || slices.ContainsFunc(told, func(x [2]int64) bool { return x != want }) {
+		t.Errorf("after the check, the page hears %v, want %v, or it shows an old balance", told, want)
+	}
+
 	if _, err := w.CheckAd(t.Context(), w.ours, ad.ID, sim.CheckPrice, key(3)); err != nil { // with another key, and nobody pays twice
 		t.Error(err)
 	}

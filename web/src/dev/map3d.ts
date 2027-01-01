@@ -5,7 +5,13 @@ import { Protocol } from 'pmtiles';
 import { styleFor } from '../map/style';
 import type { Season } from '../yard/outside';
 import { begins, Map3d, pitchAt, whole } from '../map3d/Map3d';
-import { sampleSpots, sampleYards } from './yards3d';
+import { plainLook } from '../garage/carriers/look';
+import { berthId } from '../lines/berths';
+import { loadGround, taxiOf } from '../lines/ground';
+import { otherOnLand } from '../lines/traffic';
+import { placeAt, wayOf } from '../lines/way';
+import { firstSeat, type Seat } from '../map3d/seat';
+import { sampleBerths, sampleSpots, sampleYards } from './yards3d';
 
 // A sample of the big map in 3D. It is a page of its own and not a part of the game yet.
 
@@ -42,7 +48,7 @@ const map = new MapLibre({
   // The nearer one is, the more the map tilts.
   transformCameraUpdate: ({ zoom, pitch }) => ({ pitch: pitchFor(zoom, pitch) }),
 });
-const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lon, lat], season, sampleYards, sampleSpots);
+const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lon, lat], season, sampleYards, sampleBerths().then((berths) => [...sampleSpots, ...berths]));
 land.rest = Number(query.get('rest')) || 0;
 land.hasGuest = true;
 Object.assign(window, { sample: { map, land } });
@@ -74,6 +80,51 @@ for (const [label, what] of [['Rain', 'rain'], ['Snowfall', 'snowfall']] as cons
 // Other seasons have other trees and fields, so the land is made again.
 for (const s of ['spring', 'summer', 'autumn', 'winter'] as const) add('seasons', s[0]!.toUpperCase() + s.slice(1), () => { const { lng, lat } = map.getCenter(); location.search = `?season=${s}&view=${[lng.toFixed(5), lat.toFixed(5), map.getZoom().toFixed(2), map.getBearing().toFixed(0)].join()}`; }).setAttribute('aria-pressed', String(s === season));
 shine();
+// The first own train, boat and plane. ?train=5000, ?boat=5000 or ?plane=5000 puts it 5 km from the start, and &still lets it stand there.
+const colours = ['#c9402f', '#2f6fb0', '#e08a2c', '#3f8f5a', '#d9dde0'];
+const own = { train: { file: () => import('./rail.json'), speed: 24, loads: 14 }, boat: { file: () => import('./river.json'), speed: 3.5, loads: 21 }, plane: { file: () => import('./air.json'), speed: 90, loads: 4 } } as const;
+const line1 = { train: 'rail', boat: 'river', plane: 'air' } as const;
+async function run(kind: keyof typeof own, from: number, isStill = false): Promise<void> {
+  const { file, speed, loads } = own[kind];
+  const { default: line } = await file();
+  const way = wayOf(line.points as [number, number][], line.meters);
+  const began = performance.now();
+  // &times=4 is as quick as in the game.
+  const times = Number(query.get('times') ?? 1);
+  const head = (later: number) => (isStill ? from : Math.min(way.meters, from + (Math.max(0, performance.now() + later - began) / 1000) * speed * times));
+  land.ownTrains = [{ id: 1, kind, way, head, isBack: false, look: { ...plainLook[kind], dirt: 0.1 }, loads: Array.from({ length: loads }, (_, k) => colours[k % colours.length]!), berths: [berthId(line1[kind], false), berthId(line1[kind], true)] }];
+  map.jumpTo({ center: placeAt(way, Math.max(from, kind === 'train' ? 240 : 0) - (kind === 'train' ? 120 : 0)), zoom: kind === 'plane' ? 16.4 : 17.2 });
+}
+for (const [kind, label] of [['train', 'Own train'], ['boat', 'Own boat'], ['plane', 'Own plane']] as const) {
+  add('cities', label, () => void run(kind, kind === 'boat' ? 4000 : 0));
+  // &seat=inside or &seat=outside rides along.
+  if (query.has(kind)) void run(kind, Number(query.get(kind)), query.has('still')).then(() => { if (query.has('seat')) land.sit({ ...firstSeat(1, kind), place: query.get('seat') as Seat['place'] }); });
+}
+// &taxi=prague-1-out:900,prague-4-out:60 puts planes on their ways on the ground, and &roll lets them go on.
+if (query.has('taxi')) void loadGround().then(() => {
+  const began = performance.now();
+  const go = () => {
+    const gone = query.has('roll') ? ((performance.now() - began) / 1000) * 12 : 0;
+    land.ownTrains = query.get('taxi')!.split(',').flatMap((text, i) => {
+      const [id, at] = text.split(':');
+      const way = taxiOf(id!);
+      return way ? [{ id: i + 1, kind: 'plane' as const, way, head: () => Math.min(way.meters, way.metersOf(Number(at)) + gone), isBack: false, look: { ...plainLook.plane, model: (['air_0', 'air_1', 'air_2'] as const)[i % 3], main: colours[i % colours.length]! }, loads: [] }] : [];
+    });
+    if (query.has('roll')) requestAnimationFrame(go);
+  };
+  go();
+});
+// &others=rail:205700:passenger,river:21000:barge puts some of others on their lines, each with other colours.
+if (query.has('others')) void loadGround().then(async () => {
+  const files = { rail: own.train, river: own.boat, air: own.plane };
+  const list = await Promise.all(query.get('others')!.split(',').map(async (text, i) => {
+    const [line, at, model = 'passenger', back] = text.split(':') as [keyof typeof files, string, string?, string?];
+    const { default: { points, meters } } = await files[line].file();
+    const kind = ({ rail: 'train', river: 'boat', air: 'plane' } as const)[line];
+    return otherOnLand({ id: `o${i}`, kind, model, look: i, isBack: back === 'back', isPlayer: false, parts: [{ startsAt: 0, endsAt: 1, fromMeters: Number(at), toMeters: Number(at) }] }, wayOf(points as [number, number][], meters), 0.5);
+  }));
+  land.ownTrains = [...land.ownTrains, ...list];
+});
 const speeds = ([['Real speed', 1], ['4× as in the game', 4]] as const).map(([label, times]) => {
   const button = add('speeds', label, () => { land.quick = times; for (const b of speeds) b.setAttribute('aria-pressed', String(b === button)); });
   button.setAttribute('aria-pressed', String(times === 1));

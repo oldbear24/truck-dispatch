@@ -183,6 +183,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
           </p>
         )}
         {fit.kind === 'now' && truck.driver && truck.driver.readyAt > Date.now() && <p className="by-itself">{truck.driver.name} can start at <b>{clock(truck.driver.readyAt)}</b>.</p>}
+        {freight?.lineLoad !== undefined && <p className="by-itself">This load belongs to an order for your {freight.vehicle === 'van' ? 'plane' : 'train'}. It pays nothing itself, so this trip shows a loss. The order pays for all of it when its last load is delivered.</p>}
         {!isRefused && quote && <HeavyNote quote={quote} />}
         {quote?.fetches ? <Steps quote={quote} load={freight} /> : !isRefused && quote && <Swap trailer={quote.trailer} city={quote.from} />}
         {!quote?.fetches && <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>}

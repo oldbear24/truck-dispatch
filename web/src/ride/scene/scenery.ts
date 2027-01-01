@@ -35,9 +35,6 @@ const detailed = 150;
 /** Batches that are filled in one picture. All of them at once could be seen as a jerk. Two, because near and far trees belong together. */
 const fillsPerPicture = 2;
 
-/** Makes the land. It needs a moment to begin, so it starts before anything else. */
-export const startWorker = () => new Worker(new URL('../worker.ts', import.meta.url), { type: 'module' });
-
 /** The land and the road around the truck. */
 export class Scenery {
   readonly group = new Group();
@@ -70,9 +67,9 @@ export class Scenery {
   private size: number;
   private lamps = 0;
 
-  constructor(private worker: Worker, private path: Path, stages: Stage[], marks: Landmark[], map: string, heights: string, private materials: Materials, season: Season | undefined, public reach: number, private lampColour: Color) {
+  constructor(private worker: Worker, private path: Path, stages: Stage[], marks: Landmark[], map: string, heights: string, private materials: Materials, season: Season | undefined, public reach: number, private lampColour: Color, kept: readonly Answer[] | null = null) {
     this.size = squareSize(path.frame);
-    this.tell({ do: 'begin', map, heights, path, stages, marks });
+    if (!kept) this.tell({ do: 'begin', map, heights, path, stages, marks });
     this.worker.onmessage = ({ data }: MessageEvent<Answer>) => this.take(data);
 
     // Hills in the distance come first. Everything around the truck lies in front of them, so their depth is forgotten again.
@@ -106,6 +103,8 @@ export class Scenery {
     ];
     this.glow = new Glow(materials.halo, reach > sight.small ? 420 : 200);
     this.group.add(this.far.mesh, this.base.mesh, this.bare, this.land.mesh, this.road.mesh, this.glow.mesh, ...this.crowds.map((c) => c.crowd.mesh));
+    // What was made before the ride began, see warm.ts
+    for (const answer of kept ?? []) this.take(answer);
   }
 
   private tell(order: Order): void {

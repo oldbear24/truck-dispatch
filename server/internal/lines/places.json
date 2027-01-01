@@ -1,0 +1,777 @@
+{
+ "ways": [
+  {
+   "id": "prague-1-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "prague-airport",
+   "stand": 1,
+   "isFreight": true,
+   "push": 83,
+   "at": 0,
+   "meters": 3514
+  },
+  {
+   "id": "prague-1-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "prague-airport",
+   "stand": 1,
+   "isFreight": true,
+   "at": 1158,
+   "meters": 1636
+  },
+  {
+   "id": "prague-2-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "prague-airport",
+   "stand": 2,
+   "isFreight": true,
+   "push": 70,
+   "at": 0,
+   "meters": 3214
+  },
+  {
+   "id": "prague-2-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "prague-airport",
+   "stand": 2,
+   "isFreight": true,
+   "at": 1158,
+   "meters": 1337
+  },
+  {
+   "id": "prague-3-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "prague-airport",
+   "stand": 3,
+   "isFreight": true,
+   "push": 66,
+   "at": 0,
+   "meters": 3187
+  },
+  {
+   "id": "prague-3-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "prague-airport",
+   "stand": 3,
+   "isFreight": true,
+   "at": 1158,
+   "meters": 1307
+  },
+  {
+   "id": "prague-4-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "prague-airport",
+   "stand": 4,
+   "isFreight": false,
+   "push": 98,
+   "at": 0,
+   "meters": 3420
+  },
+  {
+   "id": "prague-4-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "prague-airport",
+   "stand": 4,
+   "isFreight": false,
+   "at": 1158,
+   "meters": 1541
+  },
+  {
+   "id": "prague-5-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "prague-airport",
+   "stand": 5,
+   "isFreight": false,
+   "push": 114,
+   "at": 0,
+   "meters": 2853
+  },
+  {
+   "id": "prague-5-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "prague-airport",
+   "stand": 5,
+   "isFreight": false,
+   "at": 1158,
+   "meters": 1107
+  },
+  {
+   "id": "prague-6-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "prague-airport",
+   "stand": 6,
+   "isFreight": false,
+   "push": 75,
+   "at": 0,
+   "meters": 2875
+  },
+  {
+   "id": "prague-6-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "prague-airport",
+   "stand": 6,
+   "isFreight": false,
+   "at": 1158,
+   "meters": 1744
+  },
+  {
+   "id": "prague-7-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "prague-airport",
+   "stand": 7,
+   "isFreight": false,
+   "push": 111,
+   "at": 0,
+   "meters": 2861
+  },
+  {
+   "id": "prague-7-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "prague-airport",
+   "stand": 7,
+   "isFreight": false,
+   "at": 1158,
+   "meters": 1164
+  },
+  {
+   "id": "prague-8-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "prague-airport",
+   "stand": 8,
+   "isFreight": false,
+   "push": 102,
+   "at": 0,
+   "meters": 2852
+  },
+  {
+   "id": "prague-8-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "prague-airport",
+   "stand": 8,
+   "isFreight": false,
+   "at": 1158,
+   "meters": 998
+  },
+  {
+   "id": "prague-9-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "prague-airport",
+   "stand": 9,
+   "isFreight": false,
+   "push": 106,
+   "at": 0,
+   "meters": 3857
+  },
+  {
+   "id": "prague-9-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "prague-airport",
+   "stand": 9,
+   "isFreight": false,
+   "at": 1158,
+   "meters": 1976
+  },
+  {
+   "id": "vienna-1-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "vienna-airport",
+   "stand": 1,
+   "isFreight": true,
+   "push": 99,
+   "at": 290803,
+   "meters": 4832
+  },
+  {
+   "id": "vienna-1-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "vienna-airport",
+   "stand": 1,
+   "isFreight": true,
+   "at": 289833,
+   "meters": 3494
+  },
+  {
+   "id": "vienna-2-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "vienna-airport",
+   "stand": 2,
+   "isFreight": true,
+   "push": 121,
+   "at": 290803,
+   "meters": 4832
+  },
+  {
+   "id": "vienna-2-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "vienna-airport",
+   "stand": 2,
+   "isFreight": true,
+   "at": 289833,
+   "meters": 3507
+  },
+  {
+   "id": "vienna-3-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "vienna-airport",
+   "stand": 3,
+   "isFreight": true,
+   "push": 111,
+   "at": 290803,
+   "meters": 4756
+  },
+  {
+   "id": "vienna-3-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "vienna-airport",
+   "stand": 3,
+   "isFreight": true,
+   "at": 289833,
+   "meters": 3423
+  },
+  {
+   "id": "vienna-4-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "vienna-airport",
+   "stand": 4,
+   "isFreight": false,
+   "push": 81,
+   "at": 290803,
+   "meters": 5117
+  },
+  {
+   "id": "vienna-4-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "vienna-airport",
+   "stand": 4,
+   "isFreight": false,
+   "at": 289833,
+   "meters": 3778
+  },
+  {
+   "id": "vienna-5-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "vienna-airport",
+   "stand": 5,
+   "isFreight": false,
+   "push": 104,
+   "at": 290803,
+   "meters": 4407
+  },
+  {
+   "id": "vienna-5-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "vienna-airport",
+   "stand": 5,
+   "isFreight": false,
+   "at": 289833,
+   "meters": 3082
+  },
+  {
+   "id": "vienna-6-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "vienna-airport",
+   "stand": 6,
+   "isFreight": false,
+   "push": 48,
+   "at": 290803,
+   "meters": 4694
+  },
+  {
+   "id": "vienna-6-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "vienna-airport",
+   "stand": 6,
+   "isFreight": false,
+   "at": 289833,
+   "meters": 3361
+  },
+  {
+   "id": "vienna-7-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "vienna-airport",
+   "stand": 7,
+   "isFreight": false,
+   "push": 144,
+   "at": 290803,
+   "meters": 4895
+  },
+  {
+   "id": "vienna-7-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "vienna-airport",
+   "stand": 7,
+   "isFreight": false,
+   "at": 289833,
+   "meters": 3572
+  },
+  {
+   "id": "vienna-8-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "vienna-airport",
+   "stand": 8,
+   "isFreight": false,
+   "push": 92,
+   "at": 290803,
+   "meters": 5060
+  },
+  {
+   "id": "vienna-8-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "vienna-airport",
+   "stand": 8,
+   "isFreight": false,
+   "at": 289833,
+   "meters": 3716
+  },
+  {
+   "id": "vienna-9-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "vienna-airport",
+   "stand": 9,
+   "isFreight": false,
+   "push": 104,
+   "at": 290803,
+   "meters": 4321
+  },
+  {
+   "id": "vienna-9-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "vienna-airport",
+   "stand": 9,
+   "isFreight": false,
+   "at": 289833,
+   "meters": 2995
+  },
+  {
+   "id": "brno-1-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "brno-airport",
+   "stand": 1,
+   "isFreight": true,
+   "push": 54,
+   "meters": 1139
+  },
+  {
+   "id": "brno-1-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "brno-airport",
+   "stand": 1,
+   "isFreight": true,
+   "meters": 1140
+  },
+  {
+   "id": "brno-2-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "brno-airport",
+   "stand": 2,
+   "isFreight": true,
+   "push": 75,
+   "meters": 1180
+  },
+  {
+   "id": "brno-2-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "brno-airport",
+   "stand": 2,
+   "isFreight": true,
+   "meters": 1179
+  },
+  {
+   "id": "brno-3-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "brno-airport",
+   "stand": 3,
+   "isFreight": true,
+   "push": 41,
+   "meters": 1746
+  },
+  {
+   "id": "brno-3-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "brno-airport",
+   "stand": 3,
+   "isFreight": true,
+   "meters": 1746
+  },
+  {
+   "id": "brno-4-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "brno-airport",
+   "stand": 4,
+   "isFreight": false,
+   "push": 54,
+   "meters": 1257
+  },
+  {
+   "id": "brno-4-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "brno-airport",
+   "stand": 4,
+   "isFreight": false,
+   "meters": 1258
+  },
+  {
+   "id": "brno-5-out",
+   "line": "air",
+   "kind": "out",
+   "stop": "brno-airport",
+   "stand": 5,
+   "isFreight": false,
+   "push": 39,
+   "meters": 1363
+  },
+  {
+   "id": "brno-5-in",
+   "line": "air",
+   "kind": "in",
+   "stop": "brno-airport",
+   "stand": 5,
+   "isFreight": false,
+   "meters": 1361
+  },
+  {
+   "id": "side-lovosice",
+   "line": "rail",
+   "kind": "side",
+   "name": "Lovosice",
+   "from": 99130,
+   "to": 99923,
+   "meters": 794
+  },
+  {
+   "id": "side-decin",
+   "line": "rail",
+   "kind": "side",
+   "name": "Děčín",
+   "from": 143340,
+   "to": 144205,
+   "meters": 865
+  },
+  {
+   "id": "side-dresden",
+   "line": "rail",
+   "kind": "side",
+   "name": "Dresden",
+   "from": 205241,
+   "to": 206137,
+   "meters": 894
+  },
+  {
+   "id": "side-elsterwerda",
+   "line": "rail",
+   "kind": "side",
+   "name": "Elsterwerda",
+   "from": 258475,
+   "to": 259624,
+   "meters": 1149
+  },
+  {
+   "id": "side-doberlug",
+   "line": "rail",
+   "kind": "side",
+   "name": "Doberlug-Kirchhain",
+   "from": 279410,
+   "to": 280919,
+   "meters": 1509
+  },
+  {
+   "id": "side-luckau",
+   "line": "rail",
+   "kind": "side",
+   "name": "Luckau-Uckro",
+   "from": 305208,
+   "to": 305987,
+   "meters": 780
+  },
+  {
+   "id": "side-baruth",
+   "line": "rail",
+   "kind": "side",
+   "name": "Baruth",
+   "from": 330842,
+   "to": 332358,
+   "meters": 1516
+  },
+  {
+   "id": "side-berlin",
+   "line": "rail",
+   "kind": "side",
+   "name": "Berlin",
+   "from": 384889,
+   "to": 385785,
+   "meters": 896
+  },
+  {
+   "id": "side-rathenow",
+   "line": "rail",
+   "kind": "side",
+   "name": "Rathenow",
+   "from": 453788,
+   "to": 455537,
+   "meters": 1750
+  },
+  {
+   "id": "side-stendal",
+   "line": "rail",
+   "kind": "side",
+   "name": "Stendal",
+   "from": 488539,
+   "to": 489560,
+   "meters": 1022
+  },
+  {
+   "id": "side-ludwigslust",
+   "line": "rail",
+   "kind": "side",
+   "name": "Ludwigslust",
+   "from": 589062,
+   "to": 589961,
+   "meters": 899
+  },
+  {
+   "id": "side-buchen",
+   "line": "rail",
+   "kind": "side",
+   "name": "Büchen",
+   "from": 656496,
+   "to": 657527,
+   "meters": 1030
+  },
+  {
+   "id": "prague-track-1",
+   "line": "rail",
+   "kind": "track",
+   "stop": "prague-uhrineves",
+   "beside": 0.0,
+   "meters": 620
+  },
+  {
+   "id": "prague-track-2",
+   "line": "rail",
+   "kind": "track",
+   "stop": "prague-uhrineves",
+   "beside": 4.8,
+   "meters": 620
+  },
+  {
+   "id": "prague-track-3",
+   "line": "rail",
+   "kind": "track",
+   "stop": "prague-uhrineves",
+   "beside": 9.6,
+   "meters": 620
+  },
+  {
+   "id": "hamburg-track-1",
+   "line": "rail",
+   "kind": "track",
+   "stop": "hamburg-billwerder",
+   "beside": 0.0,
+   "meters": 620
+  },
+  {
+   "id": "hamburg-track-2",
+   "line": "rail",
+   "kind": "track",
+   "stop": "hamburg-billwerder",
+   "beside": 4.8,
+   "meters": 620
+  },
+  {
+   "id": "hamburg-track-3",
+   "line": "rail",
+   "kind": "track",
+   "stop": "hamburg-billwerder",
+   "beside": 9.6,
+   "meters": 620
+  },
+  {
+   "id": "wait-meissen-down",
+   "line": "river",
+   "kind": "wait",
+   "name": "Meissen",
+   "at": 21150,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "wait-meissen-up",
+   "line": "river",
+   "kind": "wait",
+   "name": "Meissen",
+   "at": 22050,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "wait-riesa-down",
+   "line": "river",
+   "kind": "wait",
+   "name": "Riesa",
+   "at": 46550,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "wait-riesa-up",
+   "line": "river",
+   "kind": "wait",
+   "name": "Riesa",
+   "at": 47450,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "wait-torgau-down",
+   "line": "river",
+   "kind": "wait",
+   "name": "Torgau",
+   "at": 94450,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "wait-torgau-up",
+   "line": "river",
+   "kind": "wait",
+   "name": "Torgau",
+   "at": 95350,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "wait-wittenberg-down",
+   "line": "river",
+   "kind": "wait",
+   "name": "Wittenberg",
+   "at": 154250,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "wait-wittenberg-up",
+   "line": "river",
+   "kind": "wait",
+   "name": "Wittenberg",
+   "at": 155150,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "wait-rosslau-down",
+   "line": "river",
+   "kind": "wait",
+   "name": "Rosslau",
+   "at": 196250,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "wait-rosslau-up",
+   "line": "river",
+   "kind": "wait",
+   "name": "Rosslau",
+   "at": 197150,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "wait-aken-down",
+   "line": "river",
+   "kind": "wait",
+   "name": "Aken",
+   "at": 214450,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "wait-aken-up",
+   "line": "river",
+   "kind": "wait",
+   "name": "Aken",
+   "at": 215350,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "wait-barby-down",
+   "line": "river",
+   "kind": "wait",
+   "name": "Barby",
+   "at": 231850,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "wait-barby-up",
+   "line": "river",
+   "kind": "wait",
+   "name": "Barby",
+   "at": 232750,
+   "beside": 22,
+   "meters": 0
+  },
+  {
+   "id": "anchor-dresden",
+   "line": "river",
+   "kind": "anchor",
+   "stop": "dresden-alberthafen",
+   "at": 1700,
+   "beside": 24,
+   "meters": 0
+  },
+  {
+   "id": "anchor-magdeburg",
+   "line": "river",
+   "kind": "anchor",
+   "stop": "magdeburg-hansehafen",
+   "at": 285768,
+   "beside": 24,
+   "meters": 0
+  }
+ ]
+}

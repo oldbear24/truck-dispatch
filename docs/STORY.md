@@ -513,6 +513,110 @@ The mechanic writes: "Many parts are a little worn, none broken." (no hidden def
 
 `<truck>` is "truck" or "van".
 
+## The sellers of trains, planes and boats
+
+**NOT approved by the owner yet** (written on 1 January 2027). They stand in the same newspaper, and all rules from
+above are the same for them. A mechanic takes 400 EUR, because there is more to look at. Four sell trains, four sell
+planes and four sell boats, and one of each four has nothing to hide, or only what one sees anyway.
+
+**The railway club of Lhota: "Polished by eleven people"** (cheerful)
+
+> Eleven of us have polished it every Saturday. Then we sat in the cab and listened to it. It can hum a whole song.
+
+Not said: It should not hum at all. That is the transformer.
+
+The mechanic writes: "It hums because it is tired." (transformer)
+
+**Otakar, 57: "It has always arrived"** (calm)
+
+> It has always arrived. Sometimes, they kept the soup warm for me at the last station. Very good soup.
+
+Not said: The soup was for lunch, and it arrived in the evening. Some of the motors do not pull any more.
+
+The mechanic writes: "Two motors have stopped helping." (motors)
+
+**Ingrid, 48: "One scratch, left side"** (exact)
+
+> There is one scratch on the left side, 14 centimetres long. I have measured it twice. All the rest is in the
+> folder.
+
+Not said: Nothing. The scratch is really all.
+
+The mechanic writes: "No big repair. I have found the scratch."
+
+**Kolejka, used locomotives: "Loves long platforms"** (in a hurry)
+
+> Where others stop, this one still rolls a little. So you see more of the platform. Call today, we close at four.
+
+Not said: It rolls because the brakes hardly work.
+
+The mechanic writes: "The brakes only ask politely." (brakes)
+
+**The flying school of Mrakov: "Ten thousand landings"** (cheerful)
+
+> Our pupils landed it every day, and some of them three times in one go. Now it would like a quiet life.
+
+Not said: Whoever lands three times in one go has jumped twice. The wheels remember it.
+
+The mechanic writes: "The wheels have met every runway very hard." (tyres)
+
+**Bedřich, 63: "Knows every cloud"** (proud)
+
+> I know every cloud from here to the sea. I fly by feeling, and I have never looked at all those needles.
+
+Not said: He could not have looked at them, because they do not move any more.
+
+The mechanic writes: "Half of the needles have gone to sleep." (instruments)
+
+**Leona, 39: "The new one lands on Thursday"** (in a hurry)
+
+> My new one lands on Thursday, and I have only one hangar. This one is fine. It just has to be somewhere else.
+
+Not said: Nothing. She really has only one hangar.
+
+The mechanic writes: "No big repair. It only needs another hangar."
+
+**Marek, 45: "The right engine is excellent"** (calm)
+
+> The right engine is the best that I have ever had. I could talk about it for hours. Please ask me about the right
+> one.
+
+Not said: There is also a left one.
+
+The mechanic writes: "Nobody has asked him about the left one." (left)
+
+**Vojta, 66: "The river knows the way"** (calm)
+
+> I never had to go fast. The river brings you home, if you wait long enough. It is a very good river.
+
+Not said: Up the river, it hardly moves. The engine is worn out.
+
+The mechanic writes: "The river did most of the work." (engine)
+
+**Greta, 51: "With a place for a cat"** (cheerful)
+
+> There is always a little water inside, so my cat could fish there. She was very happy. The cat stays with me.
+
+Not said: There should be no water inside. The pumps do not work.
+
+The mechanic writes: "The pumps let the cat fish." (pumps)
+
+**Hugo, 34: "Turns like a swan"** (proud)
+
+> You turn the wheel, you drink a coffee, and then it turns. Like a swan, and never in a hurry.
+
+Not said: The rudder is so loose that it takes that long.
+
+The mechanic writes: "The rudder waits for the coffee." (rudder)
+
+**River Works 4, sales: "It floats"** (exact)
+
+> The boat floats. We have checked that on Monday, on Wednesday and today. More is not a part of this advert.
+
+Not said: All of its parts are a little worn, but nothing is broken.
+
+The mechanic writes: "It floats. Many parts are a little worn, none broken."
+
 ## How they talk about the price
 
 The player can make three offers. There are five characters, and every seller has one of them. **The words follow only
@@ -605,3 +709,37 @@ Before the blanket is gone:
 
 > A Zorza Pelikan! From the sixties, round like a drop of water. Only a few hundred were built, and most of them carried
 > fish. You can still smell it a little.
+
+# Great finds: an old train, an old plane and an old boat
+
+**NOT approved by the owner yet** (written on 1 January 2027). As barn finds, but for somebody who has trains, planes or boats.
+It always begins with a letter, and there is one of each. They are restored at a stop of their line.
+
+## The letters
+
+About a train:
+
+> Dear neighbour, behind our station there is a shed, and nobody can find the key. Through a hole in the door, one
+> sees wheels. Very big wheels. Would you like to have what is in there?
+
+About a plane:
+
+> Dear neighbour, I wanted to park my tractor in the old hangar, but there is something in it already. It has wings,
+> and a family of owls. The owls are moving out this week. Would you like to have the rest?
+
+About a boat:
+
+> Dear neighbour, the water in our old harbour is very low this year, and now a chimney looks out of it. The ducks sit
+> on it and are very proud. Would you like to have what is below?
+
+## The first look at them
+
+> A steam locomotive! From the thirties, black, heavy and very patient. Everybody calls it Bublina, because it bubbles
+> for a while before it moves. First its coffee, then the work.
+
+> An old passenger plane! From the fifties, round and friendly. Everybody calls it Beruška. It was never quick, and it
+> still says hello to every village.
+
+> A steam tug! From the twenties, with a chimney that has to bow under each bridge. Everybody calls it Mrož, because
+> it snores in the harbour and only gets up for work.
+

@@ -1,7 +1,7 @@
-import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Admin } from './admin/Admin';
 import { type Address, type PanelId, choiceOf, formatAddress, panels } from './address';
-import { type Driver, type Me, type Order, type Trailer, type Truck, type World, getTrip, getTrips, signOut } from './api';
+import { type Driver, type Me, type Order, type Place, type Trailer, type Truck, type World, getTrip, getTrips, signOut } from './api';
 import { calendarAt, seasonNumberAt } from './almanac/calendar';
 import { useAlmanac } from './almanac/useAlmanac';
 import type { Arrival } from './arrivals';
@@ -11,7 +11,7 @@ import { Board } from './board/Board';
 import { isSpecial } from './cards/special';
 import { Borders, useKnownBorders } from './border/borders';
 import { PostcardsOf } from './cards/postcards';
-import { Nearby, useNames } from './cities';
+import { Nearby, Places, useNames } from './cities';
 import { FilmScreen } from './film/FilmScreen';
 import { useFinds } from './barn/useFinds';
 import { onlyDriving, type Planned, whereabouts } from './fleet';
@@ -36,7 +36,7 @@ import { MailButton } from './mail/MailLink';
 import { useMail } from './mail/useMail';
 import { newMessageText } from './mail/words';
 import { Messages } from './Messages';
-import { currentAddress, go, leave, useAddress } from './navigation';
+import { currentAddress, go, leave, useAddress, renewAddress } from './navigation';
 import { useServerNews } from './news/useServerNews';
 import { isFirstVisit } from './notebook';
 import { Bank } from './panels/Bank';
@@ -54,6 +54,13 @@ import { useAway } from './phone/useAway';
 import { forgetDrafts } from './plan/known';
 import { gameTime } from './progress';
 import { panelName } from './text';
+import { newCarrierText } from './lines/dealerWords';
+import { unread } from './lines/crewWords';
+import { useCrew } from './lines/useCrew';
+import { forgetLines, linesChanged, reloadLines, useLines } from './lines/useLines';
+import { lineNews, questions } from './lines/words';
+import { hourOf } from './yard/light';
+import { coloursOfCompany } from './panels/landYards';
 import { Trailers } from './trailers/trailers';
 import { callsToAnswer } from './service/service';
 import { useYardNews } from './yards/useYardNews';
@@ -69,21 +76,34 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const names = useNames();
   const isPhone = useMedia('(max-width: 45rem)');
   const wanted = useAddress();
+  /** Until the live connection says something, an address about them stays. */
+  const [hasLines, setHasLines] = useState(true);
   // An old link can lead to a city that this world does not have.
   const address = useMemo((): Address => {
+    // A server without trains, planes and boats has nothing behind their addresses.
+    if (!hasLines && (wanted.line !== undefined || wanted.carrier !== undefined)) return { panel: wanted.panel, isMessages: wanted.isMessages };
     if (wanted.panel === 'admin' && !me.admin) return { panel: 'home', isMessages: wanted.isMessages };
     return wanted.city === undefined || world.cities.some((c) => c.id === wanted.city) || (wanted.isEmpty && isSpecial(wanted.city)) ? wanted : { panel: wanted.panel, isMessages: wanted.isMessages };
-  }, [wanted, world, me]);
-  const all = useMemo((): PanelId[] => (me.admin ? [...panels, 'admin'] : [...panels]), [me]);
+  }, [wanted, world, me, hasLines]);
+  // Only a server with own trains has this panel.
+  const lines = useLines();
+  const all = useMemo((): PanelId[] => [...panels, ...(me.admin ? ['admin' as const] : [])], [me]);
   const { panel } = address;
+  // The airports are only places where somebody can have a plane, so the world does not know them.
+  const places = useContext(Places);
+  const allPlaces = useMemo(() => (lines ? new Map([...places, ...lines.lines.flatMap((l) => l.stops.filter((x) => !places.has(x.place)).map((x): [string, Place] => [x.place, { id: x.place, name: x.name, kind: 'airport', lon: x.at[0], lat: x.at[1] }]))]) : places), [places, lines]);
+  const title = panelName[panel];
+  useEffect(() => { document.title = `${title} – Truck Dispatch`; }, [title]);
   useFocus(address);
-  useEffect(() => { document.title = `${panelName[panel]} – Truck Dispatch`; }, [panel]);
+  useEffect(renewAddress, [wanted]);
   useEffect(() => () => { document.title = 'Truck Dispatch'; }, []);
-  useEffect(() => () => { forgetDecisions(); forgetDrafts(); }, []);
+  useEffect(() => () => { forgetDecisions(); forgetDrafts(); forgetLines(); }, []);
 
   // What the server tells
   const { messages, say, drop } = useMessages();
   const { news, add } = useNews(panel);
+  /** Those on trains, planes and boats. Nobody asks for them without one. */
+  const { crew: crews } = useCrew();
   const onArrival = async ({ trip, truck }: Arrival) => {
     if (truck.at) {
       // With a load, the trip goes on later.
@@ -101,13 +121,19 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     const isFirstEver = isPaid && !isGivenUp(trip) && isFirstDelivery(await getTrips().catch(() => []), trip.id);
     say(arrivedText({ trip, truck, report, isFirst, isFirstEver }, names));
   };
-  const { trucks, fleet: vehicles, drop: dropVehicle, trailers, dropTrailer, yards, yardMap, serviceTrucks, calls, balance, unreadLetters, troubles, radio, cb, closures, messageCount, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
+  const { trucks, fleet: vehicles, drop: dropVehicle, trailers, dropTrailer, yards, yardMap, serviceTrucks, calls, balance, unreadLetters, troubles, radio, cb, closures, messageCount, lineNews: lineNumber, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
   const mail = useMail({ count: messageCount, fleet: vehicles, now: tick, onNew: (m) => { if (!currentAddress().isMessages) say(newMessageText(m)); } });
   /** The own vehicles, which also know why they take another road. */
   const fleet = useMemo(() => vehicles.map((t): Truck => {
     const segments = t.trip && withChecks(t.trip.segments, { truckId: t.id, departedAt: t.trip.departedAt }, mail.list);
     return segments && segments !== t.trip!.segments ? { ...t, trip: { ...t.trip!, segments } } : t;
   }), [vehicles, mail.list]);
+  useEffect(() => { linesChanged(lineNumber); if (balance !== null) setHasLines(lineNumber !== null); }, [lineNumber, balance !== null]);
+  const oldLines = useRef(lines);
+  useEffect(() => {
+    if (oldLines.current && lines) lineNews(oldLines.current.lines, lines.lines).forEach(say);
+    oldLines.current = lines;
+  }, [lines]);
   const yardNews = useYardNews(yards);
   // On Home, the workers say it themselves.
   const told = useRef(new Set<string>());
@@ -126,14 +152,18 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   /** Without those in a museum, of the own company and of all. */
   const driving = useMemo(() => onlyDriving(fleet), [fleet]);
   const onRoad = useMemo(() => onlyDriving(trucks), [trucks]);
-  const finds = useFinds(tick);
+  const finds = useFinds(tick, lines);
   const market = useMarket(driving, trailers, tick);
+  // The loads that wait for an own truck are on the market, too, but the market does not know when there are new ones.
+  const forTrucks = lines?.lines.flatMap((l) => l.orders.flatMap((o) => o.items.flatMap((i) => i.freightId ?? []))).join();
+  useEffect(() => { if (forTrucks !== undefined) market.reload(); }, [forTrucks]);
   const notebook = useNotebook(driving);
   const crew = usePeople(fleet);
   const serverNews = useServerNews(me.company.id, fleet);
   const absence = useAway();
   const time = gameTime(world, tick);
   const almanac = useAlmanac(world, time);
+  const hourAt = useCallback((at: number) => hourOf(gameTime(world, at)), [world]);
   const gameTimeAt = useCallback((at: number) => gameTime(world, at), [world]);
 
   const onDone = (order: Order, truck: Truck, isNext: boolean) => {
@@ -187,17 +217,26 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const [hasHome, setHasHome] = useState(false);
   if (panel === 'map' && !hasMap) setHasMap(true);
   if (panel === 'home' && !hasHome) setHasHome(true);
+  const company = { ...coloursOfCompany(fleet), name: fleet[0]?.companyName ?? me.company.name };
   const content: Partial<Record<PanelId, ReactNode>> = {
-    freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={driving} speed={world.speed} onDone={onDone} />,
-    board: <Board cities={world.cities} homeCity={me.company.homeCity} address={address} market={market} fleet={driving} balance={balance} isPhone={isPhone} speed={world.speed} now={tick} onDone={onDone} onCancelled={onCancelled}
+    freight: <Freight address={address} market={market} notes={notebook.notes} cities={world.cities} fleet={driving} speed={world.speed} onDone={onDone} lines={lines} now={tick} />,
+    board: <Board lines={lines} cities={world.cities} homeCity={me.company.homeCity} address={address} market={market} fleet={driving} balance={balance} isPhone={isPhone} speed={world.speed} now={tick} onDone={onDone} onCancelled={onCancelled}
       onHired={() => say(dispatcherText)} onDismissed={(person) => say(dismissedText(person))} />,
-    trucks: <Trucks greatRoads={world.greatRoads} fleet={fleet} yards={yards} finds={finds} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} homeCity={me.company.homeCity} onCancelled={onCancelled} onGone={onGone} onTrailerGone={onTrailerGone}
+    trucks: <Trucks lines={lines} company={company} hourAt={hourAt} onSay={say} greatRoads={world.greatRoads} fleet={fleet} yards={yards} finds={finds} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} homeCity={me.company.homeCity} onCancelled={onCancelled} onGone={onGone} onTrailerGone={onTrailerGone}
+      onNewCarrier={async ({ id, name, stop }, model, how) => {
+        // Its page needs the newest lines, or it would not know it.
+        await reloadLines();
+        leave({ panel: 'trucks', line: model.line, carrier: id });
+        const line = lines?.lines.find((l) => l.id === model.line);
+        if (line) say(newCarrierText(line, id, name, stop, model, how));
+      }}
       onNewTrailer={(id, trailer, how) => { leave({ panel: 'trucks', trailer: id }); say(newTrailerText(id, trailer, how)); }}
       onNew={(vehicle, model, how) => { leave({ panel: 'trucks', truck: vehicle.id }); say(newVehicleText(vehicle, model, how)); }}
+      onUsedCarrier={async ({ id, line }) => { await reloadLines(); leave({ panel: 'trucks', line, carrier: id, isCare: true }); }}
       onUsed={(vehicle) => leave({ panel: 'trucks', truck: vehicle.id, isCare: true })}
       onDressed={(truck, name, price) => { leave({ panel: 'trucks', truck: truck.id }); say(dressedText(truck, name, price)); }}
       onDriver={(truck, driver) => say(assignedText(truck, driver))} />,
-    people: <People chosen={address.driver} isInterview={address.isInterview === true} isPhone={isPhone} crew={crew} fleet={fleet} balance={balance} speed={world.speed} now={tick}
+    people: <People lines={lines} member={address.member} job={address.job} chosen={address.driver} isInterview={address.isInterview === true} isPhone={isPhone} crew={crew} fleet={fleet} balance={balance} speed={world.speed} now={tick}
       onHired={onHired} onAssigned={(driver, truck) => say(assignedText(truck, driver))} onDismissed={(driver) => { leave({ panel: 'people' }); crew.reload(); say(dismissedText(driver)); }} />,
     trips: address.film !== undefined
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
@@ -211,9 +250,9 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const guarded = (id: PanelId, content: ReactNode) => <Guard key={id} at={id === panel ? formatAddress(address) : null} instead={<BrokenPanel id={id} name={panelName[id]} />}>{content}</Guard>;
 
   return (
-    <Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}><Borders value={borders}><PostcardsOf world={world} trigger={`${whereabouts(driving)} ${messageCount?.unread} ${Math.floor(tick / looksForLoads)}`}>
+    <Places value={allPlaces}><Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}><Borders value={borders}><PostcardsOf world={world} trigger={`${whereabouts(driving)} ${messageCount?.unread} ${Math.floor(tick / looksForLoads)}`}>
       <div className="layout">
-        <Bar panels={all} current={panel} news={{ ...news, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
+        <Bar panels={all} current={panel} news={{ ...news, people: panel === 'people' ? 0 : (news.people ?? 0) + unread(crews), trucks: (news.trucks ?? 0) + (lines ? questions(lines.lines).length : 0), home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
           before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
           after={<><MailButton open={mail.open} unread={mail.unread} /><GameClock time={time} day={calendarAt(world, time)} /></>}
           onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
@@ -223,7 +262,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
               isPhone={isPhone} speed={world.speed} now={now} tick={tick} />,
           )}
           {hasHome && guarded('home',
-            <Home isShown={panel === 'home'} finds={finds} address={address} yards={yards} service={service} everybody={trucks} notes={notebook.notes} yardNews={yardNews.news} onSeen={yardNews.look} speed={world.speed} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} mail={mail.list} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />,
+            <Home lines={lines} isShown={panel === 'home'} finds={finds} address={address} yards={yards} service={service} everybody={trucks} notes={notebook.notes} yardNews={yardNews.news} onSeen={yardNews.look} speed={world.speed} homeCity={me.company.homeCity} me={me} serverNews={serverNews} unreadLetters={unreadLetters} mail={mail.list} absence={absence} fleet={fleet} market={market} balance={balance} isPhone={isPhone} now={tick} gameTime={time} season={calendarAt(world, time).season} seasonNumber={seasonNumberAt(world, time)} almanac={almanac} />,
           )}
           {all.map((id) => id in content && guarded(id, <Resting isShown={id === panel}>{content[id]}</Resting>))}
           <div className="strip">
@@ -236,7 +275,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
         </main>
         {address.isMessages && <MailDrawer mail={mail} fleet={fleet} companyName={(id) => trucks.find((t) => t.companyId === id)?.companyName} now={tick} onClose={() => leave({ ...currentAddress(), isMessages: undefined })} />}
       </div>
-    </PostcardsOf></Borders></ClosureNews></Fuel></Trailers></Nearby>
+    </PostcardsOf></Borders></ClosureNews></Fuel></Trailers></Nearby></Places>
   );
 }
 

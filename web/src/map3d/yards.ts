@@ -12,7 +12,7 @@ import type { FootKind } from './footprints';
 // The yards of the game at their real place: the same models as on the page Home, with their buildings and with the vehicles that are at home.
 
 /** Where a yard or another place stands, in metres in the large frame. */
-export interface Site { id: string; kind: FootKind; x: number; z: number; turn: number; high: number; low: number }
+export interface Site { id: string; kind: FootKind; x: number; z: number; turn: number; high: number; low: number; /** From its front to the rails or to the middle of the river, in metres. */ out?: number }
 
 /** So near, in metres from the camera, a yard is there. */
 const [seenFrom, goneFrom, mostParked] = [2600, 3600, 14];

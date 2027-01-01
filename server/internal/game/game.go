@@ -70,6 +70,15 @@ type Game struct {
 	waits        sync.Map                                // ids of the parts that are closed although the route planner has them
 	planner      planner
 
+	// Own trains, see lines.go. Without them, all of this is empty.
+	lines       []line
+	isLineTest  bool
+	luck        *rand.Rand // for the orders and for what happens to the trains
+	others      sync.Map   // other trains, planes and boats by line, see othersOf
+	lineNews    atomic.Int64
+	lineNewsAll atomic.Int64
+	lineNewsOf  sync.Map // by company
+
 	fuelSecret []byte // see fuel.go
 
 	wake chan struct{}
@@ -94,6 +103,7 @@ type Config struct {
 	Used  *rand.Rand       // and for used vehicles
 	Views *rand.Rand       // and for the beautiful places
 	Gates *rand.Rand       // and for the loads for a border
+	Luck  *rand.Rand       // and for the own trains
 
 	// Chances makes that things happen on the road: trouble and breakdowns. Tests
 	// want to decide that themselves.
@@ -106,6 +116,9 @@ type Config struct {
 	// Closed asks for the ids of the parts of the map that are still behind a closed border
 	// in this world, see growths. Without it, everything is open that the route planner has.
 	Closed func(context.Context) ([]string, error)
+
+	// Lines lets companies have trains. No released world has them yet.
+	Lines LinesMode
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Game, error) {
@@ -133,12 +146,15 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if cfg.Gates == nil {
 		cfg.Gates = rand.New(globalSource{})
 	}
+	if cfg.Luck == nil {
+		cfg.Luck = rand.New(globalSource{})
+	}
 	clock, cities, err := createWorld(ctx, db, cfg.Now().Truncate(time.Millisecond), cfg.Speed, cfg.Rand, cfg.Cities)
 	if err != nil {
 		return nil, fmt.Errorf("create world: %w", err)
 	}
 	g := &Game{
-		db: db, router: router, clock: clock, borders: make(chan struct{}, 1), regions: cfg.Closed, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, lookout: cfg.Views, gates: cfg.Gates, atlas: cities,
+		db: db, router: router, clock: clock, borders: make(chan struct{}, 1), regions: cfg.Closed, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, lookout: cfg.Views, gates: cfg.Gates, luck: cfg.Luck, atlas: cities,
 		cb: cbRadio{rng: rand.New(globalSource{}), ears: map[int64]*cbEar{}},
 		// Milliseconds everywhere, so browser, server and database agree exactly.
 		now:           func() time.Time { return cfg.Now().Truncate(time.Millisecond) },
@@ -185,6 +201,9 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	}
 	if err := g.sendFirstLetters(ctx); err != nil {
 		return nil, fmt.Errorf("send letters: %w", err)
+	}
+	if err := g.openLines(ctx, cfg.Lines); err != nil {
+		return nil, fmt.Errorf("open the lines: %w", err)
 	}
 	return g, nil
 }
@@ -769,6 +788,7 @@ func (g *Game) Dispatch(ctx context.Context, companyID int64, o Order, key strin
 		return err
 	}
 	g.OnTruckChange(o.TruckID)
+	g.trucksOnLines(companyID)
 	g.wakeWorker()
 	return nil
 }

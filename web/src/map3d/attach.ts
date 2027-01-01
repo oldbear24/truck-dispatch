@@ -1,5 +1,5 @@
 import type { Map as MapLibre } from 'maplibre-gl';
-import type { Air, Land, OnLand, SpotOnLand, YardOnLand } from '../map/land';
+import type { Air, Land, OnLand, SpotOnLand, TrainOnLand, YardOnLand } from '../map/land';
 import type { LngLat } from '../map/style';
 import type { Season } from '../yard/outside';
 import { begins, Map3d, pitchAt, whole } from './Map3d';
@@ -42,13 +42,18 @@ export function attach(map: MapLibre, known: ReadonlySet<string>, season: Season
   const straighten = () => { if (map.getZoom() < begins && map.getBearing() !== 0) map.easeTo({ bearing: 0, duration: 400 }); };
   map.on('zoomend', straighten);
 
-  const names = new Names(map, known, () => land.isSeen);
+  const names = new Names(map, known, () => land.isSeen && !land.isSitting); // beside an own train, they would hang in the sky
   land.onPlaces = (places) => names.add(places);
 
   return {
     get isSeen() { return land.isSeen; },
+    sit: (seat) => land.sit(seat),
+    get isSitting() { return land.isSitting; },
+    get ready() { return land.isSitting && land.gaps.seen ? 1 - land.gaps.missing / land.gaps.seen : 0; },
+    prepare: (at) => land.prepare(at),
     drawRoads: (kind: string, lines: readonly LngLat[][]) => land.drawRoads(kind, lines),
     show: (vehicles: readonly OnLand[]) => land.show(vehicles),
+    trains: (list: readonly TrainOnLand[]) => { land.ownTrains = list; },
     yards: (list: readonly YardOnLand[]) => land.setYards(list),
     yardAt: (id: number) => land.yardAt(id),
     spotAt: (id: string) => land.spotAt(id),

@@ -1,7 +1,11 @@
-import { useState } from 'react';
-import type { Address } from '../address';
+import { type ComponentProps, Fragment, useContext, useState } from 'react';
+import { type Address, choiceOf } from '../address';
 import type { Driver, GreatRoad, How, Offered, OfferedTrailer, Trailer, Trip, Truck, Yard } from '../api';
-import { useCityName, useNames, usePlaceName } from '../cities';
+import { Cities, useCityName, useNames, usePlaceName } from '../cities';
+import { useRoads } from '../hooks/useRoads';
+import { roadIdsOf } from '../progress';
+import { hasRide } from '../ride/company';
+import { WarmRide } from '../ride/Ride';
 import { endOf, nextLoads, placeOf, type Planned, stepsOf, trailerAfter, waitsForStep } from '../fleet';
 import { clock, duration, exactMoney, kilometres, money } from '../format';
 import { NextFuel } from '../fuel/FuelPart';
@@ -10,6 +14,15 @@ import { TankPart } from '../fuel/Tank';
 import type { Market } from '../hooks/useMarket';
 import type { Crew } from '../hooks/usePeople';
 import { Icon } from '../Icon';
+import type { Text } from '../happenings';
+import type { Lines } from '../lines/api';
+import { CarrierDetails } from '../lines/CarrierDetails';
+import { CarrierBook, CarrierDiary } from '../lines/CarrierDiary';
+import { CarrierPanel, isWhole } from '../lines/CarrierPanel';
+import { CarrierListRow as CarrierRow } from '../lines/CarrierRow';
+import { LineLinks } from '../lines/LineLinks';
+import type { Colours } from '../lines/look';
+import { carrierIn, kindOf, nameOf } from '../lines/words';
 import { Link } from '../Link';
 import { RoadMap } from '../map/RoadMap';
 import { isFetching, isGivenUp, mainMeters } from '../legs';
@@ -38,6 +51,7 @@ import { Book } from '../care/Book';
 import { BarnFind, BarnList } from '../barn/BarnFind';
 import type { Finds } from '../barn/useFinds';
 import { museumOf } from '../museum/words';
+import { isCarrierFind, keyOf } from '../barn/api';
 import { Ads } from '../used/Ads';
 import { CarePage } from '../care/CarePage';
 import { CareShort, WearLine } from '../care/CarePart';
@@ -50,7 +64,7 @@ import { Stopped } from '../stop/Stopped';
 import { marketText } from '../stop/later';
 import { StopTrip } from '../stop/StopTrip';
 import { TruckSign, VehicleName } from '../TruckSign';
-import { typeName } from '../vehicles';
+import { typeName, vehicleTypes } from '../vehicles';
 import { ByDispatcher } from './ByDispatcher';
 import { CancelStep, loadOf, RestBefore } from '../plan/steps';
 import { Due, resultName } from './Money';
@@ -80,11 +94,20 @@ interface Props {
   now: number;
   homeCity: string;
   onNewTrailer: (id: number, offer: OfferedTrailer, how: How) => void;
+  onNewCarrier: ComponentProps<typeof Dealer>['onNewCarrier'];
+  /** The own trains, planes and boats. Null with a server that has none. */
+  lines: Lines | null;
+  /** The name and the colours of the company, for what nobody has painted yet. */
+  company: Colours;
+  /** The hour of the game day at a moment, from 0 to 24. */
+  hourAt: (at: number) => number;
+  onSay: (text: Text) => void;
   onTrailerGone: (trailer: Trailer, how: 'sold' | 'returned', amount: number, isOther: boolean) => void;
   onCancelled: (truck: Truck, step: Planned) => void;
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
   /** Somebody has sold the company a used one. Its page says what comes next. */
   onUsed: (vehicle: { id: number; name: string }) => void;
+  onUsedCarrier: ComponentProps<typeof Ads>['onBoughtCarrier'];
   onGone: (truck: Truck, how: 'sold' | 'returned', amount: number) => void;
   onDressed: (truck: Truck, name: string, price: number) => void;
   onDriver: (truck: Truck, driver: Driver | null) => void;
@@ -100,10 +123,10 @@ export function Trucks(props: Props) {
   /** Just bought from an ad, so nobody looks after it yet. */
   const [bought, setBought] = useState<number | null>(null);
   if (address.isDealer) {
-    return <Dealer chosen={address.model} isPhone={isPhone} fleet={fleet} balance={balance} crew={crew} speed={speed} market={market} homeCity={homeCity} onNewTrailer={onNewTrailer} onNew={(vehicle, model, how) => { setNewest(vehicle.id); onNew(vehicle, model, how); }} />;
+    return <Dealer chosen={address.model} isPhone={isPhone} fleet={fleet} balance={balance} crew={crew} speed={speed} market={market} homeCity={homeCity} onNewCarrier={props.onNewCarrier} onNewTrailer={onNewTrailer} onNew={(vehicle, model, how) => { setNewest(vehicle.id); onNew(vehicle, model, how); }} />;
   }
   if (address.isUsed) {
-    return <Ads chosen={address.ad} balance={balance} speed={speed} now={props.now} taken={fleet.map((t) => t.name)} onBought={(vehicle) => { setNewest(vehicle.id); setBought(vehicle.id); props.onUsed(vehicle); }} />;
+    return <Ads chosen={address.ad} line={address.line} onBoughtCarrier={props.onUsedCarrier} balance={balance} speed={speed} now={props.now} taken={fleet.map((t) => t.name)} onBought={(vehicle) => { setNewest(vehicle.id); setBought(vehicle.id); props.onUsed(vehicle); }} />;
   }
   const dressed = address.isLook && fleet.find((t) => t.id === address.truck);
   if (dressed) {
@@ -112,10 +135,12 @@ export function Trucks(props: Props) {
         onDone={(name, price) => { setDraft(dressed.id, empty); onDressed(dressed, name, price); }} />
     );
   }
+  const own = carrierIn(props.lines, address.carrier);
+  if (own && isWhole(address, own.carrier)) return <CarrierPanel address={address} {...own} company={props.company} balance={balance} now={props.now} hourAt={props.hourAt} />;
   const cared = address.isCare && fleet.find((t) => t.id === address.truck);
   if (address.find !== undefined) {
-    const find = finds.list?.find((f) => f.id === address.find);
-    if (find) return <BarnFind key={find.id} find={find} balance={balance} speed={speed} now={props.now} onChanged={finds.onChanged} />;
+    const find = [...finds.list ?? [], ...finds.carriers].find((f) => f.id === address.find && (isCarrierFind(f) ? f.line : undefined) === address.line);
+    if (find) return <BarnFind key={keyOf(find)} find={find} balance={balance} speed={speed} now={props.now} onChanged={finds.onChanged} />;
     return <section className="panel" aria-label="From a barn" data-panel="trucks" tabIndex={-1}><div className="scroll"><p className="hint" role="status">{finds.list ? 'This is not there any more. The farmer has not waited, or it drives again.' : 'Looking for the key of the barn…'}</p><Link to={{ panel: 'trucks' }} className="plain">Your vehicles</Link></div></section>;
   }
   if (cared) return <CarePage key={cared.id} truck={cared} balance={balance} speed={speed} isNew={cared.id === bought} />;
@@ -124,38 +149,60 @@ export function Trucks(props: Props) {
 }
 
 /** @param newest The vehicle that the company has just got. The live connection may need a moment to know it. */
-function Fleet({ fleet, greatRoads, finds, market, address, isPhone, now, drafts, newest, homeCity, onTrailerGone, ...rest }: Props & { drafts: ReadonlyMap<number, Draft>; newest: number | null }) {
+function Fleet({ fleet, lines, company, onSay, greatRoads, finds, market, address, isPhone, now, drafts, newest, homeCity, onTrailerGone, ...rest }: Props & { drafts: ReadonlyMap<number, Draft>; newest: number | null }) {
   const names = useNames();
   const { truck: chosen, trailer: chosenTrailer } = address;
   const trailer = useTrailers()?.find((t) => t.id === chosenTrailer);
-  const truck = chosenTrailer !== undefined ? undefined : fleet.find((t) => t.id === chosen) ?? (isPhone ? undefined : fleet[0]);
-  const needing = fleet.filter((t) => (t.own?.care?.due.length ?? 0) > 0).length;
+  const own = carrierIn(lines, address.carrier);
+  const truck = chosenTrailer !== undefined || address.carrier !== undefined ? undefined : fleet.find((t) => t.id === chosen) ?? (isPhone ? undefined : fleet[0]);
+  const kinds = lines?.lines.filter((l) => l.carriers.length > 0) ?? [];
+  const needing = fleet.filter((t) => (t.own?.care?.due.length ?? 0) > 0).length + kinds.reduce((sum, l) => sum + l.carriers.filter((c) => c.due?.length).length, 0);
+  // Headings only help when there is something else than trucks and vans.
+  const groups = kinds.length ? vehicleTypes.map((type) => ({ name: `${typeName[type]}s`, trucks: fleet.filter((t) => t.type === type) })).filter((g) => g.trucks.length > 0) : [{ name: null, trucks: fleet }];
   const list = (
     <>
-      <ul className="fleet">
-        {fleet.map((t) => (
-          <li key={t.id}>
-            <Link to={{ panel: 'trucks', truck: t.id }} data-choice={`truck-${t.id}`} aria-current={(t === truck && !address.isCare) || undefined}>
-              <TruckSign number={t.number} type={t.type} />
-              <span className="called"><VehicleName vehicle={t} /></span>
-              <span className={isWithoutDriver(t) && !t.trip ? 'when is-bad' : 'when'}>{whenReady(t, now)}</span>
-              <span className="state">{truckState(t, now, names)}</span>
-              <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, names)}{t.trip && stepsOf(t).length > 0 && `, then to ${goalsText(t, names)}`}</span>
-              {t.trip && <Progress trip={t.trip} now={now} />}
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {fleet.some((t) => t.own?.care) && <Link to={{ panel: 'trucks', isCare: true }} className="care-all" data-choice="care-all" aria-current={address.isCare || undefined}><Icon name="wrench" />Care for all vehicles{needing > 0 && <b>{needing}</b>}</Link>}
-      <BarnList finds={finds.list ?? []} chosen={address.find} />
+      {groups.map(({ name, trucks }) => (
+        <Fragment key={name}>
+          {name && <h3 className="fleet-kind">{name}</h3>}
+          <ul className="fleet">
+            {trucks.map((t) => (
+            <li key={t.id}>
+              <Link to={{ panel: 'trucks', truck: t.id }} data-choice={`truck-${t.id}`} aria-current={(t === truck && !address.isCare) || undefined}>
+                <TruckSign number={t.number} type={t.type} />
+                <span className="called"><VehicleName vehicle={t} /></span>
+                <span className={isWithoutDriver(t) && !t.trip ? 'when is-bad' : 'when'}>{whenReady(t, now)}</span>
+                <span className="state">{truckState(t, now, names)}</span>
+                <span className="cargo">{t.trip ? loadText(t.trip) : standsText(t, names)}{t.trip && stepsOf(t).length > 0 && `, then to ${goalsText(t, names)}`}</span>
+                {t.trip && <Progress trip={t.trip} now={now} />}
+              </Link>
+            </li>
+            ))}
+          </ul>
+        </Fragment>
+      ))}
+      {kinds.map((line) => (
+        <Fragment key={line.id}>
+          <h3 className="fleet-kind">{kindOf[line.kind].name}s</h3>
+          <ul className="fleet">{line.carriers.map((c) => <CarrierRow key={c.id} line={line} carrier={c} now={now} isChosen={c.id === address.carrier} />)}</ul>
+        </Fragment>
+      ))}
+      {(fleet.some((t) => t.own?.care) || kinds.some((l) => l.carriers.some((c) => c.parts))) && <Link to={{ panel: 'trucks', isCare: true }} className="care-all" data-choice="care-all" aria-current={address.isCare || undefined}><Icon name="wrench" />Care for all vehicles{needing > 0 && <b>{needing}</b>}</Link>}
+      <BarnList finds={[...finds.list ?? [], ...finds.carriers]} chosen={address.find === undefined ? null : choiceOf(address)} />
       <TrailerList fleet={fleet} chosen={chosenTrailer} />
       {fleet.length > 0 && <GoneVehicles count={fleet.length} chosen={address.isDiary && !fleet.some((t) => t.id === chosen) ? chosen : undefined} />}
       <Link to={{ panel: 'trucks', isDealer: true }} className="plain with-icon get-another" data-choice="dealer"><Icon name="in" />Get another vehicle</Link>
+      <LineLinks />
     </>
   );
   return (
-    <Split id="trucks" list={list} about={address.isDiary ? 'Diary' : trailer ? titleOf(trailer) : truck ? truck.name : 'Vehicle'} isChosen={chosen !== undefined || chosenTrailer !== undefined || address.isCare === true} back="All vehicles">
-      {address.isCare ? <FleetCare fleet={fleet} balance={rest.balance} />
+    <Split id="trucks" list={list} about={address.isDiary ? 'Diary' : trailer ? titleOf(trailer) : own ? nameOf(own.line.kind, own.carrier) : truck ? truck.name : 'Vehicle'} isChosen={chosen !== undefined || address.carrier !== undefined || chosenTrailer !== undefined || address.isCare === true} back="All vehicles">
+      {address.carrier !== undefined ? (
+        !own ? <div className="scroll"><p className="hint" role="status">{lines ? 'This one does not belong to your company.' : 'Looking for it…'}</p></div>
+          : address.isDiary && own.carrier.look ? <div className="scroll"><CarrierDiary key={own.carrier.id} {...own} company={company} /></div>
+          : address.isBook && own.carrier.parts ? <div className="scroll"><CarrierBook key={own.carrier.id} {...own} /></div>
+          : <CarrierDetails key={own.carrier.id} {...own} company={company} balance={rest.balance} now={now} onSay={onSay} />
+      )
+        : address.isCare ? <FleetCare fleet={fleet} lines={lines} balance={rest.balance} />
         : address.isBook && truck ? <Book key={truck.id} truck={truck} />
         : address.isDiary && chosen !== undefined ? <Diary key={chosen} id={chosen} truck={fleet.find((t) => t.id === chosen)} greatRoads={greatRoads} />
         : trailer ? <TrailerDetails key={trailer.id} trailer={trailer} fleet={fleet} homeCity={homeCity} balance={rest.balance} onGone={onTrailerGone} />
@@ -229,6 +276,7 @@ function Details({ truck, homeCity, fleet, yards, offers, draft, speed, now, bal
             <Link to={{ panel: 'board', truck: truck.id }} className="plain">Show on the board</Link>
             {truck.steps && <Link to={{ panel: 'board', truck: truck.id, isPlan: true }} className="plain">Plan the day</Link>}
             <Link to={{ panel: 'map', truck: truck.id }} className="plain">Show on the map</Link>
+            {hasRide(truck, now) && <><Link to={{ panel: 'map', truck: truck.id, isRide: true }} className="plain">Ride along</Link><WarmFromHere truck={truck} speed={speed} now={now} /></>}
             <StopTrip truck={truck} balance={balance} now={now} />
           </div>
         </header>
@@ -263,6 +311,13 @@ function Details({ truck, homeCity, fleet, yards, offers, draft, speed, now, bal
       )}
     </div>
   );
+}
+
+/** The road map on this page loads the same roads, so the land for riding along can be begun before the click. */
+function WarmFromHere({ truck, speed, now }: Pick<DetailsProps, 'truck' | 'speed' | 'now'>) {
+  const roads = useRoads(truck.trip ? roadIdsOf(truck.trip) : []);
+  const cities = [...useContext(Cities).values()];
+  return <WarmRide truck={truck} isMine roads={roads} cities={cities} speed={speed} now={() => now} />;
 }
 
 /** Who sits in the vehicle, and the way to change that. */

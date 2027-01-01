@@ -197,7 +197,7 @@ func (g *Game) World(ctx context.Context) (WorldView, error) {
 		err = row.Scan(&c.ID, &c.Name, &c.Country, &c.Lon, &c.Lat)
 		c.Places, c.IsOpen = []Place{}, g.isOpen(c.ID)
 		if t := g.atlas[c.ID]; t != nil && len(t.places) > 0 && !g.isBehind(c.ID) {
-			c.Places = slices.DeleteFunc(slices.Clone(t.places), func(p Place) bool { return p.Kind == sim.Sight })
+			c.Places = slices.DeleteFunc(slices.Clone(t.places), func(p Place) bool { return p.Kind == sim.Sight || p.Kind == sim.Airport })
 		}
 		return c, err
 	})

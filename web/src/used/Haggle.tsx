@@ -5,14 +5,14 @@ import { useDecision } from '../hooks/useDecision';
 import { isCalm } from '../motion';
 import { Face } from '../people/Face';
 import '../people/people.css';
-import { type Ad, talkTo } from './api';
+import { type AnyAd, keyOf, talkTo } from './api';
 import { useRefused } from './useRefused';
 import { lastOffer, offerOf, offersText, ownOffer, steps } from './words';
 
 /** A short talk about the price: three offers at most, and the seller answers each of them at once. */
-export function Haggle({ ad, onChanged, onRefused }: { ad: Ad; onChanged: (ad: Ad) => void; onRefused: () => void }) {
+export function Haggle({ ad, onChanged, onRefused }: { ad: AnyAd; onChanged: (ad: AnyAd) => void; onRefused: () => void }) {
   const { seller, talk } = ad;
-  const { run, isBusy, failure, clear } = useDecision(`talk-${ad.id}`);
+  const { run, isBusy, failure, clear } = useDecision(`talk-${keyOf(ad)}`);
   useRefused(failure, onRefused);
   const [own, setOwn] = useState('');
   const [why, setWhy] = useState<string | null>(null);
@@ -26,7 +26,7 @@ export function Haggle({ ad, onChanged, onRefused }: { ad: Ad; onChanged: (ad: A
     before.current = said;
   }, [said]);
   const say = async (offer: number | null) => {
-    const next = await run([talk?.lines.length ?? 0, offer], (key) => talkTo(ad.id, offer, key));
+    const next = await run([talk?.lines.length ?? 0, offer], (key) => talkTo(ad, offer, key));
     if (!next) return;
     setOwn('');
     onChanged(next);

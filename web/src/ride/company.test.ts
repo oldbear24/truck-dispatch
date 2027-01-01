@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Almanac, City, Driver, RoutePoint, ServiceTruck, Trailer, Truck } from '../api';
-import { canRideAlong, driverOf, helpOf, isSameWay, leavesOf, pulledAt, weatherAt, withHelp } from './company';
+import { canRideAlong, driverOf, hasRide, helpOf, isSameWay, leavesOf, pulledAt, weatherAt, withHelp } from './company';
 import type { RideStage } from './stages';
 
 describe('riding along with a truck', () => {
@@ -15,6 +15,9 @@ describe('riding along with a truck', () => {
     const truck = { trip: { departedAt: 100, arrivesAt: 200 } } as Truck;
     expect([99, 100, 199, 200].map((now) => canRideAlong(truck, now))).toEqual([false, true, true, false]);
     expect(canRideAlong({ trip: null }, 150)).toBe(false);
+    // The link is also there for a truck that rests beside the road, but not for one in a city.
+    const at = (routeId: string | null) => ({ routeId }) as unknown as NonNullable<Truck['at']>;
+    expect([hasRide({ trip: null, at: at('r1') }, 150), hasRide({ trip: null, at: at(null) }, 150), hasRide({ trip: null, at: null }, 150)]).toEqual([true, false, false]);
   });
 
   it('shows the own driver, and always the same stranger in the trucks of others', () => {

@@ -153,6 +153,39 @@ func TestTheSameLetterFromTwoTrips(t *testing.T) {
 	}
 }
 
+// Somebody takes two orders in the moment in which both end, and the clean-up finds the last one first.
+func TestTakeOrdersInTheMomentInWhichTheyEnd(t *testing.T) {
+	w := newAir(t, LinesOn)
+	ctx := t.Context()
+	var ids []int64
+	for _, o := range w.air().Offers {
+		if o.From == "prague-airport" && len(ids) < 2 {
+			ids = append(ids, o.ID)
+		}
+	}
+	slices.Sort(ids)
+	now := w.clock.now()
+	w.exec(`UPDATE line_order SET expires_at = $2 WHERE id = ANY ($1)`, ids, now.Add(time.Second))
+	// PostgreSQL writes a new order where an old one was, so after a while they are in no order on the disk.
+	w.exec(`WITH x AS (DELETE FROM line_order WHERE id = $1 RETURNING *) INSERT INTO line_order OVERRIDING SYSTEM VALUE SELECT * FROM x`, ids[0])
+	take := func(n int) func(tx pgx.Tx) error {
+		return func(tx pgx.Tx) error { return w.takeLineOrder(ctx, tx, w.ours, ids[n], false, now) }
+	}
+	player, cleanUp := w.whileItWaits(take(0), func() error {
+		w.clock.advance(2 * time.Second)
+		return pgx.BeginFunc(ctx, w.db, func(tx pgx.Tx) error {
+			_, err := w.bringLineOffers(ctx, tx, lineOffersPayload{"air", "prague-airport"})
+			return err
+		})
+	}, take(1))
+	if !errors.Is(player, ErrOrderGone) || cleanUp != nil {
+		t.Errorf("the player: %v, want %v. The clean-up: %v", player, ErrOrderGone, cleanUp)
+	}
+	if n := w.count(`SELECT count(*) FROM line_order WHERE state = 'taken'`); n != 0 {
+		t.Errorf("%d orders are taken, want all or none", n)
+	}
+}
+
 func (w *world) untilSomebodyWaits(n int) {
 	w.t.Helper()
 	for i := 0; w.count(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) < n; i++ {

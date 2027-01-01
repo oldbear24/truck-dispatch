@@ -11,6 +11,9 @@ import { fitOf, emptyGoals, endOf, stepsOf, waitsForStep } from '../fleet';
 import { clock, kilometres, money, perKm, plural } from '../format';
 import { type Sorting, goodsText, payPerKm, sortFreight } from '../freight';
 import type { Market } from '../hooks/useMarket';
+import type { Line, Lines } from '../lines/api';
+import { LineFreight, tabsOf, toOrders } from '../lines/LineFreight';
+import { kindOf } from '../lines/words';
 import { Link } from '../Link';
 import { Icon } from '../Icon';
 import { type Look, byKeyboard, lights } from '../map/look';
@@ -41,10 +44,22 @@ interface Props {
   speed: number;
   /** The server has accepted the order, for now or as a next load. */
   onDone: (order: Order, truck: Truck, isNext: boolean) => void;
+  /** Own trains, planes and boats. Null where the server has none. */
+  lines?: Lines | null;
+  now: number;
 }
 
 /** The loads in the cities where the player has a truck, or soon will, and the plan for one of them. */
-export function Freight({ address, market, notes, cities, fleet, speed, onDone }: Props) {
+export function Freight(props: Props) {
+  const { address, market, fleet, lines = null, now } = props;
+  const vehicle = useVehicleType(address.line ? undefined : address.vehicle, fleet);
+  const line = address.line && lines?.lines.find((l) => l.id === address.line);
+  const tabs = (chosen: VehicleType | Line['id']) => <TypeSwitch market={market} fleet={fleet} chosen={chosen} lines={lines} onChoose={(v) => go({ panel: 'freight', from: address.from, vehicle: v })} />;
+  if (lines && line) return <LineFreight lines={lines} line={line} chosen={address.order} fleet={fleet} now={now} tabs={tabs(line.id)} />;
+  return <RoadFreight {...props} tabs={tabs(vehicle)} />;
+}
+
+function RoadFreight({ address, market, notes, cities, fleet, speed, onDone, tabs }: Props & { tabs: ReactNode }) {
   const cityName = useCityName();
   const [sorting, setSorting] = useState<Sorting>('perKm');
   const [held, hold] = useHeld(market.byCity);
@@ -74,7 +89,7 @@ export function Freight({ address, market, notes, cities, fleet, speed, onDone }
   const isLoading = fleet.length === 0 || (!market.error && visible.some((c) => !market.byCity.has(c)));
   const list = (
     <>
-      {typesOf(fleet).length > 1 && <TypeSwitch market={market} fleet={fleet} chosen={vehicle} onChoose={(v) => go({ panel: 'freight', from, vehicle: v })} />}
+      {tabs}
       <div className="filters">
         <label>
           From{' '}
@@ -126,10 +141,13 @@ export function Freight({ address, market, notes, cities, fleet, speed, onDone }
 }
 
 /** Truck loads or van loads, with the number that the player can take. */
-export function TypeSwitch({ market, fleet, chosen, onChoose }: { market: Market; fleet: Truck[]; chosen: VehicleType; onChoose: (v: VehicleType) => void }) {
+export function TypeSwitch({ market, fleet, chosen, lines = null, onChoose }: { market: Market; fleet: Truck[]; chosen: VehicleType | Line['id']; /** Only where orders of trains, planes and boats can be shown. */ lines?: Lines | null; onChoose: (v: VehicleType) => void }) {
   const name = useId(); // it is in two panels, and the hidden one must not lose its choice
+  const own = tabsOf(lines);
+  if (typesOf(fleet).length < 2 && !own.length) return lines ? <FirstLine /> : null;
   return (
-    <fieldset className="type-switch">
+    <>
+    <fieldset className={own.length ? 'type-switch has-lines' : 'type-switch'}>
       <legend className="sr-only">Loads for</legend>
       {typesOf(fleet).map((v) => {
         const count = [...market.usable.values()].flat().filter((f) => f.vehicle === v).length;
@@ -142,8 +160,23 @@ export function TypeSwitch({ market, fleet, chosen, onChoose }: { market: Market
           </label>
         );
       })}
+      {own.map((l) => (
+        <label key={l.id} className="is-line">
+          <input type="radio" name={name} className="sr-only" checked={l.id === chosen} onChange={() => go(toOrders(l.id))} />
+          <Icon name={kindOf[l.kind].icon} />
+          <span>{kindOf[l.kind].name}</span>
+          <b aria-label={plural(l.offers.length, 'order')}>{l.offers.length}</b>
+        </label>
+      ))}
     </fieldset>
+    {lines && !own.length && <FirstLine />}
+    </>
   );
+}
+
+/** For somebody who has no train, plane or boat yet: where to get one. */
+function FirstLine() {
+  return <Link to={{ panel: 'trucks', isDealer: true }} className="quiet with-icon first-line"><Icon name="rail" />Trains, planes and boats carry freight, too</Link>;
 }
 
 /** The chosen load. It stays known after it has left the market, so that the plan can say so. */
@@ -213,7 +246,7 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
         <span className="far">{kilometres(f.meters)}</span>
         <span className="pay">{money(f.reward)}</span>
         <span className="cargo">{isGone ? 'No longer available' : goodsText(f.cargo, f.tonnes)}{f.event && <EventTag event={f.event} />}{!isGone && <LoadTags load={f} />}</span>
-        <span className="rate">{!f.training && perKm(payPerKm(f))}</span>
+        <span className="rate">{f.lineLoad !== undefined ? (f.vehicle === 'van' ? 'Your plane' : 'Your train') : !f.training && perKm(payPerKm(f))}</span>
         <Lane load={f} />
         {(known || !isLocal(f)) && <span className={near ? 'known is-near' : 'known'}>{known}</span>}
       </>
@@ -227,7 +260,9 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
     );
   };
   const sorted = offers && sortFreight(offers, sorting, (f) => loadEnds(names, f).to.name);
-  const [own, others] = [false, true].map((is) => sorted?.filter((f) => isForOthers(f, trailers) === is) ?? []) as [Offer[], Offer[]];
+  // What an own train or plane has brought or needs earns nothing by itself. It gets a list of its own, or it would hide the loads that pay.
+  const ofLines = sorted?.filter((f) => f.lineLoad !== undefined) ?? [];
+  const [own, others] = [false, true].map((is) => sorted?.filter((f) => f.lineLoad === undefined && isForOthers(f, trailers) === is) ?? []) as [Offer[], Offer[]];
   return (
     <section className="market" aria-labelledby={id}>
       <header>
@@ -245,8 +280,15 @@ export function CityLoads({ city, vehicle, title, market, held, sorting, notes, 
       </header>
       {!offers && !market.error && <p className="hint" role="status">Looking for freight…</p>}
       {offers?.length === 0 && <p className="hint">Nothing to see here at the moment. Look again a little later.</p>}
-      {offers && offers.length > 0 && own.length === 0 && <p className="hint">Nothing for your trailers at the moment.</p>}
+      {offers && offers.length > ofLines.length && own.length === 0 && <p className="hint">Nothing for your trailers at the moment.</p>}
       {own.length > 0 && <ul className="board" aria-label={plural(own.length, `${vehicle} load`)}>{own.map(lineOf)}</ul>}
+      {ofLines.length > 0 && (
+        <details className="of-lines" open={ofLines.some((f) => f.id === chosen) || undefined}>
+          <summary>{plural(ofLines.length, 'load')} of your own {vehicle === 'van' ? 'planes' : 'trains and boats'}</summary>
+          <p className="hint">The order pays for them at the end, and not the trip. A hired {vehicle} can take them, too.</p>
+          <ul className="board">{ofLines.map(lineOf)}</ul>
+        </details>
+      )}
       <OtherLoads kinds={others.map((f) => f.trailer!)} count={others.length} isOpen={others.some((f) => f.id === chosen)}><ul className="board">{others.map(lineOf)}</ul></OtherLoads>
       {children}
     </section>

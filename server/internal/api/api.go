@@ -99,6 +99,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	s.addFleet(mux)
 	s.addDispatcher(mux)
 	s.addYards(mux)
+	s.addLines(mux)
 	s.addMessages(mux)
 	s.addCB(mux)
 	s.addPush(mux, g)
@@ -329,6 +330,9 @@ type liveMessage struct {
 	ServiceTrucks []game.ServiceTruckView `json:"serviceTrucks"` // all own ones, and those of others that are on the road
 	Calls         []game.CallView         `json:"calls"`         // of strangers, only those of the player's own company
 
+	// Lines changes with the own trains and their orders, and the page asks for them then. It is not there without trains.
+	Lines *int64 `json:"lines,omitempty"`
+
 	CB int64 `json:"cb"` // changes when another company has said something on the CB radio that an own vehicle can hear
 }
 
@@ -419,7 +423,7 @@ func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID
 		return err
 	}
 	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, UnreadLetters: unread, Trucks: trucks, Gone: goneOf(ids, trucks),
-		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers, Closures: s.game.ClosureNews(), Radio: radio, Yards: yards, YardMap: yardMap, ServiceTrucks: serviceTrucks, Calls: calls, CB: cb})
+		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers, Closures: s.game.ClosureNews(), Radio: radio, Yards: yards, YardMap: yardMap, ServiceTrucks: serviceTrucks, Calls: calls, Lines: s.game.LineNews(companyID), CB: cb})
 }
 
 func pingWithin(ctx context.Context, conn *websocket.Conn, d time.Duration) error {
@@ -565,6 +569,26 @@ var statusOf = []struct {
 	{game.ErrNoCityNear, http.StatusServiceUnavailable},
 	{game.ErrBadPlate, http.StatusUnprocessableEntity},
 	{game.ErrCallGone, http.StatusConflict},
+	{game.ErrOrderGone, http.StatusConflict},
+	{game.ErrOrderOver, http.StatusConflict},
+	{game.ErrLoadsMove, http.StatusConflict},
+	{game.ErrLoadNotHere, http.StatusConflict},
+	{game.ErrCarrierBusy, http.StatusConflict},
+	{game.ErrLineFull, http.StatusConflict},
+	{game.ErrDeparted, http.StatusConflict},
+	{game.ErrNoQuestion, http.StatusConflict},
+	{game.ErrCrewOnTrip, http.StatusConflict},
+	{game.ErrCrewAway, http.StatusConflict},
+	{game.ErrManyCrew, http.StatusConflict},
+	{game.ErrCrewWaiting, http.StatusConflict},
+	{game.ErrPupil, http.StatusConflict},
+	{game.ErrNotForSeat, http.StatusConflict},
+	{game.ErrStaysTruck, http.StatusConflict},
+	{game.ErrSignTaken, http.StatusConflict},
+	{game.ErrCarrierLeased, http.StatusConflict},
+	{game.ErrNoDebt, http.StatusConflict},
+	{game.ErrCarrierNotLeased, http.StatusConflict},
+	{game.ErrBadSign, http.StatusUnprocessableEntity},
 	{game.ErrNoSpot, http.StatusConflict},
 	{game.ErrBorder, http.StatusUnprocessableEntity}, // before ErrNotOpen, which is in it
 	{game.ErrBorderHere, http.StatusUnprocessableEntity},

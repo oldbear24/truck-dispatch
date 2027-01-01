@@ -6,13 +6,13 @@ import { tankAt, useFuel } from './fuel';
 import { levelText, litres, perLitre, refuelText } from './words';
 
 /** A tank as a bar with quarters, like the gauge in a cab. The words beside it say the same. */
-export function Gauge({ label, litres: inside, tank }: { label: string; litres: number; tank: number }) {
+export function Gauge({ label, litres: inside, tank, text = litres }: { label: string; litres: number; tank: number; /** For a tank that is not counted in litres. */ text?: (amount: number) => string }) {
   const share = tank > 0 ? Math.min(1, Math.max(0, inside / tank)) : 0;
   return (
     <div className="gauge">
       <span>{label}</span>
       <span className="gauge-bar" aria-hidden="true"><i style={{ transform: `scaleX(${share})` }} /></span>
-      <b>{litres(Math.max(0, inside))}</b>
+      <b>{text(Math.max(0, inside))}</b>
     </div>
   );
 }
