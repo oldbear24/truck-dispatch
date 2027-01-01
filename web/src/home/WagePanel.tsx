@@ -49,7 +49,7 @@ export function WagePanel({ home: { wage }, room, speed }: { home: OwnHome; room
         <h3>Only for your home</h3>
         <p>Your wage is private money. You buy things for your flat with it. It never goes back to the company.</p>
         <h3>The company comes first</h3>
-        <p>After your wage, at least {money(keeps)} stays in the company. That is what it has to pay in the next {days} game days, and something for fuel.</p>
+        <p>After your wage, at least {money(keeps)} stays in the company. That is enough for everything that it has to pay in the next {days} game days, and something for fuel.</p>
         <dl>
           {keptFor(wage).map(({ name, amount: part }) => [<dt key={name}>{name}</dt>, <dd key={`${name} sum`}>{money(part)}</dd>])}
           <dt className="is-sum">Stays in the company</dt><dd className="is-sum">{money(keeps)}</dd>

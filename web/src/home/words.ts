@@ -54,7 +54,7 @@ export const waitsText: Record<NonNullable<Wage['waits']>, string> = {
 /** What the company has to pay soon, for the sum that it keeps. What is 0 is not in the list. */
 export const keptFor = ({ due, reserve }: Pick<Wage, 'due' | 'reserve'>): { name: string; amount: number }[] => [
   { name: 'Lease payments', amount: due.leases }, { name: 'Wages of your people', amount: due.people }, { name: 'Bills for your buildings', amount: due.buildings },
-  { name: 'Debts', amount: due.debts }, { name: 'Fuel and small things', amount: reserve },
+  { name: 'Debts', amount: due.debts }, { name: 'Trips that are planned or on the road', amount: due.trips ?? 0 }, { name: 'Fuel and small things', amount: reserve },
 ].filter((d) => d.amount > 0);
 
 /** A line of the private account. */

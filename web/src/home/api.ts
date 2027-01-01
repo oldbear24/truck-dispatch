@@ -20,7 +20,7 @@ export interface Wage {
   keeps: number;
   reserve: number;
   /** What the company has to pay in the next `days`. */
-  due: { leases: number; people: number; buildings: number; debts: number };
+  due: { leases: number; people: number; buildings: number; debts: number; /** Fuel and tolls for trips that go on or are planned. */ trips?: number };
   /** Of the game. */
   days: number;
   /** Of the company. */

@@ -141,6 +141,10 @@ describe('the wage', () => {
   });
   it('keeps exactly what stands in the list', () => {
     const w = wage();
+    const more = { ...w, due: { ...w.due, trips: 41_000 }, keeps: w.keeps + 41_000 };
+    expect(keptFor(more).reduce((sum, { amount }) => sum + amount, 0)).toBe(more.keeps);
+    expect(panel(more)).toContain('Trips that are planned or on the road €410');
+    expect(panel({ days: 120 })).toContain('enough for everything that it has to pay in the next 120 game days, and something for fuel');
     expect(keptFor(w).reduce((sum, { amount }) => sum + amount, 0)).toBe(w.keeps);
   });
   it('is fetched when it lies ready, and soon after the next bill', () => {
