@@ -15,6 +15,7 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/places"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/sites"
 	"github.com/oldbear24/truck-dispatch/server/internal/stops"
 )
 
@@ -41,9 +42,10 @@ const (
 	carArrives = "car_arrives"
 	onCarRoad  = "car" // what detour_to says for a road of a small car
 
-	carFar   = 150_000 // metres from the next city of the game, more is off the map
-	carNear  = 1_500   // metres, closer than that the name of a place is enough
-	carThere = 100     // metres, closer than that it is there already
+	carFar    = 150_000 // metres from the next city of the game, more is off the map
+	carNear   = 1_500   // metres, closer than that the name of a place is enough
+	carThere  = 100     // metres, closer than that it is there already
+	carInCity = 10_000  // metres from a place where trucks load or from a place for a yard, that is still in the city
 
 	usedCars     = 3
 	usedCarsStay = 2 // game days
@@ -131,6 +133,7 @@ type OwnerCarView struct {
 	Jobs      []CarJob   `json:"jobs"`      // that somebody can take now
 	Job       *CarJob    `json:"job"`       // that he has taken
 	LastJob   *CarJob    `json:"lastJob"`   // that has ended, for a day of the game
+	Cities    []string   `json:"cities"`    // where the owner has been with a car, so that he can buy a yard there
 }
 
 type CarCost struct {
@@ -251,6 +254,9 @@ func readCarTrip(ctx context.Context, q querier, carID int64) (*CarTrip, error) 
 // OwnerCar returns the car of a company, or what it could buy.
 func (g *Game) OwnerCar(ctx context.Context, companyID int64) (v OwnerCarView, err error) {
 	v.LookPrice, v.Jobs = sim.CarLook, []CarJob{}
+	if v.Cities, err = g.carCities(ctx, g.db, companyID); err != nil {
+		return v, err
+	}
 	if v.Car, err = g.readCar(ctx, g.db, companyID); errors.Is(err, ErrNoCar) {
 		offers, err := g.carOffers(ctx, companyID)
 		v.Offers = &offers
@@ -793,6 +799,40 @@ func (g *Game) sightings() []Sighting {
 // sightsAt are those that somebody sees who stands at a place.
 func (g *Game) sightsAt(at routing.LonLat) []Sighting {
 	return slices.DeleteFunc(g.sightings(), func(s Sighting) bool { return asTheCrowFlies(at, routing.LonLat{Lon: s.Lon, Lat: s.Lat}) > sim.CarSees })
+}
+
+// carCities are those in which the owner has ended a trip with a small car, also with one that is sold. It only counts
+// for buying a yard, and shows nothing of a market.
+func (g *Game) carCities(ctx context.Context, q querier, companyID int64) ([]string, error) {
+	rows, err := q.Query(ctx, `SELECT DISTINCT (t.to_at->>'lon')::float8, (t.to_at->>'lat')::float8 FROM car_trip t JOIN owner_car c ON c.id = t.car_id WHERE c.company_id = $1 AND t.state = 'done'`, companyID)
+	if err != nil {
+		return nil, err
+	}
+	been, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (at routing.LonLat, err error) {
+		return at, row.Scan(&at.Lon, &at.Lat)
+	})
+	if err != nil {
+		return nil, err
+	}
+	list := []string{}
+	for id, t := range g.atlas {
+		var spots []routing.LonLat
+		for _, p := range t.places {
+			if p.Kind != sim.Sight && p.Kind != sim.Town { // those can be far away
+				spots = append(spots, p.position())
+			}
+		}
+		for _, s := range sites.In(id) {
+			spots = append(spots, routing.LonLat{Lon: s.Lon, Lat: s.Lat})
+		}
+		if slices.ContainsFunc(been, func(at routing.LonLat) bool {
+			return slices.ContainsFunc(spots, func(p routing.LonLat) bool { return asTheCrowFlies(at, p) <= carInCity })
+		}) {
+			list = append(list, id)
+		}
+	}
+	slices.Sort(list)
+	return list, nil
 }
 
 // CarSeen returns all of them, with when the owner of a company was there.

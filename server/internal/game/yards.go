@@ -35,7 +35,7 @@ var (
 	ErrLargestYard  = errors.New("this yard cannot get any larger")
 	ErrYardGrows    = errors.New("this yard is growing already")
 	ErrHasYard      = errors.New("you have a yard in this city already")
-	ErrNeverThere   = errors.New("none of your vehicles has been in this city yet, send one there first")
+	ErrNeverThere   = errors.New("nobody of your company has been in this city yet, send a vehicle there or drive there yourself")
 	ErrYardAtHome   = errors.New("your first yard stays yours for ever")
 	ErrOtherPrice   = errors.New("this has another price now, look at it again")
 	errNoSuchPlot   = Invalid("this yard has no such plot")
@@ -286,8 +286,12 @@ func (g *Game) BuyYard(ctx context.Context, companyID int64, city, site string, 
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM city_visit WHERE company_id = $1 AND city_id = $2)`, companyID, city).Scan(&wasThere); err != nil {
 			return 0, err
 		}
-		if !wasThere {
-			return 0, ErrNeverThere
+		if !wasThere { // or the owner has looked around with his own car
+			if cities, err := g.carCities(ctx, tx, companyID); err != nil {
+				return 0, err
+			} else if wasThere = slices.Contains(cities, city); !wasThere {
+				return 0, ErrNeverThere
+			}
 		}
 		if err := lockMarket(ctx, tx, city); err != nil {
 			return 0, err

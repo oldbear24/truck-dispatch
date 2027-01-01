@@ -317,3 +317,65 @@ func TestPlateOfTheCar(t *testing.T) {
 		t.Errorf("after an admin: %+v, want %+v (%v)", p, before, err)
 	}
 }
+
+// Whoever has been in a city with his own car can buy a yard there, as after a truck. Driving past is not enough, it
+// counts only for him, and neither the visit nor the yard shows a market.
+func TestAYardWhereTheOwnerHasBeen(t *testing.T) {
+	w, _ := newCarWorld(t)
+	ctx := t.Context()
+	w.gift(w.ours, 1_000_000*sim.Euro)
+	w.gift(w.rival, 1_000_000*sim.Euro)
+	w.buysCar(1)
+	sees := func() (ids []string) {
+		t.Helper()
+		list, err := w.Market(ctx, w.ours)
+		w.ok(err)
+		for _, f := range list {
+			if !slices.Contains(ids, f.From) {
+				ids = append(ids, f.From)
+			}
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	price := w.yardPrices().price(sim.YardLand)
+	buy := func(company int64, city string, k int) error {
+		_, err := w.Game.BuyYard(ctx, company, city, "", price, key(k))
+		return err
+	}
+	markets := sees()
+	if err := buy(w.ours, "berlin", 2); !errors.Is(err, ErrNeverThere) || len(w.carView().Cities) != 0 {
+		t.Fatalf("before anybody was there: %v, %v", err, w.carView().Cities)
+	}
+	at := w.atlas["berlin"].places[0]
+	q, err := w.QuoteCar(ctx, w.ours, at.Lon, at.Lat)
+	w.ok(err)
+	w.ok(w.DriveCar(ctx, w.ours, q.ID, q.Cost.Sum, key(3)))
+	w.clock.advance(time.UnixMilli(q.ArrivesAt).Sub(w.clock.now()) - time.Second)
+	w.events()
+	if err := buy(w.ours, "berlin", 4); !errors.Is(err, ErrNeverThere) {
+		t.Errorf("just before he is there: %v", err)
+	}
+	w.clock.advance(2 * time.Second)
+	w.events()
+	if got := w.carView().Cities; !slices.Equal(got, []string{"berlin"}) {
+		t.Errorf("he has been in %v", got)
+	}
+	if err := buy(w.ours, "kiel", 5); !errors.Is(err, ErrNeverThere) {
+		t.Errorf("in another city: %v", err)
+	}
+	if err := buy(w.rival, "berlin", 6); !errors.Is(err, ErrNeverThere) {
+		t.Errorf("for somebody else: %v", err)
+	}
+	// It stays so after the car is sold.
+	_, err = w.SellCar(ctx, w.ours, w.car().Value, key(7))
+	w.ok(err)
+	w.ok(buy(w.ours, "berlin", 8))
+	w.events()
+	if now := sees(); !slices.Equal(now, markets) || w.count(`SELECT count(*) FROM city_visit WHERE city_id = 'berlin'`) != 0 {
+		t.Errorf("he sees loads in %v, and before in %v", now, markets)
+	}
+	// And a vehicle is still enough without a car.
+	w.visited(w.rival, "berlin")
+	w.ok(buy(w.rival, "berlin", 9))
+}
