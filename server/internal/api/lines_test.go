@@ -23,7 +23,9 @@ func TestNoTrainsWithoutTheSwitch(t *testing.T) {
 	anna := newBrowser(t, site, "10.0.0.1")
 	anna.want(200, "", "POST", "/api/signup", signUp("anna", "Anna Trans", "prague"))
 	anna.want(404, "not found", "GET", "/api/lines", nil)
-	for _, path := range []string{"/api/lines/rail/carriers", "/api/line-orders/1/take", "/api/line-orders/1/give-back", "/api/line-loads/hire", "/api/carriers/1/quote", "/api/carriers/1/trips", "/api/carriers/1/trips/cancel", "/api/carriers/1/choice"} {
+	anna.want(404, "not found", "GET", "/api/crew", nil)
+	for _, path := range []string{"/api/lines/rail/carriers", "/api/line-orders/1/take", "/api/line-orders/1/give-back", "/api/line-loads/hire", "/api/carriers/1/quote", "/api/carriers/1/trips", "/api/carriers/1/trips/cancel", "/api/carriers/1/choice",
+		"/api/crew/adverts", "/api/crew/applicants/1", "/api/crew/read", "/api/crew/1/dismiss", "/api/drivers/1/learn", "/api/carriers/1/crew"} {
 		anna.want(404, "not found", "POST", path, fields{"key": numbered(1)})
 	}
 	if m := anna.live(); m.Lines != nil {

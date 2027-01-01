@@ -151,8 +151,8 @@ func (g *Game) HireCrew(ctx context.Context, companyID, applicantID int64, key s
 			return 0, err
 		}
 		err = tx.QueryRow(ctx, `WITH a AS (DELETE FROM crew_applicant WHERE id = $1 RETURNING *)
-			INSERT INTO crew_member (company_id, role, name, age, face, home_city, wage, traits, hidden, city_id, ready_at, free_at)
-			SELECT company_id, role, name, age, face, home_city, wage, traits, hidden, home_city, $2, '-infinity' FROM a RETURNING id`, applicantID, g.now()).Scan(&id)
+			INSERT INTO crew_member (company_id, role, name, age, face, home_city, wage, traits, hidden, city_id, ready_at)
+			SELECT company_id, role, name, age, face, home_city, wage, traits, hidden, home_city, $2 FROM a RETURNING id`, applicantID, g.now()).Scan(&id)
 		return id, err
 	})
 }
@@ -241,15 +241,15 @@ func (g *Game) Learn(ctx context.Context, companyID, driverID int64, role string
 			return 0, err
 		}
 		var lessons *int
-		err = tx.QueryRow(ctx, `UPDATE crew_member SET left_at = NULL, city_id = $3, ready_at = $4, free_at = $4, worked_ms = 0 WHERE was_driver = $1 AND role = $2 RETURNING id, lessons`, driverID, role, city, g.now()).Scan(&id, &lessons)
+		err = tx.QueryRow(ctx, `UPDATE crew_member SET left_at = NULL, city_id = $3, ready_at = $4, free_at = NULL, worked_ms = 0 WHERE was_driver = $1 AND role = $2 RETURNING id, lessons`, driverID, role, city, g.now()).Scan(&id, &lessons)
 		fee := r.School
 		if err == nil {
 			fee = 0 // also for somebody who has stopped in the middle
 		} else if errors.Is(err, pgx.ErrNoRows) {
 			lessons = new(0)
 			traits, hidden := sim.Driver{Traits: p.traits}.Learns(p.hidden)
-			err = tx.QueryRow(ctx, `INSERT INTO crew_member (company_id, role, name, age, face, home_city, wage, traits, hidden, city_id, ready_at, free_at, lessons, was_driver)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, '-infinity', 0, $12) RETURNING id`, companyID, role, p.name, p.age, p.face, p.home, p.wage, traits, hidden, city, g.now(), driverID).Scan(&id)
+			err = tx.QueryRow(ctx, `INSERT INTO crew_member (company_id, role, name, age, face, home_city, wage, traits, hidden, city_id, ready_at, lessons, was_driver)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 0, $12) RETURNING id`, companyID, role, p.name, p.age, p.face, p.home, p.wage, traits, hidden, city, g.now(), driverID).Scan(&id)
 		}
 		if err != nil {
 			return 0, err

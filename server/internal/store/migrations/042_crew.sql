@@ -21,7 +21,7 @@ CREATE TABLE crew_member (
     city_id    text REFERENCES city, -- where somebody without a carrier is, otherwise null
     ready_at   timestamptz NOT NULL, -- when the train is there, after the latest change
     worked_ms  bigint NOT NULL DEFAULT 0 CHECK (worked_ms >= 0), -- game time since the last rest
-    free_at    timestamptz NOT NULL, -- when the last work was over
+    free_at    timestamptz, -- when the last work was over. Null before the first one.
     lessons    int CHECK (lessons >= 0), -- trips as a pupil. Null for somebody with a licence.
     was_driver bigint REFERENCES driver, -- of a truck. This one can go back.
     left_at    timestamptz, -- does not work for the company any more, or drives a truck again

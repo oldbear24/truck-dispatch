@@ -22,6 +22,7 @@ func (s *server) addLines(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/carriers/{id}/trips", s.signedIn(s.planCarrier))
 	mux.HandleFunc("POST /api/carriers/{id}/trips/cancel", s.signedIn(s.cancelCarrier))
 	mux.HandleFunc("POST /api/carriers/{id}/choice", s.signedIn(s.chooseForCarrier))
+	s.addCrew(mux)
 }
 
 func (s *server) lines(w http.ResponseWriter, r *http.Request, me account.Me) {

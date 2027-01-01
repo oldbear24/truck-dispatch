@@ -43,9 +43,9 @@ type crewMember struct {
 	Seat      *string
 	City      *string // without a carrier
 	Ready     time.Time
-	WorkedMs  int64 // of the game, since the last rest
-	FreeAt    time.Time
-	Lessons   *int // null for somebody with a licence
+	WorkedMs  int64      // of the game, since the last rest
+	FreeAt    *time.Time // since the last work, nil before the first one
+	Lessons   *int       // null for somebody with a licence
 	WasDriver *int64
 	Knows     int // trips with this carrier
 }
@@ -94,7 +94,10 @@ func (p crewMember) known() []TraitView {
 }
 
 func (p crewMember) duty(c sim.Clock) sim.CrewDuty {
-	return sim.CrewDuty{Worked: ms(p.WorkedMs), FreeAt: c.Game(p.FreeAt)}
+	if p.FreeAt == nil {
+		return sim.CrewDuty{}
+	}
+	return sim.CrewDuty{Worked: ms(p.WorkedMs), FreeAt: c.Game(*p.FreeAt)}
 }
 
 // CrewPlan is who goes along on a trip, as part of a plan.
@@ -252,9 +255,14 @@ func (t carrierTrip) ends() string {
 	return t.to
 }
 
+// cityOfStop is where people are who get out there. A small world can have an airport beside the line
+// and not its city. Then they go on to the first stop.
 func (g *Game) cityOfStop(l line, stop string) string {
 	if l.alternate != nil && l.alternate.ID == stop {
-		return l.alternate.City
+		if g.atlas[l.alternate.City] != nil {
+			return l.alternate.City
+		}
+		stop = l.stops[0]
 	}
 	return g.atlas.cityOf(stop)
 }
