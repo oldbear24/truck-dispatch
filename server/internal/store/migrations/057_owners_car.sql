@@ -8,7 +8,6 @@ CREATE TABLE owner_car (
     model        text NOT NULL,
     name         text NOT NULL,
     look         jsonb NOT NULL DEFAULT '{}', -- its colours
-    plate        jsonb NOT NULL, -- country and text
     paid         bigint NOT NULL CHECK (paid > 0),
     since        timestamptz NOT NULL,
     before_meters bigint NOT NULL DEFAULT 0 CHECK (before_meters >= 0), -- its life before, 0 for a new one
@@ -20,6 +19,12 @@ CREATE TABLE owner_car (
     gone_at      timestamptz
 );
 CREATE UNIQUE INDEX owner_car_one ON owner_car (company_id) WHERE gone_at IS NULL;
+
+LOCK TABLE plate;
+ALTER TABLE plate
+    ADD COLUMN owner_car_id bigint UNIQUE REFERENCES owner_car ON DELETE CASCADE,
+    DROP CONSTRAINT plate_check,
+    ADD CONSTRAINT plate_check CHECK (num_nonnulls(truck_id, trailer_id, service_truck_id, used_ad_id, barn_find_id, owner_car_id) = 1);
 
 -- What somebody has asked for. It is good for a few minutes, and counts for how often one may ask.
 CREATE TABLE car_quote (
@@ -84,3 +89,33 @@ ALTER TABLE sticker
     ALTER COLUMN truck_id DROP NOT NULL,
     ADD COLUMN car_id bigint REFERENCES owner_car,
     ADD CONSTRAINT sticker_is_from_one CHECK (num_nonnulls(truck_id, car_id) = 1);
+
+-- A small job that the owner has taken. Those that wait are not stored: they follow from the time and the place.
+LOCK TABLE used_ad;
+CREATE TABLE car_job (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    company_id bigint NOT NULL REFERENCES company,
+    car_id     bigint NOT NULL REFERENCES owner_car,
+    offer      text NOT NULL, -- which one it was, so that nobody gets it twice
+    kind       text NOT NULL CHECK (kind IN ('papers', 'part', 'driver', 'truck', 'land')),
+    state      text NOT NULL CHECK (state IN ('toStart', 'toGoal', 'done', 'gone')),
+    from_at    jsonb, -- null if it has only a goal
+    to_at      jsonb NOT NULL,
+    pays       bigint NOT NULL CHECK (pays >= 0),
+    ad_id      bigint REFERENCES used_ad ON DELETE SET NULL,
+    site       text, -- for a yard
+    tells      jsonb, -- what the owner has found out about a site
+    taken_at   timestamptz NOT NULL,
+    ended_at   timestamptz,
+    UNIQUE (company_id, offer),
+    CHECK ((ended_at IS NULL) = (state IN ('toStart', 'toGoal')))
+);
+CREATE UNIQUE INDEX car_job_one ON car_job (company_id) WHERE ended_at IS NULL;
+CREATE INDEX car_job_ad ON car_job (ad_id) WHERE ad_id IS NOT NULL;
+
+ALTER TABLE money_transaction
+    DROP CONSTRAINT money_transaction_kind_check,
+    ADD CONSTRAINT money_transaction_kind_check CHECK (kind IN ('capital', 'freight', 'trip_costs', 'correction',
+        'vehicle', 'sale', 'lease', 'deposit', 'decoration', 'advert', 'dispatcher', 'cancel_fee', 'land', 'building', 'yard', 'service_job', 'plate', 'penalty', 'repair', 'inspection', 'barn',
+        'carrier', 'line_trip', 'line_trip_back', 'line_emergency', 'hired_truck', 'line_order', 'line_fee',
+        'school', 'line_payment', 'wagons', 'small_work'));

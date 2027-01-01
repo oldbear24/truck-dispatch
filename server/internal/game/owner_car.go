@@ -128,6 +128,9 @@ type OwnerCarView struct {
 	Car       *Car       `json:"car"`
 	Offers    *CarOffers `json:"offers"`    // only without a car
 	LookPrice sim.Money  `json:"lookPrice"` // for other colours
+	Jobs      []CarJob   `json:"jobs"`      // that somebody can take now
+	Job       *CarJob    `json:"job"`       // that he has taken
+	LastJob   *CarJob    `json:"lastJob"`   // that has ended, for a day of the game
 }
 
 type CarCost struct {
@@ -201,7 +204,7 @@ func (g *Game) carCity(at routing.LonLat) (string, error) {
 	return best, nil
 }
 
-const carColumns = `c.id, c.company_id, c.model, c.name, c.plate, c.look, c.paid, c.since, c.before_meters, c.before_years, c.meters, c.at, c.hours, c.hours_at`
+var carColumns = `c.id, c.company_id, c.model, c.name, ` + plateFor(PlateOfCar, "c.id") + `, c.look, c.paid, c.since, c.before_meters, c.before_years, c.meters, c.at, c.hours, c.hours_at`
 
 func scanCar(row pgx.CollectableRow) (*Car, error) {
 	var c Car
@@ -247,12 +250,18 @@ func readCarTrip(ctx context.Context, q querier, carID int64) (*CarTrip, error) 
 
 // OwnerCar returns the car of a company, or what it could buy.
 func (g *Game) OwnerCar(ctx context.Context, companyID int64) (v OwnerCarView, err error) {
-	v.LookPrice = sim.CarLook
+	v.LookPrice, v.Jobs = sim.CarLook, []CarJob{}
 	if v.Car, err = g.readCar(ctx, g.db, companyID); errors.Is(err, ErrNoCar) {
 		offers, err := g.carOffers(ctx, companyID)
 		v.Offers = &offers
 		return v, err
+	} else if err != nil {
+		return v, err
 	}
+	if v.Job, v.LastJob, err = g.carJobNow(ctx, companyID); err != nil || v.Job != nil || v.Car.At == nil {
+		return v, err
+	}
+	v.Jobs, err = g.carJobs(ctx, g.db, companyID, *v.Car.At)
 	return v, err
 }
 
@@ -305,6 +314,7 @@ func (g *Game) BuyCar(ctx context.Context, companyID int64, model, used, name st
 	if err := look.check(); err != nil {
 		return 0, err
 	}
+	request := map[string]any{"do": "buy car", "model": model, "used": used, "name": name, "look": look, "price": price} // as it was sent: the second time, a used one is gone
 	offers, err := g.carOffers(ctx, companyID)
 	if err != nil {
 		return 0, err
@@ -323,7 +333,7 @@ func (g *Game) BuyCar(ctx context.Context, companyID int64, model, used, name st
 	} else {
 		return 0, errWhichCar
 	}
-	id, err := g.once(ctx, companyID, key, map[string]any{"do": "buy car", "model": model, "used": used, "name": name, "look": look, "price": price}, func(tx pgx.Tx) (id int64, err error) {
+	id, err := g.once(ctx, companyID, key, request, func(tx pgx.Tx) (id int64, err error) {
 		if _, err := g.readCar(ctx, tx, companyID); err == nil {
 			return 0, ErrHasCar
 		} else if !errors.Is(err, ErrNoCar) {
@@ -340,9 +350,11 @@ func (g *Game) BuyCar(ctx context.Context, companyID int64, model, used, name st
 			return 0, err
 		}
 		at := g.atlas[home].places[0]
-		plate := usualPlate(g.carLuck(companyID, g.now().UnixMilli()), g.countryOf(home), home)
-		if err := tx.QueryRow(ctx, `INSERT INTO owner_car (company_id, model, name, look, plate, paid, since, before_meters, before_years, at, hours, hours_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $7) RETURNING id`,
-			companyID, model, name, look, plate, int64(price), g.now(), meters, years, CarPlace{at.Lon, at.Lat, at.Name}, sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO owner_car (company_id, model, name, look, paid, since, before_meters, before_years, at, hours, hours_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $6) RETURNING id`,
+			companyID, model, name, look, int64(price), g.now(), meters, years, CarPlace{at.Lon, at.Lat, at.Name}, sim.DriverHours{ExtensionsLeft: sim.EURules.WeeklyExtensions}).Scan(&id); err != nil {
+			return 0, err
+		}
+		if err := g.givePlate(ctx, tx, PlateOfCar, id, home); err != nil {
 			return 0, err
 		}
 		return id, g.spendOn(ctx, tx, companyID, "vehicle", about{what: "Small car"}, entry{"vehicles", -price})
@@ -391,12 +403,24 @@ func (g *Game) SellCar(ctx context.Context, companyID int64, price sim.Money, ke
 		if price != c.Value {
 			return 0, ErrOtherPrice
 		}
+		if _, err := tx.Exec(ctx, `DELETE FROM car_job WHERE company_id = $1 AND ended_at IS NULL`, companyID); err != nil {
+			return 0, err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE owner_car SET gone_at = $2 WHERE id = $1`, c.ID, g.now()); err != nil {
 			return 0, err
 		}
 		return int64(c.Value), bookAll(ctx, tx, companyID, g.now(), "sale", about{what: "Small car"}, nil, entry{"vehicles", c.Value})
 	})
 	return sim.Money(sum), g.carChanged(companyID, err)
+}
+
+// SetCarPlate puts an own text on its plate, as for any other vehicle.
+func (g *Game) SetCarPlate(ctx context.Context, companyID int64, text string, price sim.Money, key string) error {
+	c, err := g.readCar(ctx, g.db, companyID)
+	if err != nil {
+		return err
+	}
+	return g.SetPlate(ctx, companyID, PlateOfCar, c.ID, text, price, key)
 }
 
 // PaintCar changes its name for free, and its colours for money.
@@ -716,12 +740,12 @@ func (g *Game) endCarTrip(ctx context.Context, tx pgx.Tx, p carArrivesPayload) (
 			continue
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO postcard (company_id, place_id, car_trip_id, at, driver_name, driver_face, model, look, plate)
-				SELECT $1, p.id, $3, $4, 'You', 0, c.model, c.look, c.plate FROM owner_car c, place p WHERE c.id = $5 AND p.id = $2 ON CONFLICT DO NOTHING`, companyID, s.ID, p.TripID, at, car); err != nil {
+				SELECT $1, p.id, $3, $4, 'You', 0, c.model, c.look, `+plateFor(PlateOfCar, "c.id")+` FROM owner_car c, place p WHERE c.id = $5 AND p.id = $2 ON CONFLICT DO NOTHING`, companyID, s.ID, p.TripID, at, car); err != nil {
 			return 0, err
 		}
 	}
 	g.tellRoadMap()
-	return companyID, nil
+	return companyID, g.carJobGoesOn(ctx, tx, companyID, to, at)
 }
 
 // StickFromCar puts a sticker into the album that somebody has found on a ride with the small car.

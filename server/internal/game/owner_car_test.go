@@ -166,7 +166,9 @@ func TestUsedSmallCar(t *testing.T) {
 	v, err := w.OwnerCar(ctx, w.ours)
 	w.ok(err)
 	x := v.Offers.Used[0]
-	_, err = w.BuyCar(ctx, w.ours, "", x.ID, "Old one", blue, x.Price, key(1))
+	for range 2 { // also if somebody clicks twice
+		_, err = w.BuyCar(ctx, w.ours, "", x.ID, "Old one", blue, x.Price, key(1))
+	}
 	w.ok(err)
 	c := w.car()
 	if c.Model != x.Model || c.Meters != x.Km*1000 || c.Value >= x.Price {

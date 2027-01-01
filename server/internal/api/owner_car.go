@@ -15,9 +15,12 @@ func (s *server) addCar(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/car", s.signedIn(s.buyCar))
 	mux.HandleFunc("POST /api/car/sell", s.signedIn(s.sellCar))
 	mux.HandleFunc("POST /api/car/look", s.signedIn(s.paintCar))
+	mux.HandleFunc("POST /api/car/plate", s.signedIn(s.setCarPlate))
 	mux.HandleFunc("POST /api/car/quote", s.signedIn(s.quoteCar))
 	mux.HandleFunc("POST /api/car/drive", s.signedIn(s.driveCar))
 	mux.HandleFunc("POST /api/car/turn", s.signedIn(s.turnCar))
+	mux.HandleFunc("POST /api/car/jobs/{id}/take", s.signedIn(s.takeCarJob))
+	mux.HandleFunc("POST /api/car/jobs/{id}/give-up", s.signedIn(s.leaveCarJob))
 }
 
 func (s *server) ownerCar(w http.ResponseWriter, r *http.Request, me account.Me) {
@@ -68,6 +71,17 @@ func (s *server) paintCar(w http.ResponseWriter, r *http.Request, me account.Me)
 	}
 }
 
+func (s *server) setCarPlate(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Text  string    `json:"text"`
+		Price sim.Money `json:"price"` // that the player has seen
+		Key   string    `json:"key"`
+	}
+	if read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.SetCarPlate(r.Context(), me.Company.ID, in.Text, in.Price, in.Key))
+	}
+}
+
 func (s *server) quoteCar(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
 		Lon float64 `json:"lon"`
@@ -96,5 +110,23 @@ func (s *server) turnCar(w http.ResponseWriter, r *http.Request, me account.Me) 
 	}
 	if read(w, r, &in) && validKey(w, in.Key) {
 		reply(w, r, struct{}{}, s.game.TurnCar(r.Context(), me.Company.ID, in.Key))
+	}
+}
+
+func (s *server) takeCarJob(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Key string `json:"key"`
+	}
+	if read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.TakeCarJob(r.Context(), me.Company.ID, r.PathValue("id"), in.Key))
+	}
+}
+
+func (s *server) leaveCarJob(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Key string `json:"key"`
+	}
+	if read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.LeaveCarJob(r.Context(), me.Company.ID, r.PathValue("id"), in.Key))
 	}
 }

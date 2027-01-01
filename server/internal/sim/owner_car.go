@@ -32,7 +32,12 @@ const (
 	QuoteLast = 10 * time.Minute
 
 	leastUsedCar = 3_000 * Euro
-	carDealer    = 0.88 // what he pays, as a share of its worth
+
+	CarJobs     = 3             // that wait at the same time
+	CarJobsStay = 6 * time.Hour // of the game
+	CarJobNear  = 15_000        // metres as the crow flies between start and goal, at least
+	CarJobFar   = 110_000       // and at most
+	carDealer   = 0.88          // what he pays, as a share of its worth
 )
 
 // CarByID returns a model.
@@ -74,4 +79,11 @@ func NewUsedCar(rng *rand.Rand) UsedCar {
 	c.Meters = int64(c.Years) * int64(9_000+rng.IntN(11_000)) * 1000
 	c.Price = max(Money(c.Model.worth(float64(c.Years), c.Meters)*(1.02+0.12*rng.Float64())), leastUsedCar) / valueStep * valueStep
 	return c
+}
+
+// CarJobPay is what a small job brings over some metres as the crow flies. It pays for the way and leaves about half of
+// what a van earns in the same time, see TestSmallJobsPayLittle.
+func CarJobPay(rng *rand.Rand, meters float64) Money {
+	km := meters / 1000 * 1.3 // on the road
+	return Money(math.Round(2+km*(0.24+0.03*rng.Float64()))) * Euro
 }
