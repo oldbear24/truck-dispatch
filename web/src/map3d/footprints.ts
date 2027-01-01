@@ -3,7 +3,7 @@ import { plans, yard, type YardSize } from '../yard/plan';
 
 // How much ground the places of the game take on the map in 3D. The page and the worker both know it, so there are no models here.
 
-export type SpotKind = Exclude<PlaceKind, 'town' | 'special'> | StopKind;
+export type SpotKind = Exclude<PlaceKind, 'town' | 'special' | 'airport'> | StopKind;
 export type FootKind = SpotKind | `yard-${YardSize}`;
 
 /** The street is in front, along Z, as in a yard. The gate is a number of metres along X. */

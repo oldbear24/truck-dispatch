@@ -1,7 +1,7 @@
-import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Admin } from './admin/Admin';
 import { type Address, type PanelId, choiceOf, formatAddress, panels } from './address';
-import { type Driver, type Me, type NextLoad, type Order, type Trailer, type Truck, type World, getTrip, getTrips, signOut } from './api';
+import { type Driver, type Me, type NextLoad, type Order, type Place, type Trailer, type Truck, type World, getTrip, getTrips, signOut } from './api';
 import { calendarAt, seasonNumberAt } from './almanac/calendar';
 import { useAlmanac } from './almanac/useAlmanac';
 import type { Arrival } from './arrivals';
@@ -11,7 +11,7 @@ import { Board } from './board/Board';
 import { isSpecial } from './cards/special';
 import { Borders, useKnownBorders } from './border/borders';
 import { PostcardsOf } from './cards/postcards';
-import { Nearby, useNames } from './cities';
+import { Nearby, Places, useNames } from './cities';
 import { FilmScreen } from './film/FilmScreen';
 import { useFinds } from './barn/useFinds';
 import { onlyDriving, whereabouts } from './fleet';
@@ -83,6 +83,9 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const lines = useLines();
   const all = useMemo((): PanelId[] => [...panels.filter((p) => p !== 'lines' || lines), ...(me.admin ? ['admin' as const] : [])], [me, lines !== null]);
   const { panel } = address;
+  // The airports are only places where somebody can have a plane, so the world does not know them.
+  const places = useContext(Places);
+  const allPlaces = useMemo(() => (lines ? new Map([...places, ...lines.lines.flatMap((l) => l.stops.filter((x) => !places.has(x.place)).map((x): [string, Place] => [x.place, { id: x.place, name: x.name, kind: 'airport', lon: x.at[0], lat: x.at[1] }]))]) : places), [places, lines]);
   const shownLine = panel === 'lines' ? lines?.lines.find((l) => l.id === address.line) ?? lines?.lines[0] : undefined;
   const title = shownLine ? kindOf[shownLine.kind].name : panelName[panel];
   useEffect(() => { document.title = `${title} – Truck Dispatch`; }, [title]);
@@ -230,7 +233,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const guarded = (id: PanelId, content: ReactNode) => <Guard key={id} at={id === panel ? formatAddress(address) : null} instead={<BrokenPanel id={id} name={panelName[id]} />}>{content}</Guard>;
 
   return (
-    <Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}><Borders value={borders}><PostcardsOf world={world} trigger={`${whereabouts(driving)} ${messageCount?.unread} ${Math.floor(tick / looksForLoads)}`}>
+    <Places value={allPlaces}><Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}><Borders value={borders}><PostcardsOf world={world} trigger={`${whereabouts(driving)} ${messageCount?.unread} ${Math.floor(tick / looksForLoads)}`}>
       <div className="layout">
         <Bar panels={all} current={panel} names={lines ? { lines: linesName(lines.lines) } : undefined} news={{ ...news, lines: lines ? questions(lines.lines).length : 0, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
           before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
@@ -255,7 +258,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
         </main>
         {address.isMessages && <MailDrawer mail={mail} fleet={fleet} companyName={(id) => trucks.find((t) => t.companyId === id)?.companyName} now={tick} onClose={() => leave({ ...currentAddress(), isMessages: undefined })} />}
       </div>
-    </PostcardsOf></Borders></ClosureNews></Fuel></Trailers></Nearby>
+    </PostcardsOf></Borders></ClosureNews></Fuel></Trailers></Nearby></Places>
   );
 }
 

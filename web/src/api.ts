@@ -27,7 +27,7 @@ export interface City {
 }
 
 /** What a place is made for. There is a symbol for each kind, see Icon.tsx. */
-export type PlaceKind = 'port' | 'rail' | 'industrial' | 'warehouse' | 'market' | 'town' | 'customer' | 'special';
+export type PlaceKind = 'port' | 'rail' | 'industrial' | 'warehouse' | 'market' | 'town' | 'customer' | 'special' | 'airport';
 
 /** Where vehicles load and unload. */
 export interface Place {

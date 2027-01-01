@@ -51,6 +51,10 @@ function LinePage({ lines, line, fleet, balance, paint, now }: { lines: readonly
   const { name, low, model } = kindOf[line.kind];
   const offers = useRef<HTMLDivElement>(null);
   const onTake = useStill(offers, line.orders);
+  const showOffers = () => {
+    offers.current?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    offers.current?.querySelector<HTMLElement>('.offer-line button')?.focus({ preventScroll: true });
+  };
   const taken = line.orders.filter((o) => o.state === 'taken').sort((a, b) => (a.dueAt ?? 0) - (b.dueAt ?? 0));
   const over = line.orders.filter((o) => o.state === 'done' || o.state === 'givenBack');
   return (
@@ -77,7 +81,7 @@ function LinePage({ lines, line, fleet, balance, paint, now }: { lines: readonly
             {!isBuying && <button type="button" className="plain with-icon" onClick={() => setBuying(true)}><Icon name="in" />Buy another {model}</button>}
           </div>
           {isBuying && <BuyCarrier line={line} balance={balance} paint={paint} onClose={() => setBuying(false)} />}
-          <ul className="line-list">{line.carriers.map((c) => <CarrierCard key={c.id} line={line} carrier={c} paint={paint} now={now} />)}</ul>
+          <ul className="line-list">{line.carriers.map((c) => <CarrierCard key={c.id} line={line} carrier={c} paint={paint} now={now} hasOrders={taken.length > 0} onOrders={showOffers} />)}</ul>
         </section>
       )}
       <section aria-label="Your orders">

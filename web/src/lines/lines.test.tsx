@@ -46,7 +46,7 @@ describe('the page of a line', () => {
   it('says what waits for a train that stands, and what still comes', () => {
     const at = (...orders: LineOrder[]) => page(line({ carriers: [carrier(null)], orders }));
     expect(at()).toContain('The store there is empty.');
-    expect(at()).toContain('Plan an empty trip');
+    expect(at()).toContain('Drive empty');
     expect(at(order(1, 'inStore'), order(2, 'toStop'))).toMatch(/2 loads wait there, and 2 loads come until .*Load train 1/s);
   });
 
@@ -61,6 +61,18 @@ describe('the page of a line', () => {
     const html = page(line({ carriers: [carrier({ parts: [{ startsAt: now - 10 * min, endsAt: now - min, fromMeters: 0, toMeters: 695_000 }] })] }));
     expect(html).toMatch(/Is at West terminal and is being unloaded\. You can load it again from <b>12:20/);
     expect(html).toContain('href="/map?carrier=3"');
+  });
+
+  it('leads to the orders first, and keeps an empty trip small', () => {
+    const none = page(line({ carriers: [carrier(null)] }));
+    expect(none).toMatch(/class="action"[^>]*>Take an order/);
+    expect(none).toMatch(/class="quiet"[^>]*>Drive empty/);
+    const some = page(line({ carriers: [carrier(null)], orders: [order(1, 'atCustomer')] }));
+    expect(some).not.toContain('Take an order</button>');
+    expect(some).toMatch(/class="quiet"[^>]*>Drive empty/);
+    const ready = page(line({ carriers: [carrier(null)], orders: [order(1, 'inStore')] }));
+    expect(ready).toMatch(/class="action"[^>]*>Load train 1/);
+    expect(ready).not.toContain('Drive empty');
   });
 
   it('asks what to do after a breakdown, also while another train is loaded', () => {
@@ -86,7 +98,7 @@ describe('the page of a plane', () => {
 
   it('speaks of vans and flights', () => {
     expect(page(air())).toMatch(/Buy your first plane.*Loads and fuel together can have 3\.6 t.*let vans bring its loads/s);
-    const html = page(air({ carriers: [carrier(null)], orders: [order(1, 'atCustomer')] }));
+    const html = page(air({ carriers: [carrier(null)], orders: [order(1, 'atCustomer'), order(2, 'toStop')] }));
     for (const text of ['Plan a flight', 'Hire 2 vans for €210', 'On a van', 'On the plane']) expect(html).toContain(text);
     expect(html).not.toMatch(/ truck/);
   });

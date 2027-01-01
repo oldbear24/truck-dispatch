@@ -80,9 +80,10 @@ export function LoadTrain({ line, carrier, paint, now, onPlanned }: Props) {
         </dl>
         <div className="train-foot">
           {(quote?.why || error || failure) && <div className="train-notes">{(quote?.why || error) && <p className="notice" role="alert">{error ?? sentence(quote!.why!)}</p>}<Failed failure={failure} /></div>}
+          {quote && !quote.why && loads.length === 0 && <p className="is-empty">The train is empty, so this trip earns nothing and costs {money(quote.cost)}.</p>}
           {quote?.perLoad != null && <p className="each"><span>Costs for each load</span> <b>{money(quote.perLoad)}</b></p>}
-          <button type="button" className="action" aria-disabled={!canPlan} onClick={plan}>
-          {isSending ? 'One moment…' : !quote ? 'Working it out…' : `${loads.length ? 'Plan this trip' : 'Plan it empty'} for ${money(quote.cost)}`}
+          <button type="button" className={loads.length ? 'action' : 'plain'} aria-disabled={!canPlan} onClick={plan}>
+          {isSending ? 'One moment…' : !quote ? 'Working it out…' : `${loads.length ? 'Plan this trip' : 'Drive empty'} for ${money(quote.cost)}`}
           </button>
         </div>
       </footer>

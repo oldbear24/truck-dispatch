@@ -48,6 +48,10 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const loads = chosenLoads(piles, choice, closesAt);
   const wish = { loads, departsAt: at, fuelKg, ...(isAlternate && goal && { to: goal.id }) };
   const { quote, error, isBusy } = useQuote<FlightQuote>(carrier.id, goal ? wish : null, line);
+  // Fuel that the weather does not ask for is only dear. The price of it is the difference to the same flight with the least fuel.
+  const isTooMuch = quote !== null && !troubleAtGoal(quote) && quote.fuel.kg > quote.fuel.leastKg;
+  const thrifty = useQuote<FlightQuote>(carrier.id, goal && isTooMuch ? { ...wish, fuelKg: null } : null, line);
+  const wasted = isTooMuch && thrifty.quote && !thrifty.isBusy && !isBusy ? quote.cost - thrifty.quote.cost : 0;
   if (!stop || !goal || !model?.air) return null;
 
   const orderOf = new Map(piles.flatMap((p) => [...p.ready, ...p.coming.map((c) => c.id)].map((id) => [id, p.order] as const)));
@@ -116,7 +120,7 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
                 <span><b>{lands}</b> of 100 land in {cities.goal}</span><span><b>{100 - lands}</b> in {cities.other}</span>
               </div>
             )}
-            <div aria-live="polite">{riskTexts(quote, cities).map((r) => <p key={r.text} className={r.isBad ? 'is-bad' : undefined}>{r.text}</p>)}</div>
+            <div aria-live="polite">{wasted > 0 && <p className="is-bad">You pay {money(wasted)} for fuel that it does not need.</p>}{riskTexts(quote, cities).map((r) => <p key={r.text} className={r.isBad ? 'is-bad' : undefined}>{r.text}</p>)}</div>
           </div>
         )}
       </div>
@@ -132,8 +136,9 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
         </dl>
         <div className="train-foot">
           {(quote?.why || error || failure) && <div className="train-notes">{(quote?.why || error) && <p className="notice" role="alert">{error ?? sentence(quote!.why!)}</p>}<Failed failure={failure} /></div>}
+          {quote && !quote.why && loads.length === 0 && <p className="is-empty">Nothing is on board, so this flight earns nothing and costs {money(quote.cost)}.</p>}
           {quote?.perLoad != null && <p className="each"><span>Costs for each load</span> <b>{money(quote.perLoad)}</b></p>}
-          <button type="button" className="action" aria-disabled={!canPlan} onClick={plan}>{isSending ? 'One moment…' : !quote ? 'Working it out…' : `${loads.length ? 'Ready for take-off' : 'Fly empty'}, ${money(quote.cost)}`}</button>
+          <button type="button" className={loads.length ? 'action' : 'plain'} aria-disabled={!canPlan} onClick={plan}>{isSending ? 'One moment…' : !quote ? 'Working it out…' : `${loads.length ? 'Ready for take-off' : 'Fly empty'}, ${money(quote.cost)}`}</button>
         </div>
       </footer>
     </section>

@@ -11,7 +11,7 @@ import { reloadLines } from './useLines';
 import { endedText, isOpenQuestion, kindOf, stopName } from './words';
 
 /** One train: where it is, what it carries, and the next thing to do with it. */
-export function CarrierCard({ line, carrier, paint, now }: { line: Line; carrier: Carrier; paint: string; now: number }) {
+export function CarrierCard({ line, carrier, paint, now, hasOrders, onOrders }: { line: Line; carrier: Carrier; paint: string; now: number; /** The company has taken some that are not finished. */ hasOrders: boolean; /** Shows the open orders. */ onOrders: () => void }) {
   const { run, isBusy, failure } = useDecision(`line-cancel-${carrier.id}`);
   const { name, low } = kindOf[line.kind];
   const { trip } = carrier;
@@ -21,6 +21,7 @@ export function CarrierCard({ line, carrier, paint, now }: { line: Line; carrier
   const coming = wagons.filter((w) => w.isComing).length;
   const { meters, isMoving, isBack } = whereIs(carrier, line, now);
   const isPlane = line.kind === 'plane';
+  const plan = { to: { panel: 'lines', line: line.id, carrier: carrier.id }, 'data-choice': `carrier-${carrier.id}` } as const;
   const isAlternate = carrier.stop !== null && carrier.stop === line.alternate?.id;
   const piles = isAlternate ? line.stops.flatMap((s) => strandedAt(line, carrier.stop!, s.id)) : carrier.stop ? pilesAt(line, carrier.stop) : [];
   const ready = countBy(piles, 0);
@@ -51,9 +52,11 @@ export function CarrierCard({ line, carrier, paint, now }: { line: Line; carrier
             : <p>{goal === trip.to ? 'On its way' : 'Flies'} to {stopName(line, goal)} with {load}{goal !== trip.to && `, and not to ${stopName(line, trip.to)}`}. {isOpenQuestion(broken) ? 'It needs your decision.' : <>It is there at <b>{clock(trip.arrivesAt)}</b>, in {duration(trip.arrivesAt - now)}.{!isPlane && !isMoving && goesOnAt > now && ` It stands still until ${clock(goesOnAt)}.`}</>}</p>)}
         </div>
         <div className="buttons">
-          {!trip && !isBusyUntil && <Link to={{ panel: 'lines', line: line.id, carrier: carrier.id }} className={ready + onRoad.length > 0 ? 'action' : 'plain'} data-choice={`carrier-${carrier.id}`}>{isPlane ? `Plan a flight` : ready + onRoad.length > 0 ? `Load ${low} ${carrier.number}` : 'Plan an empty trip'}</Link>}
+          {!trip && !isBusyUntil && ready + onRoad.length > 0 && <Link {...plan} className="action">{isPlane ? 'Plan a flight' : `Load ${low} ${carrier.number}`}</Link>}
+          {!trip && !hasOrders && <button type="button" className="action" onClick={onOrders}>Take an order</button>}
           {trip && !isAway && <button type="button" className="plain" aria-disabled={isBusy} onClick={() => { if (!isBusy) void cancel(); }}>{isBusy ? 'One moment…' : `Cancel this trip, ${money(trip.cost)} back`}</button>}
           <Link to={{ panel: 'map', carrier: carrier.id }} className="plain">Show on the map</Link>
+          {!trip && !isBusyUntil && ready + onRoad.length === 0 && <Link {...plan} className="quiet">{isPlane ? 'Fly empty' : 'Drive empty'}</Link>}
         </div>
       </div>
       <Failed failure={failure} />
