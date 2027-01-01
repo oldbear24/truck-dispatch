@@ -170,7 +170,20 @@ func (p WearPart) wear(t VehicleType, s Strain) float64 {
 	if t.ID == Van.ID {
 		usual = usualVanTonnes
 	}
-	return (1-p.byWeight)*float64(s.Meters) + p.byWeight*float64(s.MeterTonnes)/usual
+	return p.wearWith(usual, s)
+}
+
+func (p WearPart) wearWith(usualTonnes float64, s Strain) float64 {
+	return (1-p.byWeight)*float64(s.Meters) + p.byWeight*float64(s.MeterTonnes)/usualTonnes
+}
+
+// conditionWith is the condition for a vehicle that carries so many tonnes on average.
+func (p WearPart) conditionWith(usualTonnes float64, s PartState) float64 {
+	return max(s.From-(100-WornAt)*p.wearWith(usualTonnes, s.Since)/p.life(s.IsCheap), 0)
+}
+
+func (p WearPart) kmLeftAt(condition float64, isCheap bool) int64 {
+	return int64(max((condition-WornAt)/(100-WornAt)*p.life(isCheap), 0) / 1000)
 }
 
 // Condition is between 0 and 100.

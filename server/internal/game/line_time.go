@@ -52,6 +52,9 @@ func (l line) end(t carrierTrip, e sim.LineEnd) string {
 func (l line) choices(t carrierTrip) (list []sim.LineChoice) {
 	for _, c := range l.kind.Emergency.Choices {
 		if c.Ends != sim.AtAlternate || l.alternate != nil && t.from != l.alternate.ID {
+			if t.isWorn {
+				c.Price, c.Nearest = sim.WornFee(c.Price), sim.WornFee(c.Nearest)
+			}
 			list = append(list, c)
 		}
 	}
@@ -114,11 +117,10 @@ func (t carrierTrip) moved() time.Duration {
 
 // safe is what happens on a trip if nobody chooses. Without a fixed one, it is the nearest place to land.
 func (l line) safe(t carrierTrip) sim.LineChoice {
-	e := l.kind.Emergency
-	if c, ok := e.Choice(e.Safe); ok {
-		return c
-	}
 	list := l.choices(t)
+	if i := slices.IndexFunc(list, func(c sim.LineChoice) bool { return c.ID == l.kind.Emergency.Safe }); i >= 0 {
+		return list[i]
+	}
 	return list[l.nearest(t, list)]
 }
 

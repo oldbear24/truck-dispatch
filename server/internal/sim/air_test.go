@@ -11,11 +11,11 @@ import (
 func TestFuelOrFreight(t *testing.T) {
 	a := Plane.Air
 	const way, toBrno, fromPrague = 291_047, 118_400, 206_300
-	wayKg, reserve := a.Fuel(way, toBrno)
+	wayKg, reserve := a.Fuel(way, toBrno, 1)
 	if least := wayKg + reserve; wayKg != 290 || least != 590 {
 		t.Errorf("to Vienna, it needs %d kg for the way and %d with the reserve", wayKg, least)
 	}
-	if w, r := a.Fuel(way, fromPrague); w+r != 660 {
+	if w, r := a.Fuel(way, fromPrague, 1); w+r != 660 {
 		t.Errorf("to Prague, it needs %d kg, want 660", w+r)
 	}
 	for _, tc := range []struct {
@@ -27,14 +27,14 @@ func TestFuelOrFreight(t *testing.T) {
 		if a.CanWait(kg-590) != time.Duration(tc.hours)*time.Hour {
 			t.Errorf("%d kg are enough to wait for %v", kg, a.CanWait(kg-590))
 		}
-		if a.Most(tc.left) < kg || a.Most(tc.left+0.1) >= kg {
-			t.Errorf("with %.1f t of freight, %d kg of fuel fit, want %d", tc.left, a.Most(tc.left), kg)
+		if a.Most(tc.left, 0) < kg || a.Most(tc.left+0.1, 0) >= kg {
+			t.Errorf("with %.1f t of freight, %d kg of fuel fit, want %d", tc.left, a.Most(tc.left, 0), kg)
 		}
 		if f, s := Lands(Fog, a.CanWait(kg-590)), Lands(Storm, a.CanWait(kg-590)); f != tc.fog || s != tc.storms {
 			t.Errorf("after %d hours, it lands in %d of 100 fogs and %d of 100 storms, want %d and %d", tc.hours, f, s, tc.fog, tc.storms)
 		}
 	}
-	if a.Most(0) != a.TankKg || a.Most(3.6) != 0 || a.Most(9) != 0 {
+	if a.Most(0, 0) != a.TankKg || a.Most(3.6, 0) != 0 || a.Most(9, 0) != 0 {
 		t.Error("the tank or the weight has no limit")
 	}
 }

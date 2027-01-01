@@ -139,7 +139,31 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			for range twice {
 				note("give back", g.GiveLineOrderBack(ctx, company, o.ID, o.GiveBackFee, k))
 			}
-		case n < 68 && len(v.Carriers) > 0:
+		case n < 52 && len(v.Carriers) > 0: // its parts
+			c := v.Carriers[r.IntN(len(v.Carriers))]
+			care, err := g.CareOfCarrier(ctx, company, c.ID)
+			if !note("care", err) {
+				return
+			}
+			if r.IntN(3) == 0 {
+				way, below, upTo := []string{"rules", "self"}[r.IntN(2)], 20+r.IntN(60), sim.Money(r.IntN(12_000))*sim.Euro
+				for range twice {
+					note("care: "+way, g.SetCarrierCare(ctx, company, c.ID, way, below, upTo, k))
+				}
+				return
+			}
+			p := care.Parts[r.IntN(len(care.Parts))]
+			items, price, check := []PartWish{{p.Part, "original"}}, p.Original, r.IntN(3) == 0
+			if r.IntN(3) == 0 {
+				items, price = []PartWish{{p.Part, "cheap"}}, p.Cheap
+			}
+			if check {
+				price += care.Check.Price
+			}
+			for range twice {
+				note("work", g.WorkOnCarrier(ctx, company, c.ID, items, check, false, price, k))
+			}
+		case n < 70 && len(v.Carriers) > 0:
 			c := v.Carriers[r.IntN(len(v.Carriers))]
 			if c.Trip != nil && c.Trip.State == "planned" && r.IntN(4) == 0 {
 				for range twice {
@@ -172,6 +196,9 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			} else if v.ID == "river" {
 				if wish.Loads = some(r, loads, 60); r.IntN(2) == 0 {
 					wish.DepartsAt = new(w.clock.now().Add(time.Duration(r.IntN(13*60)) * time.Minute).UnixMilli())
+				}
+				if r.IntN(3) == 0 {
+					wish.Fuel = new(r.IntN(5_200))
 				}
 			} else {
 				wish.Loads = some(r, wish.Loads, 4)
@@ -278,6 +305,9 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			w.Game = games[0]
 		}
 		w.clock.advance(time.Duration(luck.IntN(60)) * time.Minute)
+		if luck.IntN(4) == 0 { // some have seen much already
+			w.exec(`UPDATE carrier SET meters = meters + 9000000, worn_meters = worn_meters + 9000000, worn_meter_tonnes = worn_meter_tonnes + 9000000::bigint * CASE line WHEN 'air' THEN 2 ELSE 500 END WHERE random() < 0.3`)
+		}
 		if luck.IntN(3) == 0 { // and much bad weather
 			w.exec(`UPDATE weather SET kind = $1 WHERE region IN ('bohemia', 'danube') AND random() < 0.5`, []string{"fog", "storm", "fog", "clear", "snow"}[luck.IntN(5)])
 			w.exec(`UPDATE weather SET rain = CASE WHEN random() < 0.6 THEN 0 ELSE random() END WHERE region IN ('bohemia', 'saxony') AND random() < 0.5`)
@@ -295,7 +325,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	for x, n := range bad {
 		t.Errorf("%d times: %s", n, x)
 	}
-	for _, what := range []string{"buy rail", "buy air", "buy river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "cancel", "load for a truck", "load for a van"} {
+	for _, what := range []string{"buy rail", "buy air", "buy river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "care: rules", "care: self", "cancel", "load for a truck", "load for a van"} {
 		if did[what] == 0 && rounds >= 40 {
 			t.Errorf("nobody has done this: %s", what)
 		}
@@ -335,11 +365,17 @@ func (w *world) wantLinesFit(ctx context.Context) {
 		{"orders that were not paid once", `SELECT o.id::text FROM line_order o WHERE coalesce(o.paid, 0) <> (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.line_order = o.id AND m.kind = 'line_order') OR o.paid > o.pay`},
 		{"trains that cost something else", `SELECT c.id::text FROM carrier c WHERE -c.price
 			- (SELECT coalesce(sum(t.cost), 0) FROM carrier_trip t WHERE t.carrier_id = c.id AND t.state <> 'cancelled')
-			- (SELECT coalesce(sum(CASE t.choice WHEN 'wait' THEN 40000 WHEN 'hire' THEN 180000 WHEN 'repair' THEN 60000 WHEN 'tug' THEN 200000 WHEN 'back' THEN 90000 WHEN 'brno' THEN 90000 WHEN 'goOn' THEN
-				(SELECT -sum(e.amount) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.carrier_id = c.id AND m.kind = 'line_emergency' AND m.what = 'goOn' AND m.at = t.goes_on_at AND e.amount IN (-250000, -90000)) ELSE 0 END
+			- (SELECT coalesce(sum(w.price), 0) FROM carrier_work w WHERE w.carrier_id = c.id)
+			- (SELECT coalesce(sum(CASE WHEN t.is_worn THEN 1.5 ELSE 1 END * CASE t.choice WHEN 'wait' THEN 40000 WHEN 'hire' THEN 180000 WHEN 'repair' THEN 60000 WHEN 'tug' THEN 200000 WHEN 'back' THEN 90000 WHEN 'brno' THEN 90000 WHEN 'goOn' THEN
+				(SELECT -sum(e.amount) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.carrier_id = c.id AND m.kind = 'line_emergency' AND m.what = 'goOn' AND m.at = t.goes_on_at AND e.amount IN (-250000, -90000, -375000, -135000)) / CASE WHEN t.is_worn THEN 1.5 ELSE 1 END ELSE 0 END
 				+ CASE WHEN t.why IN ('fog', 'storm') THEN 60000 ELSE 0 END
 				+ CASE WHEN t.hold_kind = 'shallow' THEN (SELECT -e.amount FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.carrier_id = c.id AND m.what = 'shallow' AND m.at = t.near_at) ELSE 0 END), 0) FROM carrier_trip t WHERE t.carrier_id = c.id)
 			<> (SELECT sum(e.amount) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.carrier_id = c.id)`},
+		{"tanks that cannot be", `SELECT c.id::text FROM carrier c WHERE (c.tank IS NULL) <> (c.line = 'rail') OR c.tank > CASE c.line WHEN 'air' THEN 1600 ELSE 5000 END`},
+		{"planned trips with more fuel bought than there is", `SELECT t.id::text FROM carrier_trip t JOIN carrier c ON c.id = t.carrier_id WHERE t.state = 'planned' AND t.bought > c.tank`},
+		{"parts that got worse by some work", `SELECT x.id::text FROM carrier_work x WHERE x.becomes < x.was OR x.price = 0 AND x.done_by <> 'emergency'`},
+		{"trips that are over without their way", `SELECT t.id::text FROM carrier_trip t WHERE t.state = 'done' AND (t.meters IS NULL OR t.moved_ms IS NULL OR t.needs IS NULL)`},
+		{"energy that costs more than its trip", `SELECT t.id::text FROM carrier_trip t WHERE t.energy_cost >= t.cost`},
 		{"own trips that were paid for such a load", `SELECT t.id::text FROM trip t JOIN freight f ON f.id = t.freight_id AND f.line_load IS NOT NULL JOIN money_transaction m ON m.trip_id = t.id AND m.kind = 'freight'`},
 		{"transactions that do not add up", `SELECT transaction_id::text FROM ledger_entry GROUP BY transaction_id HAVING sum(amount) <> 0`},
 		{"events that have failed", `SELECT kind || ' ' || payload::text || ': ' || last_error FROM game_event WHERE attempts > 0 AND done_at IS NULL`},

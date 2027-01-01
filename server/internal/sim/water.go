@@ -241,14 +241,14 @@ var Boat = LineKind{
 	ID:     "boat",
 	Models: []CarrierModel{{ID: "river_1", Name: "River 1", Price: 150_000 * Euro, MaxLoads: 60, MaxTonnes: 1_350, Fast: 13, Slow: 8}},
 	Closes: 2 * time.Hour, Unload: 4 * time.Hour,
-	PerTrip: 1_800 * Euro, PerKm: 200, PerLoadKm: 5,
-	Vehicle: Truck, Look: boatLook,
+	PerTrip: 800 * Euro, PerKm: 60, PerLoadKm: 5,
+	Vehicle: Truck, Look: boatLook, Machine: boatMachine,
 	Orders: LineOrders{Goods: express("grain", "coal", "sand", "salt", "building_material", "containers", "steel"), Open: 3, NewAfter: 6 * time.Hour, Within: 60, DueIn: 168 * time.Hour, Waits: [2]time.Duration{24 * time.Hour, 48 * time.Hour},
 		Loads: [2]int{10, 40}, EasyLoads: 10, EasyTonnes: 25, Step: 1, PerLoad: 390 * Euro, PerRoadKm: 100},
 	Hire: HiredVehicle{PerLoad: 60 * Euro, PerKm: 150, Comes: time.Hour, Loads: time.Hour},
 	Water: &WaterRules{Regions: []string{"bohemia", "saxony"}, EmptyCm: 60, TonnesPerCm: 6, Kmh: 10.5,
 		Shallow: "Coswig", ShallowMeters: 181_000, SecondBoat: 6 * time.Hour, PerTonne: 2 * Euro, AtLeast: 200 * Euro},
-	Emergency: LineEmergency{Kind: "engineTrouble", OneOf: 3, Safe: "repair", Waits: 2 * time.Hour, Choices: []LineChoice{
+	Emergency: LineEmergency{Kind: "engineTrouble", Safe: "repair", Waits: 2 * time.Hour, Choices: []LineChoice{
 		{ID: "repair", Price: 600 * Euro, Takes: 8 * time.Hour},
 		{ID: "tug", Price: 2_000 * Euro, Takes: 2 * time.Hour},
 	}},

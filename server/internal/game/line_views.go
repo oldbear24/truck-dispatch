@@ -22,6 +22,7 @@ type LineView struct {
 	Points     [][2]float64    `json:"points"`
 	Models     []LineModel     `json:"models"`
 	Looks      LookView        `json:"looks"`
+	Energy     EnergyView      `json:"energy"`
 	Departures []int64         `json:"departures"`
 	ClosesMs   int64           `json:"closesMs"`
 	Water      *LineWater      `json:"water"` // null away from rivers
@@ -70,8 +71,19 @@ type CarrierView struct {
 	Home      string          `json:"home"` // the stop where it was bought
 	Look      sim.CarrierLook `json:"look"`
 
+	Parts map[string]int `json:"parts"` // the condition of each, from 0 to 100
+	Due   []string       `json:"due"`   // parts that wait for the player, the worst first, and check
+	Dirt  int            `json:"dirt"`  // from 0 to 100
+	Tank  *TankNow       `json:"tank"`  // null without one
+
 	BusyUntil *int64    `json:"busyUntil"` // it is being repaired
 	Last      *LastTrip `json:"last"`      // null before the first one has ended
+}
+
+// TankNow is what is in a tank, in the unit of the line.
+type TankNow struct {
+	Amount int `json:"amount"`
+	Size   int `json:"size"`
 }
 
 // LastTrip is how the trip before has ended.
@@ -126,6 +138,7 @@ type OffLine struct {
 
 type EmergencyView struct {
 	Kind        string       `json:"kind"`
+	Part        string       `json:"part"` // that has failed, empty for a trip from before
 	At          int64        `json:"at"`
 	DecideUntil int64        `json:"decideUntil"`
 	Meters      int64        `json:"meters"`
@@ -199,7 +212,7 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 	list = []LineView{}
 	err = pgx.BeginTxFunc(ctx, g.db, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
 		for _, l := range g.lines {
-			v := LineView{ID: l.id, Kind: l.kind.ID, Vehicle: l.kind.Vehicle.ID, Meters: l.way.Meters, Points: l.way.Points, Looks: lookView(l.kind), Departures: []int64{}, ClosesMs: g.clock.Real(l.kind.Closes).Milliseconds()}
+			v := LineView{ID: l.id, Kind: l.kind.ID, Vehicle: l.kind.Vehicle.ID, Meters: l.way.Meters, Points: l.way.Points, Looks: lookView(l.kind), Energy: g.energyView(l), Departures: []int64{}, ClosesMs: g.clock.Real(l.kind.Closes).Milliseconds()}
 			for _, id := range l.stops {
 				p := g.placeOf(id)
 				v.Stops = append(v.Stops, LineStop{ID: id, Place: id, City: g.atlas.cityOf(id), Name: p.Name, At: [2]float64{p.Lon, p.Lat}})
@@ -259,6 +272,14 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 		if c.Busy != nil && c.Busy.After(g.now()) {
 			v.BusyUntil = milli(c.Busy)
 		}
+		now, err := conditionOf(ctx, q, l.kind, c)
+		if err != nil {
+			return nil, err
+		}
+		v.Parts, v.Due, v.Dirt = now.percent(), now.due(c), dirtOf(l.kind.Machine, c)
+		if c.Tank != nil {
+			v.Tank = &TankNow{*c.Tank, l.kind.Machine.Energy.Tank}
+		}
 		if v.Last, err = lastTripOf(ctx, q, c.ID); err != nil {
 			return nil, err
 		}
@@ -289,6 +310,9 @@ func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrier
 		e := l.kind.Emergency
 		_, meters, _ := l.place(t, t.struck())
 		v.Emergency = &EmergencyView{Kind: e.Kind, At: t.asked.UnixMilli(), DecideUntil: t.until.UnixMilli(), Meters: meters, Safe: l.safe(t).ID, Chosen: t.choice, GoesOnAt: milli(t.goesOn)}
+		if t.part != nil {
+			v.Emergency.Part = *t.part
+		}
 		for _, c := range l.choices(t) {
 			v.Emergency.Choices = append(v.Emergency.Choices, ChoiceView{c.ID, c.Price, g.clock.Real(c.Takes).Milliseconds(), l.end(t, c.Ends), g.arrivesWith(l, t, c)})
 		}

@@ -142,7 +142,7 @@ func (g *Game) completeCarriers(ctx context.Context, tx pgx.Tx) error {
 			}
 		}
 	}
-	return nil
+	return g.startMachines(ctx, tx)
 }
 
 // noteCarrierTrip stores how far a trip really was, and with what. The loads are those with a condition.

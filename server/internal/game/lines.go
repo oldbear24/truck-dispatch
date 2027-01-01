@@ -255,8 +255,8 @@ func (g *Game) BuyCarrier(ctx context.Context, companyID int64, lineID, model, s
 		if price != m.Price {
 			return 0, ErrOtherPrice
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO carrier (company_id, line, number, model, stop, home, bought_at, price)
-			VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM carrier WHERE company_id = $1 AND line = $2), $3, $4, $4, $5, $6) RETURNING id`, companyID, l.id, m.ID, stop, g.now(), int64(price)).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO carrier (company_id, line, number, model, stop, home, bought_at, price, meters, tank, care_up_to)
+			VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM carrier WHERE company_id = $1 AND line = $2), $3, $4, $4, $5, $6, 0, nullif($7, 0), $8) RETURNING id`, companyID, l.id, m.ID, stop, g.now(), int64(price), l.kind.Machine.Energy.New, int64(l.kind.Machine.UpTo)).Scan(&id); err != nil {
 			return 0, err
 		}
 		if err := lockSigns(ctx, tx); err != nil {
