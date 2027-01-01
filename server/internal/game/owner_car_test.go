@@ -488,3 +488,31 @@ func TestTheCarShowsNoMarket(t *testing.T) {
 		}
 	}
 }
+
+// A place has a name that tells somebody where it is.
+func TestNamesForTheCar(t *testing.T) {
+	w, _ := newCarWorld(t)
+	customers := 0
+	for _, town := range w.atlas {
+		for _, p := range town.places {
+			if got := w.carNamed(p.position()).Name; p.Kind != sim.Customer && got != p.Name {
+				t.Errorf("%s is called %s", p.Name, got)
+			} else if p.Kind == sim.Customer {
+				if customers++; strings.Contains(got, p.Name) {
+					t.Errorf("the place of a customer is called %s", got)
+				}
+			}
+		}
+	}
+	if customers == 0 {
+		t.Error("there is no customer, so this test sees nothing")
+	}
+	for _, s := range places.AllToSee() {
+		if got := w.carNamed(routing.LonLat{Lon: s.Lon, Lat: s.Lat}).Name; got != s.Name {
+			t.Errorf("%s is called %s", s.Name, got)
+		}
+		if got := w.carNamed(routing.LonLat{Lon: s.Lon, Lat: s.Lat + 0.027}).Name; got == s.Name { // 3 km away
+			t.Errorf("3 km away from %s, it is called the same", s.Name)
+		}
+	}
+}
