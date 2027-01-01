@@ -281,7 +281,7 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 					x.Air = &AirModel{a.EmptyTonnes, a.TankKg, a.KgPerMinute * g.clock.Speed}
 				}
 				if w := k.Water; w != nil {
-					x.Water = &WaterModel{w.Needs(0), w.TonnesPerCm}
+					x.Water = &WaterModel{w.EmptyCm, w.TonnesPerCm}
 				}
 				v.Models = append(v.Models, x)
 			}
@@ -420,19 +420,18 @@ func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrier
 	if v.Wagons, err = wagonsOn(ctx, q, l, t); err != nil {
 		return nil, err
 	}
-	l = l.on(t)
 	x := g.timeTable(l, t)
 	if err := g.seenNow(ctx, q, l, t, x.parts); err != nil {
 		return nil, err
 	}
-	v.Parts, v.FuelKg, v.EndsAt = l.today(x.parts), t.fuel, t.to
+	v.Parts, v.FuelKg, v.EndsAt = x.parts, t.fuel, t.to
 	if t.endsAt != nil {
 		v.EndsAt = *t.endsAt
 	}
 	if t.asked != nil {
 		e := l.kind.Emergency
 		_, meters := l.struckAt(t)
-		v.Emergency = &EmergencyView{Kind: e.Kind, At: t.asked.UnixMilli(), DecideUntil: t.until.UnixMilli(), Meters: l.way.Today(meters), Safe: l.safe(t).ID, Chosen: t.choice, GoesOnAt: milli(t.goesOn)}
+		v.Emergency = &EmergencyView{Kind: e.Kind, At: t.asked.UnixMilli(), DecideUntil: t.until.UnixMilli(), Meters: meters, Safe: l.safe(t).ID, Chosen: t.choice, GoesOnAt: milli(t.goesOn)}
 		if t.part != nil {
 			v.Emergency.Part = *t.part
 		}

@@ -209,7 +209,7 @@ func TestWornPartsOfABoat(t *testing.T) {
 	w := newRiver(t, LinesOn)
 	ctx := t.Context()
 	id := w.buysBoat(dresden)
-	o := w.bigOrder(dresden, 30, 20, 1)
+	o := w.bigOrder(dresden, 30, 24, 1)
 	loads := ids(o, "inStore")
 	good, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{Loads: loads})
 	w.ok(err)

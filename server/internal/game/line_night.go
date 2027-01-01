@@ -170,7 +170,6 @@ func (g *Game) sailByDay(l line, t carrierTrip, x *lineTime, takes time.Duration
 
 // behind is how much of the way is behind a carrier at some moment.
 func (l line) behind(x lineTime, t carrierTrip, at time.Time) float64 {
-	l = l.on(t)
 	if len(x.parts) == 0 || !at.After(t.departs) {
 		return 0
 	}
@@ -252,7 +251,7 @@ func (g *Game) crewNews(ctx context.Context, tx pgx.Tx, p lineCrewPayload) (int6
 	} else if err != nil {
 		return 0, err
 	}
-	l, err := g.lineOn(t)
+	l, err := g.lineFor(t.line, t.model)
 	if err != nil {
 		return 0, nil
 	}

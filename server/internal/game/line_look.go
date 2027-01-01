@@ -136,7 +136,7 @@ func (g *Game) completeCarriers(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	for _, t := range trips {
-		if l, err := g.lineOn(t); err == nil {
+		if l, err := g.lineFor(t.line, t.model); err == nil {
 			if err := g.noteCarrierTrip(ctx, tx, l, t, `trip_id = $1`); err != nil {
 				return err
 			}

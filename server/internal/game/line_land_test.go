@@ -440,7 +440,7 @@ func TestAnOwnCraneIsAnOwnPlace(t *testing.T) {
 			case tc.kind.Air != nil:
 				return tc.kind.Way.PlanAir(r, nil, taken)
 			case tc.kind.Water != nil:
-				return tc.kind.Way.PlanRiver(r, sim.RiverStops{}, taken)
+				return tc.kind.Way.PlanRiver(r, false, taken)
 			}
 			return tc.kind.Way.PlanRail(r, nil, mode, nil, taken)
 		}

@@ -117,7 +117,6 @@ func (r legRun) movedAt(at time.Time) time.Duration {
 
 // cut ends the leg that a trip is on. Something has happened.
 func (g *Game) cut(l line, t *carrierTrip, at time.Time) {
-	l = l.on(*t)
 	t.legs = slices.Clone(t.legs)
 	x := &t.legs[len(t.legs)-1]
 	moved := g.runs(*t, *x).movedAt(at)
@@ -146,7 +145,6 @@ func (x tripLeg) left() time.Duration { return x.moves() - ms(x.Cut.Moved) }
 // goesOnFrom is the leg to the goal after another one was cut, and the places that it needs. Without somebody who
 // knows what is taken, it does not wait for others.
 func (g *Game) goesOnFrom(l line, t carrierTrip, last tripLeg, at time.Time, moves time.Duration, why string, taken sim.Taken) (x tripLeg, slots []sim.Slot) {
-	l = l.on(t)
 	x = tripLeg{At: at.UnixMilli(), From: last.Cut.Meters, To: last.To, Ends: t.to, Why: why, Stays: []tripStay{}}
 	if last.Off != nil {
 		x.Off = &OffLine{last.Cut.Point, last.Off.To}
@@ -166,9 +164,7 @@ func (g *Game) goesOnFrom(l line, t carrierTrip, last tripLeg, at time.Time, mov
 		case sim.StayWorks, sim.StaySnow:
 			fixed.rail = append(fixed.rail, sim.Stay{Kind: s.Kind, Spot: sim.WaySpot{Name: s.Where, Meters: s.Meters}, Takes: g.gameTime(ms(s.Ms)), Price: s.Price})
 		case sim.StayBridge:
-			fixed.river.Bridge = true
-		case sim.StayLock:
-			fixed.river.Lock = true
+			fixed.bridge = true
 		}
 	}
 	if taken == nil {

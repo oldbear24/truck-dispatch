@@ -75,7 +75,7 @@ type lineLog struct {
 	paidBack                                               time.Duration
 }
 
-var lineMeters = map[string]int64{"train": 694_523, "plane": 291_047, "boat": 275_561}
+var lineMeters = map[string]int64{"train": 694_523, "plane": 291_047, "boat": 287_468}
 
 // tuning is another version of the numbers, to compare. The zero value is the game as it is.
 type tuning struct {

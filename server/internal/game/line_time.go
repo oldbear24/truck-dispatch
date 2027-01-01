@@ -81,7 +81,6 @@ func (l line) nearest(t carrierTrip, list []sim.LineChoice) (best int) {
 // place is where a carrier is after some part of its driving time, from 0 to 1. The metres count from the first
 // stop of the line. A trip that begins beside the line has none, so it gets those of its goal.
 func (l line) place(t carrierTrip, part float64) (at [2]float64, meters int64, isOnLine bool) {
-	l = l.on(t)
 	part = t.wayAt(part)
 	gone := int64(float64(l.way.Meters) * part)
 	switch {
@@ -99,7 +98,6 @@ func (l line) place(t carrierTrip, part float64) (at [2]float64, meters int64, i
 
 // wayOf is how long a trip is, in metres.
 func (l line) wayOf(t carrierTrip) float64 {
-	l = l.on(t)
 	if slices.Contains(l.stops[:], t.from) {
 		return float64(l.way.Meters)
 	}
@@ -135,7 +133,6 @@ func (g *Game) asksFor(e sim.LineEmergency) time.Duration {
 // timeTable works out a trip. What is still secret is not in it: as long as a question is open, the safe
 // choice counts, and as long as nobody can land, a plane waits until its fuel for that is used up.
 func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
-	l = l.on(t)
 	if t.legs != nil {
 		return g.legTable(l, t)
 	}

@@ -115,56 +115,6 @@ func (g *Game) lineFor(id, model string) (line, error) {
 	return l, err
 }
 
-// lineOn is the line of a trip, as it was when the trip was planned.
-func (g *Game) lineOn(t carrierTrip) (line, error) {
-	l, err := g.lineFor(t.line, t.model)
-	return l.on(t), err
-}
-
-// on is a line as a trip knows it. A new map can make the way shorter, and a new rule can ask for more water below the
-// keel. A trip that was planned before keeps what it had, so that nothing about it changes.
-func (l line) on(t carrierTrip) line {
-	if t.wayMeters != 0 {
-		l.way = l.way.Before(t.wayMeters)
-	}
-	if w := l.kind.Water; w != nil && w.KeelCm != t.keelCm {
-		old := *w
-		old.KeelCm = t.keelCm
-		l.kind.Water = &old
-	}
-	return l
-}
-
-// keelCm is how much water has to stay free below a boat, 0 for all others.
-func (l line) keelCm() int {
-	if l.kind.Water == nil {
-		return 0
-	}
-	return l.kind.Water.KeelCm
-}
-
-// today turns the parts of a time table into the metres of the way of today. A part that goes over the place from where
-// on the two differ becomes two parts.
-func (l line) today(parts []LinePart) []LinePart {
-	kink := l.way.Kink()
-	if kink == 0 {
-		return parts
-	}
-	list := make([]LinePart, 0, len(parts)+1)
-	for _, p := range parts {
-		if a, b := p.FromMeters, p.ToMeters; min(a, b) < kink && kink < max(a, b) {
-			first := p
-			first.FromMeters, first.ToMeters, p.FromMeters = l.way.Today(a), kink, kink
-			first.EndsAt = p.StartsAt + int64(math.Round(float64(p.EndsAt-p.StartsAt)*float64(kink-a)/float64(b-a)))
-			p.StartsAt = first.EndsAt
-			list = append(list, first)
-		}
-		p.FromMeters, p.ToMeters = l.way.Today(p.FromMeters), l.way.Today(p.ToMeters)
-		list = append(list, p)
-	}
-	return list
-}
-
 // anyLine also finds one while the switch is off. Trucks bring the loads that they have anyway.
 func (g *Game) anyLine(id string) (line, error) {
 	i := slices.IndexFunc(allLines, func(l line) bool { return l.id == id })
@@ -245,7 +195,7 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
 			return err
 		}
 		for _, t := range trips {
-			l, err := g.lineOn(t)
+			l, err := g.lineFor(t.line, t.model)
 			if err != nil {
 				continue
 			}

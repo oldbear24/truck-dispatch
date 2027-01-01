@@ -348,11 +348,8 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 	return f
 }
 
-// RiverStops are those that follow from the water.
-type RiverStops struct{ Bridge, Lock bool }
-
 // PlanRiver finds the way of a boat. Others can come towards it at the narrow places.
-func (w LineWay) PlanRiver(r Run, needs RiverStops, taken Taken) (f Found) {
+func (w LineWay) PlanRiver(r Run, needsBridge bool, taken Taken) (f Found) {
 	first, last := r.ends()
 	stood := time.Duration(0) // since the start
 	// waits lets it stand somewhere until a place is free. A boat that rests in the nights does that while it waits,
@@ -385,22 +382,11 @@ func (w LineWay) PlanRiver(r Run, needs RiverStops, taken Taken) (f Found) {
 		}
 		f.Slots = r.slotsAt(r.From, Berth.Slots(r.From, n, loads, r.Loads))
 	}
-	stands := func(kind string, s WaySpot, takes time.Duration) {
-		takes /= time.Duration(max(w.Quick, 1))
-		f.Stays = append(f.Stays, Stay{Kind: kind, Spot: s, Takes: takes, At: r.after(r.Starts, r.gone(s.Meters)+stood)})
-		stood += takes
-	}
-	spots := w.Spots
-	if needs.Lock && w.Lock.Name != "" {
-		spots = append(slices.Clone(spots), w.Lock)
-	}
-	for _, s := range r.inOrder(spots) {
-		if s.Name == w.Lock.Name {
-			stands(StayLock, s, lockTakes)
-			continue
-		}
-		if s.Name == bridgeAt && needs.Bridge {
-			stands(StayBridge, s, bridgeTakes)
+	for _, s := range r.inOrder(w.Spots) {
+		if s.Name == bridgeAt && needsBridge {
+			takes := bridgeTakes / time.Duration(max(w.Quick, 1))
+			f.Stays = append(f.Stays, Stay{Kind: StayBridge, Spot: s, Takes: takes, At: r.after(r.Starts, r.gone(s.Meters)+stood)})
+			stood += takes
 		}
 		now, ok := waits(StayOncoming, s, r.gone(s.Meters), func(now Moment) (Moment, *Who, bool) {
 			found, _, by, ok := Narrow.free(taken, s.Name, now, now, w.narrow())

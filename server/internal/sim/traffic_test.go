@@ -15,7 +15,7 @@ var (
 	riverStops = [2]string{"dresden-alberthafen", "magdeburg-hansehafen"}
 )
 
-const railMeters, airMeters, riverMeters = 694_523, 291_047, 275_561
+const railMeters, airMeters, riverMeters = 694_523, 291_047, 287_468
 
 func luckOf(a, b int) *rand.Rand { return rand.New(rand.NewPCG(uint64(a)+77, uint64(b))) }
 
@@ -169,7 +169,7 @@ func ourTrips(days int, each func(p plans, taken Taken, others []Other)) {
 				if isBack {
 					run.From, run.To, run.Moves, name = run.To, run.From, takes(riverMeters, 8), "boat against the stream"
 				}
-				each(plans{name, h, boatWay.PlanRiver(run, RiverStops{}, river), run}, river, boats)
+				each(plans{name, h, boatWay.PlanRiver(run, false, river), run}, river, boats)
 			}
 		}
 	}
@@ -307,7 +307,7 @@ func TestTripsThatGoOnInTheMiddle(t *testing.T) {
 				}
 				return nil
 			}
-			for name, f := range map[string]Found{"train": trainWay.PlanRail(rail, trains, trainWay.Modes[1], nil, taken), "boat": boatWay.PlanRiver(water, RiverStops{Bridge: true}, func(s Slot) *Who { return r.Taken(s, on+3) }), "plane": planeWay.PlanAir(air, nil, sky)} {
+			for name, f := range map[string]Found{"train": trainWay.PlanRail(rail, trains, trainWay.Modes[1], nil, taken), "boat": boatWay.PlanRiver(water, true, func(s Slot) *Who { return r.Taken(s, on+3) }), "plane": planeWay.PlanAir(air, nil, sky)} {
 				if !f.IsOk || len(f.Slots) == 0 {
 					t.Fatalf("%s from %.2f finds no place: %+v", name, behind, f)
 				}
@@ -337,7 +337,7 @@ func TestNobodyGetsACellThatIsTaken(t *testing.T) {
 		if rng.IntN(3) == 0 {
 			run.IsUnderway, run.Behind = true, rng.Float64()
 		}
-		f := boatWay.PlanRiver(run, RiverStops{Bridge: rng.IntN(5) == 0, Lock: rng.IntN(2) == 0}, river)
+		f := boatWay.PlanRiver(run, rng.IntN(5) == 0, river)
 		for _, s := range f.Slots {
 			if who := river(s); who != nil {
 				t.Fatalf("a boat from %v gets %+v of %+v", time.Duration(start), s, *who)
@@ -376,7 +376,7 @@ func TestNobodyWaitsAgainForLongerThanAQuoteSays(t *testing.T) {
 			check("train "+m.ID, Train, r, m, trainWay.PlanRail(r, trains, m, nil, taken))
 		}
 		r := under(Boat, takes(riverMeters, 8+5*rng.Float64()), riverMeters, riverStops)
-		check("boat", Boat, r, WayMode{}, boatWay.PlanRiver(r, RiverStops{Lock: n%2 == 0}, func(s Slot) *Who { return river.Taken(s, on+riverDays) }))
+		check("boat", Boat, r, WayMode{}, boatWay.PlanRiver(r, false, func(s Slot) *Who { return river.Taken(s, on+riverDays) }))
 		r = under(Plane, Plane.Air.Flight(airMeters), airMeters, airStops)
 		check("plane", Plane, r, WayMode{}, planeWay.PlanAir(r, nil, func(s Slot) *Who {
 			hour := int64(Moment(s.Cell) * Moment(Runway.Cell) / Moment(time.Hour))
@@ -429,42 +429,5 @@ func TestLandsFirst(t *testing.T) {
 	}
 	if waited == 0 || behind == 0 {
 		t.Error("no plane of a player was before it")
-	}
-}
-
-// The river has become shorter at its end. All others still go through the seven narrow places when they did before, so
-// whoever is on his way waits for somebody who is really there.
-func TestAShorterRiverChangesNobodyElse(t *testing.T) {
-	old := boatWay
-	old.Shorter = 0
-	before := old.River(riverMeters+boatWay.Shorter, riverStops, Boat.Closes, Boat.Unload, luckOf)
-	now, seen := ourRiver(), 0
-	for day := range 400 {
-		a, b := before.On(day), now.On(day)
-		if len(a) != len(b) {
-			t.Fatalf("day %d: %d boats, and there were %d", day, len(b), len(a))
-		}
-		for i := range a {
-			if a[i].ID != b[i].ID || len(a[i].Passes) != len(b[i].Passes) {
-				t.Fatalf("%+v was %+v", b[i], a[i])
-			}
-			for n := 1; n < len(a[i].Passes)-1; n++ {
-				if x, y := a[i].Passes[n], b[i].Passes[n]; x.Meters != y.Meters || x.At != y.At || x.Leaves != y.Leaves {
-					t.Fatalf("%s is at %+v, and was at %+v", b[i].ID, y, x)
-				}
-				seen++
-			}
-			for _, s := range a[i].Slots {
-				if space, _, _ := s.Space(); space == Narrow && !slices.Contains(b[i].Slots, s) {
-					t.Fatalf("%s has lost %+v", b[i].ID, s)
-				}
-			}
-			if last := b[i].Passes[len(b[i].Passes)-1]; max(b[i].Passes[0].Meters, last.Meters) != riverMeters {
-				t.Fatalf("%s goes from %+v to %+v", b[i].ID, b[i].Passes[0], last)
-			}
-		}
-	}
-	if seen < 10_000 {
-		t.Errorf("only %d passes", seen)
 	}
 }
