@@ -93,6 +93,7 @@ type CarrierView struct {
 	Debt  *CarrierDebt     `json:"debt"`  // what is still to pay for it, null for nothing
 
 	BusyUntil *int64    `json:"busyUntil"` // it is being repaired
+	InWorks   bool      `json:"inWorks"`   // in the own ones at its stop
 	Last      *LastTrip `json:"last"`      // null before the first one has ended
 	Stand     *string   `json:"stand"`     // the taxiway from where a plane stands, null for all others and without a free stand
 }
@@ -342,7 +343,7 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 			}
 		}
 		if c.Busy != nil && c.Busy.After(g.now()) {
-			v.BusyUntil = milli(c.Busy)
+			v.BusyUntil, v.InWorks = milli(c.Busy), c.InWorks
 		}
 		now, err := conditionOf(ctx, q, l.kind, c)
 		if err != nil {

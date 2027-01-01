@@ -43,9 +43,11 @@ type carrier struct {
 	BeforeMeters int64 // its life before, 0 for a new one
 	BeforeYears  int
 	Defect       *defect // that the seller has left out, until the first repair
+
+	InWorks bool // the own ones, until it is ready
 }
 
-const carrierRow = `c.id, c.company_id, c.line, c.number, c.model, c.stop, c.busy_until, c.name, c.sign, c.is_own_sign, c.home, c.look, c.bought_at, coalesce(c.meters, 0), json_build_object('meters', c.worn_meters, 'meterTonnes', c.worn_meter_tonnes), c.checked_meters, c.washed_meters, c.tank, c.care, c.care_below, c.care_up_to, c.price, c.goes_on, c.before_meters, c.before_years, c.defect`
+const carrierRow = `c.id, c.company_id, c.line, c.number, c.model, c.stop, c.busy_until, c.name, c.sign, c.is_own_sign, c.home, c.look, c.bought_at, coalesce(c.meters, 0), json_build_object('meters', c.worn_meters, 'meterTonnes', c.worn_meter_tonnes), c.checked_meters, c.washed_meters, c.tank, c.care, c.care_below, c.care_up_to, c.price, c.goes_on, c.before_meters, c.before_years, c.defect, c.in_works`
 
 // carrierTrip is one trip of a carrier, with what only the server knows.
 type carrierTrip struct {
@@ -1032,7 +1034,7 @@ func (g *Game) arriveCarrier(ctx context.Context, tx pgx.Tx, l line, t carrierTr
 	if t.choice != nil && l.kind.Repair > 0 {
 		busy = new(t.arrives.Add(g.clock.Real(l.kind.Repair)).Truncate(time.Millisecond))
 	}
-	if _, err := tx.Exec(ctx, `UPDATE carrier SET stop = $2, busy_until = $3 WHERE id = $1`, t.carrierID, ends, busy); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE carrier SET stop = $2, busy_until = $3, in_works = false WHERE id = $1`, t.carrierID, ends, busy); err != nil {
 		return err
 	}
 	if err := g.noteMachine(ctx, tx, l, t, crewFactors{crew.Energy, crew.Wear}); err != nil {

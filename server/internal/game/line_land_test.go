@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -449,4 +450,90 @@ func TestAnOwnCraneIsAnOwnPlace(t *testing.T) {
 			t.Errorf("%s: with own cranes %+v", tc.kind.ID, f)
 		}
 	}
+}
+
+// The own works are cheaper and quicker, for as many as there is room for, and stay as long as somebody is inside.
+func TestOwnWorks(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	w.gift(w.ours, 1_000_000*sim.Euro)
+	var ids []int64
+	for i, stop := range []string{uhrineves, uhrineves, billwerder} {
+		id, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", stop, sim.Train.Usual().Price, key(i))
+		w.ok(err)
+		ids = append(ids, id)
+	}
+	first, second, away := ids[0], ids[1], ids[2]
+	brakes := []PartWish{{"brakes", original}}
+	quote := func(id int64) CarrierWorkQuote {
+		t.Helper()
+		q, err := w.QuoteCarrierWork(ctx, w.ours, id, brakes, true, false)
+		w.ok(err)
+		return q
+	}
+	usual := quote(first)
+	w.hasBuilt("rail", uhrineves, sim.Works, 1)
+	q, now := quote(first), w.clock.now().UnixMilli()
+	level := sim.Works.Level(1)
+	if want := usual.Price * (100 - level.PartsOff) / 100; q.Price > want || q.Price < want-2*sim.Euro || q.EndsAt-now != (usual.EndsAt-now)*int64(100-level.WorkQuicker)/100 || q.Lines[0].Price+q.Lines[1].Price != q.Price {
+		t.Errorf("own works: %+v, and somebody else: %+v", q, usual)
+	}
+	if other := quote(away); other.Price != usual.Price {
+		t.Errorf("at the other stop, it costs %d and not %d", other.Price, usual.Price)
+	}
+	v, err := w.CareOfCarrier(ctx, w.ours, first)
+	if err != nil || v.Works == nil || *v.Works != (WorksHere{uhrineves, int(level.PartsOff), level.WorkQuicker}) || v.Check.Price != q.Lines[1].Price {
+		t.Errorf("care = %+v, %v", v.Works, err)
+	}
+	if err := w.WorkOnCarrier(ctx, w.ours, first, brakes, true, false, usual.Price, key(10)); !errors.Is(err, ErrOtherPrice) {
+		t.Errorf("for the usual price: %v", err)
+	}
+	cash := w.cash()
+	w.ok(w.WorkOnCarrier(ctx, w.ours, first, brakes, true, false, q.Price, key(11)))
+	if w.cash() != cash-q.Price || w.count(`SELECT sum(price)::int FROM carrier_work`) != int(q.Price) {
+		t.Errorf("it cost %d, want %d", cash-w.cash(), q.Price)
+	}
+	inside := func() (list []int64) {
+		for _, c := range w.rail(w.ours).Carriers {
+			if c.InWorks {
+				list = append(list, c.ID)
+			}
+		}
+		return list
+	}
+	if got := inside(); !slices.Equal(got, []int64{first}) {
+		t.Errorf("in the works: %v", got)
+	}
+	// There is only room for one. The one inside can have more work, and the other one goes to somebody else.
+	if a, b := quote(first), quote(second); a.Price != q.Price || b.Price != usual.Price {
+		t.Errorf("more work costs %d, and the next one pays %d", a.Price, b.Price)
+	}
+	land := w.lands()[0].ID
+	if _, err := w.TearDownOnLand(ctx, w.ours, land, "works", key(12)); !errors.Is(err, ErrWorksBusy) {
+		t.Errorf("torn down with somebody inside: %v", err)
+	}
+	if _, err := w.LeaveLand(ctx, w.ours, land, key(13)); !errors.Is(err, ErrWorksBusy) {
+		t.Errorf("given up with somebody inside: %v", err)
+	}
+	w.hasBuilt("rail", uhrineves, sim.Works, 3)
+	if b := quote(second); b.Price >= usual.Price {
+		t.Error("the largest ones have no room for two")
+	}
+	w.hasBuilt("rail", uhrineves, sim.Works, 1)
+	w.waitUntil(q.EndsAt)
+	if got := inside(); len(got) != 0 {
+		t.Errorf("still in the works: %v", got)
+	}
+
+	// A rule uses them, too.
+	w.exec(`UPDATE carrier SET meters = 30000000, worn_meters = 30000000, worn_meter_tonnes = 30000000::bigint * 450, checked_meters = 30000000 WHERE id = $1`, second)
+	cash = w.cash()
+	w.ok(w.SetCarrierCare(ctx, w.ours, second, string(sim.CareRules), 40, 9_000*sim.Euro, key(14)))
+	m := sim.Train.Machine
+	part, _ := m.Part("brakes")
+	paid := w.count(`SELECT coalesce(max(price), 0)::int FROM carrier_work WHERE carrier_id = ` + strconv.FormatInt(second, 10) + ` AND what = 'brakes'`)
+	if want := m.Price(part, false) * (100 - level.PartsOff) / 100 / sim.Euro * sim.Euro; sim.Money(paid) != want || w.cash() >= cash {
+		t.Errorf("the rule pays %d for the brakes, want %d", paid, want)
+	}
+	w.wantBooksInOrder()
 }
