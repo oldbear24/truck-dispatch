@@ -241,6 +241,9 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 			l.clicks++
 		}
 		paid := sim.Payment(o.Pay, from+takes-o.due)
+		if l.kind.Usual().IsOld {
+			paid += sim.OldBonus(paid, 1, 1)
+		}
 		if from+takes > o.due {
 			l.late++
 		}
@@ -340,7 +343,11 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 func (l *ownLine) net(o lineOffer) sim.Money {
 	first, _ := l.truck(o.first)
 	last, _ := l.truck(o.last)
-	return o.Pay/sim.Money(o.Loads) - first - last
+	pay := o.Pay / sim.Money(o.Loads)
+	if l.kind.Usual().IsOld {
+		pay += sim.OldBonus(pay, 1, 1)
+	}
+	return pay - first - last
 }
 
 func (l *ownLine) worth(now time.Duration) sim.Money {
@@ -708,9 +715,15 @@ func TestTableOfCorrections(t *testing.T) {
 	sets := append(slices.Clone(corrections), recommended, inTraffic, recommended.with("recommended, and trips 25% longer", func(t *tuning) { t.longer = 0.25 }), set{"as it is, and trucks go by themselves", map[string]tuning{"train": {waits: true}, "plane": {waits: true}, "boat": {waits: true}}})
 	for _, x := range sets {
 		t.Logf("%s:", x.name)
-		for _, model := range []string{"rail_0", "rail_1", "rail_2", "air_0", "air_1", "air_2", "river_0", "river_1", "river_2"} {
+		for _, model := range []string{"rail_0", "rail_1", "rail_2", "air_0", "air_1", "air_2", "river_0", "river_1", "river_2", "rail_old", "air_old", "river_old"} {
 			k, _ := lineOf(model)
 			price := float64(k.With(model).Usual().Price) / 100
+			if price == 0 {
+				price = float64(sim.FindPrice) / 100
+				for _, step := range sim.FindSteps[k.ID] {
+					price += float64(step.Price) / 100
+				}
+			}
 			var text []string
 			for _, p := range []player{average, seldom} {
 				day, trips, loads, clicks, atOnce := carrierAlone(model, p, x.of[k.ID], 30, 12)

@@ -17,6 +17,10 @@ func (s *server) addLines(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/lines", s.signedIn(s.lines))
 	mux.HandleFunc("POST /api/lines/{id}/carriers", s.signedIn(s.buyCarrier))
 	mux.HandleFunc("GET /api/carrier-dealer", s.signedIn(s.carrierDealer))
+	mux.HandleFunc("GET /api/carrier-finds", s.signedIn(s.carrierFinds))
+	mux.HandleFunc("POST /api/carrier-finds/{id}/buy", s.signedIn(s.buyCarrierFind))
+	mux.HandleFunc("POST /api/carrier-finds/{id}/uncover", s.signedIn(s.uncoverCarrierFind))
+	mux.HandleFunc("POST /api/carrier-finds/{id}/restore", s.signedIn(s.restoreCarrierFind))
 	mux.HandleFunc("GET /api/used-carriers", s.signedIn(s.carrierAds))
 	mux.HandleFunc("POST /api/used-carriers/{id}/check", s.signedIn(s.checkCarrierAd))
 	mux.HandleFunc("POST /api/used-carriers/{id}/offer", s.signedIn(s.offerForCarrier))
@@ -107,6 +111,44 @@ func (s *server) buyUsedCarrier(w http.ResponseWriter, r *http.Request, me accou
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
 		id, err := s.game.BuyUsedCarrier(r.Context(), me.Company.ID, id, in.Price, in.Name, in.Key)
 		reply(w, r, created{id}, err)
+	}
+}
+
+// carrierFinds are the old trains, planes and boats that a company has heard of, or is restoring.
+func (s *server) carrierFinds(w http.ResponseWriter, r *http.Request, me account.Me) {
+	v, err := s.game.CarrierFinds(r.Context(), me.Company.ID)
+	reply(w, r, v, err)
+}
+
+func (s *server) buyCarrierFind(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Price sim.Money `json:"price"` // that the player has seen
+		Key   string    `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		v, err := s.game.BuyCarrierFind(r.Context(), me.Company.ID, id, in.Price, in.Key)
+		reply(w, r, v, err)
+	}
+}
+
+// uncoverCarrierFind needs no key: the blanket is gone after the first time.
+func (s *server) uncoverCarrierFind(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct{}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
+		v, err := s.game.UncoverCarrierFind(r.Context(), me.Company.ID, id)
+		reply(w, r, v, err)
+	}
+}
+
+func (s *server) restoreCarrierFind(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Step  sim.BarnStep `json:"step"`
+		Price sim.Money    `json:"price"` // that the player has seen
+		Key   string       `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		v, err := s.game.RestoreCarrierFind(r.Context(), me.Company.ID, id, in.Step, in.Price, in.Key)
+		reply(w, r, v, err)
 	}
 }
 
