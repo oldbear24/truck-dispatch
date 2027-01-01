@@ -10,7 +10,7 @@ export function ordinal(n: number): string {
 const whatHappened: Readonly<Record<string, string>> = { locomotive: 'the locomotive broke down', engineFire: 'an engine was on fire', engineTrouble: 'the engine broke down' };
 
 /** One line of the diary. */
-export function diaryText({ kind, n, what }: LineLife['diary'][number]): string {
+export function diaryText({ kind, n, what }: Pick<LineLife['diary'][number], 'kind' | 'n' | 'what'>): string {
   switch (kind) {
     case 'bought': return 'Its first day with you';
     case 'firstTrip': return 'Its first trip';

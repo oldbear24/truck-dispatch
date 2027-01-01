@@ -25,7 +25,7 @@ export function CarrierNumbers({ line, life }: { line: Line; life: Loaded }) {
       <Waiting {...life} />
       {data && (
         <>
-          <p>{wayText(data, line.kind === 'plane')}. {plural(data.loads, 'load')}, {Math.round(data.tonnes).toLocaleString('en-GB')} t.</p>
+          <p>{wayText(data, line.kind === 'plane')}. {data.loads.toLocaleString('en-GB')} {data.loads === 1 ? 'load' : 'loads'}, {Math.round(data.tonnes).toLocaleString('en-GB')} t.</p>
           <dl className="load">
             <dt>Orders have paid</dt><dd>{money(data.earned)}</dd>
             <dt>It has cost</dt><dd>{money(data.spent)}</dd>
