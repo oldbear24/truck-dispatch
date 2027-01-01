@@ -4,13 +4,15 @@ import { useNames } from '../cities';
 import { exactMoney, moneyChange, past, plural } from '../format';
 import { cargoName, costLines } from '../freight';
 import { useLoaded } from '../hooks/useLoaded';
+import type { Role } from '../lines/crewApi';
+import { lowRole, roleName } from '../lines/crewWords';
 import { laneText } from '../names';
 import { trailerName } from '../trailers/words';
 import { Trouble } from './Trouble';
 
 export const kindName: Record<Transaction['kind'], string> = {
   capital: 'Start capital', freight: 'Paid freight', trip_costs: 'Trip costs', correction: 'Correction by an admin',
-  vehicle: 'Vehicle bought', sale: 'Vehicle sold', lease: 'Lease payment', deposit: 'Lease deposit', decoration: 'Parts and paint', advert: 'Job advert',
+  vehicle: 'Vehicle bought', sale: 'Vehicle sold', lease: 'Lease payment', deposit: 'Lease deposit', decoration: 'Parts and paint', advert: 'Job advert', school: 'Lessons for a new job',
   dispatcher: 'Wage of the dispatcher', cancel_fee: 'Fee for a cancelled load', land: 'Land for a yard', building: 'Building in the yard', yard: 'Bill of your yards',
   service_job: 'Work of your service truck', plate: 'Own number plate', penalty: 'Penalty for a load that you gave up', repair: 'New parts', inspection: 'Mechanic for a used vehicle', barn: 'Old truck from a barn',
   // Without knowing whether it is about a train or a plane, see lineKinds.
@@ -37,9 +39,11 @@ const helpName: Record<string, string> = {
 const lineOf = ({ line, kind, what }: Pick<Transaction, 'kind' | 'line' | 'what'>): keyof typeof lineKinds | undefined =>
   line ?? (kind === 'line_emergency' && what ? (what === 'wait' || what === 'hire' ? 'rail' : what === 'repair' || what === 'tug' || what === 'shallow' ? 'river' : 'air') : kind === 'carrier' && what ? (what.startsWith('Air') ? 'air' : what.startsWith('River') ? 'river' : 'rail') : undefined);
 
-/** More about a line, in words. An order comes as "10 x building_material". */
+/** More about a line, in words. An order comes as "10 x building_material", and lessons as "Jana: engineDriver". */
 export function whatText({ kind, what }: Pick<Transaction, 'kind' | 'what'>): string | null | undefined {
   if (kind === 'line_emergency') return helpName[what ?? ''] ?? what;
+  const pupil = kind === 'school' ? /^(.+): (\w+)$/.exec(what ?? '') : null;
+  if (pupil) return `${pupil[1]}, ${pupil[2]! in roleName ? lowRole(pupil[2] as Role) : pupil[2]}`;
   const order = kind === 'line_order' || kind === 'line_fee' ? /^(\d+) x (\w+)$/.exec(what ?? '') : null;
   if (order) return `${cargoName(order[2]!)}, ${plural(Number(order[1]), 'load')}`;
   return what === '1 loads' ? '1 load' : what;

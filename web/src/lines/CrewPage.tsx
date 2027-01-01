@@ -155,9 +155,10 @@ function School({ line, crew, balance }: { line: Line; crew: Crew; balance: numb
   const lesson = lessons[0];
   if (!lesson) return null;
   const pupil = drivers.find((d) => d.id === driver);
+  const price = pupil && lesson.licensed?.includes(pupil.id) ? 0 : lesson.price;
   const carrier = line.carriers.find((c) => c.id === on) ?? line.carriers[0];
   const send = async () => {
-    if (!pupil || !carrier || await run([pupil.id, lesson.role, carrier.id, lesson.price], (key) => learnRole(pupil.id, lesson.role, carrier.id, lesson.price, key)) === undefined) return;
+    if (!pupil || !carrier || await run([pupil.id, lesson.role, carrier.id, price], (key) => learnRole(pupil.id, lesson.role, carrier.id, price, key)) === undefined) return;
     setAsking(false);
     setDriver(null);
     void reloadCrew();
@@ -173,13 +174,15 @@ function School({ line, crew, balance }: { line: Line; crew: Crew; balance: numb
             {drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
           {line.carriers.length > 1 && <select aria-label="Learns on" value={carrier?.id} onChange={(e) => setOn(Number(e.target.value))}>{line.carriers.map((c) => <option key={c.id} value={c.id}>on {nameOf(line.kind, c)}</option>)}</select>}
-          <button type="button" className="plain" aria-disabled={!pupil || !carrier} onClick={() => pupil && carrier && setAsking(true)}>Teach, {money(lesson.price)}</button>
+          <button type="button" className="plain" aria-disabled={!pupil || !carrier} onClick={() => pupil && carrier && setAsking(true)}>{price ? `Teach, ${money(price)}` : 'Go back to this job, free'}</button>
         </div>
       )}
       {isAsking && pupil && carrier && (
-        <Confirm title={`Make ${pupil.name} ${withArticle(lesson.role)}?`} submit={`Pay ${money(lesson.price)}`} isBusy={isBusy} failure={failure} canSubmit={missing(lesson.price, balance) === 0 && balance !== null} onSubmit={send} onClose={() => { setAsking(false); clear(); }}>
-          <p>{pupil.name} leaves the trucks and learns on {nameOf(line.kind, carrier)}. After {plural(lesson.trips, 'trip')}, {pupil.name} is {withArticle(lesson.role)}, and can go back to the trucks at any time.</p>
-          <Bill what="The lessons cost" price={lesson.price} balance={balance} />
+        <Confirm title={`Make ${pupil.name} ${withArticle(lesson.role)}?`} submit={price ? `Pay ${money(price)}` : 'Yes, go'} isBusy={isBusy} failure={failure} canSubmit={missing(price, balance) === 0 && balance !== null} onSubmit={send} onClose={() => { setAsking(false); clear(); }}>
+          {price > 0
+            ? <p>{pupil.name} leaves the trucks and learns on {nameOf(line.kind, carrier)}. After {plural(lesson.trips, 'trip')}, {pupil.name} is {withArticle(lesson.role)}, and can go back to the trucks at any time.</p>
+            : <p>The lessons of {pupil.name} are paid already, so this costs nothing. {pupil.name} leaves the trucks for {nameOf(line.kind, carrier)}, and can come back at any time.</p>}
+          {price > 0 && <Bill what="The lessons cost" price={price} balance={balance} />}
         </Confirm>
       )}
     </section>

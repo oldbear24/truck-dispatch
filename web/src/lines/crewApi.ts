@@ -34,7 +34,7 @@ export interface Crew {
   messages: CrewMessage[];
   adverts: { role: Role; line: Line['id']; price: number; canPlace: boolean; why: string | null }[];
   /** What truck drivers can learn. */
-  school: { role: Role; line: Line['id']; price: number; trips: number; why: string | null }[];
+  school: { role: Role; line: Line['id']; price: number; trips: number; why: string | null; /** Truck drivers who have begun or finished this already, and so pay nothing. */ licensed?: number[] }[];
 }
 /** Who sits where. `member` is null for a hired person. */
 export interface SeatOf { seat: Seat; role: Role; member: number | null }
@@ -55,6 +55,6 @@ export const getCrew = () => request<Crew>('/api/crew');
 export const placeCrewAdvert = (role: Role, price: number, key: string) => request<unknown>('/api/crew/adverts', { key, role, price });
 export const hireMember = (applicant: number, key: string) => request<unknown>(`/api/crew/applicants/${applicant}`, { key });
 export const readCrewMessages = (upTo: number) => request<unknown>('/api/crew/read', { upTo });
-export const dismissMember = (member: number, key: string) => request<unknown>(`/api/crew/${member}/dismiss`, { key });
+export const dismissMember = (member: number, key: string) => request<unknown>(`/api/crew/members/${member}/dismiss`, { key });
 export const learnRole = (driver: number, role: Role, carrier: number, price: number, key: string) => request<unknown>(`/api/drivers/${driver}/learn`, { key, role, carrier, price });
 export const setSeat = (carrier: number, seat: Seat, member: number | null, key: string) => request<unknown>(`/api/carriers/${carrier}/crew`, { key, seat, member });
