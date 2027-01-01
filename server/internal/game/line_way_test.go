@@ -77,14 +77,21 @@ func otherTrains(t *testing.T, strikes bool) {
 		}
 		return sum, passes
 	}
-	// At some departure, others pass a usual train, and even more a cheap one.
+	// At some departure, others pass a usual train, and even more a cheap one. There is not always one in two days.
 	p, slow, fast := plan(""), plan("goods"), plan("express")
-	for _, at := range v.Departures {
-		departs = at
-		p, slow, fast = plan(""), plan("goods"), plan("express")
-		_, n := waits(p)
-		if _, more := waits(slow); p.Why == nil && slow.Why == nil && n > 0 && more > n {
-			break
+	for isThere, days := false, 0; !isThere && days < 20; days += 2 {
+		if days > 0 {
+			w.waitUntil(v.Departures[len(v.Departures)-1])
+			v = w.rail(w.ours)
+		}
+		for _, at := range v.Departures {
+			departs = at
+			p, slow, fast = plan(""), plan("goods"), plan("express")
+			_, n := waits(p)
+			if _, more := waits(slow); p.Why == nil && slow.Why == nil && n > 0 && more > n {
+				isThere = true
+				break
+			}
 		}
 	}
 	usual, n := waits(p)

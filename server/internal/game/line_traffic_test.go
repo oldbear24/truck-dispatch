@@ -388,6 +388,10 @@ func whereIs(parts []LinePart, at int64) (way string, x, y float64) {
 	return "", 0, 0
 }
 
+func inPhase(parts []LinePart, phase string) LinePart {
+	return (&CarrierTripView{Parts: parts}).part(phase)
+}
+
 // onRunway is when something has the runway: it takes off from then on, or has landed.
 func onRunway(parts []LinePart) int64 {
 	for _, p := range parts {
@@ -479,10 +483,25 @@ func TestAPlaneOnFireLandsFirst(t *testing.T) {
 				return list
 			}
 			before := see(false)
+			slots, err := w.slotsOn(ctx, w.db, l, 0)
+			w.ok(err)
+			other := slots.who(slot)
 			i := slices.IndexFunc(w.flight().Emergency.Choices, func(c ChoiceView) bool { return c.ID == choice })
 			w.ok(w.ChooseForCarrier(ctx, w.ours, id, choice, w.flight().Emergency.Choices[i].Price, key(903)))
 			after, now := see(true), w.clock.now().UnixMilli()
 			w.wantSlotsFit()
+
+			// A plane that waits for the one that had the slot now waits for the one with the fire, and its plan stays the same.
+			first := StayBy{ID: playerID(trip.id), Kind: "plane", IsPlayer: true, LandsFirst: true}
+			planned := &PartStay{Kind: sim.StayQueue, By: stayBy(other)}
+			waits := []LinePart{{EndsAt: now + 60_000, Stay: planned}, {EndsAt: now - 1, Stay: planned}}
+			w.ok(w.seenNow(ctx, w.db, l, carrierTrip{}, waits))
+			if *waits[0].Stay.By != first || *waits[1].Stay.By != *stayBy(other) || *planned.By != *stayBy(other) {
+				t.Errorf("it waits for %+v, and before for %+v", *waits[0].Stay.By, *waits[1].Stay.By)
+			}
+			if p := inPhase(after[other.ID].Parts, sim.StayHolding); !wantsGoing && (p.Stay == nil || p.Stay.By == nil || *p.Stay.By != first) {
+				t.Errorf("%s does not fly a circle for it: %+v", other.ID, after[other.ID].Parts)
+			}
 
 			moved := 0
 			for id, m := range before {
@@ -593,4 +612,58 @@ func TestEverybodyMakesRoomInOrder(t *testing.T) {
 			t.Errorf("%d others have two slots", n)
 		}
 	}
+}
+
+// A boat that waits for another one when the night comes drops its anchor there, and waits for the rest in the morning.
+// So every stop lasts as long as the quote has said, and at night it is always at anchor.
+func TestANightInTheMiddleOfAWait(t *testing.T) {
+	w := newRiver(t, LinesOn)
+	w.real()
+	l, err := w.lineFor("river", "river_1")
+	w.ok(err)
+	rng, split := rand.New(rand.NewPCG(11, 12)), 0
+	for range 4000 {
+		at := w.clock.now().Add(time.Duration(rng.Int64N(int64(12 * time.Hour)))).Truncate(time.Millisecond)
+		x := tripLeg{At: at.UnixMilli(), To: l.way.Meters, Ends: l.stops[1], Stays: []tripStay{}}
+		moves, want := (6*time.Hour + time.Duration(rng.Int64N(int64(3*time.Hour)))).Milliseconds(), int64(0)
+		for n := range 3 {
+			s := tripStay{Kind: sim.StayOncoming, Where: l.kind.Way.Spots[n].Name, Meters: l.kind.Way.Spots[n].Meters, Ms: 60_000 + rng.Int64N(900_000)}
+			s.Part = float64(s.Meters) / float64(l.way.Meters)
+			x.Stays, want = append(x.Stays, s), want+s.Ms
+		}
+		x.Ms = moves + want
+		parts := w.legParts(l, carrierTrip{from: l.stops[0], to: l.stops[1], atAnchor: true}, x)
+		stood, pieces := map[int64]int64{}, map[int64]int{}
+		for i, p := range parts {
+			if i > 0 && (p.StartsAt != parts[i-1].EndsAt || p.FromMeters != parts[i-1].ToMeters) {
+				t.Fatalf("a gap between %+v and %+v", parts[i-1], p)
+			}
+			middle := w.Game.clock.Game(time.UnixMilli((p.StartsAt + p.EndsAt) / 2))
+			if _, isNight := sim.AtAnchor(middle, sim.AnchorFor); isNight != (p.Phase == phaseAnchor) && p.EndsAt-p.StartsAt > 2 {
+				t.Fatalf("at %v, it does this: %+v", middle, p)
+			}
+			if p.Stay != nil {
+				stood[p.FromMeters] += p.EndsAt - p.StartsAt
+				if pieces[p.FromMeters]++; pieces[p.FromMeters] == 2 {
+					split++
+				}
+			}
+		}
+		if len(stood) != len(x.Stays) {
+			t.Fatalf("it stands at %v, want %+v", stood, x.Stays)
+		}
+		for _, s := range x.Stays {
+			found := false
+			for at, lasted := range stood {
+				found = found || max(at-s.Meters, s.Meters-at) < 50 && max(lasted-s.Ms, s.Ms-lasted) <= 2
+			}
+			if !found {
+				t.Fatalf("no stop like %+v in %v", s, stood)
+			}
+		}
+	}
+	if split == 0 {
+		t.Error("no night came in the middle of a wait")
+	}
+	t.Logf("%d times, the night came in the middle of a wait", split)
 }
