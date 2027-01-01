@@ -291,7 +291,7 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 				return err
 			}
 			soon := l.kind
-			soon.Closes = sim.Sooner(soon.Closes, max(cranes[0], cranes[1]))
+			soon.Closes = soon.Sooner(soon.Closes, max(cranes[0], cranes[1]))
 			for _, t := range g.departures(soon, lineDepartures) {
 				v.Departures = append(v.Departures, t.UnixMilli())
 			}
@@ -359,7 +359,7 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 				return nil, err
 			}
 			if crane > 0 {
-				v.ClosesMs = new(g.clock.Real(sim.Sooner(l.kind.Closes, crane)).Milliseconds())
+				v.ClosesMs = new(g.clock.Real(l.kind.Sooner(l.kind.Closes, crane)).Milliseconds())
 			}
 		}
 		if c.Busy != nil && c.Busy.After(g.now()) {

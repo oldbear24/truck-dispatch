@@ -309,7 +309,7 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		return p, err
 	}
 	// Only for this trip: where all others are follows from the time of the line.
-	kind.Closes, p.unload = sim.Sooner(kind.Closes, p.cranes[0]), sim.Sooner(p.unload, p.cranes[1]).Truncate(time.Millisecond)
+	kind.Closes, p.unload = kind.Sooner(kind.Closes, p.cranes[0]), kind.Sooner(p.unload, p.cranes[1]).Truncate(time.Millisecond)
 	p.OwnCrane = ownCrane(p.cranes)
 	if s, isAwake, err := g.storeAt(ctx, q, companyID, p.line, p.from); err != nil {
 		return p, err

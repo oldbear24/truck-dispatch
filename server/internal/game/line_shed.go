@@ -66,7 +66,7 @@ func (g *Game) bringShedOrders(ctx context.Context, tx pgx.Tx, p lineShedPayload
 		return 0, err // the lines are switched off, so it is tried again
 	}
 	now := g.now()
-	next := g.inGameTime(sim.NewOwnLoads)
+	next := g.inGameTime(l.kind.ShedEvery())
 	b, err := readBooks(ctx, tx, companyID)
 	if err != nil {
 		return 0, err

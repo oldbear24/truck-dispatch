@@ -13,7 +13,7 @@ import (
 
 // The energy store on the land of a company. It works as the own fuel station of a yard: an order costs nothing, and
 // each trip from this stop pays for what it takes, at the average price of what is in the store. So it is worth it to
-// order on a cheap day, and current at a cheap hour.
+// order on a cheap day.
 
 const (
 	lineEnergy  = "line_energy" // an order is there
@@ -66,18 +66,11 @@ func (g *Game) storeAt(ctx context.Context, q querier, companyID int64, l line, 
 	return s, isAwake, err
 }
 
-// offer is what an order costs now, for 100 units, and until when.
+// energyOffer is what an order costs today, for 100 units, and until when. Current costs the average of the day, so
+// nobody has to get up in the night for it.
 func (g *Game) energyOffer(l line, stop string, level sim.LandLevel) (sim.Money, time.Time) {
-	now := g.now()
-	price := (g.energyPrice(l, stop, now)*sim.Money(100-level.PercentOff) + 50) / 100
-	if l.kind.Machine.Energy.Tank > 0 {
-		return price, g.clock.DayStart(g.clock.Day(now) + 1)
-	}
-	at := g.clock.Game(now).UTC().Truncate(time.Hour)
-	for hour := at.Hour(); sim.EnergyHours[at.Hour()] == sim.EnergyHours[hour]; {
-		at = at.Add(time.Hour)
-	}
-	return price, g.clock.Epoch.Add(g.clock.Real(at.Sub(g.clock.Epoch)))
+	price := g.energyAt(l, stop, sim.DayOfEnergy())
+	return (price*sim.Money(100-level.PercentOff) + 50) / 100, g.clock.DayStart(g.clock.Day(g.now()) + 1)
 }
 
 // fromStore lets a trip take what it can from the own store, if that is cheaper than today's price.
