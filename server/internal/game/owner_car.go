@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/places"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 	"github.com/oldbear24/truck-dispatch/server/internal/stops"
@@ -43,8 +44,6 @@ const (
 	carFar   = 150_000 // metres from the next city of the game, more is off the map
 	carNear  = 1_500   // metres, closer than that the name of a place is enough
 	carThere = 100     // metres, closer than that it is there already
-
-	seenSpecial = "special" // one of the beautiful places for vans
 
 	usedCars     = 3
 	usedCarsStay = 2 // game days
@@ -160,6 +159,8 @@ type Sighting struct {
 	Lon  float64 `json:"lon"`
 	Lat  float64 `json:"lat"`
 	At   *int64  `json:"at"` // when the owner was there, null before that
+
+	isSpecial bool // it is one of the beautiful places for vans
 }
 
 // carNamed finds words for a place.
@@ -488,6 +489,11 @@ func (g *Game) QuoteCar(ctx context.Context, companyID int64, lon, lat float64) 
 	if asTheCrowFlies(c.At.position(), to) < carThere {
 		return no("the car stands there already")
 	}
+	for _, s := range g.sightsAt(to) {
+		if until := g.closedUntil(s.ID, now); s.isSpecial && until != nil {
+			return no("this place is closed in this season")
+		}
+	}
 	found, err := g.router.Route(ctx, c.At.position(), to, routing.Van35)
 	if errors.Is(err, routing.ErrNoRoute) {
 		return no("there is no road near this place")
@@ -701,19 +707,17 @@ func (g *Game) endCarTrip(ctx context.Context, tx pgx.Tx, p carArrivesPayload) (
 	if _, err := tx.Exec(ctx, `UPDATE owner_car SET at = $2, meters = meters + $3, hours = $4, hours_at = $5 WHERE id = $1`, car, to, meters, hours, at); err != nil {
 		return 0, err
 	}
-	for _, s := range g.sightings() {
-		if asTheCrowFlies(to.position(), routing.LonLat{Lon: s.Lon, Lat: s.Lat}) <= sim.CarSees {
-			if _, err := tx.Exec(ctx, `INSERT INTO car_seen (company_id, sight, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, companyID, s.ID, at); err != nil {
-				return 0, err
-			}
-			// A beautiful place gets its card on the wall, as after the first delivery of a van there.
-			if s.Kind != seenSpecial {
-				continue
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO postcard (company_id, place_id, car_trip_id, at, driver_name, driver_face, model, look, plate)
-				SELECT $1, $2, $3, $4, 'You', 0, model, look, plate FROM owner_car WHERE id = $5 ON CONFLICT DO NOTHING`, companyID, s.ID, p.TripID, at, car); err != nil {
-				return 0, err
-			}
+	for _, s := range g.sightsAt(to.position()) {
+		if _, err := tx.Exec(ctx, `INSERT INTO car_seen (company_id, sight, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, companyID, s.ID, at); err != nil {
+			return 0, err
+		}
+		// A beautiful place gets its card on the wall, as after the first delivery of a van there.
+		if !s.isSpecial {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO postcard (company_id, place_id, car_trip_id, at, driver_name, driver_face, model, look, plate)
+				SELECT $1, p.id, $3, $4, 'You', 0, c.model, c.look, c.plate FROM owner_car c, place p WHERE c.id = $5 AND p.id = $2 ON CONFLICT DO NOTHING`, companyID, s.ID, p.TripID, at, car); err != nil {
+			return 0, err
 		}
 	}
 	g.tellRoadMap()
@@ -751,26 +755,20 @@ func (g *Game) StickFromCar(ctx context.Context, companyID int64, sticker string
 	return tag.RowsAffected() > 0, err
 }
 
-// sightings are all that there is to see: the beautiful places that the game has already. A list with castles, lakes
-// and more comes beside them.
-func (g *Game) sightings() (list []Sighting) {
-	for city, t := range g.atlas {
-		if g.isBehind(city) {
-			continue
-		}
-		for _, p := range t.places {
-			if p.Kind == sim.Sight {
-				list = append(list, Sighting{ID: p.ID, Name: p.Name, Kind: seenSpecial, Lon: p.Lon, Lat: p.Lat})
-			}
+// sightings are all that there is to see in the countries that are open.
+func (g *Game) sightings() []Sighting {
+	list := []Sighting{}
+	for _, s := range places.AllToSee() {
+		if _, err := g.carCity(routing.LonLat{Lon: s.Lon, Lat: s.Lat}); err == nil {
+			list = append(list, Sighting{ID: s.ID, Name: s.Name, Kind: s.Kind, Lon: s.Lon, Lat: s.Lat, isSpecial: s.IsSpecial})
 		}
 	}
-	slices.SortFunc(list, func(a, b Sighting) int {
-		if a.ID < b.ID {
-			return -1
-		}
-		return 1
-	})
 	return list
+}
+
+// sightsAt are those that somebody sees who stands at a place.
+func (g *Game) sightsAt(at routing.LonLat) []Sighting {
+	return slices.DeleteFunc(g.sightings(), func(s Sighting) bool { return asTheCrowFlies(at, routing.LonLat{Lon: s.Lon, Lat: s.Lat}) > sim.CarSees })
 }
 
 // CarSeen returns all of them, with when the owner of a company was there.

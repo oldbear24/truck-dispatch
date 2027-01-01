@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -435,7 +436,53 @@ func TestTheCarBringsAPostcard(t *testing.T) {
 		w.events()
 	}
 	cards, err := w.Postcards(ctx, w.ours)
-	if err != nil || len(cards.Cards) == 0 || cards.Cards[0].Driver.Name != "You" || cards.Cards[0].Van.Model != "car_1" || cards.Cards[0].Words == "" {
+	if err != nil || len(cards.Cards) == 0 || cards.Cards[0].Driver.Name != "You" || cards.Cards[0].Van.Model != "sparrow" || cards.Cards[0].Words == "" {
 		t.Errorf("cards = %+v, %v", cards.Cards, err)
+	}
+}
+
+// The car never shows a market: whoever drives it somewhere sees the same loads as before, on the way, there, and after
+// it has stood there for long. That is true for a city in which the company has never been, too.
+func TestTheCarShowsNoMarket(t *testing.T) {
+	w, _ := newCarWorld(t)
+	ctx := t.Context()
+	w.buysCar(1)
+	sees := func() (ids []string) {
+		t.Helper()
+		list, err := w.Market(ctx, w.ours)
+		w.ok(err)
+		for _, f := range list {
+			if !slices.Contains(ids, f.From) {
+				ids = append(ids, f.From)
+			}
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	visits := `SELECT count(*) FROM city_visit`
+	before, n := sees(), w.count(visits)
+	for i, city := range []string{"kiel", "berlin"} {
+		at := w.atlas[city].places[0]
+		q, err := w.QuoteCar(ctx, w.ours, at.Lon, at.Lat)
+		w.ok(err)
+		if q.Why != nil {
+			t.Fatalf("it cannot go to %s: %s", city, *q.Why)
+		}
+		w.ok(w.DriveCar(ctx, w.ours, q.ID, q.Cost.Sum, key(10+i)))
+		for range 4 {
+			w.clock.advance(time.UnixMilli(q.ArrivesAt).Sub(w.clock.now())/2 + time.Second)
+			w.events()
+			if now := sees(); !slices.Equal(now, before) {
+				t.Errorf("on the way to %s, it sees loads in %v and not only in %v", city, now, before)
+			}
+		}
+		w.clock.advance(time.UnixMilli(q.ArrivesAt).Sub(w.clock.now()) + 12*time.Hour)
+		w.events()
+		if c := w.car(); c.At == nil || c.At.Name != at.Name {
+			t.Fatalf("it is not in %s: %+v", city, c)
+		}
+		if now := sees(); !slices.Equal(now, before) || w.count(visits) != n {
+			t.Errorf("in %s, it sees loads in %v and not only in %v", city, now, before)
+		}
 	}
 }

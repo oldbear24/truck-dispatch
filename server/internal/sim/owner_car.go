@@ -20,9 +20,9 @@ type CarModel struct {
 
 // CarModels are all that a dealer has.
 var CarModels = []CarModel{
-	{"car_0", 6_500 * Euro, 5.4, 5},
-	{"car_1", 9_000 * Euro, 6.3, 4},
-	{"car_2", 12_000 * Euro, 7.6, 4.5},
+	{"ladybird", 6_500 * Euro, 5.4, 5},
+	{"sparrow", 9_000 * Euro, 6.3, 4},
+	{"badger", 12_000 * Euro, 7.6, 4.5},
 }
 
 const (
