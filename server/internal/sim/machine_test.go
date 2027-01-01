@@ -82,7 +82,7 @@ func TestThreePlayersAndTheirMachines(t *testing.T) {
 	}{
 		{Train, 694_523, 18, 34, 333 * Euro, 400, 400 * Euro, 5 * time.Hour, 3 * time.Hour, 0},
 		{Plane, 291_047, 4, 0.75, 656 * Euro, 600, 900 * Euro, 5 * time.Hour, 90 * time.Minute, 0},
-		{Boat, 287_468, 37, 25, 120 * Euro, 200, 600 * Euro, 9 * time.Hour, 8 * time.Hour, 0},
+		{Boat, 275_561, 37, 25, 120 * Euro, 200, 600 * Euro, 9 * time.Hour, 8 * time.Hour, 0},
 	} {
 		m := tc.kind.Machine
 		var left []float64

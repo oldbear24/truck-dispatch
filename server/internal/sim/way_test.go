@@ -51,7 +51,7 @@ func TestStopsOfABoat(t *testing.T) {
 	}
 	nobody := func(Slot) *Who { return nil }
 	run := Run{Starts: day, Moves: 24 * time.Hour, Meters: riverMeters, From: riverStops[0], To: riverStops[1], Loads: Boat.Closes, Unload: Boat.Unload}
-	if f := boatWay.PlanRiver(run, true, nobody); !f.IsOk || len(f.Stays) != 1 || f.Stays[0].Kind != StayBridge || f.Stays[0].Spot.Name != "Torgau" || f.Stays[0].Takes != bridgeTakes {
+	if f := boatWay.PlanRiver(run, RiverStops{Bridge: true}, nobody); !f.IsOk || len(f.Stays) != 1 || f.Stays[0].Kind != StayBridge || f.Stays[0].Spot.Name != "Torgau" || f.Stays[0].Takes != bridgeTakes {
 		t.Errorf("containers at high water, alone on the river = %+v", f.Stays)
 	}
 }
@@ -103,10 +103,10 @@ func TestThreePlayersOnTheWay(t *testing.T) {
 		{"boat", 2_250 * Euro, 42 * time.Hour, func(n uint64, m WayMode) way {
 			isDown, cm, tonnes := n%2 == 0, 180+int(n%7)*25, float64(n%4)*400 // it goes back empty now and then
 			r := *Boat.Water
-			usual := time.Duration(287.468 / r.Speed(cm, isDown) * float64(time.Hour))
+			usual := time.Duration(275.561 / r.Speed(cm, isDown) * float64(time.Hour))
 			d := time.Duration(float64(usual) / m.Speed)
 			e := Boat.Machine.Energy
-			return way{e.Costs(e.Needs(287_468, tonnes, usual, 1), e.Price) - e.Costs(e.Needs(287_468, tonnes, d, m.Energy), e.Price), d - usual}
+			return way{e.Costs(e.Needs(275_561, tonnes, usual, 1), e.Price) - e.Costs(e.Needs(275_561, tonnes, d, m.Energy), e.Price), d - usual}
 		}, Boat},
 	} {
 		sums, counts := make([]way, 3), map[string]int{}

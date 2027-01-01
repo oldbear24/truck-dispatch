@@ -17,8 +17,10 @@ type LineWay struct {
 	Spots []WaySpot // real places, in metres from the first stop
 	Sides []WaySpot // more stations where a train can wait. Nothing else happens there, so that the works stay where they are.
 
-	HasOthers bool // other trains, planes or boats, see traffic.go
-	Quick     int  // everything on a river goes so many times as fast, for a test game. 0 is usual.
+	HasOthers bool    // other trains, planes or boats, see traffic.go
+	Lock      WaySpot // on a river, that boats only need when the water is low
+	Shorter   int64   // metres that a river has lost at its end. Others from there leave later, so they are everywhere else when they always were.
+	Quick     int     // everything on a river goes so many times as fast, for a test game. 0 is usual.
 
 	Windy float64 // times as much wind as windOf says. Only in the air, and 0 for all others.
 }
@@ -79,6 +81,7 @@ const (
 	StayIce      = "ice"
 	StayOncoming = "oncoming"
 	StayBridge   = "bridge"
+	StayLock     = "lock"
 )
 
 // Mode returns one of them by its id. Without one, it is the usual.
@@ -109,6 +112,8 @@ var (
 		HasOthers: true,
 		Modes:     []WayMode{{ID: "slow", Speed: 0.93, Energy: 0.61}, {ID: UsualMode, Speed: 1, Energy: 1}, {ID: "fast", Speed: 1.1, Energy: 1.6}},
 		Spots:     []WaySpot{{Name: "Meissen", Meters: 21_600}, {Name: "Riesa", Meters: 47_000}, {Name: "Torgau", Meters: 94_900}, {Name: "Wittenberg", Meters: 154_700}, {Name: "Rosslau", Meters: 196_700}, {Name: "Aken", Meters: 214_900}, {Name: "Barby", Meters: 232_300}},
+		Lock:      WaySpot{Name: "Magdeburg", Meters: 273_978},
+		Shorter:   287_468 - 275_561,
 	}
 )
 
@@ -118,6 +123,8 @@ const (
 	icePrice    = 180 * Euro
 	bridgeTakes = 2 * time.Hour
 	bridgeAt    = "Torgau"
+	lockTakes   = 30 * time.Minute
+	LockCm      = 170 // below that, the water of the canal to the port is held back by a lock
 	BridgeCm    = 320 // from here on, a boat with containers needs more water inside to fit under the bridge
 	FloodCm     = 390 // all boats stay
 
@@ -157,6 +164,9 @@ func (w LineWay) AirStays(sky Sky, degrees int, at WaySpot) *Stay {
 	}
 	return &Stay{Kind: StayIce, Spot: at, Takes: iceTakes, Price: icePrice}
 }
+
+// NeedsLock reports whether a boat has to go through the lock before the port.
+func NeedsLock(cm int) bool { return cm < LockCm }
 
 // NeedsWater reports whether a boat has to take in water to fit under a bridge.
 func NeedsWater(cm int, hasContainers bool) bool { return hasContainers && cm > BridgeCm }
