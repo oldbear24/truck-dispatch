@@ -8,6 +8,7 @@ import type { Names } from '../names';
 import { isFree } from '../people/crew';
 import { endsAt, goalsText, standsText, truckState, whenReady, whereNext } from '../text';
 import { cancelledText } from '../happenings';
+import { TruckCard } from '../map/TruckCard';
 import { DayPlan, nextAt } from './DayPlan';
 import { fitTo, piecesOf } from './PlanLine';
 import { CancelStep, RestBefore } from './steps';
@@ -40,6 +41,15 @@ describe('a truck that waits in a city for its plan', () => {
     expect(whereNext(waiting, names)).toBe(`Waits in Dresden until ${clock(now + 5 * hour)}, and goes on to Kiel and Brno`);
     expect([goalsText(waiting, names), endsAt(waiting, names)]).toEqual(['Kiel and Brno', 'in Brno']);
     expect(truckState(base, now, names)).toBe('Waits in Dresden');
+  });
+
+  it('has a plan on its card on the map, also when it only begins with an empty drive', () => {
+    const card = (truck: Truck) => renderToStaticMarkup(<TruckCard truck={truck} isMine now={now} balance={100_000} isFollowing={false} onFollow={() => {}} onClose={() => {}} />);
+    const empty = { ...base, steps: [step('drive', 'brno', now + hour, now + 3 * hour)], next: null } as Truck;
+    expect(card(empty)).toMatch(/<dt>Next<\/dt><dd>[^<]+<\/dd>/); // the names of cities come from the page around it
+    expect(card(empty)).not.toContain('Find a load');
+    expect(card(base)).toContain('Find a load');
+    expect(card(base)).not.toContain('<dt>Next</dt>');
   });
 
   it('takes no other order before, but one more load after everything', () => {
