@@ -594,6 +594,31 @@ func world0201(t *testing.T) oldWorld {
 	return o
 }
 
+// The players of the promise below do not stay until the first bill of the yard and the next wage of
+// the dispatcher, and never open the list of buildings. So this is for these three, in the same world.
+// Version 0.20.1 itself says what is here.
+func TestTheYardOfAnOldWorld(t *testing.T) {
+	t.Parallel()
+	w := fromVersion0201(t)
+	c, err := w.YardCatalogue(t.Context(), w.ours, 0)
+	must(t, err)
+	if is, was := asJSON(c.Buildings[sim.Workshop]), `[{"price":750000,"hours":16,"costs":4000,"does":{"earns":6000,"fewerBreakdowns":50,"minutes":60,"serviceTrucks":1},"paysBackDays":null},`+
+		`{"price":750000,"hours":48,"costs":7000,"does":{"earns":24000,"fewerBreakdowns":60,"minutes":45,"serviceTrucks":1},"paysBackDays":350},`+
+		`{"price":1200000,"hours":96,"costs":13000,"does":{"earns":38000,"fewerBreakdowns":70,"minutes":30,"serviceTrucks":2},"paysBackDays":1050}]`; is != was {
+		t.Errorf("the workshop is %s\ninstead of %s", is, was)
+	}
+	for range 36 { // the bill comes after 34 and a half
+		w.clock.advance(time.Hour)
+		w.events()
+	}
+	if list := w.lines("yard"); len(list) != 1 || list[0].At != 1799215200000 || list[0].Parts["yard_income"] != 58_000 || list[0].Parts["yard"] != -16_000 {
+		t.Errorf("the bill is %s, and was 58000 and 16000", asJSON(list))
+	}
+	if list := w.lines("dispatcher"); len(list) != 2 || list[0].At != 1799215200000 || list[0].Amount != -40_000 || list[0].Balance != 30_748_166 {
+		t.Errorf("the wage of the dispatcher is %s, and was 40000, with 30748166 in the bank after it", asJSON(list))
+	}
+}
+
 // happened counts what a world has to have for a promise about everything.
 func (w *world) happened(log []string) map[string]int {
 	w.t.Helper()
