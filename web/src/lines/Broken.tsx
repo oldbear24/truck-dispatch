@@ -18,7 +18,7 @@ export function Broken({ line, carrier, emergency, now }: { line: Line; carrier:
     <section className="broken" aria-label="A decision">
       <h3 role="alert"><Icon name="warning" />{emergencyTitle(line.kind, carrier, emergency)}</h3>
       <p>{isFire(emergency) ? 'Nobody is hurt, and it still flies with the other engine.' : `It stands on its way, ${kilometres(emergency.meters)} from ${line.stops[0].name}.`}{emergency.part && ` ${partOf(line.kind, emergency.part).name}: that is what has failed.`} All loads are safe. What shall it do?</p>
-      <div className="ways">
+      <div className="help-ways">
         {emergency.choices.map((c) => (
           <button key={c.id} type="button" aria-disabled={isBusy} onClick={() => { if (!isBusy) void choose(c.id, c.price); }}>
             <b>{choiceText(c, line)}</b>
