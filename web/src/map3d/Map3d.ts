@@ -4,7 +4,7 @@ import {
   MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Sphere, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
 } from 'three';
 import { LngLat, type LngLatLike, type Map as MapLibre, Point } from 'maplibre-gl';
-import { isSlow, type LandOnMap, type OnLand, type SpotOnLand, type TrainOnLand, type YardOnLand, yardsPlaced } from '../map/land';
+import { type CarOnLand, isSlow, type LandOnMap, type OnLand, type SpotOnLand, type TrainOnLand, type YardOnLand, yardsPlaced } from '../map/land';
 import type { Light } from '../yard/light';
 import { type Outdoors, under } from '../yard/models/materials';
 import { lightFor, natureOf, type Outside, type Season, weatherOf } from '../yard/outside';
@@ -24,6 +24,7 @@ import { OwnTrains } from './ownTrains';
 import { Trains } from './trains';
 import { Berths } from './berths';
 import { freeSide, type Seat, viewFrom } from './seat';
+import { roadsideAt } from './roadside';
 import { Spots } from './spots';
 import { Lands } from './lands';
 import { yardId, Yards } from './yards';
@@ -67,6 +68,8 @@ function gridOf(heights: Float32Array, cells: number, size: number): BufferGeome
   shape.computeVertexNormals();
   return shape;
 }
+/** No vehicle of the company has this number. */
+const carId = -1;
 
 export class Map3d {
   readonly canvas = document.createElement('canvas');
@@ -104,6 +107,8 @@ export class Map3d {
   private fleet = new Fleet();
   private routes = new Routes();
   private vehicles: readonly OnLand[] = [];
+  /** The own small car of the player. */
+  ownCar: CarOnLand | null = null;
   /** The roads of the game have to be laid on the land again. */
   private areRoutesOld = true;
   private laid = { at: 0, x: 0, z: 0 };
@@ -265,11 +270,17 @@ export class Map3d {
     this.vehicles = vehicles;
   }
 
+  /** The small car as the fleet knows it. While it stands, it is at the side of the road. */
+  private get cars(): readonly OnLand[] {
+    const own = this.ownCar;
+    return own ? [{ id: carId, at: own.at, isMine: true, vehicle: () => ({ model: 'flea' }), trailer: () => null, look: own.look, car: own.car, stay: own.isDriving ? null : { spot: 'car', since: Infinity, left: Infinity } }] : [];
+  }
+
   /** Puts the vehicles and the roads of the game on the land. */
   private showGame(now: number, seconds: number): void {
     const { base, camera, middle } = this;
     this.spots.park(this.vehicles.map(({ id, stay }) => ({ id, spot: stay?.spot ?? null })));
-    if (this.fleet.show(this.share ? this.vehicles : [], { toLand: this.toLand, laneAt: (x, z, dx, dz, last) => this.traffic.laneAt(x, z, dx, dz, last), heightAt: this.heightAt, poseOf: (id, share, road) => this.spots.poseOf(id, share, road), base, camera: camera.position, lamps: lamps.value, seconds })) this.isShadowOld = true;
+    if (this.fleet.show(this.share ? [...this.vehicles, ...this.cars] : [], { toLand: this.toLand, laneAt: (x, z, dx, dz, last) => this.traffic.laneAt(x, z, dx, dz, last), heightAt: this.heightAt, poseOf: (id, share, road) => (id === carId ? roadsideAt(road.x, road.z, (dx, dz) => this.traffic.laneAt(road.x, road.z, dx, dz, null), this.heightAt) : this.spots.poseOf(id, share, road)), base, camera: camera.position, lamps: lamps.value, seconds })) this.isShadowOld = true;
     this.yards.group.visible = this.land.visible;
     this.yards.step(camera.position, base, lamps.value);
     this.lands.group.visible = this.land.visible;

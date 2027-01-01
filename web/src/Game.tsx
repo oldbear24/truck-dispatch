@@ -57,6 +57,7 @@ import { panelName } from './text';
 import { newCarrierText } from './lines/dealerWords';
 import { unread } from './lines/crewWords';
 import { useCrew } from './lines/useCrew';
+import { forgetCar } from './car/useCar';
 import { forgetLines, linesChanged, reloadLines, useLines } from './lines/useLines';
 import { lineNews, questions } from './lines/words';
 import { hourOf } from './yard/light';
@@ -98,7 +99,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   useFocus(address);
   useEffect(renewAddress, [wanted]);
   useEffect(() => () => { document.title = 'Truck Dispatch'; }, []);
-  useEffect(() => () => { forgetDecisions(); forgetDrafts(); forgetLines(); }, []);
+  useEffect(() => () => { forgetDecisions(); forgetDrafts(); forgetLines(); forgetCar(); }, []);
 
   // What the server tells
   const { messages, say, drop } = useMessages();
@@ -248,7 +249,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
       : <Trips messages={mail.list} fleet={fleet} chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
     bank: <Bank balance={balance} />,
-    notebook: <Notebook hasCb={cb !== null} notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isCards={address.isCards === true} card={address.card} isRoads={address.isRoads === true} isBadges={address.isBadges === true} isAlbum={address.isAlbum === true} greatRoads={world.greatRoads} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
+    notebook: <Notebook hasCb={cb !== null} notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isCards={address.isCards === true} card={address.card} isRoads={address.isRoads === true} isBadges={address.isBadges === true} isAlbum={address.isAlbum === true} isSeen={address.isSeen === true} greatRoads={world.greatRoads} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),
   };
 

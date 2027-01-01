@@ -11,6 +11,7 @@ import type { Dress } from '../yard/models/yard';
 import type { Outside } from '../yard/outside';
 import type { YardSize } from '../yard/plan';
 import type { Company } from '../yard/models/decor';
+import type { CarLook } from '../garage/cars/look';
 import type { LandPlaces } from '../yard/models/lineLand';
 import type { LandKind } from '../yard/models/works';
 import type { PlotView } from '../yard/plots';
@@ -32,7 +33,11 @@ export interface OnLand {
   look: string;
   /** The place to load or the stop where it stands now. There it gets a free ramp or parking place, and drives in and out. */
   stay: Stay | null;
+  /** It is the small car of the owner, and no vehicle of the company. */
+  car?: () => CarLook;
 }
+/** The own small car. It stands at the side of a road, wherever its owner has left it. */
+export interface CarOnLand { at: OnLand['at']; isDriving: boolean; /** Its model is made again when this changes. */ look: string; car: () => CarLook }
 /** An own train, boat or plane on its line. */
 export interface TrainOnLand {
   id: number | string;
@@ -85,6 +90,8 @@ export interface Land {
   readonly isSeen: boolean;
   drawRoads: (kind: string, lines: readonly LngLat[][]) => void;
   show: (vehicles: readonly OnLand[]) => void;
+  /** The own small car, until it gets null. */
+  drive: (car: CarOnLand | null) => void;
   shine: (air: Air) => void;
   /** Rides along beside an own train, plane or boat, until it gets null. */
   sit: (seat: Seat | null) => void;
