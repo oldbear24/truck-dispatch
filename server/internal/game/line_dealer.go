@@ -79,7 +79,7 @@ func (g *Game) CarrierDealer() (CarrierDealer, error) {
 				o.Tank = &k.Machine.Energy.Tank
 			}
 			if k.Water != nil {
-				o.LeastCm = &k.Water.EmptyCm
+				o.LeastCm = new(k.Water.Needs(0))
 			}
 			d.Models = append(d.Models, o)
 		}

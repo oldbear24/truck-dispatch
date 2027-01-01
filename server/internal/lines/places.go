@@ -25,6 +25,8 @@ type Place struct {
 	Stand     int   `json:"stand"`
 	IsFreight bool  `json:"isFreight"` // a stand for the planes of companies
 	Push      int64 `json:"push"`      // so far it is pushed backwards at the beginning
+
+	Runway string `json:"runway"` // to which this way leads. Empty for the usual one.
 }
 
 // Places returns all of them.

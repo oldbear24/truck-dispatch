@@ -37,6 +37,7 @@ type LineWater struct {
 	Today   Water         `json:"today"`
 	Next    []Water       `json:"next"`
 	Shallow ShallowWaters `json:"shallow"`
+	KeelCm  int           `json:"keelCm"` // that have to stay free below a boat
 }
 
 // ShallowWaters is the place that decides how deep a boat can be.
@@ -46,7 +47,7 @@ type ShallowWaters struct {
 }
 
 type WaterModel struct {
-	EmptyCm     int     `json:"emptyCm"`
+	EmptyCm     int     `json:"emptyCm"` // that it needs without any freight, with what has to stay free below it
 	TonnesPerCm float64 `json:"tonnesPerCm"`
 }
 
@@ -246,7 +247,7 @@ func (g *Game) lineWater(ctx context.Context, q querier, l line) (*LineWater, er
 	if err != nil {
 		return nil, err
 	}
-	w := &LineWater{Today: r.at(today), Shallow: ShallowWaters{r.rules.Shallow, int64(r.rules.ShallowMeters)}}
+	w := &LineWater{Today: r.at(today), Shallow: ShallowWaters{r.rules.Shallow, int64(r.rules.ShallowMeters)}, KeelCm: r.rules.KeelCm}
 	for i := range waterShown {
 		w.Next = append(w.Next, r.at(today+1+i))
 	}
@@ -311,6 +312,7 @@ func (l line) shallow(from string) float64 {
 // tooMuch returns how many tonnes a boat really has on board, because some loads can have come too late,
 // and whether the water of a day is too low for them.
 func (g *Game) tooMuch(ctx context.Context, q querier, l line, t carrierTrip, at time.Time) (tonnes float64, cm int, is bool, err error) {
+	l = l.on(t)
 	if err := q.QueryRow(ctx, `SELECT coalesce(sum(o.tonnes), 0) FROM line_load l JOIN line_order o ON o.id = l.order_id WHERE l.trip_id = $1 AND l.state = 'aboard'`, t.id).Scan(&tonnes); err != nil {
 		return 0, 0, false, err
 	}
@@ -326,6 +328,7 @@ func (g *Game) tooMuch(ctx context.Context, q querier, l line, t carrierTrip, at
 // crossShallow is the moment in which a boat comes to the shallow place. If the water has fallen, a second
 // boat takes over what is too much. That costs some time and money, and nobody has to do anything.
 func (g *Game) crossShallow(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip, at time.Time) error {
+	l = l.on(*t)
 	t.near = &at
 	tonnes, cm, is, err := g.tooMuch(ctx, tx, l, *t, at)
 	if err != nil {

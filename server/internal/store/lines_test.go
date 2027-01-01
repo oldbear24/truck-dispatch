@@ -106,3 +106,29 @@ func TestCarriersOfTheFirstLinesGoOn(t *testing.T) {
 		t.Errorf("the plane = %+v with %+v", air.Carriers[0], air.Carriers[0].Tank)
 	}
 }
+
+// Each trip of a boat from before keeps the length that its way had, whether it is over, on its way or only planned.
+// All others count with the way of today, and no trip from before has to keep water free below its keel.
+func TestTripsKeepTheRiverOfBefore(t *testing.T) {
+	files, err := filepath.Glob("migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = slices.DeleteFunc(files, func(f string) bool { return filepath.Base(f)[:3] > "052" })
+	db := upgradedFrom(t, files, `
+		INSERT INTO world (epoch, speed) VALUES ('2027-01-01 00:00Z', 4);
+		INSERT INTO city VALUES ('dresden', 'Dresden', 'DE', 13.74, 51.05);
+		INSERT INTO company (name, home_city, created_at) VALUES ('One', 'dresden', '2027-01-01 00:00Z');
+		INSERT INTO carrier (company_id, line, number, model, stop, bought_at, price, home, sign) VALUES
+			(1, 'river', 1, 'river_1', NULL, '2027-01-02 00:00Z', 12000000, 'dresden-alberthafen', 'A'), (1, 'river', 2, 'river_1', 'dresden-alberthafen', '2027-01-02 00:00Z', 12000000, 'dresden-alberthafen', 'B'),
+			(1, 'rail', 1, 'rail_1', NULL, '2027-01-02 00:00Z', 12000000, 'prague-uhrineves', 'C');
+		INSERT INTO carrier_trip (carrier_id, from_stop, to_stop, state, departs_at, drive_ms, unload_ms, arrives_at, tonnes, cost, meters) VALUES
+			(1, 'magdeburg-hansehafen', 'dresden-alberthafen', 'done', '2027-01-02 06:00Z', 8000000, 900000, '2027-01-02 08:28:20Z', 360, 300000, 287468),
+			(1, 'dresden-alberthafen', 'magdeburg-hansehafen', 'underway', '2027-01-03 06:00Z', 8000000, 900000, '2027-01-03 08:28:20Z', 780, 300000, NULL),
+			(2, 'dresden-alberthafen', 'magdeburg-hansehafen', 'planned', '2027-01-04 06:00Z', 8000000, 900000, '2027-01-04 08:28:20Z', 780, 300000, NULL),
+			(3, 'prague-uhrineves', 'hamburg-billwerder', 'underway', '2027-01-03 06:00Z', 8000000, 900000, '2027-01-03 08:28:20Z', 100, 300000, NULL);`)
+	var boats, trains, tonnes int
+	if err := db.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE way_meters = 287468 AND keel_cm = 0), count(*) FILTER (WHERE way_meters IS NULL AND keel_cm = 0), sum(tonnes) FROM carrier_trip`).Scan(&boats, &trains, &tonnes); err != nil || boats != 3 || trains != 1 || tonnes != 2020 {
+		t.Errorf("%d boats and %d trains keep their way, with %d tonnes, %v", boats, trains, tonnes, err)
+	}
+}

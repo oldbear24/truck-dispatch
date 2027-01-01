@@ -301,9 +301,9 @@ func dropSlots(ctx context.Context, tx pgx.Tx, tripID int64) error {
 
 // fixed are the stops of a trip that have nothing to do with others.
 type fixedStops struct {
-	rail   []sim.Stay
-	ice    *sim.Stay
-	bridge bool
+	rail  []sim.Stay
+	ice   *sim.Stay
+	river sim.RiverStops
 }
 
 // findPlace looks for the place of a trip among the others.
@@ -314,8 +314,8 @@ func (g *Game) findPlace(l line, run sim.Run, m sim.WayMode, fixed fixedStops, t
 		if fixed.ice != nil {
 			list = append(list, *fixed.ice)
 		}
-		if fixed.bridge && len(w.Spots) > 0 {
-			return w.PlanRiver(run, true, func(sim.Slot) *sim.Who { return nil })
+		if fixed.river != (sim.RiverStops{}) && len(w.Spots) > 0 {
+			return w.PlanRiver(run, fixed.river, func(sim.Slot) *sim.Who { return nil })
 		}
 		if run.IsBack {
 			slices.Reverse(list)
@@ -326,7 +326,7 @@ func (g *Game) findPlace(l line, run sim.Run, m sim.WayMode, fixed fixedStops, t
 	case l.kind.Air != nil:
 		return w.PlanAir(run, fixed.ice, taken)
 	case l.kind.Water != nil:
-		return w.PlanRiver(run, fixed.bridge, taken)
+		return w.PlanRiver(run, fixed.river, taken)
 	}
 	return w.PlanRail(run, g.trainsAround(l, run.Starts.Day()), m, fixed.rail, taken)
 }
@@ -443,7 +443,7 @@ func (g *Game) seenNow(ctx context.Context, q querier, l line, t carrierTrip, pa
 func (l line) ground(kind, at string, n int) (lines.Place, bool) {
 	list := lines.Places()
 	i := slices.IndexFunc(list, func(p lines.Place) bool {
-		return p.Line == l.id && p.Kind == kind && (p.Stop == at || p.Name == at && at != "") && (n == 0 || p.Stand == n || kind == "track" && strings.HasSuffix(p.ID, fmt.Sprintf("-%d", n)))
+		return p.Line == l.id && p.Kind == kind && p.Runway == "" && (p.Stop == at || p.Name == at && at != "") && (n == 0 || p.Stand == n || kind == "track" && strings.HasSuffix(p.ID, fmt.Sprintf("-%d", n)))
 	})
 	if i < 0 {
 		return lines.Place{}, false
@@ -533,7 +533,7 @@ func (g *Game) placesFromBefore(ctx context.Context, tx pgx.Tx, l line) error {
 		return err
 	}
 	for _, t := range trips {
-		of, err := g.lineFor(t.line, t.model)
+		of, err := g.lineOn(t)
 		if err != nil {
 			continue // from a later version
 		}
