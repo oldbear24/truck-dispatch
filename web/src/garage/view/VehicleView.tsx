@@ -62,7 +62,6 @@ interface Scene { box: Box; anchors: ReadonlyMap<string, Vec>; stage: Stage | nu
  */
 export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart, isPaused = false, areLampsOn = true, aim = null, isInPage = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
   const flat = useRef<HTMLCanvasElement>(null);
   const marks = useRef(new Map<string, HTMLButtonElement>());
   const measured = useSize(box);
@@ -88,6 +87,7 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
     const { current } = stage;
     stage.current = null;
     current?.dispose();
+    current?.renderer.domElement.remove();
     setIsReady(false);
     setScene(null);
   }, []);
@@ -104,9 +104,13 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
     };
     import('./Stage').then(({ Stage }) => {
       if (isGone) return;
-      const made = new Stage(canvas.current!, level === 'light');
+      // A page that is left only hides, and its stage goes. A canvas can never get a second one, so each stage brings its own.
+      const canvas = document.createElement('canvas');
+      canvas.setAttribute('aria-hidden', 'true');
+      const made = new Stage(canvas, level === 'light');
       stage.current = made;
-      canvas.current!.addEventListener('webglcontextlost', () => { if (stage.current === made) giveUp(); }, { once: true });
+      box.current!.prepend(canvas);
+      canvas.addEventListener('webglcontextlost', () => { if (stage.current === made) giveUp(); }, { once: true });
       setIsReady(true);
     }).catch(giveUp);
     return () => { isGone = true; };
@@ -313,7 +317,7 @@ export function VehicleView({ vehicle, trailer = null, part = null, onSelectPart
     <div ref={box} className={`vehicle-view is-${level}${scene ? ' is-ready' : ''}${isHeld ? ' is-held' : ''}${hot ? ' is-hot' : ''}`} role="group" tabIndex={0}
       aria-label="Vehicle. The arrow keys turn it, plus and minus zoom, and Home shows all of it again."
       onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setHot(null)} onKeyDown={onKey}>
-      {level === 'still' ? <canvas ref={flat} aria-hidden="true" /> : <canvas key={level} ref={canvas} aria-hidden="true" />}
+      {level === 'still' && <canvas ref={flat} aria-hidden="true" />}
       <p className="sr-only">{text}</p>
       {parts.length > 0 && (
         <ul className="vehicle-parts" aria-label="Parts">
