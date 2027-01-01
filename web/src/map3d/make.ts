@@ -385,9 +385,9 @@ export class TileMaker {
 
   /** The places of the game in this tile, with the highest and the lowest land below each one. */
   sites(): Site[] {
-    return this.town.placed.map(({ id, kind, x, z, turn, ring }) => {
+    return this.town.placed.map(({ id, kind, x, z, turn, ring, out }) => {
       const heights = Array.from({ length: 25 }, (_, i) => { const [u, v] = [(i % 5) / 4, Math.floor(i / 5) / 4]; const at = (k: 0 | 1) => (ring[k]! * (1 - u) + ring[k + 2]! * u) * (1 - v) + (ring[k + 6]! * (1 - u) + ring[k + 4]! * u) * v; return this.highAt(at(0), at(1)); });
-      return { id, kind, x, z, turn, high: Math.max(...heights), low: Math.min(...heights) };
+      return { id, kind, x, z, turn, high: Math.max(...heights), low: Math.min(...heights), ...(out !== undefined && { out }) };
     });
   }
 

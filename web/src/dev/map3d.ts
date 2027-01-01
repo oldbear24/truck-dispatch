@@ -6,8 +6,9 @@ import { styleFor } from '../map/style';
 import type { Season } from '../yard/outside';
 import { begins, Map3d, pitchAt, whole } from '../map3d/Map3d';
 import { plainLook } from '../garage/carriers/look';
+import { berthId } from '../lines/berths';
 import { placeAt, wayOf } from '../lines/way';
-import { sampleSpots, sampleYards } from './yards3d';
+import { sampleBerths, sampleSpots, sampleYards } from './yards3d';
 
 // A sample of the big map in 3D. It is a page of its own and not a part of the game yet.
 
@@ -44,7 +45,7 @@ const map = new MapLibre({
   // The nearer one is, the more the map tilts.
   transformCameraUpdate: ({ zoom, pitch }) => ({ pitch: pitchFor(zoom, pitch) }),
 });
-const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lon, lat], season, sampleYards, sampleSpots);
+const land = new Map3d(map, { map: `${location.origin}/tiles/region.pmtiles`, heights: `${location.origin}/heights` }, [lon, lat], season, sampleYards, sampleBerths().then((berths) => [...sampleSpots, ...berths]));
 land.rest = Number(query.get('rest')) || 0;
 land.hasGuest = true;
 Object.assign(window, { sample: { map, land } });
@@ -79,13 +80,14 @@ shine();
 // The first own train, boat and plane. ?train=5000, ?boat=5000 or ?plane=5000 puts it 5 km from the start, and &still lets it stand there.
 const colours = ['#c9402f', '#2f6fb0', '#e08a2c', '#3f8f5a', '#d9dde0'];
 const own = { train: { file: () => import('./rail.json'), speed: 24, loads: 14 }, boat: { file: () => import('./river.json'), speed: 3.5, loads: 21 }, plane: { file: () => import('./air.json'), speed: 90, loads: 4 } } as const;
+const line1 = { train: 'rail', boat: 'river', plane: 'air' } as const;
 async function run(kind: keyof typeof own, from: number, isStill = false): Promise<void> {
   const { file, speed, loads } = own[kind];
   const { default: line } = await file();
   const way = wayOf(line.points as [number, number][], line.meters);
   const began = performance.now();
   const head = (later: number) => (isStill ? from : Math.min(way.meters, from + (Math.max(0, performance.now() + later - began) / 1000) * speed));
-  land.ownTrains = [{ id: 1, kind, way, head, isBack: false, look: { ...plainLook[kind], dirt: 0.1 }, loads: Array.from({ length: loads }, (_, k) => colours[k % colours.length]!) }];
+  land.ownTrains = [{ id: 1, kind, way, head, isBack: false, look: { ...plainLook[kind], dirt: 0.1 }, loads: Array.from({ length: loads }, (_, k) => colours[k % colours.length]!), berths: [berthId(line1[kind], false), berthId(line1[kind], true)] }];
   map.jumpTo({ center: placeAt(way, Math.max(from, kind === 'train' ? 240 : 0) - (kind === 'train' ? 120 : 0)), zoom: kind === 'plane' ? 16.4 : 17.2 });
 }
 for (const [kind, label] of [['train', 'Own train'], ['boat', 'Own boat'], ['plane', 'Own plane']] as const) {

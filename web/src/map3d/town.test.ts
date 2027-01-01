@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Points } from '../ride/tiles';
 import type { YardSize } from '../yard/plan';
 import type { Building, Tile, Way } from './tile';
-import { footprints, type SpotKind } from './footprints';
+import { footprints, isBerth, type SpotKind } from './footprints';
 import { createTown, doMeet, type Lot, rectangle } from './town';
 
 const boxOf = (p: Points): Building['box'] => { const [x, z] = [0, 1].map((k) => [...p].filter((_, i) => i % 2 === k)) as [number[], number[]]; return [Math.min(...x), Math.min(...z), Math.max(...x), Math.max(...z)]; };
@@ -60,7 +60,7 @@ describe('a yard on the 3D map', () => {
   });
 
   it('gives every kind of place its ground, and leaves a stop out where there is none', () => {
-    const kinds = Object.keys(footprints).filter((kind): kind is SpotKind => !kind.startsWith('yard-'));
+    const kinds = Object.keys(footprints).filter((kind): kind is SpotKind => !kind.startsWith('yard-') && !isBerth(kind));
     for (const kind of kinds) {
       const near = { id: kind, kind, x: 1280, z: 1000 };
       const tile = tileWith([street(20, 1000, 1980, 1000)], halls());
@@ -83,5 +83,43 @@ describe('a yard on the 3D map', () => {
     const motorway = { ...street(20, 1000, 1980, 1000), kind: 'motorway' } as Way;
     const at = (kind: Lot['kind']): Lot => ({ id: kind, kind, x: 1000, z: 1000 });
     expect(createTown(tileWith([motorway], []), [at('services'), at('warehouse')]).placed.map(({ kind }) => kind)).toEqual(['services']);
+  });
+});
+
+describe('a place along the rails or the water', () => {
+  const rails: Way = { ...street(0, 1000, 2000, 1000), kind: 'rail' };
+  const along = [600, 1000, 1600, 1000] as unknown as Points;
+  it('lies beside the rails with its front to them, where nothing is in its way', () => {
+    // On the northern side there are halls everywhere.
+    const tile = tileWith([rails], Array.from({ length: 24 }, (_, i) => hall(100 + i * 75, 970, 70, 40)));
+    const { placed: [found], houses } = createTown(tile, [{ id: 't', kind: 'terminal', x: 600, z: 1000, along }]);
+    expect(found).toMatchObject({ id: 't', kind: 'terminal' });
+    expect(found!.z).toBeGreaterThan(1004);
+    expect(found!.z).toBeLessThan(1012);
+    // Its front looks to the north.
+    expect(Math.cos(found!.turn)).toBeCloseTo(-1);
+    expect(tile.buildings).toHaveLength(24);
+    expect(houses.filter((h) => doMeet(found!.ring, [rectangle(h.x, h.z, h.turn, h.width, h.depth)]))).toEqual([]);
+  });
+  it('rather goes further along the rails than over a street, where its cranes would not reach a train', () => {
+    // On both sides there is a street near the rails, but only for the first part.
+    const tile = tileWith([rails, street(300, 1012, 820, 1012), street(300, 988, 820, 988)], []);
+    const { placed: [found] } = createTown(tile, [{ id: 't', kind: 'terminal', x: 600, z: 1000, along }]);
+    expect(Math.abs(found!.z - 1000)).toBeLessThan(14);
+    expect(found!.x).toBeGreaterThan(880);
+  });
+  it('stands at the edge of the water, and not in it', () => {
+    const tile = tileWith([], []);
+    tile.areas.push({ ground: 'water', rings: [[0, 940, 2000, 940, 2000, 1050, 0, 1050] as unknown as Points], box: [0, 940, 2000, 1050], shade: 0 });
+    const { placed: [found] } = createTown(tile, [{ id: 'q', kind: 'quay', x: 600, z: 1000, along }]);
+    expect(found).toBeDefined();
+    const isNorth = found!.z < 1000;
+    expect(Math.abs(found!.z - (isNorth ? 940 : 1050))).toBeLessThan(6);
+    expect(Math.sign(Math.cos(found!.turn))).toBe(isNorth ? 1 : -1);
+  });
+  it('is left out where there is no water, or no room', () => {
+    expect(createTown(tileWith([], []), [{ id: 'q', kind: 'quay', x: 600, z: 1000, along }]).placed).toEqual([]);
+    const roads = Array.from({ length: 60 }, (_, i) => street(500, 880 + i * 4, 1500, 880 + i * 4));
+    expect(createTown(tileWith([rails, ...roads], []), [{ id: 't', kind: 'terminal', x: 600, z: 1000, along }]).placed).toEqual([]);
   });
 });
