@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -21,8 +22,15 @@ import (
 //   - sensible: the same, but only leaves if the trip earns something, or after a whole day of the game
 func TestAYearOnTheLines(t *testing.T) {
 	if os.Getenv("LINE_YEAR") == "" {
-		t.Skip("only if somebody asks for it: LINE_YEAR=1")
+		t.Skip("only if somebody asks for it: LINE_YEAR=sensible")
 	}
+	worlds, _ := strconv.Atoi(os.Getenv("LINE_WORLDS"))
+	for range max(worlds, 1) { // one world is very different from the next one
+		t.Run("world", yearOnTheLines)
+	}
+}
+
+func yearOnTheLines(t *testing.T) {
 	who, size, _ := strings.Cut(os.Getenv("LINE_YEAR"), "-") // with -0 or -2 for the small or the large models
 	size = cmp.Or(size, "1")
 	thinks := who != "naive"
@@ -52,7 +60,10 @@ func TestAYearOnTheLines(t *testing.T) {
 	}
 	refused := map[string]int{}
 	last, since := map[int64]int64{}, map[int64]time.Time{} // it has waited since then
-	type sums struct{ trips, loads, empty, waited int }
+	type sums struct {
+		trips, loads, empty, waited int
+		most                        float64 // tonnes that it could take, together
+	}
 	by := map[string]*sums{"rail": {}, "air": {}, "river": {}}
 	for _, l := range w.Game.lines {
 		for i, stop := range l.stops {
@@ -203,14 +214,15 @@ func TestAYearOnTheLines(t *testing.T) {
 				if p.Way.Slower != nil {
 					s.slower++
 				}
-				if v.Water != nil && v.Water.Today.Cm > sim.FloodCm {
-					t.Errorf("it leaves in a flood with %d cm", v.Water.Today.Cm)
+				if p.Water != nil && p.Water.Start.Cm > sim.FloodCm { // on the day when it leaves
+					t.Errorf("it leaves in a flood with %d cm", p.Water.Start.Cm)
 				}
 				_, err := w.PlanCarrierTrip(ctx, w.ours, c.ID, order, p.Cost, next())
 				w.ok(err)
 				s.trips++
 				delete(since, c.ID)
 				by[v.ID].trips++
+				by[v.ID].most += most
 				if by[v.ID].loads += len(loads); len(loads) == 0 {
 					by[v.ID].empty++
 				}
@@ -256,8 +268,8 @@ func TestAYearOnTheLines(t *testing.T) {
 		x := by[id]
 		var each, tonnes, first, last float64
 		w.ok(w.db.QueryRow(ctx, `SELECT coalesce(avg(pay / loads), 0) / 100, coalesce(avg(tonnes), 0), coalesce(avg(first_meters), 0) / 1000, coalesce(avg(last_meters), 0) / 1000 FROM line_order WHERE company_id = $1 AND line = $2`, w.ours, id).Scan(&each, &tonnes, &first, &last))
-		t.Logf("%s %s: EUR %.0f in a real day, %.1f trips a day with %.1f loads, %d of them empty, %d looks without leaving, %d of %d orders late, a load pays %.0f and has %.2f t, %.0f and %.0f km by truck. In EUR: %s",
-			who+" "+size, id, float64(all)/100/days, float64(x.trips)/days, float64(x.loads)/float64(max(x.trips, 1)), x.empty, x.waited, late, done, each, tonnes, first, last, strings.Join(texts, ", "))
+		t.Logf("%s %s: EUR %.0f in a real day, %.1f trips a day with %.1f loads, %d of them empty, %d looks without leaving, %d of %d orders late, a load pays %.0f and has %.2f t, %.0f and %.0f km by truck, and it can take %.0f t. In EUR: %s",
+			who+" "+size, id, float64(all)/100/days, float64(x.trips)/days, float64(x.loads)/float64(max(x.trips, 1)), x.empty, x.waited, late, done, each, tonnes, first, last, x.most/float64(max(x.trips, 1)), strings.Join(texts, ", "))
 	}
 	t.Logf("why a trip was not possible: %v", refused)
 	t.Logf("in the end, the company has EUR %d", w.cash()/sim.Euro)
