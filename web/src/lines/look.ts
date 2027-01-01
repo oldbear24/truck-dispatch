@@ -25,7 +25,7 @@ export function firstLook({ kind, stops }: Pick<Line, 'kind'> & Partial<Pick<Lin
   const usual = kind === 'plane' || kind === 'boat' ? { main: plain.main, second: company.main } : { main: company.main, second: company.second };
   const home = stops?.find((s) => s.id === carrier.home)?.city;
   return {
-    ...plain, ...(dress ? { main: dress.look.main, second: dress.look.second, scheme: dress.look.scheme } : usual),
+    ...plain, ...(dress ? { main: dress.look.main, second: dress.look.second, scheme: dress.look.scheme, extras: dress.look.extras } : usual),
     name: dress?.name?.trim() ?? '', company: company.name, registration: carrier.sign ?? `${kind === 'plane' ? 'OK-' : ''}${carrier.number}`,
     ...(home && cityName && { home: cityName(home) }), ...(loads && { loads }),
   };
