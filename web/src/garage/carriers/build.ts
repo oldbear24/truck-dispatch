@@ -2,23 +2,25 @@ import { Kit } from '../models/kit';
 import { Model } from '../models/model';
 import { addExtras } from './extras';
 import { engineLong, wagonLong } from '../../lines/way';
-import { areas, type CarrierLook, shownWagons } from './look';
+import { areas, type CarrierLook, type CarrierModelId, modelIn, shownWagons } from './look';
 import { addPlane } from './air';
 import { addLocomotive } from './rail';
+import { addDiesel, addHeavy } from './railMore';
 import { addBarge } from './river';
 import { addWagon, type WagonLook, wagonPaint } from './wagons';
 import { wornAs } from './worn';
 
-const builders: Record<CarrierLook['kind'], (b: Kit, look: CarrierLook, isFlying: boolean) => void> = { train: addLocomotive, plane: addPlane, boat: addBarge };
+const builders: Record<CarrierModelId, (b: Kit, look: CarrierLook, isFlying: boolean) => void> = { rail_0: addDiesel, rail_1: addLocomotive, rail_2: addHeavy, air_1: addPlane, river_1: addBarge };
 
 /** All shapes of one carrier. `isSmall` is for the map, and `isFlying` is a plane without its wheels. */
 export function buildCarrier(look: CarrierLook, isSmall = false, isFlying = false): Kit {
   const b = new Kit(isSmall);
   b.coats[0] = { main: look.main, second: look.second, scheme: look.scheme, rims: '#c9402f', area: [0, 0, 1, 1] };
-  b.part('body', () => builders[look.kind](b, look, isFlying));
+  const model = modelIn(look.kind, look.model);
+  b.part('body', () => builders[model](b, look, isFlying));
   if (look.kind === 'train') (look.loads ?? []).slice(0, shownWagons).forEach((load, i) => b.place([-engineLong / 2 - (i + 0.5) * wagonLong, 0, 0], {}, () => addWagon(b, { kind: 'container', paint: wagonPaint.container, load, number: `31 54 456 ${1204 + i * 17}-${(i * 3 + 7) % 10}` })));
   // Extras and freight do not move the pattern.
-  b.coats[0]!.area = [...areas[look.kind]];
+  b.coats[0]!.area = [...areas[model]];
   b.part('body', () => addExtras(b, look));
   b.paintFaces();
   return b;

@@ -80,7 +80,7 @@ function addEnd(b: Kit, look: CarrierLook, isFront: boolean): void {
   if (isFront) b.part(parts.motors, () => b.fine(() => b.box([0.02, 0.5, 1], [8.7, 1.2, 0], iron, steel)));
 }
 
-function lampAt(b: Kit, at: Vec, size: number): void {
+export function lampAt(b: Kit, at: Vec, size: number): void {
   b.rod(size + 0.025, 0.05, [at[0] - 0.02, at[1], at[2]], 'x', '#4b535a', chrome, 14);
   b.rod(size, 0.06, at, 'x', bright, white, 14);
   b.lamp([at[0] + 0.12, at[1], at[2]], 1.5, '#fff1cf');
@@ -124,13 +124,13 @@ function addRoof(b: Kit): void {
   });
 }
 
-function insulator(b: Kit, [x, y, z]: Vec): void {
+export function insulator(b: Kit, [x, y, z]: Vec): void {
   for (let i = 0; i < 4; i++) b.rod(0.085, 0.035, [x, y + 0.06 + i * 0.085, z], 'y', '#7a3b25', { gloss: 0.8 }, 10);
   b.rod(0.045, 0.36, [x, y + 0.18, z], 'y', '#7a3b25', { gloss: 0.8 }, 8);
 }
 
 /** A current collector with one knee. The front one is down, and the one behind touches the wire. */
-function collector(b: Kit, x: number, way: 1 | -1, isDown: boolean): void {
+export function collector(b: Kit, x: number, way: 1 | -1, isDown: boolean): void {
   for (const [dx, z] of [[-0.55, 0.5], [0.55, 0.5], [-0.55, -0.5], [0.55, -0.5]] as const) insulator(b, [x + dx, 4.1, z]);
   for (const z of [-0.5, 0.5]) b.box([1.5, 0.06, 0.06], [x, 4.46, z], '#a33a2c', steel);
   for (const dx of [-0.7, 0.7]) b.box([0.06, 0.06, 1.06], [x + dx, 4.46, 0], '#a33a2c', steel);
@@ -144,9 +144,11 @@ function collector(b: Kit, x: number, way: 1 | -1, isDown: boolean): void {
   }
 }
 
-function addBogie(b: Kit, x: number): void {
+/** `axles` are their places along X, seen from the middle of the bogie. */
+export function addBogie(b: Kit, x: number, axles: readonly number[] = [-1.38, 1.38]): void {
   const [gauge, radius] = [0.72, 0.62];
-  for (const dx of [-1.38, 1.38]) {
+  const end = axles.at(-1)!;
+  for (const dx of axles) {
     b.part(parts.wheels, () => {
       b.rod(0.09, 2.1, [x + dx, radius, 0], 'z', '#4a525a', steel, 10);
       b.mirrored(() => b.wheel([x + dx, radius, gauge], () => {
@@ -165,18 +167,17 @@ function addBogie(b: Kit, x: number): void {
     b.part(parts.motors, () => b.hidden(() => b.rod(0.38, 1.05, [x + dx * 0.55, 0.66, 0], 'z', '#3f6fae', steel, 18)));
     b.part(parts.brakes, () => b.mirrored(() => {
       b.hidden(() => b.rod(0.42, 0.06, [x + dx, radius, 0.45], 'z', '#aab2b8', chrome, 20));
-      b.fine(() => b.block([0.1, 0.34, 0.16], [x + dx + Math.sign(dx) * 0.72, 0.42, gauge + 0.04], '#3c444b', steel, 0.03));
+      b.fine(() => b.block([0.1, 0.34, 0.16], [x + dx + (dx < 0 ? -0.72 : 0.72), 0.42, gauge + 0.04], '#3c444b', steel, 0.03));
     }));
   }
   b.mirrored(() => {
-    b.profile([[x - 2.15, 0.78], [x - 1.0, 0.78], [x - 0.75, 0.5], [x + 0.75, 0.5], [x + 1.0, 0.78], [x + 2.15, 0.78], [x + 2.15, 1.0], [x - 2.15, 1.0]], 0.16, '#3d464e', steel, 0.03, 1.02);
+    b.profile([[x - end - 0.77, 0.78], [x - end + 0.38, 0.78], [x - end + 0.63, 0.5], [x + end - 0.63, 0.5], [x + end - 0.38, 0.78], [x + end + 0.77, 0.78], [x + end + 0.77, 1.0], [x - end - 0.77, 1.0]], 0.16, '#3d464e', steel, 0.03, 1.02);
     b.fine(() => {
       // Large springs under the body, a damper, and the pipe that puts sand on the rails
       for (const s of [-0.34, 0.34]) { for (let i = 0; i < 5; i++) b.rod(0.15, 0.035, [x + s, 0.62 + i * 0.07, 1.14], 'y', '#b8862f', steel, 12); }
       b.bar([x + 0.9, 0.9, 1.2], [x + 1.75, 0.62, 1.2], 0.07, '#c9402f', steel);
-      for (const s of [-2.05, 2.05]) b.pipe([[x + s, 0.95, 0.95], [x + s, 0.35, 0.9], [x + s * 0.99, 0.12, 0.78]], 0.03, '#59636c', steel, 6);
+      for (const s of [-end - 0.67, end + 0.67]) b.pipe([[x + s, 0.95, 0.95], [x + s, 0.35, 0.9], [x + s * 0.99, 0.12, 0.78]], 0.03, '#59636c', steel, 6);
     });
   });
-  b.box([0.3, 0.16, 2.1], [x - 1.95, 0.8, 0], iron, steel);
-  b.box([0.3, 0.16, 2.1], [x + 1.95, 0.8, 0], iron, steel);
+  for (const way of [-1, 1]) b.box([0.3, 0.16, 2.1], [x + way * (end + 0.57), 0.8, 0], iron, steel);
 }

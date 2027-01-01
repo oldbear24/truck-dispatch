@@ -57,7 +57,37 @@ describe.each(kinds)('the model of a %s', (kind) => {
   });
 });
 
+const others = [
+  { kind: 'train', model: 'rail_0', long: [16, 17.5], volume: 80 }, { kind: 'train', model: 'rail_2', long: [18.9, 19.6], volume: 110 },
+] as const;
+describe.each(others)('the model $model', ({ kind, model, long, volume: least }) => {
+  const look = { ...plainLook[kind], model };
+  const [full, small] = [buildCarrier(look), buildCarrier(look, true)];
+  it('has its size, stands on the ground, and is not too heavy', () => {
+    const ends = (axis: number) => { let [low, high] = [Infinity, -Infinity]; for (let i = axis; i < full.body.position.length; i += 3) [low, high] = [Math.min(low, full.body.position[i]!), Math.max(high, full.body.position[i]!)]; return [low, high] as const; };
+    const [x, y] = [ends(0), ends(1)];
+    expect(x[1] - x[0]).toBeGreaterThan(long[0]);
+    expect(x[1] - x[0]).toBeLessThan(long[1]);
+    expect(Math.abs(y[0])).toBeLessThan(0.15);
+    expect(full.body.index.length / 3).toBeLessThan(28_000);
+    expect(small.body.index.length / 3).toBeLessThan(7000);
+  });
+  it('is not inside out, and nothing in it is broken', () => {
+    const { position: p, index, normal } = full.body;
+    let volume = 0;
+    for (let i = 0; i < index.length; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => index[i + k]! * 3) as [number, number, number]; volume += (p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!) + p[a + 1]! * (p[b + 2]! * p[c]! - p[b]! * p[c + 2]!) + p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!)) / 6; }
+    expect(volume).toBeGreaterThan(least);
+    for (const v of [...p, ...normal]) if (!Number.isFinite(v)) throw new Error('a corner is not a number');
+  });
+  it('shows each part with its mark, and takes all extras of its kind', () => {
+    const shown = new Set([full.body, full.inner].flatMap(({ care }) => Array.from({ length: care.length / 4 }, (_, i) => careAt(care[i * 4]!)?.part)));
+    for (const part of Object.values(carrierParts[kind])) { expect(shown, part).toContain(part); expect(full.anchors.has(`0:${part}`), part).toBe(true); }
+    for (const extra of extrasOf(kind)) { const kit = buildCarrier({ ...look, extras: [extra] }); expect(kit.body.index.length + kit.arts.length, extra).toBeGreaterThan(full.body.index.length + full.arts.length); }
+  });
+});
+
 describe('a carrier', () => {
+  it('looks like the usual one when its model is not known here', () => expect(buildCarrier({ ...plainLook.train, model: 'rail_9' as never }).body.index.length).toBe(buildCarrier(plainLook.train).body.index.length));
   it('tells its wear to the material of the trucks', () => {
     expect(wornAs({ ...plainLook.plane, condition: { left: 40, flaps: 80, unknown: 3 }, dirt: 0.5 })).toEqual({ model: 'bozena', dirt: 0.5, condition: { engine: 40, suspension: 80 } });
   });

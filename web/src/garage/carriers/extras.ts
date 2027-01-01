@@ -1,7 +1,7 @@
 import type { Kit, Vec } from '../models/kit';
 import { bright, chrome, dark, plastic, steel, white } from '../models/looks';
 import { on, wing } from './air';
-import { type CarrierLook, inkAt } from './look';
+import { type CarrierLook, type CarrierModelId, inkAt, modelIn } from './look';
 import { bridgeTop, deck, half, sheer } from './river';
 
 // What one can buy for a locomotive, a plane or a boat. The names are those of the server.
@@ -34,15 +34,22 @@ function flag(b: Kit, [x, y, z]: Vec, [long, high]: readonly [number, number], l
   });
 }
 
+/** Where the roof of a locomotive begins above the window, and a flat place on its nose between the lamps. */
+const faces: Partial<Record<CarrierModelId, { roof: readonly [x: number, y: number]; nose: readonly [x: number, y: number] }>> = {
+  rail_0: { roof: [6.35, 4.12], nose: [8.04, 1.36] }, rail_2: { roof: [7.25, 4.14], nose: [9.33, 2.2] },
+};
+const faceOf = ({ kind, model }: CarrierLook) => faces[modelIn(kind, model)] ?? { roof: [7.38, 4.1], nose: [9.13, 1.5] };
+
 const extras: Record<CarrierLook['kind'], Record<string, (b: Kit, look: CarrierLook) => void>> = {
   train: {
-    'lamps-long': (b) => { b.box([0.07, 0.07, 1.7], [7.38, 4.1, 0], dark, steel); for (const z of [-0.66, -0.22, 0.22, 0.66]) lampAt(b, [7.5, 4.26, z], 0.13, 0.55); },
-    'horn-deep': (b) => horns(b, [6.75, 4.14, -0.75], [0.95, 0.7]),
+    'lamps-long': (b, look) => { const { roof: [x, y] } = faceOf(look); b.box([0.07, 0.07, 1.7], [x, y, 0], dark, steel); for (const z of [-0.66, -0.22, 0.22, 0.66]) lampAt(b, [x + 0.12, y + 0.16, z], 0.13, 0.55); },
+    'horn-deep': (b, look) => { const { roof: [x, y] } = faceOf(look); horns(b, [x - 0.63, y + 0.04, -0.75], [0.95, 0.7]); },
     'sign-front': (b, look) => {
-      b.block([0.05, 0.3, 1.16], [9.13, 1.5, 0], '#8c1f23', { gloss: 0.6 }, 0.02);
-      b.picture({ kind: 'text', text: look.name || look.company, style: 'plate', colours: ['#a5282a', '#ffffff'] }, [1.1, 0.26], [9.17, 1.65, 0], [0, 0, -1], [0, 1, 0]);
+      const { nose: [x, y] } = faceOf(look);
+      b.block([0.05, 0.3, 1.16], [x, y, 0], '#8c1f23', { gloss: 0.6 }, 0.02);
+      b.picture({ kind: 'text', text: look.name || look.company, style: 'plate', colours: ['#a5282a', '#ffffff'] }, [1.1, 0.26], [x + 0.04, y + 0.15, 0], [0, 0, -1], [0, 1, 0]);
     },
-    flags: (b, look) => b.mirrored(() => { b.pipe([[9.1, 1.75, 1.34], [8.95, 2.75, 1.4]], 0.018, bright, chrome, 6); flag(b, [8.93, 2.74, 1.4], [0.55, 0.34], look); }),
+    flags: (b, look) => { const { nose: [x] } = faceOf(look); b.mirrored(() => { b.pipe([[x - 0.03, 1.75, 1.3], [x - 0.18, 2.75, 1.36]], 0.018, bright, chrome, 6); flag(b, [x - 0.2, 2.74, 1.36], [0.55, 0.34], look); }); },
   },
   plane: {
     'nose-stripe': (b, look) => {
