@@ -54,6 +54,9 @@ type habits struct {
 
 	weight  attitude
 	isLoyal bool // a truck keeps the trailer that it has got, and never changes it where another one stands
+
+	comfort  sim.HomeHelp // of the own home
+	isHomely bool         // finds a load home everywhere, see homeward
 }
 
 // attitude is what somebody thinks of loads that are too heavy.
@@ -205,6 +208,7 @@ type firm struct {
 	yard     *ownYard                        // nil for somebody who never builds
 	care     *caring                         // nil pays for the maintenance with every kilometre
 	drives   string                          // model of the first trucks, empty for the usual one
+	home     int                             // the city of the first truck
 }
 
 type delivery struct {
@@ -233,6 +237,7 @@ type log struct {
 	inShop time.Duration // for them
 
 	farAhead int // booked as the third next load or later
+	fromHome int // began in the city of the first truck
 }
 
 // boughtOnTheWay reports whether the tank was not enough. It can also be empty in the end
@@ -367,6 +372,10 @@ func (f *firm) workOut(m sim.Model, from spot, o order, a answers) journey {
 		}
 	}
 	legs = f.road(legs, o.fate, a, o.Tonnes)
+	if papers := f.helpIn(cityAt[o.at]).Papers(legs[len(legs)-1].Load); papers > 0 {
+		legs = slices.Clone(legs)
+		legs[len(legs)-1].Load -= papers
+	}
 	if o.takes != nil {
 		legs = slices.Clone(legs)
 		legs[0].Swap = sim.SwapTime
@@ -381,8 +390,8 @@ func (f *firm) workOut(m sim.Model, from spot, o order, a answers) journey {
 		legs = slices.Clone(legs)
 		legs[0].Shop = shop.takes
 	}
-	t := tour{Crew: sim.Crew{Model: m, Driver: sim.Usual, Trailer: pulls.Trailer}, tank: from.tank, from: f.cities[from.city].City,
-		hours: from.hours.AfterIdle(sim.EURules, gameMonday.Add(from.free), gameMonday.Add(departs)),
+	t := tour{Crew: sim.Crew{Model: m, Driver: f.driverFrom(from.city), Trailer: pulls.Trailer}, tank: from.tank, from: f.cities[from.city].City,
+		hours: from.hours.AfterIdle(f.helpIn(f.cities[from.city].ID).Rested(sim.EURules), gameMonday.Add(from.free), gameMonday.Add(departs)),
 		day:   int(min(departs, max(f.at, f.now)) / (24 * time.Hour)), // nobody knows the prices of later
 		legs:  legs, meters: meters, road: o.road, wish: o.wish, decided: o.decided, pays: o.pays(departs), atHome: f.yard.price(from.city)}
 	moved := f.moved
@@ -577,6 +586,9 @@ func (f *firm) until(t time.Duration) {
 			}
 			done := a.trips[0]
 			f.log.add(done, a.stands.free)
+			if a.stands.city == f.home {
+				f.log.fromHome++
+			}
 			if done.isAid {
 				f.aid = append(f.aid, delivery{done.ends.free, done.Tonnes})
 			}
@@ -730,6 +742,7 @@ func (f *firm) options(a *asset, from spot, cities []int) (list []option) {
 			}
 		}
 		for i, o := range slices.Concat(open, f.yard.offers(city, f.now)) {
+			o = f.homeward(from, o)
 			takes, ok := f.trailerFor(a, from, o.trailer)
 			isHeavy := sim.TooHeavy(o.Tonnes) > 0
 			if !ok || isHeavy && (f.weight == neverHeavy || f.rules != nil) {
@@ -798,6 +811,7 @@ func (f *firm) best(a *asset) bool {
 	if !isOwn {
 		o = f.take(list[best].from, list[best].index)
 	}
+	o = f.homeward(from, o)
 	f.book(a, f.work(a.model, from, o, list[best].takes))
 	return true
 }
@@ -1000,7 +1014,7 @@ const untilThen = 0
 func live(m *market, home int, p player, days int, wishes ...wish) *firm {
 	saves := days == untilThen
 	const day = 24 * sim.DefaultSpeed * float64(time.Hour)
-	f := &firm{market: m, habits: p.habits, seen: make(notes, len(m.cities)), cash: sim.StartCapital, lowest: sim.StartCapital, radio: p.radio()}
+	f := &firm{market: m, habits: p.habits, home: home, seen: make(notes, len(m.cities)), cash: sim.StartCapital, lowest: sim.StartCapital, radio: p.radio()}
 	f.add(home, sim.ModelByID("bozena"))
 	if saves {
 		days = 90

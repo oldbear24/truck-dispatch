@@ -91,7 +91,10 @@
 .decor-slots a:hover { background: var(--raised); }
 .decor-slots b { font-weight: 600; text-align: right; }
 .decor-slots .is-empty { font-weight: 400; color: var(--worn); }
+.decor-group { margin: 0.75rem 0.5rem 0.125rem; font-size: 1rem; }
+.decor-group:first-child { margin-top: 0; }
 .decor-items label { grid-template-columns: 1fr auto; }
+.decor-items label > .purpose { grid-column: 1 / 3; }
 .plot-panel header .with-icon { display: inline-flex; gap: 0.25rem; align-items: center; padding: 0; margin: 0; }
 .plot-panel header .with-icon .icon { width: 1.125rem; height: 1.125rem; }
 .plot-panel footer > .quiet { justify-self: center; }

@@ -17,3 +17,23 @@
 .carrier-ride-buttons { display: flex; gap: 0.5rem; margin-left: auto; }
 /* Signs and buttons of the map would hang in the picture. */
 .is-ridden .maplibregl-marker, .map-area:has(.is-ridden) .map-tools { display: none; }
+/* One of others, chosen on the map */
+.carrier-pin.is-other { gap: 0.375rem; padding-inline: 0.5rem; color: var(--ink); background: #aebac5; white-space: nowrap; pointer-events: none; }
+.others-panel .scroll { display: grid; align-content: start; gap: 0.75rem; }
+.others-panel summary { display: flex; flex-wrap: wrap; gap: 0.125rem 0.5rem; align-items: center; padding: 0.625rem; border-radius: 0.625rem; cursor: pointer; }
+.others-panel summary:hover { background: var(--raised); }
+.others-panel summary .icon { width: 1.375rem; height: 1.375rem; color: var(--haze); }
+.others-panel summary small { margin-left: auto; color: var(--haze); }
+.others-panel ul { display: grid; gap: 0.125rem; margin: 0; padding: 0; list-style: none; }
+.others-panel li a { display: grid; padding: 0.4375rem 0.625rem 0.5rem 2.5rem; border-radius: 0.625rem; }
+.others-panel li a:hover { background: var(--raised); }
+.others-panel li span { color: var(--haze); font-size: 0.875rem; }
+.ride-over { position: absolute; top: 40%; left: 50%; display: grid; gap: 0.75rem; max-width: calc(100% - 1.5rem); padding: 1rem 1.25rem; translate: -50% -50%; color: var(--headlight); background: color-mix(in srgb, var(--asphalt) 94%, transparent); border: 1px solid var(--haze); border-radius: 0.875rem; cursor: default; }
+.ride-over p { margin: 0; }
+/* The radio of the lines: one call and its answer, in the corner of the sky. So it never lies over the way, and never under the bar. */
+.ride-radio { position: absolute; top: 1rem; left: 1rem; display: grid; gap: 0.375rem; width: min(26rem, calc(100% - 2rem)); margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.ride-radio li { display: grid; justify-self: start; max-width: 94%; padding: 0.4375rem 0.75rem 0.5rem; color: var(--headlight); background: color-mix(in srgb, var(--asphalt) 90%, transparent); border-left: 3px solid var(--amber); border-radius: 0.5rem; }
+.ride-radio li.is-crew { margin-left: 1.5rem; border-left-color: var(--route, #6ba8ff); }
+.ride-radio b { display: flex; gap: 0.375rem; align-items: center; font-size: 0.8125rem; color: var(--haze); }
+.ride-radio .icon { width: 1rem; height: 1rem; }
+@media (prefers-reduced-motion: no-preference) { .ride-radio li { animation: ride-radio 0.25s ease-out; } @keyframes ride-radio { from { opacity: 0; translate: 0 -0.5rem; } } }

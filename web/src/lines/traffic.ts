@@ -18,6 +18,10 @@ export interface Movement {
   look: number;
   isBack: boolean;
   isPlayer: boolean;
+  /** The name of the company, only of a player. Missing on an older server, like the next one. */
+  company?: string | null;
+  /** When it is at its goal. `parts` only tells the next hours. */
+  arrivesAt?: number;
   parts: readonly LinePart[];
 }
 export interface Traffic { movements: readonly Movement[]; /** How much is taken, 0 to 1, for the next hours. */ busy: readonly { startsAt: number; where: string; share: number }[] }
@@ -36,7 +40,7 @@ export function otherOnLand(movement: Movement, line: Way, now: number, id?: Lin
   const { way, isBack } = spotOfOther(movement, line, now);
   // Barriers look a few seconds ahead
   const head = (later: number) => spotOfOther(movement, line, now + later).meters;
-  return { id: movement.id, kind: movement.kind, ...(id && { line: id }), way, head, isBack, look: plainLook[movement.kind], loads: [], other: { model: movement.model, look: movement.look } };
+  return { id: id ? `${id}.${movement.id}` : movement.id, kind: movement.kind, ...(id && { line: id }), way, head, isBack, look: plainLook[movement.kind], loads: [], other: { model: movement.model, look: movement.look } };
 }
 
 /** The server tells so much at once, in hours of the game. */

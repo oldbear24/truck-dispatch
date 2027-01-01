@@ -160,8 +160,8 @@ type lineOrder struct {
 const lineOrderRow = `o.id, o.line, o.from_stop, o.to_stop, o.from_place, o.to_place, o.first_road, o.first_meters, o.first_ms, o.last_road, o.last_meters, o.last_ms, o.cargo, o.loads, o.tonnes, o.pay, o.due_at, o.state`
 
 // readLineOrder reads an order of a company. The caller has locked its lines.
-func readLineOrder(ctx context.Context, tx pgx.Tx, companyID, id int64) (lineOrder, error) {
-	rows, err := tx.Query(ctx, `SELECT `+lineOrderRow+` FROM line_order o WHERE o.id = $1 AND o.company_id = $2`, id, companyID)
+func readLineOrder(ctx context.Context, q querier, companyID, id int64) (lineOrder, error) {
+	rows, err := q.Query(ctx, `SELECT `+lineOrderRow+` FROM line_order o WHERE o.id = $1 AND o.company_id = $2`, id, companyID)
 	if err != nil {
 		return lineOrder{}, err
 	}

@@ -10,7 +10,7 @@ export const [soon, later] = [[2.5, 5, 9, 14], [20, 30, 42]] as const;
 
 /** How far it goes from now on, in metres on the land, for each of these moments. Nothing while it stands. */
 export function stepsAhead(seat: Pick<Seat, 'id' | 'kind'>, carriers: readonly TrainOnLand[], toLand: (at: LngLat) => { x: number; z: number }, seconds: readonly number[]): { x: number; z: number }[] {
-  const own = carriers.find((c) => c.id === seat.id && c.kind === seat.kind && !c.other);
+  const own = carriers.find((c) => c.id === seat.id && c.kind === seat.kind);
   if (!own) return [];
   const at = (s: number) => toLand(placeAt(own.way, own.head(s * 1000)));
   const now = at(0);

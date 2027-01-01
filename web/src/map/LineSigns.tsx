@@ -1,4 +1,4 @@
-import type { Map as MapLibre, Marker } from 'maplibre-gl';
+import type { Map as MapLibre, MapMouseEvent, Marker } from 'maplibre-gl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../Icon';
 import type { Carrier, Line } from '../lines/api';
@@ -8,7 +8,8 @@ import { berthId } from '../lines/berths';
 import { flightOf } from '../lines/flight';
 import { loadGround, taxiOf, wayWith } from '../lines/ground';
 import { type Colours, firstLook } from '../lines/look';
-import { isThere, otherOnLand, useTraffic } from '../lines/traffic';
+import { nearestTo, type Other, otherName } from '../lines/others';
+import { isThere, type Movement, otherOnLand, spotOfOther } from '../lines/traffic';
 import { placeAt, type Way, wayOf } from '../lines/way';
 import '../lines/lines.css';
 import { landOf, type TrainOnLand } from './land';
@@ -23,9 +24,12 @@ interface Props {
   now: () => number;
   /** The same once a second. */
   tick: number;
-  /** How many times the game is quicker than the real world. */
-  speed: number;
   onSelect?: (line: Line['id'], carrier: number) => void;
+  /** The traffic of others, see `useTraffic`. */
+  traffic: ReadonlyMap<Line['id'], readonly Movement[]>;
+  /** One of them that is chosen. It gets a sign, and stays for who rides along until the end. */
+  other?: Other;
+  onOther?: (line: Line['id'], id: string) => void;
 }
 
 const icons = { train: 'rail', boat: 'port', plane: 'plane' } as const;
@@ -46,13 +50,15 @@ export function spotOf(c: Carrier, line: Line, way: Way, now: number): { way: Wa
 const withStays = ({ trip }: Carrier, way: Way): Way => (trip ? wayWith(way, trip.parts.flatMap((p) => p.ground?.way ?? [])) : way);
 
 /** The lines with own trains, and the trains on them. The server only sends times, so the page moves them. */
-export function LineSigns({ map, isShown, lines, company, now, tick, speed, onSelect }: Props) {
+export function LineSigns({ map, isShown, lines, company, now, tick, onSelect, traffic: others, other, onOther }: Props) {
   const pins = useRef(new Map<string, Marker>());
   const used = useMemo(() => lines.filter((l) => l.carriers.length > 0), [lines]);
   const { name, main, second } = company;
   const looks = useMemo(() => new Map(used.flatMap((l) => l.carriers.map((c) => [`${l.id} ${c.id}`, firstLook(l, c, { name, main, second })]))), [used, name, main, second]);
   const ways = useMemo(() => new Map(used.map((l) => [l.id, wayOf(l.points, l.meters)])), [used]);
-  const others = useTraffic(useMemo(() => used.map((l) => l.id), [used]), isShown, speed, now);
+  const latest = useRef({ other, onOther });
+  latest.current = { other, onOther };
+  const otherPin = useRef<Marker | null>(null);
   const [hasGround, setHasGround] = useState(false);
   const needsGround = used.length > 0;
   // Without them, everything stays on its line.
@@ -78,14 +84,38 @@ export function LineSigns({ map, isShown, lines, company, now, tick, speed, onSe
         if (line.kind === 'plane') inAir.push({ id: c.id, kind: 'plane', way, head: () => meters, isBack, look: looks.get(`${line.id} ${c.id}`)!, loads: [] });
       }
       const there = used.flatMap((line) => (others.get(line.id) ?? []).filter((m) => isThere(m, t)).map((m) => otherOnLand(m, ways.get(line.id)!, t, line.id)));
+      const chosen = latest.current.other;
+      // Who rides along stays with it after its last part, until he leaves.
+      if (chosen && ways.has(chosen.line.id) && !isThere(chosen.movement, t)) there.push(otherOnLand(chosen.movement, ways.get(chosen.line.id)!, chosen.movement.parts.at(-1)!.endsAt - 1, chosen.line.id));
       landOf(map)?.trains([...onLand, ...inAir, ...there]);
+      if (chosen && ways.has(chosen.line.id)) { const { way, meters } = spotOfOther(chosen.movement, ways.get(chosen.line.id)!, t); otherPin.current?.setLngLat(placeAt(way, meters)); }
       // On the flat map they are dots, and once a second is enough for them.
       if (t - drawnAt > 1000) { drawnAt = t; drawOthers(map, there.map((o) => placeAt(o.way, o.head(0)))); }
     });
     return () => { cancelAnimationFrame(frame); drawOthers(map, []); };
   }, [map, isShown, used, ways, looks, now, hasGround, others]);
 
-  return used.flatMap((line) => line.carriers.map((c) => {
+  // The others are only points on the map, so a click looks for the nearest one.
+  useEffect(() => {
+    if (!isShown) return;
+    const find = (e: MapMouseEvent) => {
+      const t = now();
+      const all = used.flatMap((line) => (others.get(line.id) ?? []).filter((m) => isThere(m, t)).map((m) => { const { way, meters } = spotOfOther(m, ways.get(line.id)!, t); return { line, m, at: map.project(placeAt(way, meters)) }; }));
+      return nearestTo(all, e.point);
+    };
+    const click = (e: MapMouseEvent) => { const one = e.originalEvent.target === map.getCanvas() ? find(e) : undefined; if (one) latest.current.onOther?.(one.line.id, one.m.id); };
+    const move = (e: MapMouseEvent) => { if (latest.current.onOther) map.getCanvas().style.cursor = find(e) ? 'pointer' : ''; };
+    map.on('click', click);
+    map.on('mousemove', move);
+    return () => { map.off('click', click); map.off('mousemove', move); };
+  }, [map, isShown, used, ways, others, now]);
+  const spot = other && ways.has(other.line.id) ? spotOfOther(other.movement, ways.get(other.line.id)!, tick) : null;
+  const sign = spot && other && (
+    <Pin key="other" map={map} at={placeAt(spot.way, spot.meters)} layer={6} onReady={(m) => { otherPin.current = m; }}>
+      <span className="carrier-pin is-other"><Icon name={icons[other.line.kind]} />{otherName(other.movement)}</span>
+    </Pin>
+  );
+  return [sign, ...used.flatMap((line) => line.carriers.map((c) => {
     const spot = spotOf(c, line, ways.get(line.id)!, tick);
     const text = signText(line, c, tick);
     const key = `${line.id} ${c.id}`;
@@ -96,5 +126,5 @@ export function LineSigns({ map, isShown, lines, company, now, tick, speed, onSe
         </button>
       </Pin>
     );
-  }));
+  }))];
 }

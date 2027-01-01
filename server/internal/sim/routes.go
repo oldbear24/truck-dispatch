@@ -23,6 +23,7 @@ type Route struct {
 	Bridge  string                   // the spot with a low bridge
 	Shorter int64                    // metres that a river has lost at its end. Others from there leave later, so they are everywhere else when they always were.
 	Stream  *Stream                  // the water
+	Beds    []Bed                    // how much deeper than at the shallow place it is, below the last lock that is always open. See Reaches.
 	Boats   struct{ Day, Night int } // how many of 100 half hours have another boat that leaves, at each end
 }
 
@@ -53,6 +54,12 @@ type Stream struct {
 
 	Shallow       string  // the place that decides, if the water has fallen on the way
 	ShallowMeters float64 // from the first stop
+}
+
+// Bed is the ground of a river from some metre on.
+type Bed struct {
+	From int64
+	More int // cm of water more than at the shallow place
 }
 
 // On returns the rules of a kind on one line.
@@ -101,6 +108,8 @@ var DresdenMagdeburg = Route{
 	Boats:   struct{ Day, Night int }{90, 5},
 	Stream: &Stream{Regions: []string{"bohemia", "saxony"}, Usual: [4]float64{200, 135, 155, 185}, Dry: 40, OfRain: 140, OfSnow: 150, LeastCm: 132, MostCm: 420,
 		LowCm: 180, HighCm: 300, LockCm: 170, BridgeCm: 320, FloodCm: 390, Shallow: "Coswig", ShallowMeters: 181_000},
+	// Invented, but the water of the Mulde comes at Rosslau and that of the Saale at Barby.
+	Beds: []Bed{{0, 20}, {60_000, 15}, {130_000, 10}, {172_000, 0}, {190_000, 10}, {196_700, 15}, {232_300, 25}},
 }
 
 // fromMap adds what the map knows about a line: its stations and side tracks, its locks, and the shallow place.
@@ -158,4 +167,5 @@ var LinzBratislava = Route{
 	Boats: struct{ Day, Night int }{40, 10},
 	Stream: &Stream{Regions: []string{"upperdanube", "bavaria", "alps"}, Usual: [4]float64{215, 200, 195, 205}, Dry: 15, OfRain: 60, OfSnow: 70, LeastCm: 175, MostCm: 420,
 		LowCm: 190, HighCm: 300, BridgeCm: 1_000, FloodCm: 390},
+	Beds: []Bed{{0, 15}, {230_000, 0}, {246_000, 60}}, // the lake of Gabčíkovo begins before Bratislava
 }.fromMap("river-2")

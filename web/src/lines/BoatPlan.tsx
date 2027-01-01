@@ -4,6 +4,7 @@ import { useNames } from '../cities';
 import { Failed } from '../Failed';
 import { clock, kilometres, money, plural } from '../format';
 import { useDecision } from '../hooks/useDecision';
+import { Link } from '../Link';
 import { Icon } from '../Icon';
 import { type BoatQuote, type Carrier, type Line, type LineWater, planTrip } from './api';
 import { BoatPicture } from './BoatPicture';
@@ -115,6 +116,7 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
         <div className="sky river-words" aria-live="polite">
           <h3>On the way</h3>
           {!!water.keelCm && <p>{water.keelCm} cm stay free below the keel, and that is in all numbers here.</p>}
+          {quote?.water && <p><Link to={{ panel: 'map', water: line.id, carrier: carrier.id, needs: quote.water.needsCm }}>Show the river on the map</Link></p>}
           {quote && riverTexts(quote.risks, water, quote.water, tonnes).map((r) => <p key={r.text} className={r.isBad ? 'is-bad' : undefined}>{r.text}</p>)}
         </div>
       </div>

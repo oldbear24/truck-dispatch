@@ -8,6 +8,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -88,6 +89,7 @@ type Car struct {
 	beforeYears, companyID int64
 	hours                  sim.DriverHours
 	hoursAt                time.Time
+	home                   *ownHome
 }
 
 // CarTrip has the legs and segments of any trip. After turning around, it has the same road, and its segments lead back
@@ -216,12 +218,12 @@ func (g *Game) carCity(at routing.LonLat) (string, error) {
 	return best, nil
 }
 
-var carColumns = `c.id, c.company_id, c.model, c.name, ` + plateFor(PlateOfCar, "c.id") + `, c.look, c.paid, c.since, c.before_meters, c.before_years, c.meters, c.at, c.hours, c.hours_at`
+var carColumns = `c.id, c.company_id, c.model, c.name, ` + plateFor(PlateOfCar, "c.id") + `, c.look, c.paid, c.since, c.before_meters, c.before_years, c.meters, c.at, c.hours, c.hours_at, ` + strings.ReplaceAll(homeOf, "k.company_id", "c.company_id")
 
 func scanCar(row pgx.CollectableRow) (*Car, error) {
 	var c Car
 	var since time.Time
-	err := row.Scan(&c.ID, &c.companyID, &c.Model, &c.Name, &c.Plate, &c.Look, &c.paid, &since, &c.beforeMeters, &c.beforeYears, &c.Meters, &c.At, &c.hours, &c.hoursAt)
+	err := row.Scan(&c.ID, &c.companyID, &c.Model, &c.Name, &c.Plate, &c.Look, &c.paid, &since, &c.beforeMeters, &c.beforeYears, &c.Meters, &c.At, &c.hours, &c.hoursAt, &c.home)
 	c.Since, c.Meters = since.UnixMilli(), c.Meters+c.beforeMeters
 	return &c, err
 }
@@ -574,7 +576,11 @@ func (g *Game) QuoteCar(ctx context.Context, companyID int64, lon, lat float64) 
 
 // carHours are those of the owner after the car has stood for some time.
 func (g *Game) carHours(c *Car) sim.DriverHours {
-	return c.hours.AfterIdle(sim.EURules, g.clock.Game(c.hoursAt), g.clock.Game(g.now()))
+	rules := sim.EURules
+	if c.At != nil && c.home != nil && g.isInCity(c.At.position(), c.home.City) {
+		rules = c.home.helpIn(c.home.City).Rested(rules)
+	}
+	return c.hours.AfterIdle(rules, g.clock.Game(c.hoursAt), g.clock.Game(g.now()))
 }
 
 func (g *Game) storeCarRoad(ctx context.Context, from, to routing.LonLat, found routing.Route) (r carRoad, err error) {
@@ -824,24 +830,24 @@ func (g *Game) carCities(ctx context.Context, q querier, companyID int64) ([]str
 		return nil, err
 	}
 	list := []string{}
-	for id, t := range g.atlas {
-		var spots []routing.LonLat
-		for _, p := range t.places {
-			if p.Kind != sim.Sight && p.Kind != sim.Town { // those can be far away
-				spots = append(spots, p.position())
-			}
-		}
-		for _, s := range sites.In(id) {
-			spots = append(spots, routing.LonLat{Lon: s.Lon, Lat: s.Lat})
-		}
-		if slices.ContainsFunc(been, func(at routing.LonLat) bool {
-			return slices.ContainsFunc(spots, func(p routing.LonLat) bool { return asTheCrowFlies(at, p) <= carInCity })
-		}) {
+	for id := range g.atlas {
+		if slices.ContainsFunc(been, func(at routing.LonLat) bool { return g.isInCity(at, id) }) {
 			list = append(list, id)
 		}
 	}
 	slices.Sort(list)
 	return list, nil
+}
+
+// isInCity reports whether somewhere is still in a city: not far from a place where trucks load, or from one for a yard.
+func (g *Game) isInCity(at routing.LonLat, city string) bool {
+	t := g.atlas[city]
+	if t == nil {
+		return false
+	}
+	near := func(p routing.LonLat) bool { return asTheCrowFlies(at, p) <= carInCity }
+	return slices.ContainsFunc(t.places, func(p Place) bool { return p.Kind != sim.Sight && p.Kind != sim.Town && near(p.position()) }) || // those can be far away
+		slices.ContainsFunc(sites.In(city), func(s sites.Site) bool { return near(routing.LonLat{Lon: s.Lon, Lat: s.Lat}) })
 }
 
 // CarSeen returns all of them, with when the owner of a company was there.

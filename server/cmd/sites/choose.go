@@ -6,7 +6,6 @@ import (
 	"errors"
 	"maps"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,12 +69,12 @@ func (f *finder) candidates(middle osm.Point, farthest float64) (list []candidat
 	}
 	var named []road
 	for _, r := range f.land.roads {
-		if r.name != "" && !isCompany.MatchString(r.name) && distance(r.points[0], middle) < farthest+2 {
+		if r.name != "" && !osm.IsCompany(r.name) && distance(r.points[0], middle) < farthest+2 {
 			named = append(named, r)
 		}
 	}
 	for _, r := range f.land.roads {
-		if isCompany.MatchString(r.name) || distance(r.points[0], middle) > farthest+1 {
+		if osm.IsCompany(r.name) || distance(r.points[0], middle) > farthest+1 {
 			continue
 		}
 		// The middle of the longest straight piece. There is most room beside it.
@@ -186,7 +185,7 @@ func (f *finder) within(ctx context.Context, c game.StartCity, km float64) (list
 			}
 			bad[x.at] = true // whatever comes out, nobody has to look again
 			name, street := f.nameFor(x, names, step.isLast && len(list) < least)
-			id := c.ID + "-" + slug(street)
+			id := c.ID + "-" + osm.Slug(street)
 			if name == "" || osm.CountryOf(f.land.countries, x.at) != c.Country {
 				continue
 			}
@@ -197,7 +196,7 @@ func (f *finder) within(ctx context.Context, c game.StartCity, km float64) (list
 				continue
 			}
 			for n := 2; ids[id]; n++ {
-				id = c.ID + "-" + slug(street) + "-" + strconv.Itoa(n)
+				id = c.ID + "-" + osm.Slug(street) + "-" + strconv.Itoa(n)
 			}
 			names[name], ids[id] = true, true
 			chosen = append(chosen, x.at)
@@ -267,21 +266,9 @@ func (f *finder) check(ctx context.Context, at, home osm.Point) (minutes int, ok
 func (f *finder) partAt(p osm.Point) (name string) {
 	least := 2.5
 	for _, x := range f.land.parts {
-		if d := distance(p, x.at); d < least && !isCompany.MatchString(x.name) {
+		if d := distance(p, x.at); d < least && !osm.IsCompany(x.name) {
 			name, least = x.name, d
 		}
 	}
 	return name
-}
-
-// isCompany finds streets that have the name of a company, and not that of a person.
-var isCompany = regexp.MustCompile(`(?i)voest|miele|\bspaten|hofbräu|löwenbräu|siemensallee|^lg$|horsch werk|liebherrstr|cafeastr|\bbmw\b|\bmini\b|audi\b|\bvw\b|volkswagen|škoda|\bopel|amazon|\bikea\b|\bdhl\b|\bups\b|\btesla|porsche-?werk|infineon|\baldi\b|\blidl\b|kaufland|bosch-?werk|magna\b|continental|\bbasf\b|linde\b|airbus|siemens(?:werk|city)|tatra\b|synthos|sokolovsk|gmbh|\bag\b|\bs\.r\.o|sp\. z`)
-
-var letters = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "ß", "ss", "á", "a", "č", "c", "ď", "d", "é", "e", "ě", "e", "í", "i", "ĺ", "l", "ľ", "l", "ň", "n", "ó", "o", "ô", "o", "ř", "r", "ŕ", "r", "š", "s", "ť", "t", "ú", "u", "ů", "u", "ý", "y", "ž", "z",
-	"ą", "a", "ć", "c", "ę", "e", "ł", "l", "ń", "n", "ś", "s", "ź", "z", "ż", "z")
-
-var noLetters = regexp.MustCompile(`[^a-z0-9]+`)
-
-func slug(name string) string {
-	return strings.Trim(noLetters.ReplaceAllString(letters.Replace(strings.ToLower(name)), "-"), "-")
 }

@@ -91,8 +91,12 @@ func yardItemByID(id string) (yardItem, bool) {
 // things already, and what he has afterwards. Whatever was bought once can be put away
 // and taken out again.
 func (l YardLook) Buy(owned map[string]int) (euros int64, has map[string]int) {
+	return buy(l, owned, func(id string) int64 { item, _ := yardItemByID(id); return item.Price })
+}
+
+func buy(look map[string]string, owned map[string]int, priceOf func(id string) int64) (euros int64, has map[string]int) {
 	used := map[string]int{}
-	for _, id := range l {
+	for _, id := range look {
 		used[id]++
 	}
 	has = maps.Clone(owned)
@@ -100,8 +104,8 @@ func (l YardLook) Buy(owned map[string]int) (euros int64, has map[string]int) {
 		has = map[string]int{}
 	}
 	for id, n := range used {
-		if item, _ := yardItemByID(id); item.Price > 0 && n > has[id] {
-			euros += int64(n-has[id]) * item.Price
+		if price := priceOf(id); price > 0 && n > has[id] {
+			euros += int64(n-has[id]) * price
 			has[id] = n
 		}
 	}

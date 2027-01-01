@@ -7,6 +7,8 @@ import { plotLine } from '../yards/words';
 import { Built } from '../yards/YardCard';
 import '../yards/yards.css';
 import { dressLand } from './landApi';
+import type { DecorItem, DecorSlot } from '../yard/decor/catalogue';
+import { yardRules } from '../yard/decor/rules';
 import { landItemName, landSlotName, landSlots } from '../yard/decor/landSpots';
 import { type OwnLand, landGround, landHome, sizeOfLand, spotName } from './landWords';
 import { reloadLines } from './useLines';
@@ -48,7 +50,8 @@ export function LandCard({ own: { line, stop, land }, now }: { own: OwnLand; now
   );
 }
 /** For the panel that decorates a yard, too. */
-export const dressedLand = ({ stop, land }: OwnLand): Dressed => ({
-  key: `land-look-${land.id}`, home: landHome(stop.id), title: `Your land at ${stop.name}`, size: land.size, isHome: false, look: land.look, owned: land.owned, slots: landSlots(land.size), slotName: landSlotName, itemName: landItemName, empty: (slot) => (slot === 'sign' ? 'Simple sign' : undefined),
+export const dressedLand = ({ stop, land }: OwnLand): Dressed<DecorSlot, DecorItem> => ({
+  rules: yardRules, label: 'Decorate your land',
+  key: `land-look-${land.id}`, home: landHome(stop.id), title: `Your land at ${stop.name}`, look: land.look, owned: land.owned, groups: [{ slots: landSlots(land.size) }], slotName: landSlotName, itemName: landItemName, empty: (slot) => (slot === 'sign' ? 'Simple sign' : undefined),
   dress: async (...wish) => { await dressLand(land.id, ...wish); await reloadLines(); return true; },
 });

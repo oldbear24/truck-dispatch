@@ -13,6 +13,9 @@ export type PanelId = (typeof panels)[number] | 'admin';
 export const adminParts = ['server', 'players', 'freight', 'prices', 'events', 'news', 'log'] as const;
 export type AdminPart = (typeof adminParts)[number];
 
+export const flatRooms = ['living', 'bedroom'] as const;
+export type FlatRoom = (typeof flatRooms)[number];
+
 /** A trip on the board. */
 export type BlockId = 'now' | number | `step-${string}`;
 
@@ -38,6 +41,10 @@ export interface Address {
   slot?: string;
   /** Home: all yards, and land in other cities. */
   isLand?: boolean;
+  /** Home: the own flat, and the room that one sees, instead of a yard. Map: its house. */
+  flat?: FlatRoom;
+  /** What the company pays its owner. */
+  isWage?: boolean;
   /** Home: the yards of another company. */
   visit?: number;
   /** Map: the city where the player looks for a place for a new yard. */
@@ -131,6 +138,13 @@ export interface Address {
   to?: string;
   /** Notebook: what the owner has seen with it. */
   isSeen?: boolean;
+  /** Map: a train, plane or boat of others, as "rail-2.passenger-0-0-9". */
+  other?: string;
+  /** Map: the list of all of them. */
+  isOthers?: boolean;
+  /** Map: the river of this line in colours, for the boat in `carrier`. `needs` is the water that it needs with the loads of a plan, in centimetres. */
+  water?: Line['id'];
+  needs?: number;
   /** Vehicles: it gets its loads and its next trip. */
   isLoad?: boolean;
   /** Admin: missing for the first part. */
@@ -211,9 +225,10 @@ export function parseAddress(text: string): Address {
       : more.has('call') ? { call: number(more.get('call')) } : more.has('service') ? { service: number(more.get('service')) }
       : more.get('land') ? { landIn: more.get('land'), site } : number(more.get('move')) !== undefined ? { moves: number(more.get('move')), site } : { yard: number(more.get('yard')) });
   }
-  if (panel === 'map' && Object.values(found).filter((v) => v !== undefined).length === 1) found.carrier = number(more.get('carrier'));
-  if (panel === 'map' && (found.truck !== undefined || found.carrier !== undefined) && more.has('ride')) found.isRide = true;
+  if (panel === 'map' && Object.values(found).filter((v) => v !== undefined).length === 1) Object.assign(found, more.has('others') ? { isOthers: true } : more.get('water') ? { water: more.get('water'), carrier: number(more.get('carrier')), needs: number(more.get('needs')) } : more.get('other') ? { other: more.get('other') } : { carrier: number(more.get('carrier')) });
+  if (panel === 'map' && (found.truck !== undefined || found.carrier !== undefined || found.other !== undefined) && more.has('ride')) found.isRide = true;
   if (panel === 'map' && more.has('car')) Object.assign(found, { isCar: true, to: /^-?[\d.]+,-?[\d.]+$/.test(more.get('to') ?? '') ? more.get('to') : undefined });
+  if (panel === 'map' && more.has('flat') && Object.values(found).filter((v) => v !== undefined).length === 1) found.flat = 'living';
   if (panel === 'map' && more.has('roads')) found.isRoads = true;
   if (panel === 'map' && more.has('badges')) found.isBadges = true;
   if (panel === 'trips') Object.assign(found, first === 'film' ? { film: number(second) } : first === 'records' ? { isRecords: true } : { trip: number(first) });
@@ -225,25 +240,29 @@ export function parseAddress(text: string): Address {
     else found.plot = number(more.get('plot'));
     if (more.get('stop') && found.visit === undefined) Object.assign(found, { stop: more.get('stop'), spot: found.isDecor ? undefined : more.get('spot') || undefined, plot: undefined });
     else found.yard = number(more.get('yard'));
+    if (more.has('flat') && found.visit === undefined) Object.assign(found, { flat: flatRooms.find((r) => r === more.get('flat')) ?? 'living', isWage: !found.isDecor && more.has('wage') ? true : undefined, plot: undefined, yard: undefined, stop: undefined, spot: undefined, isLand: undefined });
   }
   if (panel === 'admin') Object.assign(found, { part: adminParts.slice(1).find((p) => p === first), player: first === 'players' ? number(second) : undefined });
   if (more.has('messages')) found.isMessages = true;
   return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined)) as unknown as Address;
 }
 
-export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDiary, isCare, isBook, isDealer, model, isUsed, ad, find, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, border, closed, radio, place, isCards, card, isRoads, isBadges, isAlbum, isFuel, isRide, isPlan, isMessages, part, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, site, call, service, fetch, line, order, carrier, isLoad, member, job, stop, spot, isCar, to, isSeen }: Address): string {
+export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDiary, isCare, isBook, isDealer, model, isUsed, ad, find, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, border, closed, radio, place, isCards, card, isRoads, isBadges, isAlbum, isFuel, isRide, isPlan, isMessages, part, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, site, call, service, fetch, line, order, carrier, isLoad, member, job, stop, spot, isCar, to, isSeen, other, isOthers, water, needs, flat, isWage }: Address): string {
   const own = panel === 'trucks' && carrier !== undefined ? `${wordOfLine(line ?? known.get(carrier) ?? 'rail')}-${carrier}` : panel === 'freight' && line ? wordOfLine(line) : member !== undefined ? `crew-${member}` : undefined;
   const word = isSeen ? 'seen' : isCar && panel === 'trucks' ? 'car' : isFuel ? 'fuel' : isAlbum ? 'album' : isBadges && panel === 'notebook' ? 'badges' : isCards ? 'cards' : isRoads && panel === 'notebook' ? 'roads' : isEmpty ? 'empty' : isDealer ? 'dealer' : isUsed ? 'used' : find !== undefined ? 'barn' : isInterview ? 'interview' : film !== undefined ? 'film' : isRecords ? 'records' : trailer !== undefined ? 'trailer' : undefined;
   const first = own ?? part ?? word ?? offer ?? trip ?? driver ?? (panel === 'trucks' ? truck : undefined);
   const path = [panel === 'home' ? '' : panel, first, order, job, city, player, card, model, isUsed && line && ad !== undefined ? `${wordOfLine(line)}-${ad}` : ad, line && find !== undefined ? `${wordOfLine(line)}-${find}` : find, film, trailer, isLook ? 'look' : isDiary ? 'diary' : isBook ? 'book' : isCare ? 'care' : isLoad ? 'load' : undefined].filter((p) => p !== undefined).join('/');
   const more = new URLSearchParams();
   if (truck !== undefined && panel !== 'trucks') more.set('truck', String(truck));
+  if (water !== undefined) more.set('water', water);
   if (carrier !== undefined && panel === 'map') more.set('carrier', String(carrier));
+  if (needs !== undefined) more.set('needs', String(needs));
   if (visit !== undefined) more.set('visit', String(visit));
   if (yard !== undefined) more.set('yard', String(yard));
   if (plot !== undefined) more.set('plot', String(plot));
   if (stop !== undefined) more.set('stop', stop);
   if (spot !== undefined) more.set('spot', spot);
+  if (flat !== undefined && flat !== 'living') more.set('flat', flat);
   if (slot !== undefined) more.set('decor', slot);
   if (block !== undefined) more.set('block', String(block));
   if (from !== undefined) more.set('from', from);
@@ -260,14 +279,18 @@ export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, blo
   if (site !== undefined) more.set('site', site);
   if (fetch !== undefined) more.set('fetch', String(fetch));
   if (to !== undefined) more.set('to', to);
-  const query = [isCar && panel === 'map' && 'car', more.toString().replaceAll('%2C', ','), isDecor && slot === undefined && 'decor', isLand && 'land', isRide && 'ride', isPlan && 'plan', isRoads && panel === 'map' && 'roads', isBadges && panel === 'map' && 'badges', isMessages && 'messages'].filter(Boolean).join('&');
+  if (other !== undefined) more.set('other', other);
+  const query = [flat === 'living' && 'flat', isCar && panel === 'map' && 'car', more.toString().replaceAll('%2C', ','), isDecor && slot === undefined && 'decor', isWage && 'wage', isLand && 'land', isOthers && 'others', isRide && 'ride', isPlan && 'plan', isRoads && panel === 'map' && 'roads', isBadges && panel === 'map' && 'badges', isMessages && 'messages'].filter(Boolean).join('&');
   return `/${path}${query && `?${query}`}`;
 }
 
 /** What is chosen in a panel, as one word, or null. The truck for a trip is only a detail of the plan. */
-export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDiary, isCare, isBook, isDealer, model, isUsed, ad, find, driver, isInterview, trip, film, isRecords, trouble, border, closed, radio, place, isCards, card, isRoads, isBadges, isAlbum, isFuel, isRide, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, call, service, line, order, carrier, isLoad, member, job, spot, isCar, isSeen }: Address): string | null {
+export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDiary, isCare, isBook, isDealer, model, isUsed, ad, find, driver, isInterview, trip, film, isRecords, trouble, border, closed, radio, place, isCards, card, isRoads, isBadges, isAlbum, isFuel, isRide, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, call, service, line, order, carrier, isLoad, member, job, spot, isCar, isSeen, other, isOthers, water, isWage, flat }: Address): string | null {
   if (isCar) return isLook ? 'look-car' : 'car';
   if (isSeen) return 'seen';
+  if (other !== undefined) return isRide ? `ride-other-${other}` : `other-${other}`;
+  if (isOthers) return 'others';
+  if (water !== undefined) return `water-${water}`;
   if (order !== undefined) return `order-${order}`;
   if (member !== undefined) return `member-${member}`;
   if (carrier !== undefined) return isRide ? `ride-carrier-${carrier}` : isLoad ? `load-${carrier}` : isLook ? `look-${carrier}` : isCare ? `care-${carrier}` : isDiary ? `diary-${carrier}` : isBook ? `book-${carrier}` : `carrier-${carrier}`;
@@ -275,6 +298,7 @@ export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, i
   if (isLand) return 'land';
   if (slot !== undefined) return `slot-${slot}`;
   if (isDecor) return 'decor';
+  if (isWage) return 'wage';
   if (plot !== undefined) return `plot-${plot}`;
   if (spot !== undefined) return `spot-${spot}`;
   if (player !== undefined) return `player-${player}`;
@@ -304,6 +328,7 @@ export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, i
   if (landIn !== undefined) return `land-${landIn}`;
   if (moves !== undefined) return `move-${moves}`;
   if (panel === 'map' && yard !== undefined) return `yard-${yard}`;
+  if (panel === 'map' && flat) return 'flat';
   if (isFuel) return 'fuel';
   if (trailer !== undefined) return `trailer-${trailer}`;
   if (isLook) return `look-${truck}`;
@@ -315,9 +340,9 @@ export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, i
 }
 
 /** One step back from the details: to the list that they belong to. */
-export function above({ panel, yard, visit, slot, isEmpty, city, truck, isLook, isRide, isDealer, model, isUsed, ad, card, from, vehicle, part, line, carrier, isLoad, isCare, isDiary, isBook, stop, isCar }: Address): Address {
+export function above({ panel, yard, visit, slot, isEmpty, city, truck, isLook, isRide, isDealer, model, isUsed, ad, card, from, vehicle, part, line, carrier, isLoad, isCare, isDiary, isBook, stop, isCar, flat }: Address): Address {
   const keepsCarrier = panel === 'trucks' && carrier !== undefined && (isLoad || isLook || isCare || isDiary || isBook);
-  return { panel, ...(isCar && panel === 'trucks' && isLook && { isCar }), ...(line && (panel === 'freight' || keepsCarrier) && { line }), ...(keepsCarrier && { carrier }), ...(yard !== undefined && panel === 'home' && visit === undefined && { yard }), ...(stop !== undefined && { stop }), ...(slot !== undefined && { isDecor: true }), ...(part && { part }), ...(isEmpty && city !== undefined && { isEmpty }), ...(isDealer && model !== undefined && { isDealer }), ...(isUsed && (ad === undefined ? { isDealer: true } : { isUsed })), ...(card !== undefined && { isCards: true }), ...((isLook || isRide) && truck !== undefined && { truck }), ...(from !== undefined && { from }), ...(vehicle && { vehicle }) };
+  return { panel, ...(isCar && panel === 'trucks' && isLook && { isCar }), ...(line && (panel === 'freight' || keepsCarrier) && { line }), ...(keepsCarrier && { carrier }), ...(yard !== undefined && panel === 'home' && visit === undefined && { yard }), ...(stop !== undefined && { stop }), ...(flat && panel === 'home' && { flat }), ...(slot !== undefined && { isDecor: true }), ...(part && { part }), ...(isEmpty && city !== undefined && { isEmpty }), ...(isDealer && model !== undefined && { isDealer }), ...(isUsed && (ad === undefined ? { isDealer: true } : { isUsed })), ...(card !== undefined && { isCards: true }), ...((isLook || isRide) && truck !== undefined && { truck }), ...(from !== undefined && { from }), ...(vehicle && { vehicle }) };
 }
 
 /**

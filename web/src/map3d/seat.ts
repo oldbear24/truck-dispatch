@@ -4,7 +4,8 @@ import { type CarrierKind, modelIn } from '../garage/carriers/look';
 // From where somebody sees an own train, plane or boat who rides along: from outside, where one can go around it, or from inside at the window.
 
 export interface Seat {
-  id: number;
+  /** Its number, or for one of others its name on the map, such as "rail-2.passenger-0-0-9". */
+  id: number | string;
   kind: CarrierKind;
   /** The model, because every cab is somewhere else. */
   model?: string;
@@ -15,7 +16,7 @@ export interface Seat {
   /** From outside: how many times nearer than usual. */
   zoom: number;
 }
-export const firstSeat = (id: number, kind: CarrierKind, model?: string): Seat => ({ id, kind, ...(model && { model }), place: 'outside', turn: 0, tilt: 0, zoom: 1 });
+export const firstSeat = (id: number | string, kind: CarrierKind, model?: string): Seat => ({ id, kind, ...(model && { model }), place: 'outside', turn: 0, tilt: 0, zoom: 1 });
 
 /** The eyes in the cab, seen from the middle of the model: along it, up, and to the right. */
 const eyes: Record<string, readonly [x: number, y: number, z: number]> = {

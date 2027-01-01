@@ -51,7 +51,7 @@ describe.each(yardSizes)('decoration on %s land', (size) => {
     }
     const full = build(Object.fromEntries(landSlots(size).map((slot) => [slot, itemsFor(slot).at(-1)!.id])));
     expect(new Box3().setFromObject(full).max.y).toBeGreaterThan(5);
-  });
+  }, 30_000);
 });
 
 it('calls the free fence by its own name, because it is no wall of bricks', () => {

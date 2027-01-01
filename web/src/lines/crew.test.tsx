@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Driver } from '../api';
 import type { Carrier, Line, LineQuote } from './api';
 import { CrewPart } from './CrewPart';
@@ -11,6 +11,8 @@ import { fitting, freeSeats, groupsOf, memberState, savesText, seatText, unread,
 import { LearnJob } from './LearnJob';
 import { roles } from './roles';
 
+// What the tests say about the time of day holds only on this day: on every other one, the page writes the weekday, too.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
 const now = new Date(2027, 0, 1, 12, 0).getTime();
 const carrier = { id: 3, number: 1, name: 'Klara', model: 'm', stop: 'a', trip: null, crew: [{ seat: 'driver1', role: 'engineDriver', member: null }, { seat: 'driver2', role: 'engineDriver', member: 7 }] } as unknown as Carrier;
 const line = { id: 'rail', kind: 'train', carriers: [carrier] } as unknown as Line;

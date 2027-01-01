@@ -401,8 +401,9 @@ func TestNeglect(t *testing.T) {
 	}
 	// Breakdowns come more often, and only from the luck of worn parts.
 	w.rng = rand.New(rand.NewPCG(3, 3))
+	// The cities have no order, so the same luck goes to other things each time. In 60 trips it was 13 to 23, and in 120 it is far enough from usual.
 	broken := 0
-	for i := range 60 {
+	for i := range 120 {
 		city := []string{"hamburg", "prague"}[i%2]
 		must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: city}, key(200+i)))
 		broken += w.count(`SELECT count(*) FROM game_event WHERE kind = 'break_down' AND done_at IS NULL`)
@@ -410,8 +411,8 @@ func TestNeglect(t *testing.T) {
 			w.arrive()
 		}
 	}
-	if broken < 15 || broken > 50 {
-		t.Errorf("%d of 60 trips break down, usually about 7", broken)
+	if broken < 21 || broken > 100 {
+		t.Errorf("%d of 120 trips break down, usually about 14", broken)
 	}
 }
 

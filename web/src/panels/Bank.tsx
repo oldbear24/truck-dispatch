@@ -18,7 +18,7 @@ export const kindName: Record<Transaction['kind'], string> = {
   dispatcher: 'Wage of the dispatcher', cancel_fee: 'Fee for a cancelled load', land: 'Land for a yard', building: 'Building in the yard', yard: 'Bill for your buildings',
   service_job: 'Work of your service truck', plate: 'Own number plate', penalty: 'Penalty for a load that you gave up', repair: 'New parts', inspection: 'Mechanic for a used vehicle', barn: 'Old truck from a barn',
   // Without knowing whether it is about a train or a plane, see lineKinds.
-  carrier: 'Train or plane bought', wagons: 'Wagons for your trains', small_work: 'Small job with your car', line_payment: 'Payment for your train or plane', line_trip: 'Trip of your train or plane', line_trip_back: 'Trip cancelled', line_emergency: 'Something happened on the way', hired_truck: 'Hired trucks or vans', line_order: 'Order for your train or plane', line_fee: 'Order given back',
+  carrier: 'Train or plane bought', wagons: 'Wagons for your trains', small_work: 'Small job with your car', own_wage: 'Your own wage', home: 'Things for your flat', line_payment: 'Payment for your train or plane', line_trip: 'Trip of your train or plane', line_trip_back: 'Trip cancelled', line_emergency: 'Something happened on the way', hired_truck: 'Hired trucks or vans', line_order: 'Order for your train or plane', line_fee: 'Order given back',
 };
 
 const aboutTrailer: Partial<Record<Transaction['kind'], string>> = { vehicle: 'Trailer bought', sale: 'Trailer sold' };

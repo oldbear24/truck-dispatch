@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -317,7 +318,11 @@ func (g *Game) wakeYards(ctx context.Context, tx pgx.Tx, companyID int64) error 
 // PlayerIsHere wakes the yards of a player who was away for long. If their buildings sleep,
 // they look at once whether there is enough money now, and wake up with the bill. The page
 // tells once a minute that somebody is there, so for nearly everybody there is nothing to do.
+// Wages that lie ready are paid now, too.
 func (g *Game) PlayerIsHere(ctx context.Context, companyID int64) error {
+	if err := g.payWages(ctx, companyID); err != nil {
+		slog.Error("the own wage has to wait", "company", companyID, "error", err) // everything else goes on
+	}
 	now := g.now().Truncate(time.Millisecond)
 	const state = `SELECT w.is_asleep, w.is_asleep AND w.next_at > $2, EXISTS (SELECT FROM yard y WHERE y.company_id = w.company_id AND y.is_resting) FROM yard_books w WHERE w.company_id = $1`
 	soon := now.Add(g.clock.Real(askForMoney))

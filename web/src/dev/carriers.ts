@@ -3,6 +3,8 @@ import { AmbientLight, Box3, Color, DirectionalLight, HemisphereLight, Mesh, Mes
 import { createCarrier, createWagon } from '../garage/carriers/build';
 import { extrasOf } from '../garage/carriers/extras';
 import { Builder } from '../yard/models/kit';
+import type { HomeLook } from '../home/decor/catalogue';
+import { createFlat, flat } from '../home/models/flat';
 import { createCar } from '../garage/cars/build';
 import { carModels, carPaint } from '../garage/cars/look';
 import { inventedPlate } from '../plates/plate';
@@ -37,6 +39,30 @@ if (wagons) {
 if (query.has('cars')) {
   model.group.clear();
   carModels.forEach((id, i) => { const own = createCar({ model: id, main: carPaint[id][0], second: carPaint[id][1], plate: inventedPlate('CZ', i + 3) }); own.group.position.set((i - 1) * 4.6, 0, 0); own.group.rotation.y = (-32 * Math.PI) / 180; own.setLamps(0.1); model.group.add(own.group); });
+}
+// ?flat=22.5 shows the page's own view of the flat at that hour, with the signs for the memories.
+const hour = query.get('flat');
+if (hour) {
+  const [{ createElement: h }, { createRoot }, { FlatView }] = await Promise.all([import('react'), import('react-dom/client'), import('../home/FlatView')]);
+  await import('../styles.css');
+  const look: HomeLook = { floor: 'floor-boards', 'walls-living': 'walls-yellow', 'walls-bedroom': 'walls-blue', lamp: 'lamp-shade', kitchen: 'kitchen-simple', table: 'table-round', sofa: 'sofa-two', music: 'music-stove', desk: 'desk-wood', 'rug-living': 'rug-stripes', 'picture-living': 'picture-postcards', 'plant-living': 'plant-fig', bed: 'bed-wide', wardrobe: 'wardrobe-wood', shelf: 'shelf-board', 'rug-bedroom': 'rug-round', curtains: 'curtains-plain', basket: 'basket-plain' };
+  const host = document.body.appendChild(document.createElement('div'));
+  host.style.cssText = 'position:fixed;inset:0;z-index:9';
+  const marks = ([['shelf', 'Small models'], ['picture-living', 'Postcards'], ['desk', 'Letters']] as const).map(([slot, text]) => ({ slot, text, onOpen: () => {} }));
+  const memories = { letters: 4, postcards: 7, models: [{ kind: 'truck', main: '#c9402f' }, { kind: 'plane', main: '#5fa23f' }] } as const;
+  createRoot(host).render(h(FlatView, { look, memories, marks, room: query.get('room') === 'bedroom' ? 'bedroom' : 'living', gameTime: Number(hour) * 3_600_000, free: { left: 0, top: 0, right: innerWidth, bottom: innerWidth < 720 ? 300 : innerHeight } }));
+}
+// ?home=first shows the empty flat of the player, and ?home=nice or ?home=best the same with furniture.
+const home = query.get('home');
+if (home) {
+  const nice: HomeLook = { floor: 'floor-boards', 'walls-living': 'walls-yellow', 'walls-bedroom': 'walls-blue', lamp: 'lamp-shade', kitchen: 'kitchen-simple', table: 'table-round', sofa: 'sofa-two', music: 'music-radio', desk: 'desk-wood', 'rug-living': 'rug-stripes', 'picture-living': 'picture-mountain', 'plant-living': 'plant-fig', bed: 'bed-wide', wardrobe: 'wardrobe-wood', shelf: 'shelf-board', 'rug-bedroom': 'rug-round', curtains: 'curtains-plain', basket: 'basket-plain' };
+  const best: HomeLook = { ...nice, floor: 'floor-oak', 'walls-living': 'walls-green', 'walls-bedroom': 'walls-stripes', lamp: 'lamp-headlight', kitchen: 'kitchen-large', table: 'table-oak', sofa: 'sofa-corner', music: 'music-stove', desk: 'desk-office', 'rug-living': 'rug-road', 'picture-living': 'picture-postcards', 'plant-living': 'plant-lemon', bed: 'bed-good', wardrobe: 'wardrobe-painted', shelf: 'shelf-case', 'rug-bedroom': 'rug-stripes', 'plant-bedroom': 'plant-fig', curtains: 'curtains-red' };
+  const kinds = ['truck', 'van', 'train', 'plane', 'boat', 'car', 'truck', 'truck', 'train', 'van', 'boat'] as const;
+  const paints = ['#c9402f', '#ffb81c', '#5fa23f', '#2f6fb8', '#1f7f8c', '#c9402f', '#6b5b95', '#e8683a', '#b0413e', '#4f7387', '#39444e'];
+  model.group.clear();
+  const rooms = createFlat(home === 'first' ? {} : home === 'nice' ? nice : best, { letters: 4, postcards: 11, models: home === 'first' ? [] : kinds.map((kind, i) => ({ kind, main: paints[i]! })) });
+  rooms.position.set(-flat.living + 0.7, 0, 2.3);
+  model.group.add(rooms);
 }
 // ?plots=train shows the three levels of the shed and of what keeps the energy.
 const plots = query.get('plots') as LandKind | null;
@@ -89,6 +115,7 @@ sun.shadow.bias = -0.0006;
 scene.add(sun);
 const floor = new Mesh(new PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new MeshLambertMaterial({ color: kind === 'boat' ? '#5d8aa3' : '#8d928c' }));
 floor.receiveShadow = true;
+if (home) floor.position.y = -0.27;
 if (land) floor.position.y = land === 'boat' ? -1.9 : -0.4;
 scene.add(floor);
 model.setLamps(number('lamps', 0.3));
