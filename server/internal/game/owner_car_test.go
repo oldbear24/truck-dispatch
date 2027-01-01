@@ -441,6 +441,13 @@ func TestTheCarBringsAPostcard(t *testing.T) {
 	if err != nil || len(cards.Cards) == 0 || cards.Cards[0].Driver.Name != "You" || cards.Cards[0].Van.Model != "sparrow" || cards.Cards[0].Words == "" {
 		t.Errorf("cards = %+v, %v", cards.Cards, err)
 	}
+	// It shows the car as it was then, also if it has other colours now.
+	w.ok(w.PaintCar(ctx, w.ours, "Flitzer", CarColours{"#102030", "#ffffff"}, sim.CarLook, key(20)))
+	cards, err = w.Postcards(ctx, w.ours)
+	w.ok(err)
+	if got := asText(t, cards.Cards[0].Van); !strings.Contains(got, `"look":{"main":"#1f4e8c","second":"#f3efe5"}`) {
+		t.Errorf("the car on the card is %s", got)
+	}
 }
 
 // The car never shows a market: whoever drives it somewhere sees the same loads as before, on the way, there, and after
