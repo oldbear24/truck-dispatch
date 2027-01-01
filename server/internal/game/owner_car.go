@@ -169,15 +169,24 @@ type Sighting struct {
 	isSpecial bool // it is one of the beautiful places for vans
 }
 
-// carNamed finds words for a place.
+// carNamed gives a place the name of the nearest one that the game knows, also of something to see. Customers of the
+// training trip are not among them: several cities have one with the same name, and nobody knows where that is.
 func (g *Game) carNamed(at routing.LonLat) CarPlace {
 	best, far := "", math.Inf(1)
+	is := func(name string, p routing.LonLat) {
+		if d := asTheCrowFlies(at, p); d < far || d == far && name < best {
+			best, far = name, d
+		}
+	}
 	for _, t := range g.atlas {
 		for _, p := range t.places {
-			if d := asTheCrowFlies(at, p.position()); d < far || d == far && p.Name < best {
-				best, far = p.Name, d
+			if p.Kind != sim.Customer {
+				is(p.Name, p.position())
 			}
 		}
+	}
+	for _, s := range places.AllToSee() {
+		is(s.Name, routing.LonLat{Lon: s.Lon, Lat: s.Lat})
 	}
 	if far > carNear {
 		best = "near " + best
