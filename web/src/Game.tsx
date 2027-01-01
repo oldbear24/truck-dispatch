@@ -56,7 +56,7 @@ import { gameTime } from './progress';
 import { panelName } from './text';
 import { newCarrierText } from './lines/dealerWords';
 import { forgetLines, linesChanged, reloadLines, useLines } from './lines/useLines';
-import { lineNews, linesName, questions } from './lines/words';
+import { lineNews, questions } from './lines/words';
 import { hourOf } from './yard/light';
 import { coloursOfCompany } from './panels/landYards';
 import { Trailers } from './trailers/trailers';
@@ -85,7 +85,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   }, [wanted, world, me, hasLines]);
   // Only a server with own trains has this panel.
   const lines = useLines();
-  const all = useMemo((): PanelId[] => [...panels.filter((p) => p !== 'lines' || lines), ...(me.admin ? ['admin' as const] : [])], [me, lines !== null]);
+  const all = useMemo((): PanelId[] => [...panels, ...(me.admin ? ['admin' as const] : [])], [me]);
   const { panel } = address;
   // The airports are only places where somebody can have a plane, so the world does not know them.
   const places = useContext(Places);
@@ -247,7 +247,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   return (
     <Places value={allPlaces}><Nearby value={mail.near}><Trailers value={trailers}><Fuel value={fuel}><ClosureNews value={closures}><Borders value={borders}><PostcardsOf world={world} trigger={`${whereabouts(driving)} ${messageCount?.unread} ${Math.floor(tick / looksForLoads)}`}>
       <div className="layout">
-        <Bar panels={all} current={panel} names={lines ? { lines: linesName(lines.lines) } : undefined} news={{ ...news, lines: lines ? questions(lines.lines).length : 0, home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
+        <Bar panels={all} current={panel} news={{ ...news, trucks: (news.trucks ?? 0) + (lines ? questions(lines.lines).length : 0), home: panel === 'home' ? 0 : serverNews.unread.length + (unreadLetters ?? 0) + callsToAnswer(service, tick) }} isPhone={isPhone}
           before={<><h1>{fleet[0]?.companyName ?? me.company.name}</h1>{balance === null ? <p className="balance">…</p> : <Balance cents={balance} />}</>}
           after={<><MailButton open={mail.open} unread={mail.unread} /><GameClock time={time} day={calendarAt(world, time)} /></>}
           onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />

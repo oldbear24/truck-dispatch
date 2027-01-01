@@ -44,8 +44,6 @@ export function lastAt({ items }: Pick<LineOrder, 'items'>, state: 'toStop' | 't
 
 export const goodsOf = ({ cargo, loads, tonnes }: Pick<LineOrder, 'cargo' | 'loads' | 'tonnes'>) => `${cargoName(cargo)}, ${plural(loads, 'load')} of ${tonnes} t`;
 
-/** What the switch in the bar says: "Train", and "Trains" as soon as there is more. With the switch of an admin, there is no room for a longer one. */
-export const linesName = ([first, ...more]: readonly Pick<Line, 'kind'>[]): string => `${kindOf[first?.kind ?? 'train'].name}${more.length ? 's' : ''}`;
 /** What the player can choose after something has happened, and what that means. */
 export function choiceText({ id, endsAt }: Emergency['choices'][number], line: Pick<Line, 'stops' | 'alternate'>): string {
   switch (id) {

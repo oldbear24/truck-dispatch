@@ -5,7 +5,7 @@ import type { Line } from './lines/api';
 import { type Role, roles } from './lines/roles';
 import { vehicleTypes } from './vehicles';
 
-export const panels = ['home', 'freight', 'board', 'trucks', 'map', 'people', 'trips', 'bank', 'notebook', 'lines'] as const;
+export const panels = ['home', 'freight', 'board', 'trucks', 'map', 'people', 'trips', 'bank', 'notebook'] as const;
 /** The panel of the server's owner is only in the bar of an admin. For everybody else there is no such address. */
 export type PanelId = (typeof panels)[number] | 'admin';
 
@@ -214,8 +214,6 @@ export function parseAddress(text: string): Address {
 }
 
 export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, block, isLook, isDiary, isCare, isBook, isDealer, model, isUsed, ad, find, driver, isInterview, trip, film, isRecords, from, vehicle, trouble, border, closed, radio, place, isCards, card, isRoads, isBadges, isAlbum, isFuel, isRide, isPlan, isMessages, part, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, site, call, service, fetch, line, order, carrier, isLoad, member, job }: Address): string {
-  // The switch in the menu, as long as it is there
-  if (panel === 'lines') return `/freight/${lineWords[line ?? 'rail']}`;
   const own = panel === 'trucks' && carrier !== undefined ? `${lineWords[line ?? known.get(carrier) ?? 'rail']}-${carrier}` : panel === 'freight' && line ? lineWords[line] : member !== undefined ? `crew-${member}` : undefined;
   const word = isFuel ? 'fuel' : isAlbum ? 'album' : isBadges && panel === 'notebook' ? 'badges' : isCards ? 'cards' : isRoads && panel === 'notebook' ? 'roads' : isEmpty ? 'empty' : isDealer ? 'dealer' : isUsed ? 'used' : find !== undefined ? 'barn' : isInterview ? 'interview' : film !== undefined ? 'film' : isRecords ? 'records' : trailer !== undefined ? 'trailer' : undefined;
   const first = own ?? part ?? word ?? offer ?? trip ?? driver ?? (panel === 'trucks' ? truck : undefined);

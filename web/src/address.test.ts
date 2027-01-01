@@ -95,7 +95,6 @@ describe('the address of a panel', () => {
 
   it('leads from the old places of trains, planes and boats to the new ones', () => {
     for (const [old, now] of [['/lines', '/freight/train'], ['/lines/river', '/freight/boat'], ['/lines/road', '/freight/train'], ['/lines/rail/12', '/trucks/train-12'], ['/lines/air/7/look', '/trucks/plane-7/look'], ['/lines/rail/12/load', '/trucks/train-12/load'], ['/lines/rail/12/book', '/trucks/train-12/book'], ['/lines/air/crew', '/people'], ['/lines/rail?messages', '/freight/train?messages']] as const) expect(formatAddress(parseAddress(old))).toBe(now);
-    expect(formatAddress({ panel: 'lines' })).toBe('/freight/train');
   });
 
   it('is read and written the same way', () => {
