@@ -112,11 +112,12 @@ func holdCompany(ctx context.Context, tx pgx.Tx, companyID int64) error {
 }
 
 // endTraining takes the training trip off the market when a truck or van of the
-// company has finished another trip.
+// company has finished another trip. If the player takes it in this very moment with
+// another truck, it stays: that one has the load and waits for the company.
 func endTraining(ctx context.Context, tx pgx.Tx, companyID int64) error {
 	if err := holdCompany(ctx, tx, companyID); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM freight WHERE training_for = $1 AND company_id IS NULL`, companyID)
+	_, err := tx.Exec(ctx, `DELETE FROM freight WHERE id IN (SELECT id FROM freight WHERE training_for = $1 AND company_id IS NULL FOR UPDATE SKIP LOCKED)`, companyID)
 	return err
 }

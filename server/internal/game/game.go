@@ -44,6 +44,7 @@ type Game struct {
 	used    *rand.Rand // and for used vehicles
 	lookout *rand.Rand // and for the beautiful places
 	gates   *rand.Rand // and for the loads for a border
+	cb      cbRadio    // with one of its own, too
 	atlas   atlas
 	closed  sync.Map // ways without a road
 	prices  priceList
@@ -153,6 +154,7 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	}
 	g := &Game{
 		db: db, router: router, clock: clock, borders: make(chan struct{}, 1), regions: cfg.Closed, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, lookout: cfg.Views, gates: cfg.Gates, luck: cfg.Luck, atlas: cities,
+		cb: cbRadio{rng: rand.New(globalSource{}), ears: map[int64]*cbEar{}},
 		// Milliseconds everywhere, so browser, server and database agree exactly.
 		now:           func() time.Time { return cfg.Now().Truncate(time.Millisecond) },
 		wake:          make(chan struct{}, 1),
