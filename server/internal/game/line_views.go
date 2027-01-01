@@ -130,6 +130,8 @@ type CarrierTripView struct {
 	EndsAt string         `json:"endsAt"` // the stop where it lands, as far as anybody knows
 	FuelKg *int           `json:"fuelKg"`
 	Hold   *HoldView      `json:"hold"` // nobody can land at the goal, or a second boat comes
+
+	Wagons []WagonPlan `json:"wagons"` // that go along, null for planes and boats
 }
 
 // HoldView is a plane that waits over its goal. Nobody knows when the weather gets better, only when the
@@ -386,6 +388,9 @@ func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrier
 	}
 	var err error
 	if v.Crew, err = g.crewOnTrip(ctx, q, l, t); err != nil {
+		return nil, err
+	}
+	if v.Wagons, err = wagonsOn(ctx, q, l, t); err != nil {
 		return nil, err
 	}
 	x := g.timeTable(l, t)

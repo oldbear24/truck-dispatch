@@ -20,6 +20,8 @@ type WagonView struct {
 	Price     sim.Money      `json:"price"`
 	Saves     sim.Money      `json:"saves"`     // with each trip with a load on it
 	PaysAfter int            `json:"paysAfter"` // trips, until it has paid for itself
+	PaysMs    int64          `json:"paysMs"`    // the same in real time, for one that is used on every trip
+	Useful    int            `json:"useful"`    // so many of this kind could go along at once with all trains of the company. More rarely help.
 	Most      int            `json:"most"`      // that the company can still buy
 	Here      map[string]int `json:"here"`      // own ones that stand free at each stop
 	Away      int            `json:"away"`      // on a trip, or planned for one
@@ -65,6 +67,40 @@ func wagonsFor(ctx context.Context, q querier, companyID int64, l line, stop str
 	return list, nil
 }
 
+// wagonsOn are those of a trip that is planned or on its way: the own ones, and a rented one for each other
+// load.
+func wagonsOn(ctx context.Context, q querier, l line, t carrierTrip) ([]WagonPlan, error) {
+	if l.kind.ID != sim.Train.ID {
+		return nil, nil
+	}
+	own, loads := map[sim.WagonKind]int{}, map[sim.WagonKind]int{}
+	rows, err := q.Query(ctx, `SELECT kind, count(*)::int, '' FROM line_wagon WHERE trip_id = $1 GROUP BY kind
+		UNION ALL SELECT '', count(*)::int, o.cargo FROM line_load x JOIN line_order o ON o.id = x.order_id WHERE x.trip_id = $1 GROUP BY o.cargo`, t.id)
+	if err != nil {
+		return nil, err
+	}
+	var kind sim.WagonKind
+	var n int
+	var cargo string
+	if _, err := pgx.ForEachRow(rows, []any{&kind, &n, &cargo}, func() error {
+		if cargo == "" {
+			own[kind] = n
+		} else {
+			loads[sim.WagonFor(sim.CargoByID(cargo))] += n
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	list := []WagonPlan{}
+	for _, w := range sim.Wagons {
+		if own[w.Kind]+loads[w.Kind] > 0 { // a load that came too late has left its own wagon empty
+			list = append(list, WagonPlan{w.Kind, own[w.Kind], max(loads[w.Kind]-own[w.Kind], 0), w.Saves * sim.Money(own[w.Kind])})
+		}
+	}
+	return list, nil
+}
+
 // takeWagons keeps the own ones for a trip that somebody has just planned. The caller has locked the lines.
 func takeWagons(ctx context.Context, tx pgx.Tx, companyID int64, l line, stop string, tripID int64, list []WagonPlan) error {
 	for _, w := range list {
@@ -98,9 +134,9 @@ func (g *Game) wagonViews(ctx context.Context, q querier, companyID int64, l lin
 	if err != nil {
 		return nil, err
 	}
-	list, all := []WagonView{}, 0
+	list, all, useful := []WagonView{}, 0, 0
 	for _, w := range sim.Wagons {
-		list = append(list, WagonView{Kind: w.Kind, Price: w.Price, Saves: w.Saves, PaysAfter: w.PaysAfter(), Here: map[string]int{l.stops[0]: 0, l.stops[1]: 0}})
+		list = append(list, WagonView{Kind: w.Kind, Price: w.Price, Saves: w.Saves, PaysAfter: w.PaysAfter(), PaysMs: g.clock.Real(w.PaysWithin()).Milliseconds(), Here: map[string]int{l.stops[0]: 0, l.stops[1]: 0}})
 	}
 	var kind sim.WagonKind
 	var stop string
@@ -120,8 +156,20 @@ func (g *Game) wagonViews(ctx context.Context, q querier, companyID int64, l lin
 	}); err != nil {
 		return nil, err
 	}
+	trains, err := q.Query(ctx, `SELECT model FROM carrier WHERE company_id = $1 AND line = $2 AND gone_at IS NULL`, companyID, l.id)
+	if err != nil {
+		return nil, err
+	}
+	var model string
+	if _, err := pgx.ForEachRow(trains, []any{&model}, func() error {
+		m, _ := l.kind.Model(model)
+		useful += m.MaxLoads
+		return nil
+	}); err != nil {
+		return nil, err
+	}
 	for i := range list {
-		list[i].Most = max(sim.MostWagons-all, 0)
+		list[i].Most, list[i].Useful = max(sim.MostWagons-all, 0), useful
 	}
 	return list, nil
 }

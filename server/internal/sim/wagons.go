@@ -50,6 +50,13 @@ func WagonByKind(kind WagonKind) (Wagon, bool) {
 // PaysAfter is after how many trips it has paid for itself.
 func (w Wagon) PaysAfter() int { return int((w.Price + w.Saves - 1) / w.Saves) }
 
+// PaysWithin is how long that takes in game time, if it is used on every trip of a usual train, whose player
+// looks in some times a day. Measured with TestAYearOnTheLines.
+func (w Wagon) PaysWithin() time.Duration {
+	const tripsADay = 2.9 / DefaultSpeed
+	return time.Duration(float64(w.PaysAfter()) / tripsADay * float64(24*time.Hour))
+}
+
 // Value is what the dealer pays for one.
 func (w Wagon) Value(paid Money, age time.Duration) Money { return carrierLoss.Value(paid, age, 0) }
 
