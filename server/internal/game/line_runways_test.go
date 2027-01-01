@@ -374,3 +374,37 @@ func TestTwoServersAndAClosedRunway(t *testing.T) {
 		t.Errorf("one server shows %s, and the other %s", a, b)
 	}
 }
+
+// A server that starts again in the middle of a flight, and that nobody asks for anything, still notes the kilometres
+// of the runway on which the plane has landed, in the diary and on its machine.
+func TestKilometresOverTheOtherRunway(t *testing.T) {
+	w := newAir(t, LinesOn)
+	w.real()
+	w.fairSky()
+	w.luck = luckIs(false, 0.5)
+	ctx := t.Context()
+	w.closes("vienna-airport", "vienna-a", sim.Maintenance, w.clock.now(), w.tomorrowAt(6), 10*time.Hour)
+	id, p, order := w.ourPlane("prague-airport", w.tomorrowAt(9))
+	_, err := w.PlanCarrierTrip(ctx, w.ours, id, order, p.Cost, key(902))
+	w.ok(err)
+	w.waitUntil(p.DepartsAt)
+	trip, err := openTripOf(ctx, w.db, id)
+	w.ok(err)
+	l, err := w.lineOn(trip)
+	w.ok(err)
+	w.runways.Store(nil)
+	usual, _ := w.timeTable(l, trip).moved()
+	_, err = w.readRunways(ctx, w.db)
+	w.ok(err)
+	want, _ := w.timeTable(l, trip).moved()
+	if want == usual {
+		t.Fatalf("both ways have %d m, so this test sees nothing", want)
+	}
+	before := w.count(`SELECT meters FROM carrier`)
+	w.runways.Store(nil)
+	w.waitUntil(p.ArrivesAt)
+	noted, flown := w.count(`SELECT meters FROM carrier_trip WHERE state = 'done'`), w.count(`SELECT meters FROM carrier`)-before
+	if int64(noted) != want || int64(flown) != want {
+		t.Errorf("the trip has %d m and the plane %d, want %d. Over the usual runway, it would be %d", noted, flown, want, usual)
+	}
+}

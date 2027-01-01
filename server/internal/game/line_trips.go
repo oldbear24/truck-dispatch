@@ -856,6 +856,11 @@ func (g *Game) stepOnLine(ctx context.Context, tx pgx.Tx, p lineStepPayload) (in
 	if err := lockTraffic(ctx, tx, l); err != nil {
 		return 0, err
 	}
+	if l.kind.Air != nil { // which runway it uses decides how far it really flies
+		if _, err := g.readRunways(ctx, tx); err != nil {
+			return 0, err
+		}
+	}
 	is := func(at *time.Time) bool { return at != nil && at.UnixMilli() == p.At }
 	x, underway := g.timeTable(l, t), t.state == "underway"
 	switch {
