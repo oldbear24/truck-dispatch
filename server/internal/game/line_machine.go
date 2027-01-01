@@ -82,7 +82,7 @@ func (g *Game) standingRisk(p *CarrierPlan) Risk {
 	r := Risk{Kind: e.Kind, Chance: int(math.Ceil(100 * p.chance))}
 	for _, c := range p.line.choices(carrierTrip{from: p.from, to: p.to, isWorn: p.hasWorn}) {
 		r.CostsAtMost = max(r.CostsAtMost, c.Price)
-		r.LateAtMost = max(r.LateAtMost, (g.asksFor(e) + g.clock.Real(c.Takes) + g.oneNight(p.atAnchor)).Milliseconds())
+		r.LateAtMost = max(r.LateAtMost, g.later(p, g.asksFor(e)+g.clock.Real(c.Takes)).Milliseconds())
 	}
 	return r
 }

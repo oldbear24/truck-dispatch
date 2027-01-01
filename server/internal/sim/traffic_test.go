@@ -345,3 +345,50 @@ func TestNobodyGetsACellThatIsTaken(t *testing.T) {
 		}
 	}
 }
+
+// Whatever happens on a trip, others never keep it waiting again for longer than a quote says.
+func TestNobodyWaitsAgainForLongerThanAQuoteSays(t *testing.T) {
+	rng := rand.New(rand.NewPCG(5, 6))
+	river := ourRiver()
+	most := map[string]time.Duration{}
+	check := func(name string, k LineKind, r Run, m WayMode, f Found) {
+		limit := k.WaitsAgain(time.Duration(float64(r.Moves)/(1-r.Behind)), r.Unload, m)
+		if most[name] = max(most[name], f.waited); !f.IsOk || f.waited > limit {
+			t.Fatalf("%s waits for %v after %.2f of its way, and a quote says at most %v (found %v)", name, f.waited, r.Behind, limit, f.IsOk)
+		}
+	}
+	for n := range 6000 {
+		on, behind := 2+rng.IntN(150), rng.Float64()*0.999
+		if n%3 == 0 {
+			behind = 0
+		}
+		start := Moment(on)*day + Moment(rng.Int64N(int64(day)/int64(time.Millisecond)))*Moment(time.Millisecond)
+		under := func(k LineKind, moves time.Duration, meters int64, stops [2]string) Run {
+			r := Run{Starts: start, Moves: time.Duration(float64(moves) * (1 - behind)), IsBack: rng.IntN(2) == 0, Meters: meters, From: stops[0], To: stops[1], Loads: k.Closes, Unload: k.Unload, IsUnderway: true, Behind: behind}
+			if r.IsBack {
+				r.From, r.To = r.To, r.From
+			}
+			return r
+		}
+		trains, taken := othersFor(on)
+		for _, m := range trainWay.Modes {
+			r := under(Train, takes(railMeters, 70), railMeters, railStops)
+			check("train "+m.ID, Train, r, m, trainWay.PlanRail(r, trains, m, nil, taken))
+		}
+		r := under(Boat, takes(riverMeters, 8+5*rng.Float64()), riverMeters, riverStops)
+		check("boat", Boat, r, WayMode{}, boatWay.PlanRiver(r, false, func(s Slot) *Who { return river.Taken(s, on+riverDays) }))
+		r = under(Plane, Plane.Air.Flight(airMeters), airMeters, airStops)
+		check("plane", Plane, r, WayMode{}, planeWay.PlanAir(r, nil, func(s Slot) *Who {
+			hour := int64(Moment(s.Cell) * Moment(Runway.Cell) / Moment(time.Hour))
+			for _, a := range airStops {
+				for _, o := range planeWay.PlanesIn(luckOf(int(hour), len(a)), a, hour) {
+					if slices.Contains(o.Slots, s) {
+						return &o.Who
+					}
+				}
+			}
+			return nil
+		}))
+	}
+	t.Logf("at most: %v", most)
+}

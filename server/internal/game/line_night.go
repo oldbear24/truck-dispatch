@@ -82,6 +82,19 @@ func (g *Game) oneNight(atAnchor bool) time.Duration {
 	return night
 }
 
+// later is how much later a trip comes at most if it stands still on its way for some time. It has lost its places
+// then, so others can keep it waiting again, and a boat can get into one more night for each day that this takes.
+func (g *Game) later(p *CarrierPlan, stands time.Duration) time.Duration {
+	moves := p.drive
+	for _, s := range p.stays {
+		moves -= ms(s.Ms)
+	}
+	m, _ := p.line.kind.Way.Mode(p.Way.Mode)
+	stands += g.clock.Real(p.line.kind.WaitsAgain(g.gameTime(moves), g.gameTime(p.unload), m))
+	day := g.clock.Real(24*time.Hour - sim.AnchorFor)
+	return stands + g.oneNight(p.atAnchor)*((stands+day-1)/day)
+}
+
 // afterMoving is when a carrier has moved for so long.
 func (g *Game) afterMoving(atAnchor bool, from time.Time, moves time.Duration) time.Time {
 	_, end := g.staysOf(atAnchor, from, moves)
