@@ -434,7 +434,7 @@ func sendBack(ctx context.Context, tx pgx.Tx, truckID int64, at time.Time) error
 	}
 	var isOver bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM lease l JOIN truck k ON k.id = l.truck_id
-		WHERE k.id = $1 AND (k.city_id IS NOT NULL OR k.at_stop IS NOT NULL AND NOT EXISTS (SELECT FROM trip t WHERE t.truck_id = k.id AND t.state = 'paused')) AND l.missed >= $2)`, truckID, sim.MissedPayments).Scan(&isOver); err != nil || !isOver {
+		WHERE k.id = $1 AND NOT EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting') AND (k.city_id IS NOT NULL OR k.at_stop IS NOT NULL AND NOT EXISTS (SELECT FROM trip t WHERE t.truck_id = k.id AND t.state = 'paused')) AND l.missed >= $2)`, truckID, sim.MissedPayments).Scan(&isOver); err != nil || !isOver {
 		return err
 	}
 	// The end of a lease needs the lock of the fleet, which comes before that of

@@ -268,7 +268,8 @@ func heldReports(ctx context.Context, tx pgx.Tx, accounts []int64) (map[int64]re
 func addArrivals(ctx context.Context, tx pgx.Tx, all map[int64]report, which string, args ...any) error {
 	rows, err := tx.Query(ctx, `WITH chosen (account, trip) AS (`+which+`)
 		SELECT x.account, t.id, t.arrives_at, k.id, k.name, c.name, coalesce(h.id, ''), coalesce(h.name, ''),
-			coalesce((SELECT g.name FROM trip n JOIN city g ON g.id = n.to_city WHERE n.truck_id = k.id AND n.state = 'active' AND n.to_city <> t.to_city), ''),
+			coalesce((SELECT g.name FROM trip n JOIN city g ON g.id = n.to_city WHERE n.truck_id = k.id AND n.state = 'active' AND n.to_city <> t.to_city),
+				(SELECT g.name FROM booking b LEFT JOIN freight f ON f.id = b.freight_id JOIN city g ON g.id = coalesce(f.to_city, b.goal) WHERE b.truck_id = k.id AND k.city_id IS NOT NULL AND b.state = 'waiting' AND b.seq = 1 AND g.id <> t.to_city), ''),
 			k.gone_at IS NOT NULL,
 			coalesce(t.arrives_at > f.due_at, false),
 			f.id IS NOT NULL AND (SELECT coalesce(sum(e.amount), 0) < 0 FROM money_transaction m
@@ -276,6 +277,7 @@ func addArrivals(ctx context.Context, tx pgx.Tx, all map[int64]report, which str
 		FROM chosen x JOIN trip t ON t.id = x.trip JOIN truck k ON k.id = t.truck_id JOIN city c ON c.id = t.to_city
 			LEFT JOIN city h ON h.id = k.city_id
 				AND NOT EXISTS (SELECT FROM trip n WHERE n.truck_id = k.id AND n.id > t.id AND n.state <> 'cancelled')
+				AND NOT EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting')
 			LEFT JOIN freight f ON f.id = t.freight_id
 		ORDER BY t.arrives_at, t.id`, args...)
 	if err != nil {

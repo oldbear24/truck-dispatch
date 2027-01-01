@@ -169,7 +169,7 @@ func (g *Game) askAboutCheck(ctx context.Context, tx pgx.Tx, r running, checkID 
 	}
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO incident (trip_id, kind, cause, trouble_id, leg, at_ms, happened_at, hold_ms) VALUES ($1, $2, $3, $4, $5, $6, $7, 0)
-		ON CONFLICT (trip_id, trouble_id, kind) DO NOTHING RETURNING id`, r.id, warned, WeightCheck, checkID, legNo, point.Milliseconds(), at).Scan(&id)
+		ON CONFLICT DO NOTHING RETURNING id`, r.id, warned, WeightCheck, checkID, legNo, point.Milliseconds(), at).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil // one question about each check is enough
 	} else if err != nil {

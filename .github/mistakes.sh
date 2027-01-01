@@ -10,16 +10,20 @@ set -uo pipefail
 part=$1 parts=$2
 g=internal/game
 
-# A name, a file, and what sed changes in exactly one place of it.
+# A name, a file, and what sed changes in exactly one place of it. Most are for the proof above. A
+# mistake for another test also has its name, and what it has to say.
 mistakes=(
 	"85 hours between breakdowns|$g/border.go|s/return sim.BetweenBreakdownsBefore/return sim.BetweenBreakdowns()/"
 	"92% for fuel in Poland|$g/prices.go|s/if g.isBeforePoland() {/if false {/"
+	"260 EUR from the workshop|$g/prices.go|s/p.yards.isBeforePoland = true/p.yards.isBeforePoland = false/|TestTheYardOfAnOldWorld|the bill is .*, and was 58000"
 	"90 minutes until the later look|$g/border.go|s/return 60 \* time.Minute/return lookAfter/"
 	"a drought in Bydgoszcz and Warsaw|$g/drought.go|s/return slices.DeleteFunc(slices.Clone(RiverPorts), g.isBehind)/return slices.Clone(RiverPorts)/"
 	"a new city is the nearest one of a city|$g/border.go|s/return slices.DeleteFunc(slices.Clone(others), g.isBehind)/return others/"
 	"a new city is the nearest one of a stop|$g/stopping.go|s/if len(t.places) > 0 \&\& g.isOpen(id) {/if len(t.places) > 0 {/"
 	"old roads get shorter too early|$g/renew.go|s/^\t\t\tisBehind = true$/&\n\t\t\tlevel++/"
 	"chance closes stops behind the border|$g/closures.go|s/return slices.DeleteFunc(slices.Clone(forTrucks()), .*/return forTrucks()/"
+	"another word in a refusal|$g/booking.go|s/\"one\", \"two\", \"three\"/\"one\", \"both\", \"three\"/"
+	"a third next load opens a market|internal/sim/dispatcher.go|s/MarketsAhead = 2/MarketsAhead = 3/|TestTheThirdLoadOpensNoMarket|the third next load shows the loads"
 )
 for luck in rng own worn used lookout; do # the border has luck of its own, see Config.Gates
 	mistakes+=("one more question to the luck g.$luck|$g/border.go|s/^\tl.from, l.goods, l.cities = sim.BorderPay/\tg.$luck.IntN(2)\n&/")
@@ -29,7 +33,7 @@ dir=$(mktemp -d)
 bad=0
 for i in "${!mistakes[@]}"; do
 	((i % parts == part)) || continue
-	IFS='|' read -r name file change <<<"${mistakes[i]}"
+	IFS='|' read -r name file change test says <<<"${mistakes[i]}"
 	echo "== $name"
 	sed "$change" "$file" >"$dir/changed.go"
 	if [ "$(diff "$file" "$dir/changed.go" | grep -c '^>')" = 0 ]; then
@@ -43,10 +47,10 @@ for i in "${!mistakes[@]}"; do
 		bad=1
 		continue
 	fi
-	(cd internal/game && "$dir/game.test" -test.timeout 10m -test.run '^TestAClosedBorderChangesNothing$') >"$dir/log.txt" 2>&1
+	(cd internal/game && "$dir/game.test" -test.timeout 10m -test.run "^${test:-TestAClosedBorderChangesNothing}\$") >"$dir/log.txt" 2>&1
 	grep '_test.go:' "$dir/log.txt" | cut -c1-300 | head -6
 	# Another failure, such as a crash, is no proof.
-	if ! grep -qE 'or they are different|have done something else' "$dir/log.txt"; then
+	if ! grep -qE "${says:-or they are different|have done something else}" "$dir/log.txt"; then
 		tail -5 "$dir/log.txt" | cut -c1-300
 		echo "::error::The test does not notice this mistake: $name"
 		bad=1

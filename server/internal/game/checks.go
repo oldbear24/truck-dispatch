@@ -237,7 +237,7 @@ func (g *Game) weigh(ctx context.Context, tx pgx.Tx, e weighPayload) (changed, o
 	isWeighed, isHeavy := false, r.isTooHeavy(e.Leg)
 	changed, err = g.change(ctx, tx, r, at, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO incident (trip_id, kind, cause, trouble_id, leg, at_ms, happened_at, hold_ms) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-			ON CONFLICT (trip_id, trouble_id, kind) DO NOTHING`, r.id, check, WeightCheck, e.CheckID, e.Leg, e.AtMs, at, sim.CheckTakes.Milliseconds())
+			ON CONFLICT DO NOTHING`, r.id, check, WeightCheck, e.CheckID, e.Leg, e.AtMs, at, sim.CheckTakes.Milliseconds())
 		if isWeighed = err == nil && tag.RowsAffected() > 0; !isWeighed || !isHeavy {
 			return err
 		}
