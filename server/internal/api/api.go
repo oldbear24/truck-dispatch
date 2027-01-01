@@ -586,6 +586,7 @@ var statusOf = []struct {
 	{game.ErrStaysTruck, http.StatusConflict},
 	{game.ErrSignTaken, http.StatusConflict},
 	{game.ErrCarrierLeased, http.StatusConflict},
+	{game.ErrNoDebt, http.StatusConflict},
 	{game.ErrCarrierNotLeased, http.StatusConflict},
 	{game.ErrBadSign, http.StatusUnprocessableEntity},
 	{game.ErrNoSpot, http.StatusConflict},

@@ -109,10 +109,10 @@ var Train = LineKind{
 	ID:     "train",
 	Models: trainModels,
 	Every:  6 * time.Hour, Closes: time.Hour, Unload: time.Hour,
-	PerKm: 85, PerLoadKm: 22,
+	PerKm: 60, PerLoadKm: 24, // two engine drivers are in there, see TestCrewRulesFitTogether
 	Vehicle: Truck, Look: trainLook, Machine: trainMachine, Way: trainWay,
 	Orders: LineOrders{Goods: Cargoes, Open: 6, NewAfter: 2 * time.Hour, Within: 130, DueIn: 48 * time.Hour, Waits: [2]time.Duration{12 * time.Hour, 24 * time.Hour},
-		Loads: [2]int{2, 8}, EasyLoads: 4, EasyTonnes: 18, Step: 1, PerLoad: 300 * Euro, PerLineKm: 110, PerRoadKm: 150},
+		Loads: [2]int{2, 8}, EasyLoads: 4, EasyTonnes: 18, Step: 1, PerLoad: 159 * Euro, PerLineKm: 58, PerRoadKm: 150},
 	Hire: HiredVehicle{PerLoad: 90 * Euro, PerKm: 190, Comes: time.Hour, Loads: time.Hour},
 	Emergency: LineEmergency{Kind: "locomotive", Safe: "wait", Waits: 2 * time.Hour, Choices: []LineChoice{
 		{ID: "wait", Price: 400 * Euro, Takes: 3 * time.Hour},

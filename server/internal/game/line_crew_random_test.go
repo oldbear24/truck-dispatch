@@ -94,9 +94,13 @@ func (w *world) wantCrewFits(ctx context.Context) {
 		{"people who drive a truck, too", `SELECT p.id::text FROM crew_member p JOIN driver d ON d.id = p.was_driver WHERE (p.left_at IS NULL) = (d.left_at IS NULL) AND d.can_leave AND NOT EXISTS (SELECT FROM crew_member o WHERE o.was_driver = d.id AND o.id <> p.id)`},
 		{"truck drivers who are on a truck and have left", `SELECT d.id::text FROM driver d JOIN truck k ON k.driver_id = d.id WHERE d.left_at IS NOT NULL`},
 		{"trips without a full crew", `SELECT t.id::text FROM carrier_trip t WHERE (SELECT count(*) FROM carrier_trip_crew x WHERE x.trip_id = t.id AND x.seat <> 'pupil') <> CASE WHEN t.from_stop IN ('dresden-alberthafen', 'magdeburg-hansehafen') AND NOT t.at_anchor THEN 4 ELSE 2 END`},
-		// A slow boat against the stream with a full tank can cost a little less than its four people do.
-		{"trips that cost less than half of their crew", `SELECT concat_ws(' ', t.id, t.from_stop, t.mode, 'costs', t.cost, 'energy', t.energy_cost, 'drive', t.drive_ms, 'crew', (SELECT string_agg(x.seat || ' ' || x.price, ', ') FROM carrier_trip_crew x WHERE x.trip_id = t.id)) FROM carrier_trip t
-			WHERE 2 * t.cost <= (SELECT coalesce(sum(x.price), 0) FROM carrier_trip_crew x WHERE x.trip_id = t.id)`},
+		// A trip of a boat costs the same for any length, but its people are paid by the hour. A usual one takes 27
+		// hours, and then they are in its price. A small boat against a strong stream, which rested in the nights,
+		// took 57: EUR 891 for the trip, and 1,949 for its two people. The longest one that exists takes 84 hours,
+		// and costs 31% of its crew, see TestTheLongestTripOfABoat. Until 1 January 2027, this was a half, because
+		// each trip cost more.
+		{"trips that cost less than a quarter of their crew", `SELECT concat_ws(' ', t.id, t.from_stop, t.mode, 'costs', t.cost, 'energy', t.energy_cost, 'drive', t.drive_ms, 'crew', (SELECT string_agg(x.seat || ' ' || x.price, ', ') FROM carrier_trip_crew x WHERE x.trip_id = t.id)) FROM carrier_trip t
+			WHERE 4 * t.cost <= (SELECT coalesce(sum(x.price), 0) FROM carrier_trip_crew x WHERE x.trip_id = t.id)`},
 		{"messages from hired people, or from another time", `SELECT m.id::text FROM crew_message m JOIN carrier_trip t ON t.id = m.trip_id WHERE m.at < t.departs_at OR m.at > t.arrives_at OR NOT EXISTS (SELECT FROM carrier_trip_crew x WHERE x.trip_id = t.id AND x.member_id = m.member_id)`},
 		{"schools that cost something else", `SELECT m.id::text FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.kind = 'school' AND e.amount NOT IN (-150000, -90000)`},
 		{"schools that were paid twice or not", `SELECT p.company_id::text FROM crew_member p WHERE p.was_driver IS NOT NULL GROUP BY p.company_id HAVING count(*) <> (SELECT count(*) FROM money_transaction m WHERE m.kind = 'school' AND m.company_id = p.company_id)`},

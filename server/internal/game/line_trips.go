@@ -195,6 +195,8 @@ type CarrierPlan struct {
 	Crew *CrewPlan `json:"crew"`
 	GoOn GoOnPlan  `json:"goOn"`
 
+	Result *TripResult `json:"result"` // null without any load
+
 	NextAt *int64 `json:"nextAt"` // if there is too much traffic, the next departure for which there is a place
 
 	taken  sim.Taken  // what others have
@@ -489,6 +491,7 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		p.GoOn.IsOn = *order.GoOn
 	}
 	var orders []lineOrder // of each load
+	var pays sim.Money     // what these loads bring, with what is lost for being late
 	for _, o := range parts {
 		for range o.Loads {
 			orders = append(orders, o.lineOrder)
@@ -498,10 +501,12 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		if kind.Usual().IsOld {
 			p.Bonus += sim.OldBonus(o.Pay, o.lineOrder.Loads, len(o.Loads))
 		}
+		pays += sim.Payment(o.Pay, lateness(g.clock, p.arrives.Add(takes), o.DueAt)) * sim.Money(len(o.Loads)) / sim.Money(o.lineOrder.Loads)
 		if p.arrives.Add(takes).After(o.DueAt) {
 			p.Late = append(p.Late, o.ID)
 		}
 	}
+	p.Result = p.result(kind, pays, tonnes)
 	if kind.Air != nil {
 		if err := g.addRisks(ctx, q, &p, orders, hinder); err != nil {
 			return p, err
@@ -510,6 +515,11 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		g.addWaterRisks(water, &p)
 	} else {
 		p.Risks = []Risk{g.standingRisk(&p)}
+	}
+	if owes, err := debtOf(ctx, q, c.ID); err != nil {
+		return p, err
+	} else if owes != nil && owes.Waits() {
+		hinder(Invalid(fmt.Sprintf("%d payments for it are late, so pay one of them first", owes.Missed)))
 	}
 	if cash, err := balance(ctx, q, companyID); err != nil {
 		return p, err
@@ -520,6 +530,45 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		p.Why = new(p.problem.Error())
 	}
 	return p, nil
+}
+
+// TripResult is what a trip leaves to the company, so that nobody loses money without knowing it. The trucks
+// that have brought the loads are not in it, because that money is gone already.
+type TripResult struct {
+	Earns     sim.Money `json:"earns"`     // less than 0 for a loss. With hired trucks at the goal, the wear, and its energy also if that is in the tank already
+	Wear      sim.Money `json:"wear"`      // a part of that, for the care of its parts later
+	MoreLoads *int      `json:"moreLoads"` // so many more loads like these, and it loses nothing. Null if that is not possible, or not necessary
+}
+
+// result works that out at the end of a plan.
+func (p CarrierPlan) result(kind sim.LineKind, pays sim.Money, tonnes []float64) *TripResult {
+	n := len(tonnes)
+	if n == 0 {
+		return nil
+	}
+	e, meters := p.Energy, p.line.way.Meters
+	r := &TripResult{Wear: sim.Money(float64(kind.Machine.PerKm)*float64(meters)/1000) / sim.Euro * sim.Euro}
+	r.Earns = pays + p.Bonus - p.GoOn.Price - r.Wear - (p.Cost - e.Price + kind.Machine.Energy.Costs(e.Needs, e.Per100))
+	if r.Earns >= 0 {
+		return r
+	}
+	m := kind.Usual()
+	// One more load like these on average, which also costs something on the way.
+	one := (pays+p.Bonus-p.GoOn.Price)/sim.Money(n) - (kind.Cost(meters, n+10)-kind.Cost(meters, n))/10
+	if one <= 0 {
+		return r
+	}
+	more := int((-r.Earns + one - 1) / one)
+	room := m.MaxTonnes - p.Tonnes
+	if p.Weight != nil {
+		room = p.Weight.Most - p.Weight.Tonnes
+	} else if p.Water != nil {
+		room = p.Water.RoomTonnes
+	}
+	if n+more <= m.MaxLoads && p.Tonnes/float64(n)*float64(more) <= room {
+		r.MoreLoads = &more
+	}
+	return r
 }
 
 // QuoteCarrier previews a trip.

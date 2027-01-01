@@ -25,7 +25,11 @@ const firstLines = `
 		(1, 'prague-uhrineves', 'hamburg-billwerder', 'done', '2027-01-02 06:00Z', 8000000, 900000, '2027-01-02 08:28:20Z', 360, 300000, NULL),
 		(1, 'hamburg-billwerder', 'prague-uhrineves', 'done', '2027-01-03 06:00Z', 8000000, 900000, '2027-01-03 08:28:20Z', 0, 180000, NULL),
 		(2, 'hamburg-billwerder', 'prague-uhrineves', 'planned', '2027-01-04 13:30Z', 8000000, 900000, '2027-01-04 15:58:20Z', 0, 180000, NULL),
-		(3, 'prague-airport', 'vienna-airport', 'underway', '2027-01-04 12:25Z', 858000, 450000, '2027-01-04 12:46:48Z', 1, 210800, 590);`
+		(3, 'prague-airport', 'vienna-airport', 'underway', '2027-01-04 12:25Z', 858000, 450000, '2027-01-04 12:46:48Z', 1, 210800, 590);
+	INSERT INTO place (id, city_id, kind, name, lon, lat) VALUES ('old-a', 'prague', 'warehouse', 'A', 14.6, 50.1), ('old-b', 'hamburg', 'warehouse', 'B', 10.1, 53.5);
+	INSERT INTO line_order (line, from_stop, to_stop, from_place, to_place, first_meters, first_ms, last_meters, last_ms, cargo, loads, tonnes, pay, is_easy, expires_at, due_ms, company_id, state, due_at) VALUES
+		('rail', 'prague-uhrineves', 'hamburg-billwerder', 'old-a', 'old-b', 9000, 600000, 9000, 600000, 'furniture', 4, 10, 777000, true, '2027-01-06 00:00Z', 9000000, NULL, 'open', NULL),
+		('rail', 'prague-uhrineves', 'hamburg-billwerder', 'old-a', 'old-b', 9000, 600000, 9000, 600000, 'furniture', 4, 10, 888000, true, '2027-01-06 00:00Z', 90000000, 1, 'taken', '2027-01-09 00:00Z');`
 
 // They go on as if nothing had happened, and get what they did not have.
 func TestCarriersOfTheFirstLinesGoOn(t *testing.T) {
@@ -50,6 +54,15 @@ func TestCarriersOfTheFirstLinesGoOn(t *testing.T) {
 		return list[0], list[1]
 	}
 	rail, air := lines()
+	// An order that somebody has taken keeps its pay, and all others have gone.
+	if len(rail.Orders) != 1 || rail.Orders[0].Pay != 888_000 || rail.Orders[0].State != "taken" {
+		t.Errorf("orders = %+v", rail.Orders)
+	}
+	for _, o := range rail.Offers {
+		if o.Pay == 777_000 {
+			t.Error("an offer still has the old pay")
+		}
+	}
 	one, two, plane := rail.Carriers[0], rail.Carriers[1], air.Carriers[0]
 	if one.Sign == "" || one.Sign == two.Sign || plane.Sign[:3] != "OK-" || one.Home != "prague-uhrineves" || plane.Home != "prague-airport" || plane.Number != 3 || one.Tank != nil || plane.Tank.Amount != 590 {
 		t.Errorf("trains %+v, %+v, plane %+v", one, two, plane)

@@ -100,10 +100,10 @@ func otherTrains(t *testing.T, strikes bool) {
 		t.Fatalf("way = %+v, %v", p.Way, p.Why)
 	}
 	// On the second track, everybody passes an express train without any stop.
-	if none, passes := waits(fast); none != 0 || passes != 0 || fast.Cost != p.Cost+250*sim.Euro || p.Way.option("express").Cost != fast.Cost || p.Way.option("express").ArrivesAt != fast.ArrivesAt || max(p.ArrivesAt-fast.ArrivesAt-usual, fast.ArrivesAt+usual-p.ArrivesAt) > 10 {
+	if none, passes := waits(fast); none != 0 || passes != 0 || fast.Cost != p.Cost+110*sim.Euro || p.Way.option("express").Cost != fast.Cost || p.Way.option("express").ArrivesAt != fast.ArrivesAt || max(p.ArrivesAt-fast.ArrivesAt-usual, fast.ArrivesAt+usual-p.ArrivesAt) > 10 {
 		t.Errorf("express = %+v, and the usual one waits for %d ms", fast.Way, usual)
 	}
-	if slow.Cost != p.Cost-200*sim.Euro || cheap <= usual || p.Way.option("goods").ArrivesAt != slow.ArrivesAt || asJSON(slow.Way.Options) != asJSON(p.Way.Options) {
+	if slow.Cost != p.Cost-40*sim.Euro || cheap <= usual || p.Way.option("goods").ArrivesAt != slow.ArrivesAt || asJSON(slow.Way.Options) != asJSON(p.Way.Options) {
 		t.Errorf("goods = %+v", slow.Way)
 	}
 	if _, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{DepartsAt: &departs, Mode: "high"}); err == nil {
@@ -203,6 +203,10 @@ func TestWindAndNightOfAPlane(t *testing.T) {
 	}
 	noon := w.Game.clock.DayStart(w.Game.clock.Day(w.clock.now()) + 1).Add(w.Game.clock.Real(12 * time.Hour)).UnixMilli()
 	a, b := quote(there, CarrierOrder{DepartsAt: &noon}), quote(back, CarrierOrder{DepartsAt: &noon})
+	for i := 0; i < 8 && *a.Way.Wind == 0; i++ { // now and then, there is none
+		noon += w.Game.clock.Real(3 * time.Hour).Milliseconds()
+		a, b = quote(there, CarrierOrder{DepartsAt: &noon}), quote(back, CarrierOrder{DepartsAt: &noon})
+	}
 	high := quote(there, CarrierOrder{DepartsAt: &noon, Mode: "high"})
 	if a.Way.Wind == nil || *a.Way.Wind != -*b.Way.Wind || *a.Way.Wind == 0 || max(*high.Way.Wind-2**a.Way.Wind, 2**a.Way.Wind-*high.Way.Wind) > 1 {
 		t.Errorf("wind there %v, back %v, high %v", *a.Way.Wind, *b.Way.Wind, *high.Way.Wind)
@@ -231,13 +235,14 @@ func TestWindAndNightOfAPlane(t *testing.T) {
 		{"from Vienna at 23:30", back, at(23, 30), fee}, {"from Vienna at 22:55", back, at(22, 55), 0}, {"from Vienna at 5:55", back, at(5, 55), fee}, {"from Vienna at 6:05", back, at(6, 5), 0},
 	} {
 		p := quote(tc.id, CarrierOrder{DepartsAt: &tc.when})
-		if p.Why != nil || p.Way.NightFee != tc.want || p.Cost != 1_300*sim.Euro+p.Energy.Price+tc.want || p.Way.option("usual").Cost != p.Cost {
-			t.Errorf("%s: a fee of %d in %d, %v", tc.name, p.Way.NightFee, p.Cost, p.Why)
+		// Now and then, others have taken all places at that moment, and then it says when the next one is.
+		if p.Why != nil && p.NextAt == nil || p.Way.NightFee != tc.want || p.Cost != sim.Plane.PerTrip+p.Energy.Price+tc.want || p.Way.option("usual").Cost != p.Cost {
+			t.Errorf("%s: a fee of %d in %d, %s", tc.name, p.Way.NightFee, p.Cost, asJSON(p.Why))
 		}
 	}
 	w.exec(`UPDATE weather SET kind = 'frost', temperature = -5, late_kind = 'frost', late_temperature = -5`)
 	p := quote(back, CarrierOrder{})
-	if p.Why != nil || p.Way.Stays[0].Kind != sim.StayIce || p.Way.Stays[0].Price != 180*sim.Euro || p.Cost != 1_480*sim.Euro+p.Energy.Price+p.Way.NightFee {
+	if p.Why != nil || p.Way.Stays[0].Kind != sim.StayIce || p.Way.Stays[0].Price != 180*sim.Euro || p.Cost != sim.Plane.PerTrip+180*sim.Euro+p.Energy.Price+p.Way.NightFee {
 		t.Errorf("in the frost = %+v for %d, %v", p.Way.Stays, p.Cost, p.Why)
 	}
 	p = quote(there, CarrierOrder{})
@@ -267,6 +272,7 @@ func TestBendsAndBridges(t *testing.T) {
 	has := func(p CarrierPlan, kind string) bool {
 		return slices.ContainsFunc(p.Way.Stays, func(s StayView) bool { return s.Kind == kind })
 	}
+	w.exec(`UPDATE carrier SET tank = 3000`) // enough for all three, so that none of them has to buy anything
 	p := quote(order)
 	slow, fast := p.Way.option("slow"), p.Way.option("fast")
 	if p.Why != nil || !has(p, sim.StayOncoming) || has(p, sim.StayBridge) || slow.Energy >= p.Energy.Needs || fast.Energy <= p.Energy.Needs || slow.ArrivesAt <= p.ArrivesAt || fast.ArrivesAt >= p.ArrivesAt || slow.Burns >= fast.Burns || slow.Cost != fast.Cost {
