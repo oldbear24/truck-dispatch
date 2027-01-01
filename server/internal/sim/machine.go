@@ -42,6 +42,7 @@ type Energy struct {
 
 	Price  Money          // for 100 units, as long as fuel for trucks has its usual price
 	Places map[string]int // percent of that in a country, for current only
+	IsSame bool           // the price is the same at each hour and in each country, for coal
 }
 
 // CarrierPart is a part that wears, and what it does then.

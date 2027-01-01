@@ -454,7 +454,9 @@ func (g *Game) goOn(ctx context.Context, tx pgx.Tx, e troublePayload) (changed i
 func (g *Game) breakVehicle(ctx context.Context, tx pgx.Tx, e breakDownPayload) (changed int64, err error) {
 	r, err := g.lockTrip(ctx, tx, e.TripID)
 	if errors.Is(err, errNotRunning) {
-		return 0, nil
+		// It can have begun to wait in this very moment, see arriveAtStop.
+		_, err := tx.Exec(ctx, `INSERT INTO game_event (run_at, kind, payload) SELECT $2, $3, $4 FROM trip WHERE id = $1 AND state = 'paused'`, e.TripID, afterTheWait(g.now()), breakDown, e)
+		return 0, err
 	} else if err != nil {
 		return 0, err
 	}

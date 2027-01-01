@@ -330,6 +330,20 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			err = g.bringAds(ctx, tx)
 		case nextCarrierAd:
 			err = g.bringCarrierAds(ctx, tx)
+		case nextCarrierFinds:
+			err = g.lookForCarrierFinds(ctx, tx)
+		case hearOfCarrierFind:
+			var p hearPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.hearOfCarrierFind(ctx, tx, p.CompanyID)
+		case carrierFindReady:
+			var p barnPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.finishCarrierStep(ctx, tx, p)
 		case nextCheck:
 			err = g.beginNextCheck(ctx, tx)
 		case checkAhead:

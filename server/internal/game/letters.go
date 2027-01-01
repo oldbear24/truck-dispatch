@@ -32,9 +32,15 @@ func (g *Game) sendFirstLetters(ctx context.Context) error {
 	return err
 }
 
-// send delivers a letter to a company, unless it has it already.
+// letterLock is held by whoever sends a letter, see send.
+const letterLock = 7_283_007 // any constant, together with a number for the company and the letter
+
+// send delivers a letter to a company, unless it has it already. It never waits, because it can come
+// before and after any other lock: if somebody else sends the same letter in this very moment, one of
+// them is enough. Should that one fail, the letter comes the next time.
 func send(ctx context.Context, tx pgx.Tx, companyID int64, letter string, at time.Time) error {
-	_, err := tx.Exec(ctx, `INSERT INTO letter (company_id, id, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, companyID, letter, at)
+	_, err := tx.Exec(ctx, `INSERT INTO letter (company_id, id, at) SELECT $1, $2, $3
+		WHERE pg_try_advisory_xact_lock($4, hashtext($1::bigint || ' ' || $2::text)) ON CONFLICT DO NOTHING`, companyID, letter, at, int32(letterLock))
 	return err
 }
 

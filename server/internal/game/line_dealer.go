@@ -106,7 +106,7 @@ func (g *Game) AcquireCarrier(ctx context.Context, companyID int64, in CarrierPu
 	var l line
 	var model *sim.CarrierModel
 	for _, x := range g.lines {
-		if m, ok := x.kind.Model(in.Model); ok {
+		if m, ok := x.kind.Sold(in.Model); ok {
 			model, l = &m, x
 		}
 	}

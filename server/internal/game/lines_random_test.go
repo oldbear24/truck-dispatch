@@ -62,7 +62,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	var mu sync.Mutex
 	keys, did, bad := 1000, map[string]int{}, map[string]int{}
 	nextKey := func() string { mu.Lock(); defer mu.Unlock(); keys++; return key(keys) }
-	fine := append(slices.Clone(fineToo), ErrOrderGone, ErrOrderOver, ErrLoadsMove, ErrLoadNotHere, ErrCarrierBusy, ErrDeparted, ErrNoQuestion, ErrCarrierLeased, ErrCarrierNotLeased, ErrLineFull, ErrAdGone, ErrTalkOver)
+	fine := append(slices.Clone(fineToo), ErrOrderGone, ErrOrderOver, ErrLoadsMove, ErrLoadNotHere, ErrCarrierBusy, ErrDeparted, ErrNoQuestion, ErrCarrierLeased, ErrCarrierNotLeased, ErrLineFull, ErrAdGone, ErrTalkOver, ErrFindGone, ErrNotHere, ErrCovered, ErrStepDone, ErrMechanics)
 	fine = append(fine, crewAnswers...)
 	note := func(what string, err error) bool {
 		mu.Lock()
@@ -102,8 +102,30 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 				orders = append(orders, o)
 			}
 		}
-		switch n := r.IntN(100); {
-		case n < 9 && r.IntN(3) > 0: // the newspaper
+		switch n := r.IntN(112); {
+		case n >= 106: // something in a shed
+			list, err := g.CarrierFinds(ctx, company)
+			if !note("finds", err) || len(list) == 0 {
+				return
+			}
+			f := list[r.IntN(len(list))]
+			var step OpenStep
+			if len(f.Steps) > 0 {
+				step = f.Steps[r.IntN(len(f.Steps))]
+			}
+			for range twice {
+				var err error
+				switch {
+				case f.State == "heard":
+					_, err = g.BuyCarrierFind(ctx, company, f.ID, f.Price, k)
+				case f.Barn.IsCovered:
+					_, err = g.UncoverCarrierFind(ctx, company, f.ID)
+				case len(f.Steps) > 0:
+					_, err = g.RestoreCarrierFind(ctx, company, f.ID, step.Step, step.Price, k)
+				}
+				note("find "+f.State, err)
+			}
+		case n >= 100: // the newspaper
 			ads, err := g.CarrierAds(ctx, company)
 			if !note("used", err) || len(ads) == 0 {
 				return
@@ -278,8 +300,8 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 					wish.To = v.Stops[r.IntN(2)].ID
 				}
 			}
-			if r.IntN(4) > 0 { // otherwise as the last time
-				wish.GoOn = new(r.IntN(2) == 0)
+			if r.IntN(6) > 0 { // otherwise as the last time
+				wish.GoOn = new(r.IntN(4) == 0)
 			}
 			if l, err := g.line(v.ID); err == nil && r.IntN(2) == 0 {
 				wish.Mode = l.kind.Way.Modes[r.IntN(3)].ID
@@ -371,6 +393,10 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 				w.gift(w.ours, -taken)
 			}
 		}
+		if round%40 == 3 { // somebody writes about an old one
+			l := w.Game.lines[luck.IntN(len(w.Game.lines))]
+			w.exec(`INSERT INTO carrier_find (company_id, line, stop, price, heard_at, until) VALUES ($1, $2, $3, 400000, $4, $4::timestamptz + interval '1 day')`, w.ours, l.id, l.stops[luck.IntN(2)], w.clock.now())
+		}
 		if luck.IntN(4) == 0 { // somebody sells a used one
 			w.give(func(tx pgx.Tx) error {
 				_, err := w.putCarrierAd(ctx, tx, luck, sim.CarrierSellers[luck.IntN(len(sim.CarrierSellers))])
@@ -450,7 +476,7 @@ func (w *world) wantLinesFit(ctx context.Context) {
 	w.t.Helper()
 	var rows []string // what each model can do
 	for _, k := range []sim.LineKind{sim.Train, sim.Plane, sim.Boat} {
-		for _, m := range k.Models {
+		for _, m := range append(slices.Clone(k.Models), k.Old()) {
 			x, land := k.With(m.ID), sim.Money(0)
 			if x.Air != nil {
 				land = x.Air.LandElsewhere
@@ -479,8 +505,9 @@ func (w *world) wantLinesFit(ctx context.Context) {
 		{"boats that have ended somewhere else, or never saw the shallow place", `SELECT t.id::text FROM carrier_trip t WHERE t.from_stop IN ('dresden-alberthafen', 'magdeburg-hansehafen') AND t.state = 'done' AND (t.ends_at IS NOT NULL OR t.near_at IS NULL)`},
 		{"loads that have a place on a trip that is over", `SELECT l.id::text FROM line_load l JOIN carrier_trip t ON t.id = l.trip_id WHERE t.state = 'cancelled' OR t.state = 'done' AND t.ends_at IS NOT NULL AND t.ends_at <> t.to_stop`},
 		{"orders with all loads delivered and no end", `SELECT o.id::text FROM line_order o WHERE o.state = 'taken' AND NOT EXISTS (SELECT FROM line_load l WHERE l.order_id = o.id AND l.state <> 'delivered')`},
-		{"orders that were not paid once", `SELECT o.id::text FROM line_order o WHERE coalesce(o.paid, 0) <> (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.line_order = o.id AND m.kind = 'line_order') OR o.paid > o.pay`},
-		{"trains that cost something else", `SELECT c.id::text FROM carrier c WHERE -c.price
+		{"orders that were not paid once", `SELECT o.id::text FROM line_order o WHERE coalesce(o.paid, 0) <> (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.line_order = o.id AND m.kind = 'line_order')
+			OR o.paid > o.pay + 1 + o.pay::numeric / 4 * (SELECT count(*) FROM line_load l JOIN carrier_trip t ON t.id = l.trip_id JOIN carrier c ON c.id = t.carrier_id WHERE l.order_id = o.id AND c.model LIKE '%old') / o.loads`},
+		{"trains that cost something else", `SELECT c.id::text FROM carrier c WHERE -CASE WHEN EXISTS (SELECT FROM carrier_find f WHERE f.carrier_id = c.id) THEN 0 ELSE c.price END
 			- (SELECT coalesce(sum(t.cost), 0) FROM carrier_trip t WHERE t.carrier_id = c.id AND t.state <> 'cancelled')
 			- (SELECT coalesce(sum(w.price), 0) FROM carrier_work w WHERE w.carrier_id = c.id)
 			- (SELECT coalesce(sum(CASE WHEN t.is_worn THEN 1.5 ELSE 1 END * CASE t.choice WHEN 'wait' THEN 40000 WHEN 'hire' THEN 180000 WHEN 'repair' THEN 60000 WHEN 'tug' THEN 200000 WHEN 'back' THEN 90000 WHEN 'brno' THEN 90000 WHEN 'goOn' THEN
@@ -495,6 +522,9 @@ func (w *world) wantLinesFit(ctx context.Context) {
 		{"loads that wait for money although somebody fetches them", `SELECT l.id::text FROM line_load l WHERE l.waits_for IS NOT NULL AND (l.state NOT IN ('far', 'stored') OR l.arrives_at IS NOT NULL)`},
 		{"loads that wait for money, and nobody looks again", `SELECT l.id::text FROM line_load l JOIN line_order o ON o.id = l.order_id WHERE l.waits_for IS NOT NULL AND o.state = 'taken' AND NOT EXISTS (SELECT FROM game_event e WHERE e.kind = 'line_go_on' AND e.done_at IS NULL AND (e.payload->>'companyId')::bigint = o.company_id)`},
 		{"used ones with a wrong service book", `SELECT c.id::text FROM carrier c WHERE c.before_meters > 0 AND NOT EXISTS (SELECT FROM carrier_work x WHERE x.carrier_id = c.id AND x.done_by = 'before')`},
+		{"finds with a wrong sum", `SELECT f.id::text FROM carrier_find f WHERE f.carrier_id IS NOT NULL AND f.paid <> (SELECT price FROM carrier WHERE id = f.carrier_id) OR f.carrier_id IS NOT NULL AND cardinality(f.done) <> 5`},
+		{"companies whose finds cost something else", `SELECT f.company_id::text FROM carrier_find f GROUP BY f.company_id HAVING -sum(f.paid) <> (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.company_id = f.company_id AND m.kind = 'barn')`},
+		{"steps that nobody will finish", `SELECT f.id::text FROM carrier_find f WHERE f.step IS NOT NULL AND NOT EXISTS (SELECT FROM game_event e WHERE e.kind = 'line_find_ready' AND e.done_at IS NULL AND (e.payload->>'findId')::bigint = f.id)`},
 		{"defects that are repaired and still there", `SELECT c.id::text FROM carrier c WHERE c.defect IS NOT NULL AND EXISTS (SELECT FROM carrier_work x WHERE x.carrier_id = c.id AND x.what = c.defect->>'part' AND x.done_by IN ('you', 'rule'))`},
 		{"trips that stand longer than they take", `SELECT t.id::text FROM carrier_trip t WHERE (SELECT coalesce(sum((s->>'ms')::bigint), 0) FROM jsonb_array_elements(t.stays) s) >= t.drive_ms OR EXISTS (SELECT FROM jsonb_array_elements(t.stays) s WHERE (s->>'part')::float8 NOT BETWEEN 0 AND 1)`},
 		{"energy that costs more than its trip", `SELECT t.id::text FROM carrier_trip t WHERE t.energy_cost >= t.cost`},

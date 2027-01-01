@@ -54,6 +54,7 @@ type LineModel struct {
 	SlowKmh     int         `json:"slowKmh"`
 	Air         *AirModel   `json:"air"`   // null on the ground
 	Water       *WaterModel `json:"water"` // null for all but boats
+	IsOld       bool        `json:"isOld"` // nobody sells it, and it is only here if the company has one
 }
 
 type AirModel struct {
@@ -250,8 +251,15 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 			if a := l.alternate; a != nil {
 				v.Alternate = &LineStop{a.ID, a.ID, a.City, a.Name, [2]float64{a.Lon, a.Lat}}
 			}
-			for _, m := range l.kind.Models {
-				x := LineModel{m.ID, m.Name, m.Price, m.MaxLoads, m.MaxTonnes, m.Empty, m.Fast, m.Slow, nil, nil}
+			models := l.kind.Models
+			var hasOld bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM carrier WHERE company_id = $1 AND model = $2 AND gone_at IS NULL)`, companyID, l.kind.Old().ID).Scan(&hasOld); err != nil {
+				return err
+			} else if hasOld {
+				models = append(slices.Clone(models), l.kind.Old())
+			}
+			for _, m := range models {
+				x := LineModel{m.ID, m.Name, m.Price, m.MaxLoads, m.MaxTonnes, m.Empty, m.Fast, m.Slow, nil, nil, m.IsOld}
 				k := l.kind.With(m.ID)
 				if a := k.Air; a != nil {
 					x.Air = &AirModel{a.EmptyTonnes, a.TankKg, a.KgPerMinute * g.clock.Speed}

@@ -198,6 +198,7 @@ type CarrierPlan struct {
 	slots  []sim.Slot // what this trip needs
 	stand  int        // where a plane stands now
 	isFull bool
+	Bonus  sim.Money `json:"bonus"` // what customers pay more for these loads, because an old one brings them
 
 	chance  float64 // of an emergency
 	hasWorn bool    // a part that can fail
@@ -491,6 +492,9 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		}
 		price, takes, _ := g.hire(o.lineOrder, lastLeg)
 		p.GoOn.Price += price * sim.Money(len(o.Loads))
+		if kind.Usual().IsOld {
+			p.Bonus += sim.OldBonus(o.Pay, o.lineOrder.Loads, len(o.Loads))
+		}
 		if p.arrives.Add(takes).After(o.DueAt) {
 			p.Late = append(p.Late, o.ID)
 		}

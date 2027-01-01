@@ -223,11 +223,11 @@ func TestCarrierAdsComeAndGo(t *testing.T) {
 	if n := w.count(`SELECT count(*) - count(DISTINCT sign) FROM (SELECT sign FROM used_carrier UNION ALL SELECT sign FROM carrier) x`); n != 0 {
 		t.Error("two have the same sign")
 	}
-	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'next_carrier_ad' AND done_at IS NULL`); n != 1 {
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'line_ads' AND done_at IS NULL`); n != 1 {
 		t.Errorf("%d events are planned", n)
 	}
 	w.again(LinesOn)
-	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'next_carrier_ad' AND done_at IS NULL`); n != 1 {
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'line_ads' AND done_at IS NULL`); n != 1 {
 		t.Errorf("%d events are planned after a start", n)
 	}
 	// Nobody gets a sign that stands in the newspaper.

@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/rand/v2"
+	"os"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -306,8 +309,10 @@ func TestTrainingTripAndArrivalRace(t *testing.T) {
 				return func() error { return pgx.BeginFunc(t.Context(), w.db, f) }
 			}
 			if first == "dispatch" {
-				if err := w.during(send, inTx(arrive)); err != nil {
-					t.Fatal(err)
+				// Up to version 0.20.1, the arrival had to wait here. With a trip that brings a loss, the truck also
+				// waits for the arrival, and then none of them ever came through. Now only the result counts.
+				if sent, arrived := w.whileItWaits(send, inTx(arrive), func(pgx.Tx) error { return nil }); sent != nil || arrived != nil {
+					t.Fatalf("dispatch: %v, arrival: %v", sent, arrived)
 				}
 				if k := w.vehicle(1); k.Trip == nil || *k.Trip.Cargo != "boxes" {
 					t.Errorf("truck = %+v, want it on the training trip", k)
@@ -324,6 +329,108 @@ func TestTrainingTripAndArrivalRace(t *testing.T) {
 				t.Errorf("van = %+v, want it to have arrived", k)
 			}
 		})
+	}
+}
+
+// The same race again and again, with two servers and truly at the same moment. Both orders happen.
+// RACES=400 plays more of them. In every second round the truck comes from far away and the trip brings
+// a loss, so that the order also needs the company. In every third one the van has another load to go on with.
+func TestTrainingTripAndArrivalAgainAndAgain(t *testing.T) {
+	w := newVanWorld(t)
+	ctx := t.Context()
+	races, _ := strconv.Atoi(os.Getenv("RACES"))
+	races = max(races, 24)
+	other, err := New(ctx, w.db, w.router, Config{Now: w.clock.now, Cities: w.cities})
+	must(t, err)
+	servers := []*Game{w.Game, other}
+	must(t, w.Correct(ctx, w.ours, 900_000*sim.Euro, "for the test", func(pgx.Tx, Company, sim.Money, sim.Money) error { return nil }))
+	pattern := w.trainingOf(w.ours).ID // each round has a copy of it
+	w.exec(`UPDATE freight SET training_for = NULL, company_id = $2 WHERE id = $1`, pattern, w.rival)
+	rng := rand.New(rand.NewPCG(11, 12))
+	taken, gone, together := 0, 0, 0
+	for i := range races {
+		// As in the beginning: both stand still, nobody is tired, and the trip is on the market.
+		w.exec(`UPDATE trip SET state = 'cancelled' WHERE state = 'active'`)
+		w.exec(`UPDATE booking SET state = 'cancelled' WHERE state = 'waiting'`)
+		w.exec(`UPDATE driver SET hours = '{"extensionsLeft": 2}', hours_at = $1, ready_at = $1`, w.clock.now())
+		w.exec(`UPDATE truck SET tank_ml = 90000, tank_value = 9000`)
+		w.park(van, "prague")
+		isFar, goesOn := i%2 == 1, i%3 == 2
+		pay := 400 * sim.Euro
+		if w.park(1, "prague"); isFar {
+			w.park(1, "hamburg")
+			pay = 1 * sim.Euro
+		}
+		var training int64
+		w.exec(`UPDATE freight SET training_for = NULL WHERE training_for = $1`, w.ours)
+		w.scan(&training, `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, vehicle, handling_ms, road_id, trailer, training_for)
+			SELECT from_city, to_city, from_place, to_place, cargo, tonnes, $2, meters, $3, $3, vehicle, handling_ms, road_id, trailer, $4 FROM freight WHERE id = $1 RETURNING id`, pattern, int64(pay), w.clock.now().Add(20*day), w.ours)
+		must(t, w.Dispatch(ctx, w.ours, Order{TruckID: van, FreightID: w.errand(w.main("prague"), ricany, 60*sim.Euro, day, 2*day)}, key(10*i+1)))
+		next := int64(0)
+		if goesOn {
+			next = w.errand(ricany, kladno, 60*sim.Euro, day, 20*day)
+			must(t, w.Book(ctx, w.ours, van, next, key(10*i+2)))
+		}
+		trip := w.vehicle(van).Trip
+		w.clock.advance(time.UnixMilli(trip.ArrivesAt).Sub(w.clock.now()) - time.Millisecond)
+		w.events()
+		w.clock.advance(time.Millisecond)
+
+		var arrives, sends [2]time.Time
+		var arrived, sent error
+		var both sync.WaitGroup
+		begin := make(chan struct{})
+		wait := [2]time.Duration{time.Duration(rng.IntN(8_000)) * time.Microsecond, time.Duration(rng.IntN(40_000)) * time.Microsecond}
+		both.Go(func() {
+			<-begin
+			time.Sleep(wait[0])
+			arrives[0] = time.Now()
+			_, arrived = servers[i%2].ProcessDue(ctx)
+			arrives[1] = time.Now()
+		})
+		both.Go(func() {
+			<-begin
+			time.Sleep(wait[1])
+			sends[0] = time.Now()
+			sent = servers[1-i%2].Dispatch(ctx, w.ours, Order{TruckID: 1, FreightID: training}, key(10*i+3))
+			sends[1] = time.Now()
+		})
+		close(begin)
+		both.Wait()
+		if arrives[0].Before(sends[1]) && sends[0].Before(arrives[1]) {
+			together++
+		}
+		must(t, arrived)
+		w.events() // also fails if something had to begin again
+
+		trips, loads, open := w.count(fmt.Sprintf(`SELECT count(*) FROM trip WHERE freight_id = %d`, training)), w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE id = %d AND company_id = 1`, training)), w.trainingOf(w.ours)
+		k := w.vehicle(1)
+		switch {
+		case sent == nil:
+			if taken++; trips != 1 || loads != 1 || open != nil || k.Trip == nil || k.Trip.To != "prague" {
+				t.Fatalf("round %d: the truck has taken it, and there are %d trips and %d loads, %+v on the market, and the truck = %+v", i, trips, loads, open, k)
+			}
+		case errors.Is(sent, ErrFreightGone):
+			if gone++; trips != 0 || w.count(fmt.Sprintf(`SELECT count(*) FROM freight WHERE id = %d`, training)) != 0 || open != nil || k.Trip != nil {
+				t.Fatalf("round %d: the arrival was first, and there are %d trips, %+v on the market, and the truck = %+v", i, trips, open, k)
+			}
+		default:
+			t.Fatalf("round %d: %v", i, sent)
+		}
+		v := w.vehicle(van)
+		waits, started := w.count(`SELECT count(*) FROM booking WHERE state = 'waiting'`), w.count(fmt.Sprintf(`SELECT count(*) FROM booking WHERE freight_id = %d AND state = 'started'`, next))
+		if goesOn && (v.Trip == nil || v.Trip.ID == trip.ID || started != 1 || w.count(fmt.Sprintf(`SELECT count(*) FROM trip WHERE freight_id = %d`, next)) != 1) || !goesOn && (v.Trip != nil || v.PlaceID == nil || *v.PlaceID != ricany) || waits != 0 {
+			t.Fatalf("round %d: the van = %+v, %d bookings wait, and %d have begun", i, v, waits, started)
+		}
+		for _, kind := range []string{"freight", "trip_costs"} {
+			if n := w.count(fmt.Sprintf(`SELECT count(*) FROM money_transaction WHERE trip_id = %d AND kind = '%s'`, trip.ID, kind)); n != 1 {
+				t.Fatalf("round %d: %d payments of %s for the trip of the van", i, n, kind)
+			}
+		}
+	}
+	t.Logf("%d rounds, %d of them at the same moment: the truck was first in %d, and the van in %d", races, together, taken, gone)
+	if races >= 400 && (taken == 0 || gone == 0 || together < races/4) { // in a short run, that is only chance
+		t.Error("that was no race")
 	}
 }
 

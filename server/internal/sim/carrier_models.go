@@ -54,6 +54,9 @@ func (k LineKind) With(id string) LineKind {
 	c, e := &k.Machine, &k.Machine.Energy // k is a copy, and so are these
 	c.PerKm, c.CheckPrice, c.WashPrice, c.UpTo = times(c.PerKm, s.wears), wholeTens(times(c.CheckPrice, s.wears)), wholeTens(times(c.WashPrice, s.wears)), max(c.UpTo, times(c.UpTo, s.wears))
 	c.UsualTonnes *= m.MaxTonnes / usual.MaxTonnes
+	if m.energy != nil {
+		*e = *m.energy
+	}
 	e.PerKm, e.PerTonneKm, e.PerHour, e.PerTonneHr = e.PerKm*s.uses, e.PerTonneKm*s.uses, e.PerHour*s.uses, e.PerTonneHr*s.uses
 	if m.air != nil {
 		k.Air = m.air
@@ -75,6 +78,9 @@ func wholeTens(m Money) Money { return (m + 5*Euro) / (10 * Euro) * (10 * Euro) 
 // Value is what the dealer pays for one that a company has bought, if all of its parts are as they should
 // be. It loses as much as a truck.
 func (m CarrierModel) Value(paid Money, age time.Duration, meters int64) Money {
+	if m.IsOld { // whoever has made it like new gets that back
+		return Model{roadLoss: 0.02}.Value(paid, age, meters)
+	}
 	return carrierLoss.Value(paid, age, meters)
 }
 
