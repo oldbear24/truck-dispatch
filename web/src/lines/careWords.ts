@@ -30,16 +30,26 @@ const parts: Record<CarrierKind, Record<string, { name: string; low: string; doe
     hull: { name: 'Hull below the water', low: 'hull', does: 'Mussels and weeds like it very much.', below: 'it needs more diesel' },
   },
 };
-export const partOf = (kind: CarrierKind, part: string) => parts[kind][part] ?? { name: part, low: part, does: '', below: '' };
+/** A steam locomotive has the same parts for the server, but other things are in their places. */
+const steam: typeof parts.train = {
+  motors: { name: 'Cylinders', low: 'cylinders', does: 'The steam pushes, and the rods turn the wheels.', below: 'it is slower' },
+  transformer: { name: 'Boiler', low: 'boiler', does: 'Fire on one side, water on the other, and everybody is polite to it.', below: 'it needs more coal' },
+  brakes: { ...parts.train.brakes!, does: 'They stop two hundred tonnes, and everybody hears it.' },
+  wheels: { ...parts.train.wheels!, below: 'it needs more coal' },
+  collector: { name: 'Chimney', low: 'chimney', does: 'The smoke has to get out, or the fire gets lazy.', below: 'it needs more coal' },
+};
+export const isSteam = (model: string | undefined): boolean => model === 'rail_old';
+const partsOf = (kind: CarrierKind, model?: string) => (isSteam(model) ? { ...parts.train, ...steam } : parts[kind]);
+export const partOf = (kind: CarrierKind, part: string, model?: string) => partsOf(kind, model)[part] ?? { name: part, low: part, does: '', below: '' };
 /** For the model, in the order in which one goes through them. */
-export const partNames = (kind: CarrierKind): Record<string, string> => Object.fromEntries(Object.entries(parts[kind]).map(([id, p]) => [id, p.name]));
+export const partNames = (kind: CarrierKind, model?: string): Record<string, string> => Object.fromEntries(Object.entries(partsOf(kind, model)).map(([id, p]) => [id, p.name]));
 
 /** What belongs to all of it and not to one part. */
-export const workName = (kind: CarrierKind, what: string): string => (what === 'check' ? 'Check' : what === 'wash' ? 'Washed' : partOf(kind, what).name);
+export const workName = (kind: CarrierKind, what: string, model?: string): string => (what === 'check' ? 'Check' : what === 'wash' ? 'Washed' : partOf(kind, what, model).name);
 
 /** What the worn parts do now. Empty if they do nothing. */
-export function effectTexts({ energy, slower, lessTonnes, stop }: Effects, kind: CarrierKind): string[] {
-  const what = kind === 'train' ? 'current' : kind === 'plane' ? 'fuel' : 'diesel';
+export function effectTexts({ energy, slower, lessTonnes, stop }: Effects, kind: CarrierKind, model?: string): string[] {
+  const what = isSteam(model) ? 'coal' : kind === 'train' ? 'current' : kind === 'plane' ? 'fuel' : 'diesel';
   const percent = (n: number) => `${Math.round(n * 10) / 10}%`;
   return [
     energy >= 0.1 && `It needs ${percent(energy)} more ${what}.`,
@@ -52,13 +62,15 @@ export function effectTexts({ energy, slower, lessTonnes, stop }: Effects, kind:
 export const ruleText = ({ below, upTo }: Pick<LineCare, 'below' | 'upTo'>): string => `New parts below ${below}%, for at most ${money(upTo)} at a time`;
 
 const units: Record<LineEnergy['unit'], { what: string; unit: string }> = { kWh: { what: 'Current', unit: 'kWh' }, kg: { what: 'Fuel', unit: 'kg' }, l: { what: 'Diesel', unit: 'l' } };
-export const energyName = (unit: LineEnergy['unit']): string => units[unit].what;
+/** Only a train burns something that is counted in kilos and is not fuel for a plane. */
+export const energyName = (unit: LineEnergy['unit'], kind?: CarrierKind): string => (unit === 'kg' && kind === 'train' ? 'Coal' : units[unit].what);
 export const energyAmount = (n: number, unit: LineEnergy['unit']): string => `${Math.round(n).toLocaleString('en-GB')} ${units[unit].unit}`;
 
 /** What the energy of a trip costs, and where it comes from. */
-export function energyText({ unit, needs, amount, buys, per100, price, left }: EnergyQuote): string {
+export function energyText({ unit, needs, amount, buys, per100, price, left }: EnergyQuote, kind?: CarrierKind): string {
   const per = `${exactMoney(per100)} for 100 ${units[unit].unit}`;
-  if (unit === 'kWh') return `It needs ${energyAmount(needs, unit)} for ${money(price)}, at ${per}.`;
+  // Coal lies in the tender, and a locomotive has no tank.
+  if (unit === 'kWh' || kind === 'train') return `It needs ${energyAmount(needs, unit)} for ${money(price)}, at ${per}.`;
   return `${buys > 0 ? `${energyAmount(amount - buys, unit)} are in the tank, and ${energyAmount(buys, unit)} are bought for ${money(price)}, at ${per}.` : 'The tank is full enough, so nothing has to be bought.'} After a quiet trip, ${energyAmount(left, unit)} are left.`;
 }
 

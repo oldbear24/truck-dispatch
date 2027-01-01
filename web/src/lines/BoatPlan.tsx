@@ -121,6 +121,8 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
 
       <EnergyPart line={line} energy={quote?.energy} effects={quote?.effects} fuel={fuel} onFuel={setFuel} />
 
+      {!!quote?.bonus && <p className="bonus">Customers pay {money(quote.bonus)} more for these loads, because {lowName(line.kind, carrier)} brings them.</p>}
+
       <GoOnPart line={line} quote={quote} onChange={setGoOn} />
 
       <footer className="train-bill">

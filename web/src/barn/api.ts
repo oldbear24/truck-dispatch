@@ -1,5 +1,6 @@
 // Old trucks from barns, as in barn.go. Example data for them are in `dev/fakeUsed.ts`.
-import { request } from '../api';
+import { request, Unknown } from '../api';
+import type { Line } from '../lines/api';
 import type { Barn, RestoreStep } from '../garage/catalogue/barn';
 import type { VehicleId } from '../garage/catalogue/vehicles';
 import type { Plate } from '../plates/plate';
@@ -35,8 +36,29 @@ export interface Find {
   truckId: number | null;
 }
 
+/** The same for a train, a plane or a boat, as in carrier_finds.go. It is restored at a stop, so nobody needs a yard. */
+export interface CarrierFind extends Omit<Find, 'yard' | 'shape' | 'known' | 'barn' | 'steps' | 'work' | 'truckId'> {
+  type: Line['kind'];
+  line: Line['id'];
+  /** Where it goes, and stays until it drives. */
+  stop: string;
+  shape: 'long' | 'wings' | 'hull';
+  known: { model: string; name: string; sign: string } | null;
+  barn: { isCovered?: boolean; done: readonly string[] };
+  steps: { step: string; price: number; hours: number }[];
+  work: { step: string; startedAt: number; endsAt: number } | null;
+  carrierId: number | null;
+}
+export type AnyFind = Find | CarrierFind;
+export const isCarrierFind = (find: AnyFind): find is CarrierFind => 'line' in find;
+/** One word for a find that no other one has. Trucks and carriers are counted apart. */
+export const keyOf = (find: AnyFind): string => (isCarrierFind(find) ? `carrier-${find.id}` : String(find.id));
+const placeOf = (find: AnyFind) => `/api/${isCarrierFind(find) ? 'carrier-finds' : 'barn'}/${find.id}`;
+
 export const getFinds = () => request<Find[]>('/api/barn');
-export const takeHome = (id: number, price: number, key: string) => request<Find>(`/api/barn/${id}/buy`, { price, key });
+/** None on an older server. */
+export const getCarrierFinds = () => request<CarrierFind[]>('/api/carrier-finds').catch((e: unknown): CarrierFind[] => { if (e instanceof Unknown) return []; throw e; });
+export const takeHome = (find: AnyFind, price: number, key: string) => request<AnyFind>(`${placeOf(find)}/buy`, { price, key });
 /** Pulls the blanket away. */
-export const uncover = (id: number) => request<Find>(`/api/barn/${id}/uncover`, {});
-export const restore = (id: number, step: RestoreStep, price: number, key: string) => request<Find>(`/api/barn/${id}/restore`, { step, price, key });
+export const uncover = (find: AnyFind) => request<AnyFind>(`${placeOf(find)}/uncover`, {});
+export const restore = (find: AnyFind, step: string, price: number, key: string) => request<AnyFind>(`${placeOf(find)}/restore`, { step, price, key });

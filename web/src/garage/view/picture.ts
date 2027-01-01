@@ -115,6 +115,21 @@ export async function blanketPicture(vehicle: Vehicle, size: Size): Promise<stri
   return canvas.toDataURL('image/webp', 0.9);
 }
 
+/** The same for a great find: only its cloth, seen from where the view begins. */
+export async function coverPicture(carrier: CarrierLook, size: Size, look: Look): Promise<string | null> {
+  if (recallLevel() === 'still') return null;
+  const [current, { createCover }] = await Promise.all([openStage(), import('../carriers/build')]);
+  current.put(createCover(carrier));
+  current.setFloor(false);
+  current.model!.setLamps(0);
+  current.resize(size, 1);
+  current.draw({ look });
+  const canvas = Object.assign(document.createElement('canvas'), size);
+  canvas.getContext('2d')!.drawImage(current.renderer.domElement, 0, 0);
+  timer = setTimeout(close, keepFor);
+  return canvas.toDataURL('image/webp', 0.9);
+}
+
 /** The outline around some points, without those inside. */
 export function hull(points: readonly (readonly [number, number])[]): (readonly [number, number])[] {
   const sorted = points.toSorted((a, b) => a[0] - b[0] || a[1] - b[1]);

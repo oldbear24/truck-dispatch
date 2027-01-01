@@ -62,7 +62,7 @@ export function FleetCare({ fleet, lines = null, balance }: { fleet: readonly Tr
                 <li key={`carrier-${c.id}`}>
                   <CarrierSign kind={line.kind} number={c.number} /><b>{nameOf(line.kind, c)}</b>
                   <Link to={{ panel: 'trucks', line: line.id, carrier: c.id, isCare: true }} className="plain">Look after it</Link>
-                  <p>{c.due!.slice(0, 3).map((p) => <span key={p}><StateMark state={p === 'check' ? 'soon' : stateOf(c.parts?.[p] ?? 100)} />{p === 'check' ? 'The check is late' : `${partOf(line.kind, p).name}, ${stateName[stateOf(c.parts?.[p] ?? 100)].toLowerCase()}`}</span>)}</p>
+                  <p>{c.due!.slice(0, 3).map((p) => <span key={p}><StateMark state={p === 'check' ? 'soon' : stateOf(c.parts?.[p] ?? 100)} />{p === 'check' ? 'The check is late' : `${partOf(line.kind, p, c.model).name}, ${stateName[stateOf(c.parts?.[p] ?? 100)].toLowerCase()}`}</span>)}</p>
                 </li>
               ))}
             </ul>

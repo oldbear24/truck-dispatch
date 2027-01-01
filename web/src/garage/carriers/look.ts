@@ -33,6 +33,8 @@ export interface CarrierLook {
   loads?: readonly string[];
   /** In percent for each part. What is missing is new. */
   condition?: Readonly<Record<string, number>>;
+  /** A great find that does not go yet: under its cloth, or with the steps that are finished, see found.ts. */
+  find?: { isCovered?: boolean; done: readonly string[] };
 }
 
 /** The parts of each kind, and the place in the material of the trucks that shows their wear and their light. */

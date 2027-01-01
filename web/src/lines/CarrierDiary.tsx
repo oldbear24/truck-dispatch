@@ -67,7 +67,7 @@ export function CarrierBook({ line, carrier }: { line: Line; carrier: Carrier })
       <ol>
         {pages.map((e) => (
           <li key={`${e.at}-${e.what}`} className="book-page">
-            <b>{workName(line.kind, e.what)}{e.quality === 'cheap' && ' (cheap)'}</b><b>{money(e.price)}</b>
+            <b>{workName(line.kind, e.what, carrier.model)}{e.quality === 'cheap' && ' (cheap)'}</b><b>{money(e.price)}</b>
             <small>{[e.stop && stopName(line, e.stop), e.was !== null && `the old one had ${Math.round(e.was)}%`, by[e.by]].filter(Boolean).join(', ')}.</small>
             <small>{past(e.at)}</small>
           </li>

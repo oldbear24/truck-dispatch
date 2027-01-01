@@ -42,7 +42,7 @@ export function CarrierCare({ line, carrier, company, balance }: Props) {
   return (
     <section className="panel studio care" aria-label={`Care for ${name}`} data-panel="trucks" tabIndex={-1}>
       <div className="studio-view">
-        <CarrierView look={{ ...firstLook(line, carrier, company, { cityName, isToday: true }), condition }} names={partNames(line.kind)} part={part} onSelectPart={setPart} />
+        <CarrierView look={{ ...firstLook(line, carrier, company, { cityName, isToday: true }), condition }} names={partNames(line.kind, carrier.model)} part={part} onSelectPart={setPart} />
         <button type="button" className="plain with-icon way-out" title="Back (Escape)" onClick={() => leave()}><Icon name="back" />{name}</button>
         <p className="care-legend">{(['good', 'soon', 'worn'] as const).map((s) => <span key={s}><StateMark state={s} />{stateName[s]}</span>)}</p>
       </div>
@@ -51,16 +51,16 @@ export function CarrierCare({ line, carrier, company, balance }: Props) {
           {error && <Trouble what="The condition" isOld={care !== null} error={error} onRetry={reload} />}
           {!care && !error && <p className="hint" role="status">Somebody looks at all the parts…</p>}
           {care && (chosen
-            ? <PartSheet key={chosen.part} defect={care.defect?.part === chosen.part ? care.defect.words : null} line={line} chosen={chosen} quality={work.items.find((i) => i.part === chosen.part)?.quality ?? null} onBack={() => setPart(null)} onPut={(q) => { put(chosen.part, q); setPart(null); }} />
+            ? <PartSheet key={chosen.part} model={carrier.model} defect={care.defect?.part === chosen.part ? care.defect.words : null} line={line} chosen={chosen} quality={work.items.find((i) => i.part === chosen.part)?.quality ?? null} onBack={() => setPart(null)} onPut={(q) => { put(chosen.part, q); setPart(null); }} />
             : (
               <>
                 <Rule line={line} carrier={carrier} care={care} onDone={reload} />
-                <Now line={line} care={care} />
-                {care.defect && <p className="notice"><b>{partOf(line.kind, care.defect.part).name}: {care.defect.words}</b> The first repair is a big one, but only once. It costs {money(care.defect.price)}.</p>}
+                <Now line={line} model={carrier.model} care={care} />
+                {care.defect && <p className="notice"><b>{partOf(line.kind, care.defect.part, carrier.model).name}: {care.defect.words}</b> The first repair is a big one, but only once. It costs {money(care.defect.price)}.</p>}
                 <section>
                   <h3>The parts</h3>
                   <ul className="part-lines">
-                    {care.parts.toSorted((a, b) => a.percent - b.percent).map((p) => <PartLine key={p.part} line={line} care={p} isListed={work.items.some((i) => i.part === p.part)} onChoose={() => setPart(p.part)} />)}
+                    {care.parts.toSorted((a, b) => a.percent - b.percent).map((p) => <PartLine key={p.part} line={line} model={carrier.model} care={p} isListed={work.items.some((i) => i.part === p.part)} onChoose={() => setPart(p.part)} />)}
                   </ul>
                   <p className="hint">Above the white line, a part does nothing bad. Worn parts bring emergencies.</p>
                 </section>
@@ -79,8 +79,8 @@ export function CarrierCare({ line, carrier, company, balance }: Props) {
 }
 
 /** What the condition does now, and how likely an emergency is. */
-function Now({ line, care }: { line: Line; care: LineCare }) {
-  const effects = effectTexts(care.effects, line.kind);
+function Now({ line, model, care }: { line: Line; model: string; care: LineCare }) {
+  const effects = effectTexts(care.effects, line.kind, model);
   return (
     <section className="care-now">
       <p><b>An emergency comes on {care.chance} of 100 {line.kind === 'plane' ? 'flights' : 'trips'}.</b> {care.parts.every((p) => p.percent >= limit) && care.check.kmLeft >= 0 ? 'Better than that is not possible.' : 'With good parts and a check in time, it would be less.'}</p>
@@ -89,13 +89,13 @@ function Now({ line, care }: { line: Line; care: LineCare }) {
   );
 }
 
-function PartLine({ line, care: { part, percent, kmLeft, quality }, isListed, onChoose }: { line: Line; care: CarrierPart; isListed: boolean; onChoose: () => void }) {
+function PartLine({ line, model, care: { part, percent, kmLeft, quality }, isListed, onChoose }: { line: Line; model: string; care: CarrierPart; isListed: boolean; onChoose: () => void }) {
   const state = stateOf(percent);
   return (
     <li>
       <button type="button" className={`part-line is-${state}`} onClick={onChoose}>
         <StateMark state={state} />
-        <span className="part-name">{partOf(line.kind, part).name}{quality === 'cheap' && <small> cheap</small>}</span>
+        <span className="part-name">{partOf(line.kind, part, model).name}{quality === 'cheap' && <small> cheap</small>}</span>
         <span className="part-state">{isListed ? <><Icon name="wrench" />On the list</> : <><b>{stateName[state]}</b><small>{leftText(percent, kmLeft)}</small></>}</span>
         <WearBar percent={percent} />
         <span className="sr-only">{Math.round(percent)} percent</span>
@@ -105,10 +105,10 @@ function PartLine({ line, care: { part, percent, kmLeft, quality }, isListed, on
 }
 
 /** One part: what it is for, how long it lasts, and what a new one costs. */
-function PartSheet({ line, defect, chosen, quality: listed, onBack, onPut }: { line: Line; /** What the seller has not said about it. */ defect: string | null; chosen: CarrierPart; quality: LineQuality | null; onBack: () => void; onPut: (quality: LineQuality | null) => void }) {
+function PartSheet({ line, model, defect, chosen, quality: listed, onBack, onPut }: { line: Line; model: string; /** What the seller has not said about it. */ defect: string | null; chosen: CarrierPart; quality: LineQuality | null; onBack: () => void; onPut: (quality: LineQuality | null) => void }) {
   const [quality, setQuality] = useState<LineQuality>(listed ?? 'original');
   const state = stateOf(chosen.percent);
-  const { name, does, below } = partOf(line.kind, chosen.part);
+  const { name, does, below } = partOf(line.kind, chosen.part, model);
   return (
     <section className={`part-sheet is-${state}`}>
       <button type="button" className="quiet" onClick={onBack}><Icon name="back" />All parts</button>
@@ -174,7 +174,7 @@ function Rule({ line, carrier, care, onDone }: { line: Line; carrier: Carrier; c
 /** What the player has put on the list, and when it can be done. */
 function Work({ line, carrier, care, work, balance, onDone }: { line: Line; carrier: Carrier; care: LineCare; work: LineWork; balance: number | null; onDone: () => void }) {
   const { run, isBusy, failure } = useDecision(`line-work-${carrier.id}`);
-  const names = [...work.items.map((i) => partOf(line.kind, i.part).low), ...(work.check ? ['a check'] : []), ...(work.wash ? ['washing'] : [])];
+  const names = [...work.items.map((i) => partOf(line.kind, i.part, carrier.model).low), ...(work.check ? ['a check'] : []), ...(work.wash ? ['washing'] : [])];
   const { quote, error, isBusy: isAsking } = useWorkQuote(carrier.id, names.length ? work : null, care);
   if (!names.length) return <div className="actions"><p className="hint">{care.canNow ? `Choose a part, here or on the ${kindOf[line.kind].low}.` : sentence(care.why ?? 'Work is only possible while it stands at a stop')}</p></div>;
   const price = quote?.price ?? 0;

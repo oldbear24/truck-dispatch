@@ -152,7 +152,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   /** Without those in a museum, of the own company and of all. */
   const driving = useMemo(() => onlyDriving(fleet), [fleet]);
   const onRoad = useMemo(() => onlyDriving(trucks), [trucks]);
-  const finds = useFinds(tick);
+  const finds = useFinds(tick, lines);
   const market = useMarket(driving, trailers, tick);
   // The loads that wait for an own truck are on the market, too, but the market does not know when there are new ones.
   const forTrucks = lines?.lines.flatMap((l) => l.orders.flatMap((o) => o.items.flatMap((i) => i.freightId ?? []))).join();

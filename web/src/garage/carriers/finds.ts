@@ -1,6 +1,7 @@
 import type { Kit, Point, Vec } from '../models/kit';
 import { bright, chrome, iron, plastic, steel, white } from '../models/looks';
 import { slab } from './air';
+import { boards, isStepDone } from './found';
 import { hulls } from './fuselage';
 import { type CarrierLook, carrierParts, heldOn, inkAt, inkOn } from './look';
 import { darkWindow } from './window';
@@ -34,7 +35,7 @@ export function addSteamLocomotive(b: Kit, look: CarrierLook): void {
     b.fine(() => { for (const x of [1.75, 2.9, 4.05, 5.2, 6.35]) b.place([x, boiler.y, 0], { y: 90 }, () => b.turned([[boiler.r + 0.005, -0.04], [boiler.r + 0.03, -0.04], [boiler.r + 0.03, 0.04], [boiler.r + 0.005, 0.04]], [0, 0, 0], gold, brass, 32)); });
     // Two domes, a whistle and two valves
     for (const [x, r, h] of [[4.5, 0.42, 0.62], [2.85, 0.36, 0.5]] as const) { b.rod(r, h, [x, boiler.y + boiler.r + h / 2 - 0.14, 0], 'y', ...b.paint(0.06), 20, r * 0.92); b.ball([r * 1.9, 0.4, r * 1.9], [x, boiler.y + boiler.r + h - 0.14, 0], ...b.paint(0.06), {}, 14); b.fine(() => b.rod(r + 0.03, 0.06, [x, boiler.y + boiler.r - 0.02, 0], 'y', gold, brass, 20)); }
-    b.fine(() => { b.rod(0.045, 0.42, [1.75, boiler.y + 1.1, 0.24], 'y', gold, brass, 10); b.rod(0.08, 0.12, [1.75, boiler.y + 1.3, 0.24], 'y', gold, brass, 12); for (const z of [-0.14, 0.02]) b.rod(0.05, 0.3, [1.75, boiler.y + 1.0, z], 'y', gold, brass, 10); });
+    if (isStepDone(look, 'whistle')) b.fine(() => { b.rod(0.045, 0.42, [1.75, boiler.y + 1.1, 0.24], 'y', gold, brass, 10); b.rod(0.08, 0.12, [1.75, boiler.y + 1.3, 0.24], 'y', gold, brass, 12); for (const z of [-0.14, 0.02]) b.rod(0.05, 0.3, [1.75, boiler.y + 1.0, z], 'y', gold, brass, 10); });
   });
   b.place([0, boiler.y, 0], { y: 90 }, () => b.turned([[boiler.r, 6.7], [boiler.r + 0.05, 6.72], [boiler.r + 0.05, 8.3], [boiler.r - 0.06, 8.36], [0, 8.38]], [0, 0, 0], '#26292c', soot, 32));
   b.fine(() => {
@@ -96,6 +97,7 @@ export function addSteamLocomotive(b: Kit, look: CarrierLook): void {
     b.box([0.3, 1.05, 0.05], [-1.25, 2.8, half], ...b.paint());
     b.box([2.3, 0.12, 0.05], [-0.25, 3.72, half], ...b.paint());
     darkWindow(b, [[-1.1, 2.82, half - 0.02], [0.56, 2.82, half - 0.02], [0.56, 3.7, half - 0.02], [-1.1, 3.7, half - 0.02]], [0.04, 0.04, 0.04, 0.04]);
+    if (!isStepDone(look, 'cab')) boards(b, [[-1.1, 2.82, half], [0.56, 2.82, half], [0.56, 3.7, half], [-1.1, 3.7, half]]);
     darkWindow(b, [[0.915, 2.9, 1.3], [0.915, 2.9, 0.95], [0.915, 3.6, 0.95], [0.915, 3.6, 1.3]]);
     b.fine(() => { for (const x of [-1.5, 1.0]) b.pipe([[x, 1.3, half + 0.05], [x, 2.7, half + 0.05]], 0.022, bright, chrome, 6); for (const y of [0.45, 0.85, 1.25]) b.box([0.42, 0.04, 0.26], [-1.15, y, half - 0.1], '#59636c', steel); });
     if (look.name) b.picture({ kind: 'text', text: look.name, style: 'plate', colours: ['#a5282a', '#ffffff'] }, [1.5, 0.27], [3.6, 2.28, 1.12], [1, 0, 0], [0, 1, 0]);
@@ -131,7 +133,8 @@ export function addOldPlane(b: Kit, look: CarrierLook, isFlying: boolean): void 
   const parts = carrierParts.plane;
   const hull = hulls.air_old;
   const { middle } = hull;
-  const metal = { gloss: 0.8, metal: 0.55, rust: 0.25 };
+  const isNew = isStepDone(look, 'wings');
+  const metal = isNew ? { gloss: 0.8, metal: 0.55, rust: 0.25 } : { gloss: 0.15, rust: 0.6, dirt: 1 };
   const build = () => {
     b.anchor(parts.right, [4.2, middle - 0.35, 3.2]).anchor(parts.left, [4.2, middle - 0.35, -3.2]).anchor(parts.propellers, [5.2, middle - 0.3, 2.9]).anchor(parts.tyres, [2.5, 0.5, 2.9]).anchor(parts.flaps, [-1.2, middle - 0.5, 7.5]).anchor(parts.instruments, [7.1, middle + 0.9, 0.4]).anchor(parts.hull, [-2.5, middle + 0.2, 1.2]);
     b.part(parts.hull, () => {
@@ -147,7 +150,7 @@ export function addOldPlane(b: Kit, look: CarrierLook, isFlying: boolean): void 
       });
       b.onLeft(() => b.fine(() => hull.door(b, [-4.1, -2.5], [-38, 40], 0.022, '#4c565e')));
     });
-    const silver = '#d9dfe3';
+    const silver = isNew ? '#d9dfe3' : '#8d9289';
     b.mirrored(() => {
       slab(b, [4.0, middle - 0.86, 0.6], [4.0, middle - 0.86, 3.4], [4.2, 0.5], [4.2, 0.5], silver, metal);
       slab(b, [4.0, middle - 0.86, 3.4], [1.55, middle + 0.1, 13.4], [4.2, 0.5], [1.5, 0.16], silver, metal);
@@ -173,7 +176,7 @@ export function addOldPlane(b: Kit, look: CarrierLook, isFlying: boolean): void 
     for (const way of [1, -1]) { slab(b, [-5.6, middle + 0.95, 0], [-7.8, middle + 3.0, 0], [3.9, 0.24 * way], [1.9, 0.16 * way], look.second, metal, true); slab(b, [-7.8, middle + 3.0, 0], [-8.7, middle + 3.5, 0], [1.9, 0.16 * way], [0.7, 0.06 * way], look.second, metal, true); }
     b.part(parts.flaps, () => b.mirrored(() => { slab(b, [-6.5, middle + 0.5, 0.3], [-7.7, middle + 0.55, 3.9], [2.6, 0.22], [1.3, 0.12], silver, metal); slab(b, [-7.7, middle + 0.55, 3.9], [-8.2, middle + 0.56, 4.3], [1.3, 0.12], [0.5, 0.05], silver, metal); }));
     b.mirrored(() => b.picture({ kind: 'text', text: look.company.slice(0, 1).toUpperCase(), style: 'bare', colours: [clear, inkOn(look.second)] }, [1.1, 1.1], [-8.0, middle + 2.0, 0.16], [1, 0, 0], [0, 1, 0]));
-    b.part(parts.instruments, () => b.fine(() => { b.pipe([[6.1, middle + 1.5, 0], [-8.0, middle + 3.3, 0]], 0.008, '#2b3238', plastic, 4); b.bar([6.1, middle + 1.0, 0], [6.1, middle + 1.5, 0], 0.04, bright, plastic); b.mirrored(() => b.pipe([[7.9, middle - 0.6, 0.35], [8.0, middle - 1.0, 0.36], [8.45, middle - 1.0, 0.36]], 0.02, bright, chrome, 6)); b.place([4.9, middle + 1.28, 0], {}, () => b.ball([0.5, 0.3, 0.3], [0, 0, 0], '#39424a', steel)); }));
+    if (isStepDone(look, 'cockpit')) b.part(parts.instruments, () => b.fine(() => { b.pipe([[6.1, middle + 1.5, 0], [-8.0, middle + 3.3, 0]], 0.008, '#2b3238', plastic, 4); b.bar([6.1, middle + 1.0, 0], [6.1, middle + 1.5, 0], 0.04, bright, plastic); b.mirrored(() => b.pipe([[7.9, middle - 0.6, 0.35], [8.0, middle - 1.0, 0.36], [8.45, middle - 1.0, 0.36]], 0.02, bright, chrome, 6)); b.place([4.9, middle + 1.28, 0], {}, () => b.ball([0.5, 0.3, 0.3], [0, 0, 0], '#39424a', steel)); }));
     b.part(parts.tyres, () => { if (isFlying) { b.mirrored(() => b.rod(0.55, 0.3, [2.2, middle - 1.1, 2.95], 'z', '#1d2125', { gloss: 0.2, rust: 0 }, 20)); } b.bar([-7.9, middle + 0.1, 0], [-8.2, 1.84, 0], 0.09, '#8b959d', steel); b.rod(0.22, 0.14, [-8.3, 1.76, 0], 'z', '#1d2125', { gloss: 0.2, rust: 0 }, 16); });
     b.ball([0.18, 0.13, 0.13], [1.3, middle + 0.14, 13.9], '#27c36a', { gloss: 1, glow: '#2bff88', glowPower: 0.9 });
     b.ball([0.18, 0.13, 0.13], [1.3, middle + 0.14, -13.9], '#d8352a', { gloss: 1, glow: '#ff3a28', glowPower: 0.9 });
@@ -200,9 +203,9 @@ export function addOldTug(b: Kit, look: CarrierLook): void {
         b.faces([[[cx * 0.97, -1, cz * 0.6], [dx * 0.97, -1, dz * 0.6], [dx, 0.25, dz], [cx, 0.25, cz]]], '#8a3328', { gloss: 0.3, rust: 1 });
         // The low wall around the deck, and a thick rope as a fender
         b.bar([ax, sheer(ax) + 0.28, az], [bx, sheer(bx) + 0.28, bz], 0.09, ...b.paint(0.06), 0.58);
-        b.fine(() => b.bar([ax, sheer(ax) - 0.1, az + 0.1], [bx, sheer(bx) - 0.1, bz + 0.1], 0.2, '#9a7f55', { gloss: 0.05 }, 0.2));
+        if (isStepDone(look, 'ropes')) b.fine(() => b.bar([ax, sheer(ax) - 0.1, az + 0.1], [bx, sheer(bx) - 0.1, bz + 0.1], 0.2, '#9a7f55', { gloss: 0.05 }, 0.2));
       }
-      b.fine(() => { for (const x of [-9, -5.5, -2, 1.5, 5, 8.4]) { const z = x < 3.5 ? 2.95 : x < 7.5 ? 2.84 : 2.3; b.place([x, sheer(x) - 0.55, z + 0.12], {}, () => b.turned([[0.2, -0.1], [0.34, -0.12], [0.4, 0], [0.34, 0.12], [0.2, 0.1]], [0, 0, 0], '#1b1f23', { gloss: 0.15 }, 16)); } });
+      if (isStepDone(look, 'ropes')) b.fine(() => { for (const x of [-9, -5.5, -2, 1.5, 5, 8.4]) { const z = x < 3.5 ? 2.95 : x < 7.5 ? 2.84 : 2.3; b.place([x, sheer(x) - 0.55, z + 0.12], {}, () => b.turned([[0.2, -0.1], [0.34, -0.12], [0.4, 0], [0.34, 0.12], [0.2, 0.1]], [0, 0, 0], '#1b1f23', { gloss: 0.15 }, 16)); } });
       b.picture({ kind: 'text', text: look.registration, style: 'bare', colours: [clear, inkAt(look, -5.5, 0.72, 1.8, 0.3)] }, [1.9, 0.3], [-6.8, 0.72, 2.86], [1, 0, 0], [0, 1, 0.12]);
       if (!look.extras?.includes('sign-bow')) b.picture({ kind: 'text', text: look.name, style: 'bare', colours: [clear, inkAt(look, 8.5, 1.1, 1.8, 0.4)] }, [1.9, 0.42], [8.75, 1.28, 2.06], [0.93, 0.03, -0.35], [0, 1, 0.12]);
     });
@@ -218,7 +221,7 @@ export function addOldTug(b: Kit, look: CarrierLook): void {
   b.block([2.5, 1.05, 2.7], [2.7, 2.7, 0], '#6b3f22', wood, 0.06);
   b.block([2.4, 1.0, 2.6], [2.7, 3.75, 0], '#2a343c', { gloss: 0.5 }, 0.04);
   b.block([3.0, 0.12, 3.2], [2.75, 4.75, 0], cream, { gloss: 0.5 }, 0.05);
-  b.mirrored(() => { for (const x of [2.1, 3.3]) darkWindow(b, [[x - 0.5, 3.84, 1.315], [x + 0.5, 3.84, 1.315], [x + 0.5, 4.64, 1.315], [x - 0.5, 4.64, 1.315]]); b.fine(() => { for (const y of [2.95, 3.3, 3.65]) b.box([2.54, 0.02, 0.02], [2.7, y, 1.355], '#4f2d17', wood); }); });
+  b.mirrored(() => { for (const x of [2.1, 3.3]) darkWindow(b, [[x - 0.5, 3.84, 1.315], [x + 0.5, 3.84, 1.315], [x + 0.5, 4.64, 1.315], [x - 0.5, 4.64, 1.315]]); if (!isStepDone(look, 'bridge')) boards(b, [[1.6, 3.84, 1.32], [3.8, 3.84, 1.32], [3.8, 4.64, 1.32], [1.6, 4.64, 1.32]]); b.fine(() => { for (const y of [2.95, 3.3, 3.65]) b.box([2.54, 0.02, 0.02], [2.7, y, 1.355], '#4f2d17', wood); }); });
   for (const z of [-0.82, 0, 0.82]) { darkWindow(b, [[3.915, 3.84, z + 0.37], [3.915, 3.84, z - 0.37], [3.915, 4.64, z - 0.37], [3.915, 4.64, z + 0.37]]); darkWindow(b, [[1.485, 3.84, z - 0.37], [1.485, 3.84, z + 0.37], [1.485, 4.64, z + 0.37], [1.485, 4.64, z - 0.37]]); }
   // The chimney that everybody sees from far away, with the colours of its company
   b.part(parts.engine, () => {
@@ -239,7 +242,7 @@ export function addOldTug(b: Kit, look: CarrierLook): void {
     b.place([-3.25, 3.12, 0], { x: -90 }, () => { b.profile(boat(1.35, 0.52), 0.42, '#f2f4f5', { gloss: 0.5 }, 0.04); b.profile(boat(1.38, 0.55), 0.08, '#6b3f22', { gloss: 0.5 }, 0.01, 0.23); b.profile(boat(1.1, 0.38), 0.12, '#3f6c93', { gloss: 0.1 }, 0.03, 0.3); });
     for (const x of [-4, -2.5]) b.box([0.14, 0.2, 1], [x, 2.7, 0], '#6b3f22', plastic);
     b.rod(0.13, 0.2, [4.1, 4.95, 0], 'y', gold, brass, 14, 0.08);
-    for (const r of [0.2, 0.3, 0.4]) b.place([-9.8, sheer(-9.8) + 0.06, 1.2], { x: 90 }, () => b.turned([[r - 0.045, -0.04], [r + 0.045, -0.04], [r + 0.045, 0.04], [r - 0.045, 0.04]], [0, 0, 0], '#b59a68', { gloss: 0.05 }, 18));
+    if (isStepDone(look, 'ropes')) for (const r of [0.2, 0.3, 0.4]) b.place([-9.8, sheer(-9.8) + 0.06, 1.2], { x: 90 }, () => b.turned([[r - 0.045, -0.04], [r + 0.045, -0.04], [r + 0.045, 0.04], [r - 0.045, 0.04]], [0, 0, 0], '#b59a68', { gloss: 0.05 }, 18));
   });
   // The mast, and the hook that has pulled a hundred boats
   b.pipe([[4.6, 2.65, 0], [4.5, 7.1, 0]], 0.06, '#a8814f', plastic, 8);

@@ -26,7 +26,7 @@ export function CareShort({ line, carrier }: { line: Line; carrier: Carrier }) {
   const { parts, due = [], dirt = 0 } = carrier;
   if (!parts) return null;
   const worst = Math.min(...Object.values(parts));
-  const list = listText(due.map((p) => (p === 'check' ? 'the check' : partOf(line.kind, p).low)));
+  const list = listText(due.map((p) => (p === 'check' ? 'the check' : partOf(line.kind, p, carrier.model).low)));
   return (
     <section className="care-part" aria-label="Care">
       <h3>Care</h3>

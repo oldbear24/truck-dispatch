@@ -1,5 +1,5 @@
 import { type ComponentProps, Fragment, useState } from 'react';
-import type { Address } from '../address';
+import { type Address, choiceOf } from '../address';
 import type { Driver, GreatRoad, How, Offered, OfferedTrailer, Trailer, Trip, Truck, Yard } from '../api';
 import { useCityName, useNames, usePlaceName } from '../cities';
 import { endOf, nextLoads, placeOf, type Planned, stepsOf, trailerAfter, waitsForStep } from '../fleet';
@@ -47,6 +47,7 @@ import { Book } from '../care/Book';
 import { BarnFind, BarnList } from '../barn/BarnFind';
 import type { Finds } from '../barn/useFinds';
 import { museumOf } from '../museum/words';
+import { isCarrierFind, keyOf } from '../barn/api';
 import { Ads } from '../used/Ads';
 import { CarePage } from '../care/CarePage';
 import { CareShort, WearLine } from '../care/CarePart';
@@ -134,8 +135,8 @@ export function Trucks(props: Props) {
   if (own && isWhole(address, own.carrier)) return <CarrierPanel address={address} {...own} company={props.company} balance={balance} now={props.now} hourAt={props.hourAt} />;
   const cared = address.isCare && fleet.find((t) => t.id === address.truck);
   if (address.find !== undefined) {
-    const find = finds.list?.find((f) => f.id === address.find);
-    if (find) return <BarnFind key={find.id} find={find} balance={balance} speed={speed} now={props.now} onChanged={finds.onChanged} />;
+    const find = [...finds.list ?? [], ...finds.carriers].find((f) => f.id === address.find && (isCarrierFind(f) ? f.line : undefined) === address.line);
+    if (find) return <BarnFind key={keyOf(find)} find={find} balance={balance} speed={speed} now={props.now} onChanged={finds.onChanged} />;
     return <section className="panel" aria-label="From a barn" data-panel="trucks" tabIndex={-1}><div className="scroll"><p className="hint" role="status">{finds.list ? 'This is not there any more. The farmer has not waited, or it drives again.' : 'Looking for the key of the barn…'}</p><Link to={{ panel: 'trucks' }} className="plain">Your vehicles</Link></div></section>;
   }
   if (cared) return <CarePage key={cared.id} truck={cared} balance={balance} speed={speed} isNew={cared.id === bought} />;
@@ -182,7 +183,7 @@ function Fleet({ fleet, lines, company, onSay, greatRoads, finds, market, addres
         </Fragment>
       ))}
       {(fleet.some((t) => t.own?.care) || kinds.some((l) => l.carriers.some((c) => c.parts))) && <Link to={{ panel: 'trucks', isCare: true }} className="care-all" data-choice="care-all" aria-current={address.isCare || undefined}><Icon name="wrench" />Care for all vehicles{needing > 0 && <b>{needing}</b>}</Link>}
-      <BarnList finds={finds.list ?? []} chosen={address.find} />
+      <BarnList finds={[...finds.list ?? [], ...finds.carriers]} chosen={address.find === undefined ? null : choiceOf(address)} />
       <TrailerList fleet={fleet} chosen={chosenTrailer} />
       {fleet.length > 0 && <GoneVehicles count={fleet.length} chosen={address.isDiary && !fleet.some((t) => t.id === chosen) ? chosen : undefined} />}
       <Link to={{ panel: 'trucks', isDealer: true }} className="plain with-icon get-another" data-choice="dealer"><Icon name="in" />Get another vehicle</Link>

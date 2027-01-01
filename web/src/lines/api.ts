@@ -243,6 +243,8 @@ export async function getLines(): Promise<Lines | null> {
 
 /** What a trip would be like. Asking changes nothing. */
 export interface LineQuote {
+  /** What customers pay more for these loads because an old one brings them. Missing on an older server. */
+  bonus?: number;
   /** The next departure with a place among the others, if this one has none. Missing on an older server. */
   nextAt?: number | null;
   /** When it is at its goal, before it is unloaded. */

@@ -178,7 +178,10 @@ export function parseAddress(text: string): Address {
       const [, word, id] = /^([a-z]+)-(\d+)$/.exec(second ?? '') ?? [];
       Object.assign(found, { isUsed: true, ...(lineIn(word) ? { line: lineIn(word), ad: number(id) } : { ad: number(second) }) });
     }
-    else if (first === 'barn') found.find = number(second);
+    else if (first === 'barn') {
+      const [, word, id] = /^([a-z]+)-(\d+)$/.exec(second ?? '') ?? [];
+      Object.assign(found, lineIn(word) ? { line: lineIn(word), find: number(id) } : { find: number(second) });
+    }
     else if (first === 'trailer') found.trailer = number(second);
     else if (first === 'care') found.isCare = true;
     else {
@@ -221,7 +224,7 @@ export function formatAddress({ panel, offer, isEmpty, city, truck, trailer, blo
   const own = panel === 'trucks' && carrier !== undefined ? `${lineWords[line ?? known.get(carrier) ?? 'rail']}-${carrier}` : panel === 'freight' && line ? lineWords[line] : member !== undefined ? `crew-${member}` : undefined;
   const word = isFuel ? 'fuel' : isAlbum ? 'album' : isBadges && panel === 'notebook' ? 'badges' : isCards ? 'cards' : isRoads && panel === 'notebook' ? 'roads' : isEmpty ? 'empty' : isDealer ? 'dealer' : isUsed ? 'used' : find !== undefined ? 'barn' : isInterview ? 'interview' : film !== undefined ? 'film' : isRecords ? 'records' : trailer !== undefined ? 'trailer' : undefined;
   const first = own ?? part ?? word ?? offer ?? trip ?? driver ?? (panel === 'trucks' ? truck : undefined);
-  const path = [panel === 'home' ? '' : panel, first, order, job, city, player, card, model, isUsed && line && ad !== undefined ? `${lineWords[line]}-${ad}` : ad, find, film, trailer, isLook ? 'look' : isDiary ? 'diary' : isBook ? 'book' : isCare ? 'care' : isLoad ? 'load' : undefined].filter((p) => p !== undefined).join('/');
+  const path = [panel === 'home' ? '' : panel, first, order, job, city, player, card, model, isUsed && line && ad !== undefined ? `${lineWords[line]}-${ad}` : ad, line && find !== undefined ? `${lineWords[line]}-${find}` : find, film, trailer, isLook ? 'look' : isDiary ? 'diary' : isBook ? 'book' : isCare ? 'care' : isLoad ? 'load' : undefined].filter((p) => p !== undefined).join('/');
   const more = new URLSearchParams();
   if (truck !== undefined && panel !== 'trucks') more.set('truck', String(truck));
   if (carrier !== undefined && panel === 'map') more.set('carrier', String(carrier));
@@ -264,7 +267,7 @@ export function choiceOf({ panel, offer, isEmpty, city, truck, trailer, block, i
   if (isEmpty) return 'empty';
   if (isDealer) return model === undefined ? 'dealer' : `model-${model}`;
   if (isUsed) return ad === undefined ? 'used' : line ? `ad-${lineWords[line]}-${ad}` : `ad-${ad}`;
-  if (find !== undefined) return `find-${find}`;
+  if (find !== undefined) return line ? `find-${lineWords[line]}-${find}` : `find-${find}`;
   if (isInterview) return job === undefined ? 'interview' : `interview-${job}`;
   if (driver !== undefined) return `driver-${driver}`;
   if (trip !== undefined) return `trip-${trip}`;

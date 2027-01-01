@@ -7,7 +7,7 @@ import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { type Carrier, type Line, planTrip } from './api';
 import './load.css';
-import { hourText, trainRisk } from './careWords';
+import { hourText, isSteam, trainRisk } from './careWords';
 import { CrewPart } from './CrewPart';
 import { EnergyPart } from './EnergyPart';
 import { GoOnPart } from './GoOnPart';
@@ -76,7 +76,7 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
         <p className="hint">{names.city(stop.city)}, {stop.name} to {names.city(goal.city)}, {goal.name}. {kilometres(line.meters)}</p>
       </header>
 
-      <Departures line={line} hourAt={hourAt} open={open} chosen={departsAt} closesMs={line.closesMs} piles={piles} now={now} onChoose={setAt} />
+      <Departures isSteam={isSteam(carrier.model)} line={line} hourAt={hourAt} open={open} chosen={departsAt} closesMs={line.closesMs} piles={piles} now={now} onChoose={setAt} />
 
       <BusyHours line={line} from={stop.id} to={goal.id} leavesAt={departsAt} comesAt={quote?.comesAt} hasTraffic={hasTraffic(quote)} now={now} />
 
@@ -101,6 +101,8 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
 
       {trainRisk(quote?.risks) && <p className="hint">{trainRisk(quote?.risks)}</p>}
 
+      {!!quote?.bonus && <p className="bonus">Customers pay {money(quote.bonus)} more for these loads, because {lowName(line.kind, carrier)} brings them.</p>}
+
       <GoOnPart line={line} quote={quote} onChange={setGoOn} />
 
       <footer className="train-bill">
@@ -124,13 +126,13 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
 }
 
 /** The next trains that one can still catch. Whoever waits for a later one can take more along. */
-function Departures({ line, hourAt, open, chosen, closesMs, piles, now, onChoose }: { line: Line; hourAt: (at: number) => number; open: readonly number[]; chosen: number | undefined; closesMs: number; piles: readonly Pile[]; now: number; onChoose: (at: number) => void }) {
+function Departures({ isSteam, line, hourAt, open, chosen, closesMs, piles, now, onChoose }: { /** It burns coal, which always costs the same. */ isSteam: boolean; line: Line; hourAt: (at: number) => number; open: readonly number[]; chosen: number | undefined; closesMs: number; piles: readonly Pile[]; now: number; onChoose: (at: number) => void }) {
   const name = useId();
   return (
     <fieldset className="departures">
       <legend>When does it leave?</legend>
       {open.map((d) => {
-        const price = hourText(line, hourAt(d));
+        const price = isSteam ? undefined : hourText(line, hourAt(d));
         return (
         <label key={d}>
           <input type="radio" name={name} className="sr-only" checked={d === chosen} onChange={() => onChoose(d)} />

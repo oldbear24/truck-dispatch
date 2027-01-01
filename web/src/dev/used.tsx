@@ -21,6 +21,7 @@ import type { BuildingLevel, PlotView } from '../yard/plots';
 import { YardView } from '../yard/YardView';
 import { purposes } from '../yards/words';
 import '../yards/yards.css';
+import type { Find } from '../barn/api';
 import { BarnCard, BarnFind } from '../barn/BarnFind';
 import '../styles.css';
 import { Ads } from '../used/Ads';
@@ -38,7 +39,7 @@ const cities = new Map(Object.entries(names).map(([id, name]) => [id, { id, name
 /** A page with one thing that the player changes. */
 function Finds({ id, ...rest }: { id: number; balance: number; now: number }) {
   const [find, setFind] = useState(() => finds.find((f) => f.id === id)!);
-  return <BarnFind key={id} find={find} speed={4} onChanged={(next) => setFind((old) => ({ ...(next ?? old) }))} {...rest} />;
+  return <BarnFind key={id} find={find} speed={4} onChanged={(next) => setFind((old) => ({ ...(next as Find | null ?? old) }))} {...rest} />;
 }
 
 const levels = { 1: 1, 3: 2, 6: 3 } as const;
