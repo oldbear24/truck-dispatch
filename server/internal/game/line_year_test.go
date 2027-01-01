@@ -158,6 +158,10 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 	looks := []time.Duration{330 * time.Minute, 270 * time.Minute, 180 * time.Minute, 150 * time.Minute, 510 * time.Minute}
 	if every, err := time.ParseDuration(os.Getenv("LINE_EVERY")); err == nil { // somebody who never sleeps
 		looks = []time.Duration{every}
+		if awake, err := time.ParseDuration(os.Getenv("LINE_AWAKE")); err == nil { // or who sleeps in the nights
+			looks = slices.Repeat(looks, int(awake/every))
+			looks[len(looks)-1] += 24*time.Hour - awake
+		}
 	}
 	w.clock.advance(time.Duration(31-w.clock.now().UTC().Hour()) % 24 * time.Hour)
 	w.events()
