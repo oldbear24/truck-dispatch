@@ -16,7 +16,7 @@ export const kindName: Record<Transaction['kind'], string> = {
   dispatcher: 'Wage of the dispatcher', cancel_fee: 'Fee for a cancelled load', land: 'Land for a yard', building: 'Building in the yard', yard: 'Bill of your yards',
   service_job: 'Work of your service truck', plate: 'Own number plate', penalty: 'Penalty for a load that you gave up', repair: 'New parts', inspection: 'Mechanic for a used vehicle', barn: 'Old truck from a barn',
   // Without knowing whether it is about a train or a plane, see lineKinds.
-  carrier: 'Train or plane bought', line_payment: 'Payment for your train or plane', line_trip: 'Trip of your train or plane', line_trip_back: 'Trip cancelled', line_emergency: 'Something happened on the way', hired_truck: 'Hired trucks or vans', line_order: 'Order for your train or plane', line_fee: 'Order given back',
+  carrier: 'Train or plane bought', wagons: 'Wagons for your trains', line_payment: 'Payment for your train or plane', line_trip: 'Trip of your train or plane', line_trip_back: 'Trip cancelled', line_emergency: 'Something happened on the way', hired_truck: 'Hired trucks or vans', line_order: 'Order for your train or plane', line_fee: 'Order given back',
 };
 
 const aboutTrailer: Partial<Record<Transaction['kind'], string>> = { vehicle: 'Trailer bought', sale: 'Trailer sold' };
@@ -57,6 +57,7 @@ export function lineName(transaction: Pick<Transaction, 'kind' | 'amount' | 'tra
   if (own) return own;
   // Money for the lines is about a train, a plane or a boat, and not about a truck.
   if (kind === 'barn' && transaction.parts?.lines) return 'Great find';
+  if (kind === 'sale' && / wagons?$/.test(transaction.what ?? '')) return 'Wagons sold';
   if (kind === 'deposit' && amount > 0) return 'Lease deposit back';
   if (amount > 0 && kind === 'land') return 'Money back for a yard';
   if (amount > 0 && kind === 'building') return 'Money back for a building';

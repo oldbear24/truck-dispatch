@@ -10,8 +10,10 @@ import { Link } from '../Link';
 import { shortPlaceName } from '../places';
 import { giveOrderBack, type Hire, hireTrucks, type Line, type LineLoad, type LineOrder, type LineStop, takeOrder } from './api';
 import { paintOf } from './carrier';
+import { useTrailers } from '../trailers/trailers';
 import { isStranded } from './store';
 import { reloadLines } from './useLines';
+import { trailerNeed } from './wagonWords';
 import { bringerOf, countsOf, goodsOf, kindOf, lastAt, stageName, stages, stopName } from './words';
 
 /** "Malešice, Prague" */
@@ -78,11 +80,14 @@ function Trucks({ line, order, loads, hire, goal, at, fleet }: { line: Line; ord
   const cityName = useCityName();
   const isFirst = loads[0]?.state === 'atCustomer';
   const { run, isBusy, failure } = useDecision(`line-hire-${order.id}-${isFirst ? 'first' : at ? at.id : 'last'}`);
+  const trailers = useTrailers();
   if (!loads.length) return null;
   const type = bringerOf(line);
   const own = at ? undefined : loads.find((l) => l.freightId !== null);
   const from = isFirst ? cityOf(order.fromPlace) : line.stops.find((s) => s.id === order.to)?.city ?? null;
   const isNear = from !== null && visibleCities(fleet.filter((t) => t.type === type)).has(from);
+  // Seen before the click, and not only when the truck is refused
+  const need = trailerNeed(order, fleet, trailers, isNear ? from : null, cityName);
   const send = async (n: number) => {
     if (isBusy) return;
     const ids = loads.slice(0, n).map((l) => l.id);
@@ -96,9 +101,10 @@ function Trucks({ line, order, loads, hire, goal, at, fleet }: { line: Line; ord
       <div className="buttons">
         <button type="button" className="action" aria-disabled={isBusy} onClick={() => send(loads.length)}>{isBusy ? 'One moment…' : `Hire ${plural(loads.length, type)} for ${money(hire.price * loads.length)}`}</button>
         {loads.length > 1 && <button type="button" className="plain" aria-disabled={isBusy} onClick={() => send(1)}>Only one, {money(hire.price)}</button>}
-        {own && isNear && <Link to={{ panel: 'freight', offer: own.freightId! }} className="plain">Use an own {type}</Link>}
+        {own && isNear && need?.can !== false && <Link to={{ panel: 'freight', offer: own.freightId! }} className="plain">Use an own {type}</Link>}
       </div>
-      <p className="hint">{at ? `Or take them along when the ${kindOf[line.kind].low} flies on.` : isNear ? `An own ${type} gets no money for this load, because the order pays for all of it at the end.` : `An own ${type} can do it, too, but none of yours is in ${from ? cityName(from) : 'that city'}.`}</p>
+      {need && !at && <p className={need.can ? 'trailer-need' : 'trailer-need is-missing'}><Icon name={need.needs} />{need.text}</p>}
+      {!(need && !need.can && isNear && !at) && <p className="hint">{at ? `Or take them along when the ${kindOf[line.kind].low} flies on.` : isNear ? `An own ${type} gets no money for this load, because the order pays for all of it at the end.` : `An own ${type} can do it, too, but none of yours is in ${from ? cityName(from) : 'that city'}.`}</p>}
       <Failed failure={failure} />
     </div>
   );

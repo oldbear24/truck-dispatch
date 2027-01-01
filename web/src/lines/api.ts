@@ -1,4 +1,4 @@
-import { request } from '../api';
+import { request, type TrailerKind } from '../api';
 import type { CrewQuote, SeatOf, SeatOnTrip } from './crewApi';
 import type { CarrierLook } from '../garage';
 import type { LngLat } from '../map/style';
@@ -7,8 +7,34 @@ import type { LinePart } from './way';
 // Own trains, later planes and boats. The forms are in the contract `first-lines-contract.md`. Money in cents, times in Unix milliseconds, metres from the first stop.
 
 export interface Lines { lines: Line[] }
+/** The kinds that the dealer has. A newer server may know more, see `wagonOf`. */
+export type WagonKind = 'closed' | 'open' | 'container' | 'cooled';
+/** Everything about one kind of wagon for the company. */
+export interface OwnWagons {
+  kind: WagonKind;
+  price: number;
+  /** With each trip with a load on it. */
+  saves: number;
+  /** So many trips until it has paid for itself. */
+  paysAfter: number;
+  /** The same in real time, if it goes along every time. Missing on an older server, like `useful`. */
+  paysMs?: number;
+  /** So many of this kind could go along at once with all trains of the company. 0 without a train. */
+  useful?: number;
+  /** How many more the company can buy. */
+  most: number;
+  /** Own ones that stand free at each stop, and those that are on a trip or planned for one. */
+  here: Record<string, number>;
+  away: number;
+  /** What the dealer pays for the next one, 0 without any. */
+  worth: number;
+}
+/** One kind on a trip. What the own ones save is in the cost of the trip already. */
+export interface WagonsOnTrip { kind: WagonKind; own: number; rented: number; saves: number }
 export interface Line {
   id: 'rail' | 'air' | 'river';
+  /** All kinds of wagons. Null for planes and boats, and missing on an older server. */
+  wagons?: OwnWagons[] | null;
   kind: 'train' | 'plane' | 'boat';
   stops: [LineStop, LineStop];
   meters: number;
@@ -78,6 +104,8 @@ export interface CarrierTrip {
   crew?: SeatOnTrip[];
   /** Hired trucks bring its loads on as soon as it is there. */
   goOn?: boolean;
+  /** Which wagons go along. Missing for a trip from before. */
+  wagons?: WagonsOnTrip[] | null;
   fuelKg?: number | null;
   /** Where it really ends: after a fire or in bad weather at another stop than `to`. */
   endsAt?: string;
@@ -161,6 +189,10 @@ export interface Emergency {
 export interface Hire { price: number; meters: number; lasts: number }
 export interface LineOrder {
   id: number;
+  /** That each load needs on a train. Null for planes and boats, and missing on an older server. */
+  wagon?: WagonKind | null;
+  /** That an own truck needs for the first and the last kilometres. Hired ones always bring the right one. Null for vans. */
+  trailer?: TrailerKind | null;
   from: string;
   to: string;
   fromPlace: string;
@@ -262,8 +294,10 @@ export async function getLines(): Promise<Lines | null> {
 
 /** What a trip would be like. Asking changes nothing. */
 export interface LineQuote {
+  /** Null for planes and boats, and missing on an older server. */
+  wagons?: WagonsOnTrip[] | null;
   /** What the trip leaves, below 0 for a loss. `wear` is in it already. With `moreLoads` like these it would lose nothing, and null means that they do not fit, or that it earns something anyway. Null without a load, and missing on an older server. */
-  result?: { earns: number; wear: number; moreLoads: number | null } | null;
+  result?: { earns: number; wear: number; moreLoads: number | null; /** What the customers take off for the delay, in `earns` already. Missing on an older server, like `latePays`. */ lateCosts?: number; /** What the loads of the late orders still bring, also in `earns`. */ latePays?: number } | null;
   /** What customers pay more for these loads because an old one brings them. Missing on an older server. */
   bonus?: number;
   /** The next departure with a place among the others, if this one has none. Missing on an older server. */

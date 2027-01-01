@@ -232,3 +232,7 @@
 .own-ways .action { width: auto; }
 .loses { max-width: 24rem; margin: 0; font-weight: 600; color: var(--drought); text-wrap: pretty; }
 .loses small { display: block; font-weight: 400; color: var(--haze); }
+.trailer-need { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem; align-items: start; max-width: none; }
+.trailer-need.is-missing { color: var(--drought); }
+.order-way small { display: block; color: var(--haze); font-size: 0.9375rem; }
+.deal .stepper { justify-content: start; }

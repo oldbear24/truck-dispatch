@@ -1,5 +1,6 @@
 import type { CarePart } from '../catalogue/maintenance';
 import { isSecond, type Scheme } from '../models/schemes';
+import type { WagonKind } from './wagons';
 
 // How a locomotive, a plane or a boat looks. Their models are built with the kit of the trucks.
 
@@ -31,6 +32,10 @@ export interface CarrierLook {
   dirt?: number;
   /** The colours of the loads that are on board, in their order. A boat shows them as in `heldOn`, and behind a locomotive there are the first wagons. */
   loads?: readonly string[];
+  /** Which wagon each of these loads is on, in the same order. A container wagon without it. */
+  wagons?: readonly WagonKind[];
+  /** Only this wagon, without a locomotive, for the dealer. */
+  wagon?: { kind: WagonKind; load: string | null };
   /** In percent for each part. What is missing is new. */
   condition?: Readonly<Record<string, number>>;
   /** A great find that does not go yet: under its cloth, or with the steps that are finished, see found.ts. */

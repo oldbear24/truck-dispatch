@@ -11,7 +11,7 @@ import { addLocomotive } from './rail';
 import { addDiesel, addHeavy } from './railMore';
 import { addBarge } from './river';
 import { addLargeBarge, addOldBarge } from './riverMore';
-import { addWagon, type WagonLook, wagonPaint } from './wagons';
+import { addWagon, type WagonKind, type WagonLook, wagonPaint } from './wagons';
 import { wornAs } from './worn';
 
 const builders: Record<CarrierModelId, (b: Kit, look: CarrierLook, isFlying: boolean) => void> = {
@@ -21,12 +21,13 @@ const builders: Record<CarrierModelId, (b: Kit, look: CarrierLook, isFlying: boo
 
 /** All shapes of one carrier. `isSmall` is for the map, and `isFlying` is a plane without its wheels. */
 export function buildCarrier(wished: CarrierLook, isSmall = false, isFlying = false): Kit {
+  if (wished.wagon) return buildWagon({ ...wagonOf(wished.wagon.kind), load: wished.wagon.load, number: '31 54 456 1204-7' }, isSmall);
   const look = asFoundCarrier(wished);
   const b = new Kit(isSmall);
   b.coats[0] = { main: look.main, second: look.second, scheme: look.scheme, rims: '#c9402f', area: [0, 0, 1, 1] };
   const model = modelIn(look.kind, look.model);
   b.part('body', () => builders[model](b, look, isFlying));
-  if (look.kind === 'train') (look.loads ?? []).slice(0, shownWagons).forEach((load, i) => b.place([-engineLong / 2 - (i + 0.5) * wagonLong, 0, 0], {}, () => addWagon(b, { kind: 'container', paint: wagonPaint.container, load, number: `31 54 456 ${1204 + i * 17}-${(i * 3 + 7) % 10}` })));
+  if (look.kind === 'train') (look.loads ?? []).slice(0, shownWagons).forEach((load, i) => b.place([-engineLong / 2 - (i + 0.5) * wagonLong, 0, 0], {}, () => addWagon(b, { ...wagonOf(look.wagons?.[i]), load, number: `31 54 456 ${1204 + i * 17}-${(i * 3 + 7) % 10}` })));
   // Extras and freight do not move the pattern.
   b.coats[0]!.area = [...areas[model]];
   b.part('body', () => addExtras(b, look));
@@ -47,6 +48,8 @@ export function createCover(look: CarrierLook): Model {
   return new Model(b, [wornAs(look)]);
 }
 
+/** One that the page does not know yet looks like the usual one. */
+const wagonOf = (kind: WagonKind = 'container') => { const known = kind in wagonPaint ? kind : 'closed'; return { kind: known, paint: wagonPaint[known] }; };
 /** One wagon of a train. */
 export function buildWagon(look: WagonLook, isSmall = false): Kit {
   const b = new Kit(isSmall);

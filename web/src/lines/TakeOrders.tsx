@@ -1,3 +1,4 @@
+import { needsText } from './wagonWords';
 import { useEffect, useState } from 'react';
 import { failureOf } from '../decision';
 import { Failed } from '../Failed';
@@ -96,7 +97,7 @@ export function TakeOrders({ line, order }: { line: Line; order: LineOrder }) {
       {canMore && (
         <button type="button" role="switch" aria-checked={hire} className="plan-switch service-switch" onClick={() => setHires(!hire)}>
           <b>Hired {van}s bring the loads to the {stop}</b>
-          <span>{!hire ? `You send ${van}s yourself, own ones or hired ones.` : price ? `They leave at once${price.arrivesAt !== null ? `, and the last one is there at ${clock(price.arrivesAt)}` : ''}. That costs ${money(price.price)} now.` : error ? 'The price is not there at the moment.' : 'One moment…'}</span>
+          <span>{!hire ? [`You send ${van}s yourself, own ones or hired ones.`, needsText(all)].filter(Boolean).join(' ') : price ? `They leave at once${price.arrivesAt !== null ? `, and the last one is there at ${clock(price.arrivesAt)}` : ''}. That costs ${money(price.price)} now.` : error ? 'The price is not there at the moment.' : 'One moment…'}</span>
           <i className="lever" aria-hidden="true" />
         </button>
       )}

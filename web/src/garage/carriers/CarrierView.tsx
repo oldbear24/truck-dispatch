@@ -18,8 +18,8 @@ interface Props {
 }
 
 /** A barge is so long that one begins at its bridge, and a train with wagons at its locomotive. One sees the rest when one zooms out. */
-const firstOf = ({ kind, model, loads }: CarrierLook): Aim | undefined =>
-  (model === 'river_old' ? undefined : kind === 'boat' ? { around: 52, above: 15, zoom: 2.5, at: [0.2, 0.55, 0.5] } : kind === 'train' && loads?.length ? { around: 46, above: 12, zoom: 1 + Math.min(shownWagons, loads.length) * 0.55, at: [1 - 9.5 / (19.5 + Math.min(shownWagons, loads.length) * 16.2), 0.45, 0.5] } : undefined);
+const firstOf = ({ kind, model, loads, wagon }: CarrierLook): Aim | undefined =>
+  (wagon ? undefined : model === 'river_old' ? undefined : kind === 'boat' ? { around: 52, above: 15, zoom: 2.5, at: [0.2, 0.55, 0.5] } : kind === 'train' && loads?.length ? { around: 46, above: 12, zoom: 1 + Math.min(shownWagons, loads.length) * 0.55, at: [1 - 9.5 / (19.5 + Math.min(shownWagons, loads.length) * 16.2), 0.45, 0.5] } : undefined);
 const words = { train: 'Locomotive', plane: 'Plane', boat: 'Boat' } as const;
 
 /**
@@ -33,7 +33,7 @@ export function CarrierView({ look, names, part = null, onSelectPart, ...rest }:
   const parts = Object.entries(names ?? {}).flatMap(([id, name]) => (known[id] ? [{ part: known[id], name, percent: look.condition?.[id] ?? 100 }] : []));
   const first = firstOf(look);
   const own = part === null ? undefined : known[part];
-  const text = `${words[look.kind]}${look.name ? ` ${look.name}` : ''}, ${look.registration}, of ${look.company}`;
+  const text = look.wagon ? 'A railway wagon' : `${words[look.kind]}${look.name ? ` ${look.name}` : ''}, ${look.registration}, of ${look.company}`;
   return (
     <VehicleView vehicle={wornAs(look)} carrier={{ look, parts, text }} part={own ? { of: 'vehicle', part: own } : null} {...(first && { first })} {...rest}
       {...(onSelectPart && names && { onSelectPart: (chosen) => onSelectPart(chosen ? Object.keys(known).find((id) => known[id] === chosen.part) ?? null : null) })} />
