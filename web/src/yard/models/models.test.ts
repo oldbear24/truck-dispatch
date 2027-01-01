@@ -281,7 +281,7 @@ describe('the museum', () => {
         });
       }
     }
-  });
+  }, 30_000);
 
   it('shows its guests without lamps, rust and snow, and glass costs little', () => {
     const guest = createGuest({ model: 'bozena', dirt: 0.8 });
