@@ -10,6 +10,7 @@ import { Link } from '../Link';
 import { shortPlaceName } from '../places';
 import { giveOrderBack, type Hire, hireTrucks, type Line, type LineLoad, type LineOrder, type LineStop, takeOrder } from './api';
 import { paintOf } from './carrier';
+import { isStranded } from './store';
 import { reloadLines } from './useLines';
 import { bringerOf, countsOf, goodsOf, kindOf, lastAt, stageName, stages, stopName } from './words';
 
@@ -43,8 +44,6 @@ export function Offer({ order, isTaken, now, onTake }: { order: LineOrder; isTak
 export function OrderCard({ line, order, fleet, now }: { line: Line; order: LineOrder; fleet: Truck[]; now: number }) {
   const placeText = usePlaceText();
   const counts = countsOf(order);
-  /** In the store of the other airport, because the plane could not land at its goal. */
-  const isAway = (l: LineLoad) => l.stop != null && l.stop === line.alternate?.id;
   const isLate = order.dueAt !== null && now > order.dueAt;
   const [first, last] = [lastAt(order, 'toStop'), lastAt(order, 'toCustomer')];
   return (
@@ -64,8 +63,8 @@ export function OrderCard({ line, order, fleet, now }: { line: Line; order: Line
         ))}
       </ol>
       <Trucks line={line} order={order} loads={order.items.filter((l) => l.state === 'atCustomer')} hire={order.hire.first} goal={stopName(line, order.from)} fleet={fleet} />
-      <Trucks line={line} order={order} loads={order.items.filter((l) => l.state === 'inFarStore' && !isAway(l))} hire={order.hire.last} goal={placeText(order.toPlace)} fleet={fleet} />
-      {order.hire.brno && line.alternate && <Trucks line={line} order={order} loads={order.items.filter((l) => l.state === 'inFarStore' && isAway(l))} hire={order.hire.brno} goal={placeText(order.toPlace)} at={line.alternate} fleet={fleet} />}
+      <Trucks line={line} order={order} loads={order.items.filter((l) => l.state === 'inFarStore' && !isStranded(l))} hire={order.hire.last} goal={placeText(order.toPlace)} fleet={fleet} />
+      {order.hire.brno && line.alternate && <Trucks line={line} order={order} loads={order.items.filter(isStranded)} hire={order.hire.brno} goal={placeText(order.toPlace)} at={line.alternate} fleet={fleet} />}
       {counts[0] === order.items.length && <GiveBack order={order} />}
     </li>
   );

@@ -80,7 +80,7 @@ describe('the page of a line', () => {
 describe('the page of a plane', () => {
   const air = (more: Partial<Line> = {}): Line => line({
     id: 'air', kind: 'plane', vehicle: 'van', departures: [], alternate: { id: 'brno-airport', place: 'brno-airport', city: 'brno', name: 'Brno airport', at: [0, 0] },
-    models: [{ id: 'm', name: 'Plane', price: 18_000_000, maxLoads: 8, maxTonnes: 3.6, emptyTonnes: 0, fastKmh: 370, slowKmh: 370, air: { emptyTonnes: 5, tankKg: 1600, kgPerMinute: 20 } }], ...more,
+    models: [{ id: 'm', name: 'Plane', price: 18_000_000, maxLoads: 8, maxTonnes: 8.6, emptyTonnes: 0, fastKmh: 370, slowKmh: 370, air: { emptyTonnes: 5, tankKg: 1600, kgPerMinute: 20 } }], ...more,
   });
   const inBrno = (o: LineOrder) => ({ ...o, hire: { ...o.hire, brno: { price: 20_300, meters: 1, lasts: 48 * min } }, items: o.items.map((l) => ({ ...l, stop: 'brno-airport' })) });
 
@@ -97,10 +97,13 @@ describe('the page of a plane', () => {
   });
 
   it('brings loads from the other airport, by van or with the next flight', () => {
-    const l = air({ carriers: [carrier(null, 'brno-airport')], orders: [inBrno(order(1, 'inFarStore'))] });
+    const l = air({ carriers: [carrier(null, 'brno-airport')], orders: [inBrno(order(1, 'inStore'))] });
     const html = page(l);
     for (const text of ['Stands at Brno airport. 2 loads wait there', 'The plane has landed at Brno airport. 2 loads have to go from there to', 'Hire 2 vans for €406', 'Or take them along when the plane flies on.']) expect(html).toContain(text);
     expect(page(l, { open: 3 })).toMatch(/Where shall it fly\?.*Loads at Brno airport/s);
+    // They are not in Prague, where they began.
+    expect(page({ ...l, carriers: [carrier(null)] })).toContain('The store there is empty.');
+    expect(firstStep(l)).toBe(5);
   });
 
   it('cannot leave while it is repaired', () => {

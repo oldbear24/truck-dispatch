@@ -2,6 +2,7 @@ import { clock, money, plural } from '../format';
 import { cargoName } from '../freight';
 import type { Text } from '../happenings';
 import { listText } from '../names';
+import { isStranded } from './store';
 import type { Carrier, Emergency, LastTrip, Line, LineLoad, LineOrder } from './api';
 
 interface Kind { /** One of them. */ name: string; low: string; /** What one buys. */ model: string; /** What carries one load. */ slot: string; stop: string }
@@ -27,7 +28,7 @@ export const stageName = (stage: (typeof stages)[number], line: Pick<Line, 'kind
   (stage.state === 'onCarrier' ? `On the ${kindOf[line.kind].low}` : stage.state === 'toStop' || stage.state === 'toCustomer' ? `On a ${bringerOf(line)}` : stage.name);
 
 /** So many loads of an order are at each stage. */
-export const countsOf = ({ items }: Pick<LineOrder, 'items'>): number[] => stages.map((s) => items.filter((l) => l.state === s.state).length);
+export const countsOf = ({ items }: Pick<LineOrder, 'items'>): number[] => stages.map((s) => items.filter((l) => (isStranded(l) ? 'inFarStore' : l.state) === s.state).length);
 
 /** When the last one of the loads on trucks arrives, for one of the two ways. */
 export function lastAt({ items }: Pick<LineOrder, 'items'>, state: 'toStop' | 'toCustomer'): number | null {

@@ -33,7 +33,7 @@ export function BuyCarrier({ line, balance, paint, isFirst = false, onClose }: {
       {isFirst && line.kind === 'plane' && <PlanePicture paint={paint} loads={[]} places={model.maxLoads} tank={1} />}
       {line.models.length > 1 && <p className="model-tabs">{line.models.map((m) => <button key={m.id} type="button" className="plain" aria-pressed={m === model} onClick={() => setChosen(m.id)}>{m.name}</button>)}</p>}
       <p>{isFirst && `Your own ${what} brings freight from ${names.city(line.stops[0].city)} to ${names.city(line.stops[1].city)} and back. `}{model.air
-        ? `It takes up to ${model.maxLoads} light loads. Loads and fuel together can have ${model.maxTonnes} t. It flies ${model.fastKmh} km/h, but fog and storms can keep it from landing.`
+        ? `It takes up to ${model.maxLoads} light loads. Loads and fuel together can have ${Math.round((model.maxTonnes - model.air.emptyTonnes) * 10) / 10} t. It flies ${model.fastKmh} km/h, but fog and storms can keep it from landing.`
         : `It takes up to ${model.maxLoads} ${slot}s with one load each, and ${model.maxTonnes} t together. It drives ${model.fastKmh} km/h when it is empty, and ${model.slowKmh} km/h when it is full. The ${slot}s come with each trip.`}</p>
       <fieldset className="stop-choice">
         <legend>Where shall it stand?</legend>
