@@ -235,9 +235,10 @@ function Restore({ find, balance, speed, now, step, isNew, onStep, onChanged }: 
 export function BarnList({ finds, chosen }: { finds: readonly AnyFind[]; /** As in `choiceOf`. */ chosen: string | null }) {
   const own = finds.filter((f) => (isCarrierFind(f) ? f.carrierId : f.truckId) === null && f.state !== 'heard');
   if (own.length === 0) return null;
+  const title = own.some(isCarrierFind) ? 'Great finds' : 'From a barn';
   return (
-    <section className="from-barn" aria-label="From a barn">
-      <h3>From a barn</h3>
+    <section className="from-barn" aria-label={title}>
+      <h3>{title}</h3>
       <ul className="fleet">
         {own.map((f) => (
           <li key={keyOf(f)}>
