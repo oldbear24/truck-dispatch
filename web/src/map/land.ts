@@ -4,6 +4,7 @@ import type { Vehicle } from '../garage/catalogue/vehicles';
 import { read, write } from '../storage';
 import type { CarrierLook } from '../garage/carriers/look';
 import type { Way } from '../lines/way';
+import type { Seat } from '../map3d/seat';
 import type { BerthKind, SpotKind } from '../map3d/footprints';
 import type { Dress } from '../yard/models/yard';
 import type { Outside } from '../yard/outside';
@@ -64,6 +65,10 @@ export interface Land {
   drawRoads: (kind: string, lines: readonly LngLat[][]) => void;
   show: (vehicles: readonly OnLand[]) => void;
   shine: (air: Air) => void;
+  /** Rides along beside an own train, plane or boat, until it gets null. */
+  sit: (seat: Seat | null) => void;
+  /** Whether one sees it already. Before that, the land around it is still on its way. */
+  readonly isSitting: boolean;
   trains: (list: readonly TrainOnLand[]) => void;
   yards: (list: readonly YardOnLand[]) => void;
   /** The middle of a yard. The game knows only a point on the road near by, and the land has found free ground beside it. */

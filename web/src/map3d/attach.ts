@@ -47,6 +47,8 @@ export function attach(map: MapLibre, known: ReadonlySet<string>, season: Season
 
   return {
     get isSeen() { return land.isSeen; },
+    sit: (seat) => land.sit(seat),
+    get isSitting() { return land.isSitting; },
     drawRoads: (kind: string, lines: readonly LngLat[][]) => land.drawRoads(kind, lines),
     show: (vehicles: readonly OnLand[]) => land.show(vehicles),
     trains: (list: readonly TrainOnLand[]) => { land.ownTrains = list; },

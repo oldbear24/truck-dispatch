@@ -162,7 +162,7 @@ export function parseAddress(text: string): Address {
       : more.get('land') ? { landIn: more.get('land'), site } : number(more.get('move')) !== undefined ? { moves: number(more.get('move')), site } : { yard: number(more.get('yard')) });
   }
   if (panel === 'map' && Object.values(found).filter((v) => v !== undefined).length === 1) found.carrier = number(more.get('carrier'));
-  if (panel === 'map' && found.truck !== undefined && more.has('ride')) found.isRide = true;
+  if (panel === 'map' && (found.truck !== undefined || found.carrier !== undefined) && more.has('ride')) found.isRide = true;
   if (panel === 'map' && more.has('roads')) found.isRoads = true;
   if (panel === 'map' && more.has('badges')) found.isBadges = true;
   if (panel === 'trips') Object.assign(found, first === 'film' ? { film: number(second) } : first === 'records' ? { isRecords: true } : { trip: number(first) });
@@ -212,7 +212,7 @@ export function formatAddress({ isCrew, panel, offer, isEmpty, city, truck, trai
 /** What is chosen in a panel, as one word, or null. The truck for a trip is only a detail of the plan. */
 export function choiceOf({ isCrew, panel, offer, isEmpty, city, truck, trailer, block, isLook, isDiary, isCare, isBook, isDealer, model, isUsed, ad, find, driver, isInterview, trip, film, isRecords, trouble, border, closed, radio, place, isCards, card, isRoads, isBadges, isAlbum, isFuel, isRide, player, plot, yard, isDecor, slot, isLand, visit, landIn, moves, call, service, carrier, isLoad }: Address): string | null {
   if (isCrew) return 'crew';
-  if (carrier !== undefined) return isLoad ? `load-${carrier}` : isLook ? `look-${carrier}` : isCare ? `care-${carrier}` : `carrier-${carrier}`;
+  if (carrier !== undefined) return isRide ? `ride-carrier-${carrier}` : isLoad ? `load-${carrier}` : isLook ? `look-${carrier}` : isCare ? `care-${carrier}` : `carrier-${carrier}`;
   if (visit !== undefined) return `visit-${visit}`;
   if (isLand) return 'land';
   if (slot !== undefined) return `slot-${slot}`;
