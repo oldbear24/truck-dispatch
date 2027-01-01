@@ -56,7 +56,7 @@ export function otherFacts(movement: Movement, line: Line, now: number, quick: n
   const goes = Math.abs(metersAt(parts, now + 1000) - metersAt(parts, now));
   const isMoving = !!part && !part.stay && goes > 0.01;
   const until = part?.stay || part?.phase === 'anchor' ? goesOnAt(parts, now) : undefined;
-  const words = part?.phase === 'unloading' ? `Stands at ${goal ?? start}` : phaseText(kind, part, { start: start ?? goal ?? '', goal: goal ?? start ?? '', hasLoads: false }) ?? (part?.stay ? whyItStands(part.stay) : undefined);
+  const words = part?.phase === 'unloading' ? `Stands at ${goal ?? start}` : part?.phase === 'climb' && !goal ? `Climbs away from ${start ?? 'its airport'}` : phaseText(kind, part, { start: start ?? goal ?? '', goal: goal ?? start ?? '', hasLoads: false }) ?? (part?.stay ? whyItStands(part.stay) : undefined);
   const arrivesAt = movement.arrivesAt ?? null;
   const moves = goal ? `${kind === 'plane' ? 'Flies' : kind === 'train' ? 'Drives' : 'Goes'} to ${goal}` : start ? `Has left ${start}` : 'Is on its way';
   return {

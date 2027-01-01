@@ -32,7 +32,7 @@ interface Props {
   /** The same once a second. */
   tick: number;
   onClose: () => void;
-  /** Over the land, above the bar: what is said on the radio, or how a ride ends. */
+  /** Over the land, such as how a ride ends. */
   children?: ReactNode;
 }
 

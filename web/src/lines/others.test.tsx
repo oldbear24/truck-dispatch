@@ -34,6 +34,9 @@ describe('the others on a line', () => {
     expect([wayText(otherWay(move(), rail)), wayText(otherWay(move({ isBack: true }), rail))]).toEqual(['East terminal to West terminal', 'West terminal to East terminal']);
     const plane = (phase: string, id = 'plane-vienna-airport-16-26') => move({ id, kind: 'plane', model: 'airliner', parts: [part(phase, -1, 1)] });
     expect([plane('descent'), plane('queue'), plane('landing', 'plane-brno-airport-1-2')].map((m) => wayText(otherWay(m, air)))).toEqual(['To Vienna Airport', 'From Vienna Airport', 'To Brno Airport']);
+    // Nobody knows where it goes, so the page does not say so.
+    expect(['climb', 'takeOff', 'taxiOut'].map((p) => otherFacts(plane(p), air, now, 4, null).does)).toEqual(['Climbs away from Vienna Airport', 'Takes off at Vienna Airport', 'Drives to the runway']);
+    expect(otherFacts(plane('approach'), air, now, 4, null).does).toBe('Will land soon at Vienna Airport');
     expect(leftText(plane('descent'), air, now)).toBeNull();
     expect(wayText(otherWay({ ...plane('cruise', 'trip-4'), isPlayer: true }, air))).toBe('Prague Airport to Vienna Airport');
   });

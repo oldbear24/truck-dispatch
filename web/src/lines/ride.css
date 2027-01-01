@@ -30,11 +30,10 @@
 .others-panel li span { color: var(--haze); font-size: 0.875rem; }
 .ride-over { position: absolute; top: 40%; left: 50%; display: grid; gap: 0.75rem; max-width: calc(100% - 1.5rem); padding: 1rem 1.25rem; translate: -50% -50%; color: var(--headlight); background: color-mix(in srgb, var(--asphalt) 94%, transparent); border: 1px solid var(--haze); border-radius: 0.875rem; cursor: default; }
 .ride-over p { margin: 0; }
-/* The radio of the lines: one call and its answer, above the bar and never in the middle of the picture */
-.ride-radio { position: absolute; left: 50%; bottom: 5.5rem; display: grid; gap: 0.375rem; width: min(34rem, calc(100% - 1.5rem)); margin: 0; padding: 0; translate: -50%; list-style: none; pointer-events: none; }
-.ride-radio li { display: grid; justify-self: start; max-width: 90%; padding: 0.4375rem 0.75rem 0.5rem; color: var(--headlight); background: color-mix(in srgb, var(--asphalt) 90%, transparent); border-left: 3px solid var(--amber); border-radius: 0.5rem; }
-.ride-radio li.is-crew { justify-self: end; border-right: 3px solid var(--route, #6ba8ff); border-left: 0; }
+/* The radio of the lines: one call and its answer, in the corner of the sky. So it never lies over the way, and never under the bar. */
+.ride-radio { position: absolute; top: 1rem; left: 1rem; display: grid; gap: 0.375rem; width: min(26rem, calc(100% - 2rem)); margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.ride-radio li { display: grid; justify-self: start; max-width: 94%; padding: 0.4375rem 0.75rem 0.5rem; color: var(--headlight); background: color-mix(in srgb, var(--asphalt) 90%, transparent); border-left: 3px solid var(--amber); border-radius: 0.5rem; }
+.ride-radio li.is-crew { margin-left: 1.5rem; border-left-color: var(--route, #6ba8ff); }
 .ride-radio b { display: flex; gap: 0.375rem; align-items: center; font-size: 0.8125rem; color: var(--haze); }
 .ride-radio .icon { width: 1rem; height: 1rem; }
-@media (max-width: 760px) { .ride-radio { bottom: 9rem; } }
-@media (prefers-reduced-motion: no-preference) { .ride-radio li { animation: ride-radio 0.25s ease-out; } @keyframes ride-radio { from { opacity: 0; translate: 0 0.5rem; } } }
+@media (prefers-reduced-motion: no-preference) { .ride-radio li { animation: ride-radio 0.25s ease-out; } @keyframes ride-radio { from { opacity: 0; translate: 0 -0.5rem; } } }

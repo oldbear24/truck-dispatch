@@ -10,7 +10,7 @@ export function useRadio(): [isOn: boolean, toggle: () => void] {
   return [isOn, () => { write('ride-radio', isOn ? 'off' : 'on'); setIsOn(!isOn); }];
 }
 
-/** What the tower, the signal box or the lock says just now, and the answer. Above the bar of the ride, and only for some seconds. */
+/** What the tower, the signal box or the lock says just now, and the answer. In the corner of the sky, and only for some seconds. */
 export function RideRadio({ on, now }: { on: OnAir; now: number }) {
   // The parts only change when something has happened, and not with every second.
   const key = JSON.stringify([on.seed, on.me, on.goal, on.parts.map((p) => [p.startsAt, p.phase, p.stay?.kind, p.before]), on.hold, on.emergency]);
