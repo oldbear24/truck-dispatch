@@ -501,6 +501,42 @@
    "meters": 894
   },
   {
+   "id": "side-elsterwerda",
+   "line": "rail",
+   "kind": "side",
+   "name": "Elsterwerda",
+   "from": 258475,
+   "to": 259624,
+   "meters": 1149
+  },
+  {
+   "id": "side-doberlug",
+   "line": "rail",
+   "kind": "side",
+   "name": "Doberlug-Kirchhain",
+   "from": 279410,
+   "to": 280919,
+   "meters": 1509
+  },
+  {
+   "id": "side-luckau",
+   "line": "rail",
+   "kind": "side",
+   "name": "Luckau-Uckro",
+   "from": 305208,
+   "to": 305987,
+   "meters": 780
+  },
+  {
+   "id": "side-baruth",
+   "line": "rail",
+   "kind": "side",
+   "name": "Baruth",
+   "from": 330842,
+   "to": 332358,
+   "meters": 1516
+  },
+  {
    "id": "side-berlin",
    "line": "rail",
    "kind": "side",
@@ -508,6 +544,15 @@
    "from": 384889,
    "to": 385785,
    "meters": 896
+  },
+  {
+   "id": "side-rathenow",
+   "line": "rail",
+   "kind": "side",
+   "name": "Rathenow",
+   "from": 453788,
+   "to": 455537,
+   "meters": 1750
   },
   {
    "id": "side-stendal",

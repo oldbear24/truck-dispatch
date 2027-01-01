@@ -181,6 +181,7 @@ func TestOwnTripsAmongOthers(t *testing.T) {
 	type sum struct {
 		trips, full           int
 		waits, longest, moves time.Duration
+		atOnce                time.Duration // at one place
 		kinds                 map[string]time.Duration
 	}
 	sums := map[string]*sum{}
@@ -207,6 +208,7 @@ func TestOwnTripsAmongOthers(t *testing.T) {
 		for _, x := range p.found.Stays {
 			all += x.Takes
 			s.kinds[x.Kind] += x.Takes
+			s.atOnce = max(s.atOnce, x.Takes)
 			if x.At < at-rounded || x.Takes <= 0 {
 				t.Fatalf("the stops are not in their order: %+v", p.found.Stays)
 			}
@@ -240,8 +242,11 @@ func TestOwnTripsAmongOthers(t *testing.T) {
 		byHour[p.kind], trips[p.kind] = h, n
 	})
 	for kind, s := range sums {
+		if s.atOnce > time.Hour || s.full*20 > s.trips {
+			t.Errorf("%s: it waits for up to %v at one place, and %d of %d trips have no place", kind, s.atOnce, s.full, s.trips)
+		}
 		n := time.Duration(s.trips - s.full)
-		t.Logf("%-24s %5d trips, %4d without a place, longer by %4.1f%% (%v) on average and %v at most. By kind: %v", kind, s.trips, s.full, 100*float64(s.waits)/float64(s.moves), (s.waits / n).Round(time.Minute), s.longest.Round(time.Minute), func() map[string]time.Duration {
+		t.Logf("%-24s %5d trips, %4d without a place, longer by %4.1f%% (%v) on average and %v at most, %v of that at one place. By kind: %v", kind, s.trips, s.full, 100*float64(s.waits)/float64(s.moves), (s.waits / n).Round(time.Minute), s.longest.Round(time.Minute), s.atOnce.Round(time.Minute), func() map[string]time.Duration {
 			m := map[string]time.Duration{}
 			for k, d := range s.kinds {
 				m[k] = (d / n).Round(time.Second)

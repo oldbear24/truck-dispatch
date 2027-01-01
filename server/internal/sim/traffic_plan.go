@@ -23,7 +23,8 @@ const (
 	LongestWait = 25
 
 	headway     = 4 * time.Minute  // between two trains
-	letsPass    = 30 * time.Minute // a cheap train also waits for everything that comes so soon
+	letsPass    = 30 * time.Minute // a cheap train also waits for everything that comes so soon,
+	isPolite    = 30 * time.Minute // but at one place only for so long
 	longHolding = 8 * time.Minute  // in the air. Everything else is waited on the ground.
 )
 
@@ -120,7 +121,9 @@ func (f *Found) wait(kind string, at WaySpot, from, until Moment, by *Who) {
 func (w LineWay) PlanRail(r Run, trains []Other, m WayMode, fixed []Stay, taken Taken) (f Found) {
 	first, last := r.ends()
 	latest := r.Starts.Add(r.most())
-	spots := append([]WaySpot{first}, append(r.inOrder(w.Spots), last)...)
+	stations := slices.Concat(w.Spots, w.Sides)
+	slices.SortFunc(stations, func(a, b WaySpot) int { return int(a.Meters - b.Meters) })
+	spots := append([]WaySpot{first}, append(r.inOrder(stations), last)...)
 	var by *Who
 	start, track := r.Starts.up(Start.Cell), 0
 	if r.IsUnderway {
@@ -148,7 +151,9 @@ func (w LineWay) PlanRail(r Run, trains []Other, m WayMode, fixed []Stay, taken 
 			start = when.Add(r.Loads).up(Start.Cell).Add(-Start.Cell)
 			continue
 		}
-		if until, who, _ := m.waits(trains, r, first, spots[1], start); who != nil && until > start {
+		usual := m
+		usual.Passes = min(m.Passes, 1) // a cheap train is only polite on its way
+		if until, who, _ := usual.waits(trains, r, first, spots[1], start); who != nil && until > start {
 			by = who
 			start = max(start, until.up(Start.Cell).Add(-Start.Cell))
 			continue
@@ -172,8 +177,11 @@ func (w LineWay) PlanRail(r Run, trains []Other, m WayMode, fixed []Stay, taken 
 				f.Stays, now = append(f.Stays, x), now.Add(x.Takes)
 			}
 		}
-		for f.waited <= r.most() {
-			until, who, kind := m.waits(trains, r, s, spots[i+2], now)
+		for came, polite := now, m; f.waited <= r.most(); {
+			if now.Sub(came) >= isPolite {
+				polite.Passes = min(m.Passes, 1)
+			}
+			until, who, kind := polite.waits(trains, r, s, spots[i+2], now)
 			if who == nil {
 				break
 			}
