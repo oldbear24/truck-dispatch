@@ -136,8 +136,9 @@ func (r Route) fromMap(line string) Route {
 	return r
 }
 
-// NurembergVienna is the way of the trains over Regensburg, Passau and Linz. It is shorter, so each trip brings less.
-var NurembergVienna = Route{Pays: 1.045}.fromMap("rail-2")
+// NurembergVienna is the way of the trains over Regensburg, Passau and Linz. It is shorter, so each trip brings less, but
+// there are more of them. With this pay, a usual train earns as much as on the first line in the real game.
+var NurembergVienna = Route{Pays: 1.03}.fromMap("rail-2")
 
 // BerlinMunich is the way of the planes, with Leipzig beside it. At night, more planes land there than by day.
 var BerlinMunich = Route{
