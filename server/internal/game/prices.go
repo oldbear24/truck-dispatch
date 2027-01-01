@@ -32,7 +32,9 @@ type yardLevels struct {
 func (l yardLevels) price(m sim.Money) sim.Money { return m * sim.Money(l.prices) / 100 }
 
 // of returns what a level of a building does in this world. Ask it wherever it matters what the
-// building earns.
+// building earns. The first bill after the opening has the new number for its whole week, also for
+// the days before. That is at most 20 EUR for a workshop, once, and to count those days apart would
+// lock all yards while the border opens.
 func (l yardLevels) of(k sim.BuildingKind, level int) sim.BuildingLevel {
 	t := k.Level(level)
 	if l.isBeforePoland && k == sim.Workshop && level == 2 {
