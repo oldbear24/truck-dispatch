@@ -159,8 +159,8 @@ func (g *Game) AcquireCarrier(ctx context.Context, companyID int64, in CarrierPu
 // price is 0 for a leased one.
 func (g *Game) receiveCarrier(ctx context.Context, tx pgx.Tx, companyID int64, l line, m sim.CarrierModel, stop string, name *string, price sim.Money) (id int64, err error) {
 	c := l.kind.With(m.ID).Machine
-	if err := tx.QueryRow(ctx, `INSERT INTO carrier (company_id, line, number, model, name, stop, home, bought_at, price, meters, tank, care_up_to)
-		VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM carrier WHERE company_id = $1 AND line = $2), $3, $4, $5, $5, $6, $7, 0, nullif($8, 0), $9) RETURNING id`, companyID, l.id, m.ID, name, stop, g.now(), int64(price), c.Energy.New, int64(c.UpTo)).Scan(&id); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO carrier (company_id, line, number, model, name, stop, home, bought_at, price, meters, tank, care_up_to, goes_on)
+		VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM carrier WHERE company_id = $1 AND line = $2), $3, $4, $5, $5, $6, $7, 0, nullif($8, 0), $9, true) RETURNING id`, companyID, l.id, m.ID, name, stop, g.now(), int64(price), c.Energy.New, int64(c.UpTo)).Scan(&id); err != nil {
 		return 0, err
 	}
 	if err := lockSigns(ctx, tx); err != nil {

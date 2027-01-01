@@ -128,6 +128,20 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			}
 		case n < 20 && len(orders) < 5 && len(v.Offers) > 0:
 			o := v.Offers[r.IntN(len(v.Offers))]
+			if r.IntN(2) == 0 { // several at once
+				list, hires := []int64{o.ID}, r.IntN(3) > 0
+				if x := v.Offers[r.IntN(len(v.Offers))]; x.ID != o.ID {
+					list = append(list, x.ID)
+				}
+				q, err := g.QuoteTake(ctx, list, hires)
+				if !note("take quote", err) {
+					return
+				}
+				for range twice {
+					note("take", g.TakeLineOrders(ctx, company, list, hires, q.Price, k))
+				}
+				return
+			}
 			for range twice {
 				note("take", g.TakeLineOrder(ctx, company, o.ID, k))
 			}
@@ -234,6 +248,9 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 					wish.To = v.Stops[r.IntN(2)].ID
 				}
 			}
+			if r.IntN(4) > 0 { // otherwise as the last time
+				wish.GoOn = new(r.IntN(2) == 0)
+			}
 			if l, err := g.line(v.ID); err == nil && r.IntN(2) == 0 {
 				wish.Mode = l.kind.Way.Modes[r.IntN(3)].ID
 			}
@@ -311,7 +328,16 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 		}
 	}
 	luck := rand.New(rand.NewPCG(seed, 9))
+	var taken sim.Money // what our company does not have for one round
 	for round := range rounds {
+		if taken > 0 {
+			w.gift(w.ours, taken)
+			taken = 0
+		} else if luck.IntN(6) == 0 {
+			if taken = w.cash() - 30*sim.Euro; taken > 0 {
+				w.gift(w.ours, -taken)
+			}
+		}
 		var all sync.WaitGroup
 		for i := range 3 {
 			r, g := rand.New(rand.NewPCG(seed, uint64(round*100+i))), games[i%2]
@@ -340,6 +366,8 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 		for _, g := range games {
 			work(g)
 		}
+		did["(waits for money)"] += w.count(`SELECT count(*) FROM line_load WHERE waits_for IS NOT NULL`)
+		did["(goes on)"] += w.count(`SELECT count(*) FROM carrier_trip WHERE goes_on AND state = 'underway'`)
 		w.wantLinesFit(ctx)
 		w.wantCrewFits(ctx)
 		if t.Failed() {
@@ -415,6 +443,8 @@ func (w *world) wantLinesFit(ctx context.Context) {
 		{"planned trips with more fuel bought than there is", `SELECT t.id::text FROM carrier_trip t JOIN carrier c ON c.id = t.carrier_id WHERE t.state = 'planned' AND t.bought > c.tank`},
 		{"parts that got worse by some work", `SELECT x.id::text FROM carrier_work x WHERE x.becomes < x.was OR x.price = 0 AND x.done_by <> 'emergency'`},
 		{"trips that are over without their way", `SELECT t.id::text FROM carrier_trip t WHERE t.state = 'done' AND (t.meters IS NULL OR t.moved_ms IS NULL OR t.needs IS NULL)`},
+		{"loads that wait for money although somebody fetches them", `SELECT l.id::text FROM line_load l WHERE l.waits_for IS NOT NULL AND (l.state NOT IN ('far', 'stored') OR l.arrives_at IS NOT NULL)`},
+		{"loads that wait for money, and nobody looks again", `SELECT l.id::text FROM line_load l JOIN line_order o ON o.id = l.order_id WHERE l.waits_for IS NOT NULL AND o.state = 'taken' AND NOT EXISTS (SELECT FROM game_event e WHERE e.kind = 'line_go_on' AND e.done_at IS NULL AND (e.payload->>'companyId')::bigint = o.company_id)`},
 		{"trips that stand longer than they take", `SELECT t.id::text FROM carrier_trip t WHERE (SELECT coalesce(sum((s->>'ms')::bigint), 0) FROM jsonb_array_elements(t.stays) s) >= t.drive_ms OR EXISTS (SELECT FROM jsonb_array_elements(t.stays) s WHERE (s->>'part')::float8 NOT BETWEEN 0 AND 1)`},
 		{"energy that costs more than its trip", `SELECT t.id::text FROM carrier_trip t WHERE t.energy_cost >= t.cost`},
 		{"own trips that were paid for such a load", `SELECT t.id::text FROM trip t JOIN freight f ON f.id = t.freight_id AND f.line_load IS NOT NULL JOIN money_transaction m ON m.trip_id = t.id AND m.kind = 'freight'`},

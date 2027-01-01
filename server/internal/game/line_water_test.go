@@ -66,6 +66,7 @@ func (w *world) buysBoat(stop string) int64 {
 	w.t.Helper()
 	id, err := w.BuyCarrier(w.t.Context(), w.ours, "river", "river_1", stop, sim.Boat.Usual().Price, key(900))
 	w.ok(err)
+	w.byHand()
 	return id
 }
 
