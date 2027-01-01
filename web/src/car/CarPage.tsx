@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { clock, duration, exactMoney, kilometres, money, roundChange } from '../format';
 import { Failed } from '../Failed';
-import { CarPicture, type CarLook } from '../garage';
+import { CarPicture } from '../garage';
 import type { Text } from '../happenings';
 import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
@@ -13,10 +13,10 @@ import { Ask } from '../yards/Ask';
 import { type Car, type CarJob, giveUpJob, type OwnerCar, sellCar, takeJob, turnCar } from './api';
 import './car.css';
 import { CarShow } from './CarShow';
+import { lookOfCar } from './onLand';
 import { reloadCar } from './useCar';
 import { carName, carState, endText, inAddress, jobName, jobText, nextOf, toPlace } from './words';
 
-export const lookOfCar = ({ model, look, plate }: Pick<Car, 'model' | 'look' | 'plate'>): CarLook => ({ model, main: look.main, second: look.second, plate });
 /** One of our own, away from the numbers of the trucks. */
 const noTruck = -950;
 

@@ -14,7 +14,7 @@ import { longestName, nextName } from '../shop/vehicle';
 import { buyCar, type NewCar, type OwnerCar, paintCar, type UsedCar } from './api';
 import './car.css';
 import { CarShow } from './CarShow';
-import { lookOfCar } from './CarPage';
+import { lookOfCar } from './onLand';
 import { reloadCar, useCar } from './useCar';
 import { aboutCar, carName, isCarModel, usedWord } from './words';
 

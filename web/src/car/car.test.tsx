@@ -6,6 +6,7 @@ import type { Car, CarJob, CarQuote, CarTrip, OwnerCar } from './api';
 import { isCarOffer } from './CarDeal';
 import { CarPage, CarRow } from './CarPage';
 import { DrivePanel } from './DrivePanel';
+import { carOnLand } from './onLand';
 import { breaksOf, breakText, carState, endText, fromAddress, inAddress, jobName, nextOf, sightKinds, toPlace } from './words';
 
 vi.mock('../garage/view/VehicleView', () => ({ VehicleView: () => null }));
@@ -90,4 +91,26 @@ describe('the way to a place on the map', () => {
   });
   it('has a word for every kind of sight', () => expect(new Set(sightKinds.map((k) => k.kind)).size).toBe(6));
   it('names a place in a sentence', () => expect([toPlace('near Louny'), toPlace('Louny')]).toEqual(['to a place near Louny', 'to Louny']));
+});
+
+describe('the car for the land in 3D', () => {
+  // Driving time in milliseconds stands behind each point of a road, as the server sends it.
+  const roads = new Map([['r', [[14, 50, 0], [15, 50, 600_000]] as [number, number, number][]]]);
+  const going = { ...car, at: null, trip: { ...trip, legs: [{ routeId: 'r', meters: 1, fromPlace: null, toPlace: null, loaded: false }], segments: [segment('drive', 0, 5, { driveTo: 300_000 }), segment('break', 5, 7, { driveFrom: 300_000, driveTo: 300_000 }), segment('drive', 7, 12, { driveFrom: 300_000, driveTo: 600_000 })] } };
+  it('has its road, its place now and a little later, and whether it drives', () => {
+    const on = carOnLand(going, roads, now + 2.5 * min);
+    expect([on.at(0), on.at(2.5 * min), on.isDriving, on.road.length]).toEqual([[14.25, 50], [14.5, 50], true, 2]);
+    expect(carOnLand(going, roads, now + 6 * min)).toMatchObject({ isDriving: false });
+    expect(carOnLand(going, new Map(), now).at(0)).toBeNull();
+  });
+  it('goes back on the same road after it has turned around', () => {
+    const back = { ...going, trip: { ...going.trip, isBack: true, segments: [segment('drive', 0, 5, { driveTo: 300_000 }), segment('drive', 5, 10, { driveFrom: 300_000, driveTo: 0 })] } };
+    const on = carOnLand(back, roads, now + 7.5 * min);
+    expect([on.at(0), on.at(2.5 * min), on.isDriving]).toEqual([[14.25, 50], [14, 50], true]);
+  });
+  it('stands where it is, with its look', () => {
+    const on = carOnLand(car, roads, now);
+    expect([on.at(0), on.at(9999), on.road, on.isDriving, on.car().main]).toEqual([[14.5, 50.1], [14.5, 50.1], [], false, '#c9402f']);
+    expect(carOnLand({ ...car, look: { main: '#000000', second: '#000000' } }, roads, now).look).not.toBe(on.look);
+  });
 });

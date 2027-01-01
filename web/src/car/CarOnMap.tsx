@@ -5,9 +5,10 @@ import { Icon } from '../Icon';
 import type { Camera } from '../map/MapView';
 import { Pin } from '../map/Pin';
 import { drawRoads, type LngLat } from '../map/style';
-import { positionAt, roadIdsOf } from '../progress';
+import { roadIdsOf } from '../progress';
 import type { Car, CarQuote, Sighting } from './api';
 import './car.css';
+import { placeOfCar, roadsOfCar } from './onLand';
 import { carState } from './words';
 
 interface Props {
@@ -33,7 +34,7 @@ export function CarOnMap({ map, camera, car, isShown, isChoosing, to, quote, sig
   const { trip } = car;
   const roads = useRoads(isShown ? [...(trip ? roadIdsOf(trip) : []), ...(quote && isChoosing ? roadIdsOf(quote) : [])] : []);
   const pin = useRef<{ setLngLat: (at: LngLat) => unknown } | null>(null);
-  const at: LngLat | undefined = trip ? positionAt(trip, roads, tick) : car.at ? [car.at.lon, car.at.lat] : undefined;
+  const at = placeOfCar(car, roads, tick);
   const latest = useRef({ onPick });
   latest.current = { onPick };
 
@@ -43,16 +44,15 @@ export function CarOnMap({ map, camera, car, isShown, isChoosing, to, quote, sig
     if (!isShown || !trip || !isReady) return;
     let frame = requestAnimationFrame(function move() {
       frame = requestAnimationFrame(move);
-      const place = positionAt(trip, roads, now());
+      const place = placeOfCar(car, roads, now());
       if (place) pin.current?.setLngLat(place);
     });
     return () => cancelAnimationFrame(frame);
-  }, [isShown, trip, isReady, roads, now]);
+  }, [isShown, car, isReady, roads, now]);
 
   // Its road is only there while one looks at the car.
-  const wanted = quote && !trip ? quote.legs.map((l) => roads.get(l.routeId)) : trip ? trip.legs.map((l) => roads.get(l.routeId)) : [];
-  const known = wanted.filter((r) => r !== undefined);
-  const road = isShown && isChoosing ? known.map((r) => r.map(([lon, lat]): LngLat => [lon, lat])) : [];
+  const goes = trip ?? quote;
+  const road = isShown && isChoosing && goes ? roadsOfCar(goes, roads) : [];
   const roadKey = road.length ? `${quote?.id ?? ''} ${trip?.id ?? ''} ${road.map((r) => r.length).join()}` : '';
   useEffect(() => {
     drawRoads(map, 'car', road);
