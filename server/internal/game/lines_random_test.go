@@ -146,13 +146,13 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			}
 			loads = some(r, loads, 20)
 			departs := v.Departures[r.IntN(3)]
-			p, err := g.QuoteCarrier(ctx, company, c.ID, loads, departs)
+			p, err := g.QuoteCarrier(ctx, company, c.ID, leaves(loads, departs))
 			if note("quote", err) {
 				if p.Why != nil {
 					note("quote with a reason", nil)
 				}
 				for range twice {
-					_, err := g.PlanCarrierTrip(ctx, company, c.ID, loads, departs, p.Cost, k)
+					_, err := g.PlanCarrierTrip(ctx, company, c.ID, leaves(loads, departs), p.Cost, k)
 					note("plan", err)
 				}
 			}

@@ -29,13 +29,16 @@ func (w *world) gift(company int64, money sim.Money) {
 		INSERT INTO ledger_entry SELECT id, x.account, x.amount FROM m, (VALUES ('cash', $3::bigint), ('correction', -$3::bigint)) x (account, amount)`, company, w.clock.now(), int64(money))
 }
 
-func (w *world) rail(company int64) LineView {
+func (w *world) rail(company int64) LineView { w.t.Helper(); return w.lineOf("rail", company) }
+
+func (w *world) lineOf(id string, company int64) LineView {
 	w.t.Helper()
 	list, err := w.Lines(w.t.Context(), company)
-	if err != nil || len(list) != 1 {
+	i := slices.IndexFunc(list, func(l LineView) bool { return l.ID == id })
+	if err != nil || i < 0 {
 		w.t.Fatalf("lines = %+v, %v", list, err)
 	}
-	return list[0]
+	return list[i]
 }
 
 // waitUntil lets time pass until a moment, step by step, so that everything happens in its order.
@@ -68,7 +71,7 @@ func TestTheWholeLoopOfATrain(t *testing.T) {
 	prague, hamburg := "prague-uhrineves", "hamburg-billwerder"
 
 	v := w.rail(w.ours)
-	if len(v.Offers) != 2*sim.LineOffers || len(v.Departures) != lineDepartures || len(v.Orders)+len(v.Carriers) != 0 {
+	if len(v.Offers) != 2*sim.Train.Orders.Open || len(v.Departures) != lineDepartures || len(v.Orders)+len(v.Carriers) != 0 {
 		t.Fatalf("%d offers, %d departures", len(v.Offers), len(v.Departures))
 	}
 	for i, stop := range v.Stops {
@@ -153,14 +156,14 @@ func TestTheWholeLoopOfATrain(t *testing.T) {
 
 	// The trip, planned, cancelled and planned again.
 	departs := w.rail(w.ours).Departures[0]
-	p, err := w.QuoteCarrier(ctx, w.ours, id, loads, departs)
+	p, err := w.QuoteCarrier(ctx, w.ours, id, leaves(loads, departs))
 	if err != nil || p.Why != nil || p.Tonnes != 4*(o.Tonnes+18) || p.Kmh < 60 || p.Kmh > 90 || len(p.Late) != 0 {
 		t.Fatalf("quote = %+v, %v", p, err)
 	}
 	if p.PerLoad == nil || *p.PerLoad != p.Cost/4 {
 		t.Errorf("for each load %v, want a quarter of %d", p.PerLoad, p.Cost)
 	}
-	if q, err := w.QuoteCarrier(ctx, w.ours, id, nil, departs); err != nil || q.Why != nil || q.PerLoad != nil || q.Cost >= p.Cost {
+	if q, err := w.QuoteCarrier(ctx, w.ours, id, leaves(nil, departs)); err != nil || q.Why != nil || q.PerLoad != nil || q.Cost >= p.Cost {
 		t.Errorf("an empty trip = %+v, %v", q, err)
 	}
 	// What is not possible still has its numbers, and nothing about the loads of others.
@@ -175,19 +178,19 @@ func TestTheWholeLoopOfATrain(t *testing.T) {
 		{"a load that does not exist", append(slices.Clone(loads), 999_999), departs, p.Tonnes, "one of these loads is gone"},
 		{"two of them", append(slices.Clone(loads), 999_999, 999_998), departs, p.Tonnes, "2 of these loads are gone"},
 	} {
-		if q, err := w.QuoteCarrier(ctx, w.ours, id, x.loads, x.departs); err != nil || q.Why == nil || *q.Why != x.why || q.Tonnes != x.tonnes || q.Cost != p.Cost {
+		if q, err := w.QuoteCarrier(ctx, w.ours, id, leaves(x.loads, x.departs)); err != nil || q.Why == nil || *q.Why != x.why || q.Tonnes != x.tonnes || q.Cost != p.Cost {
 			t.Errorf("%s: %+v, %v", x.name, q, err)
 		}
-		if _, err := w.PlanCarrierTrip(ctx, w.ours, id, x.loads, x.departs, p.Cost, key(100)); err == nil || err.Error() != x.why {
+		if _, err := w.PlanCarrierTrip(ctx, w.ours, id, leaves(x.loads, x.departs), p.Cost, key(100)); err == nil || err.Error() != x.why {
 			t.Errorf("%s: planned anyway, %v", x.name, err)
 		}
 	}
 	cash = w.cash()
-	if _, err := w.PlanCarrierTrip(ctx, w.rival, id, loads, departs, p.Cost, key(9)); !errors.Is(err, ErrNotFound) {
+	if _, err := w.PlanCarrierTrip(ctx, w.rival, id, leaves(loads, departs), p.Cost, key(9)); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the rival plans our train: %v", err)
 	}
 	for _, k := range []int{10, 10} {
-		_, err := w.PlanCarrierTrip(ctx, w.ours, id, loads, departs, p.Cost, key(k))
+		_, err := w.PlanCarrierTrip(ctx, w.ours, id, leaves(loads, departs), p.Cost, key(k))
 		w.ok(err)
 	}
 	if w.cash() != cash-p.Cost || len(ids(mine(), "onCarrier")) != 4 {
@@ -197,7 +200,7 @@ func TestTheWholeLoopOfATrain(t *testing.T) {
 	if w.cash() != cash || len(ids(mine(), "inStore")) != 4 {
 		t.Errorf("after the end of the plan, %d is missing, and the loads are %+v", cash-w.cash(), mine().Items)
 	}
-	_, err = w.PlanCarrierTrip(ctx, w.ours, id, loads, departs, p.Cost, key(12))
+	_, err = w.PlanCarrierTrip(ctx, w.ours, id, leaves(loads, departs), p.Cost, key(12))
 	w.ok(err)
 
 	// It leaves in time and does not tell what will happen.
@@ -277,9 +280,9 @@ func (w *world) plannedTrain() (carrier int64, o LineOrderView, departs int64) {
 	w.ok(w.HireTrucks(ctx, w.ours, ids(o, "atCustomer"), 4*o.Hire.First.Price, key(803)))
 	w.waitUntil(*w.rail(w.ours).Orders[0].Items[0].ArrivesAt)
 	o, departs = w.rail(w.ours).Orders[0], w.rail(w.ours).Departures[0]
-	p, err := w.QuoteCarrier(ctx, w.ours, carrier, ids(o, "inStore"), departs)
+	p, err := w.QuoteCarrier(ctx, w.ours, carrier, leaves(ids(o, "inStore"), departs))
 	w.ok(err)
-	_, err = w.PlanCarrierTrip(ctx, w.ours, carrier, ids(o, "inStore"), departs, p.Cost, key(804))
+	_, err = w.PlanCarrierTrip(ctx, w.ours, carrier, leaves(ids(o, "inStore"), departs), p.Cost, key(804))
 	w.ok(err)
 	return carrier, o, departs
 }
@@ -451,7 +454,7 @@ func TestLoadsThatAreStillOnTheirWay(t *testing.T) {
 	loads := ids(mine(), "atCustomer")
 	quote := func(departs int64) CarrierPlan {
 		t.Helper()
-		p, err := w.QuoteCarrier(ctx, w.ours, id, loads, departs)
+		p, err := w.QuoteCarrier(ctx, w.ours, id, leaves(loads, departs))
 		w.ok(err)
 		return p
 	}
@@ -470,7 +473,7 @@ func TestLoadsThatAreStillOnTheirWay(t *testing.T) {
 	if p.Why != nil {
 		t.Fatalf("all come in time: %s", *p.Why)
 	}
-	_, err = w.PlanCarrierTrip(ctx, w.ours, id, loads, p.DepartsAt, p.Cost, key(4))
+	_, err = w.PlanCarrierTrip(ctx, w.ours, id, leaves(loads, p.DepartsAt), p.Cost, key(4))
 	w.ok(err)
 	if l := mine().Items[0]; l.State != "toStop" || l.Carrier == nil || *l.Carrier != id || !slices.Equal(w.rail(w.ours).Carriers[0].Trip.Loads, loads) {
 		t.Errorf("a load with a place that still comes = %+v", l)
@@ -497,3 +500,6 @@ func TestLoadsThatAreStillOnTheirWay(t *testing.T) {
 	}
 	w.wantBooksInOrder()
 }
+
+// leaves is what somebody wants who has chosen some loads and a departure.
+func leaves(loads []int64, at int64) CarrierOrder { return CarrierOrder{Loads: loads, DepartsAt: &at} }

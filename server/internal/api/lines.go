@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/account"
+	"github.com/oldbear24/truck-dispatch/server/internal/game"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
@@ -72,25 +73,21 @@ func (s *server) hireTrucks(w http.ResponseWriter, r *http.Request, me account.M
 }
 
 func (s *server) quoteCarrier(w http.ResponseWriter, r *http.Request, me account.Me) {
-	var in struct {
-		Loads     []int64 `json:"loads"`
-		DepartsAt int64   `json:"departsAt"`
-	}
+	var in game.CarrierOrder
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) {
-		p, err := s.game.QuoteCarrier(r.Context(), me.Company.ID, id, in.Loads, in.DepartsAt)
+		p, err := s.game.QuoteCarrier(r.Context(), me.Company.ID, id, in)
 		reply(w, r, p, err)
 	}
 }
 
 func (s *server) planCarrier(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
-		Loads     []int64   `json:"loads"`
-		DepartsAt int64     `json:"departsAt"`
-		Price     sim.Money `json:"price"`
-		Key       string    `json:"key"`
+		game.CarrierOrder
+		Price sim.Money `json:"price"`
+		Key   string    `json:"key"`
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
-		trip, err := s.game.PlanCarrierTrip(r.Context(), me.Company.ID, id, in.Loads, in.DepartsAt, in.Price, in.Key)
+		trip, err := s.game.PlanCarrierTrip(r.Context(), me.Company.ID, id, in.CarrierOrder, in.Price, in.Key)
 		reply(w, r, created{trip}, err)
 	}
 }

@@ -13,6 +13,7 @@ const (
 	Market     PlaceKind = "market"   // wholesale, mostly food
 	Town       PlaceKind = "town"     // shops in a small town near the city, only for vans
 	Customer   PlaceKind = "customer" // only for the training trip
+	Airport    PlaceKind = "airport"  // only for own planes, see Plane
 )
 
 // PlaceKinds are all of them.
