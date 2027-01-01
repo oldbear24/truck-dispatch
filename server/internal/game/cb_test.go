@@ -286,6 +286,23 @@ func TestTheCBRadioKeepsSecrets(t *testing.T) {
 	}
 }
 
+// A road can be there without its points. Nobody knows where a truck on it is, so it hears nothing, and
+// the radio of all others works as always.
+func TestTheCBRadioOnARoadWithoutPoints(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	ctx := t.Context()
+	w.park(2, "prague")
+	must(t, w.Dispatch(ctx, w.rival, Order{TruckID: 2, FreightID: w.offer("prague", "hamburg", 2_000*sim.Euro, day, 5*day)}, keyB))
+	w.exec(`UPDATE route_cache SET points = '[]'`)
+	if _, err := w.SayOnCB(ctx, w.ours, 1, "goodTrip", keyA); err != nil {
+		t.Errorf("we cannot talk: %v", err)
+	}
+	if _, err := w.SayOnCB(ctx, w.rival, 2, "goodTrip", keyC); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a truck that is nowhere talks: %v", err)
+	}
+}
+
 // A check is a secret, also while the truck of the rival stands there. We see it drive on, and where it
 // seems to be is where it can hear us.
 func TestTheCBRadioShowsNoOtherPlaceThanTheMap(t *testing.T) {
