@@ -69,7 +69,8 @@ describe('a plane that does not only follow its line', () => {
     expect(flightOf([], line, true, 5)).toMatchObject({ way: line, meters: 0, isBack: true });
   });
   it('circles away from its line, too, lands elsewhere and stays there while it is unloaded', () => {
-    const [near, goal]: [number, number][] = [[16.62, 48.3], [16.58, 48.11]];
+    const near: [number, number] = [16.62, 48.3];
+    const goal: [number, number] = [16.58, 48.11];
     const flight = [
       { startsAt: 0, endsAt: 1000, fromMeters: 0, toMeters: 0, off: { from: brno, to: near } }, { startsAt: 1000, endsAt: 43_000, fromMeters: 0, toMeters: 0, off: { from: near, to: near } },
       { startsAt: 43_000, endsAt: 50_000, fromMeters: 0, toMeters: 0, off: { from: near, to: goal } }, { startsAt: 50_000, endsAt: 60_000, fromMeters: 0, toMeters: 0, off: { from: goal, to: goal } },
