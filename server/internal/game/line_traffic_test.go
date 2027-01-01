@@ -66,11 +66,14 @@ func (w *world) wantPlaces(l line, t carrierTrip, has []sim.Slot) {
 	if !l.kind.Way.HasOthers {
 		return
 	}
+	// Somebody can be there a second of the game before his cell begins. Nobody waits for so short.
+	rounding := w.Game.clock.Real(time.Second).Milliseconds()
 	now, needs := w.clock.now().UnixMilli(), []sim.Slot{}
 	needed := func(space sim.Space, stop string, n int, from, to int64) {
 		if from <= now || n == 0 && space.Count > 1 {
 			return
 		}
+		from, to = from+rounding, max(to-rounding, from+rounding+1)
 		lasts := w.Game.clock.Moment(time.UnixMilli(to)).Sub(w.Game.clock.Moment(time.UnixMilli(from)))
 		needs = append(needs, space.Slots(stop, max(n, 1), w.Game.clock.Moment(time.UnixMilli(from)), lasts)...)
 	}

@@ -315,3 +315,28 @@ func TestTripsThatGoOnInTheMiddle(t *testing.T) {
 		}
 	}
 }
+
+// Somebody who comes a moment before a place gets free does not wait, but the place that he gets is never the
+// one that somebody else still has.
+func TestNobodyGetsACellThatIsTaken(t *testing.T) {
+	r := ourRiver()
+	rng := rand.New(rand.NewPCG(8, 9))
+	for range 20_000 {
+		on := 3 + rng.IntN(40)
+		river := func(s Slot) *Who { return r.Taken(s, on+riverDays) }
+		start := Moment(on)*day + Moment(rng.Int64N(int64(day)/int64(time.Millisecond)))*Moment(time.Millisecond)
+		run := Run{Starts: start, Moves: takes(riverMeters, 8+5*rng.Float64()), IsBack: rng.IntN(2) == 0, Meters: riverMeters, From: riverStops[0], To: riverStops[1], Loads: Boat.Closes, Unload: Boat.Unload}
+		if run.IsBack {
+			run.From, run.To = run.To, run.From
+		}
+		if rng.IntN(3) == 0 {
+			run.IsUnderway, run.Behind = true, rng.Float64()
+		}
+		f := boatWay.PlanRiver(run, rng.IntN(5) == 0, river)
+		for _, s := range f.Slots {
+			if who := river(s); who != nil {
+				t.Fatalf("a boat from %v gets %+v of %+v", time.Duration(start), s, *who)
+			}
+		}
+	}
+}

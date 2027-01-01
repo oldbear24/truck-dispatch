@@ -198,6 +198,7 @@ const looks = 1000
 
 // Trains.
 const (
+	passenger                = "passenger"
 	passengerKmh, freightKmh = 140, 80
 
 	passengerEvery = 2 // hours, from 5 to 21 o'clock
@@ -224,7 +225,7 @@ func (w LineWay) TrainsOn(luck *rand.Rand, on int, meters int64, stops [2]string
 				Passes: []Pass{{Meters: from, At: start, Leaves: start}, {Meters: to, At: start.Add(takes(meters, kmh)), Leaves: start.Add(takes(meters, kmh))}}}
 		}
 		for h := 5; h <= 21; h += passengerEvery {
-			list = append(list, run("passenger", h, midnight.Add(time.Duration(h)*time.Hour+time.Duration(luck.IntN(11))*5*time.Minute), passengerKmh))
+			list = append(list, run(passenger, h, midnight.Add(time.Duration(h)*time.Hour+time.Duration(luck.IntN(11))*5*time.Minute), passengerKmh))
 		}
 		for h := 0; h < 24; h += freightWindow {
 			// So two of them are always 90 minutes apart, and the tracks are free again.

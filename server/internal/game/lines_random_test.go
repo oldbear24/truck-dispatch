@@ -175,6 +175,9 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 		case n < 45 && len(orders) > 0:
 			o := orders[r.IntN(len(orders))]
 			isFar, price := r.IntN(2) == 0, o.Hire.First.Price
+			if i := slices.IndexFunc(orders, func(o LineOrderView) bool { return len(ids(o, "inFarStore")) > 0 }); i >= 0 && r.IntN(4) > 0 {
+				o, isFar = orders[i], true // most of them go on by themselves, so there are not many of these
+			}
 			loads := ids(o, "atCustomer")
 			if isFar {
 				loads, price = ids(o, "inFarStore"), o.Hire.Last.Price
@@ -285,6 +288,9 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			if note("quote", err) {
 				if p.Why != nil {
 					note("quote with a reason", nil)
+				}
+				if r.IntN(2) == 0 { // as the page does
+					wish.ArrivesAt = &p.ArrivesAt
 				}
 				for range twice {
 					_, err := g.PlanCarrierTrip(ctx, company, c.ID, wish, p.Cost, k)
