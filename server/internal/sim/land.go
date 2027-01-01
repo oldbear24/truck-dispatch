@@ -103,6 +103,16 @@ const OwnLoadPercent = 3
 // Levels returns all levels of a building, beginning with 1.
 func (k LandKind) Levels() []LandLevel { return landBuildings[k] }
 
+// Sooner is how long loading or unloading takes with a crane of this level.
+func Sooner(usual time.Duration, crane int) time.Duration {
+	return usual * time.Duration(100-Crane.Level(crane).Quicker) / 100
+}
+
+// Later is the usual time again.
+func Later(sooner time.Duration, crane int) time.Duration {
+	return sooner * 100 / time.Duration(100-Crane.Level(crane).Quicker)
+}
+
 // Level returns one of them. Without a building, that is one that does nothing.
 func (k LandKind) Level(n int) LandLevel {
 	if n < 1 || n > len(landBuildings[k]) {

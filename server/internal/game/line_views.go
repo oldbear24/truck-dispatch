@@ -133,6 +133,8 @@ type CarrierTripView struct {
 	Hold   *HoldView      `json:"hold"` // nobody can land at the goal, or a second boat comes
 
 	Wagons []WagonPlan `json:"wagons"` // that go along, null for planes and boats
+
+	OwnCrane *OwnCrane `json:"ownCrane"` // as in its plan
 }
 
 // HoldView is a plane that waits over its goal. Nobody knows when the weather gets better, only when the
@@ -386,7 +388,7 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 }
 
 func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrierTrip) (*CarrierTripView, error) {
-	v := &CarrierTripView{ID: t.id, From: t.from, To: t.to, State: t.state, Mode: t.mode, GoOn: t.bringsOn, DepartsAt: t.departs.UnixMilli(), ArrivesAt: t.arrives.UnixMilli(), Tonnes: t.tonnes, Cost: t.cost}
+	v := &CarrierTripView{ID: t.id, From: t.from, To: t.to, State: t.state, Mode: t.mode, GoOn: t.bringsOn, DepartsAt: t.departs.UnixMilli(), ArrivesAt: t.arrives.UnixMilli(), Tonnes: t.tonnes, Cost: t.cost, OwnCrane: ownCrane(t.cranes)}
 	if err := q.QueryRow(ctx, `SELECT coalesce(array_agg(id ORDER BY place), '{}') FROM line_load WHERE trip_id = $1`, t.id).Scan(&v.Loads); err != nil {
 		return nil, err
 	}

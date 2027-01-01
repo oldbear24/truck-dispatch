@@ -331,3 +331,122 @@ func TestDressLand(t *testing.T) {
 	}
 	w.wantBooksInOrder()
 }
+
+// hasBuilt gives our company a finished building at a stop.
+func (w *world) hasBuilt(lineID, stop string, kind sim.LandKind, level int) {
+	w.t.Helper()
+	place := "1"
+	if kind.IsInFront() {
+		place = string(kind)
+	}
+	w.exec(`INSERT INTO line_land (company_id, line, stop, size, since, paid) VALUES ($1, $2, $3, 'large', $4, 0) ON CONFLICT DO NOTHING`, w.ours, lineID, stop, w.clock.now())
+	w.exec(`INSERT INTO line_building (land_id, place, kind, level) SELECT id, $4, $5, $6 FROM line_land WHERE company_id = $1 AND line = $2 AND stop = $3 ON CONFLICT (land_id, place) DO UPDATE SET level = excluded.level`, w.ours, lineID, stop, place, kind, level)
+}
+
+// An own crane loads and unloads quicker, at both ends. A trip keeps what it was planned with, and the crane stays
+// while it works.
+func TestAnOwnCrane(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	carrier, _, loads := w.loadedTrain()
+	w.luck, w.isLineTest = luckIs(false, 0.5), false // nothing happens on the way
+	departs := w.rail(w.ours).Departures[0]
+	order := leaves(loads, departs)
+	usual, err := w.QuoteCarrier(ctx, w.ours, carrier, order)
+	w.ok(err)
+	w.hasBuilt("rail", uhrineves, sim.Crane, 2)
+	w.hasBuilt("rail", billwerder, sim.Crane, 3)
+	p, err := w.QuoteCarrier(ctx, w.ours, carrier, order)
+	w.ok(err)
+	unload := w.Game.clock.Real(sim.Train.Unload).Milliseconds()
+	if usual.OwnCrane != nil || p.OwnCrane == nil || *p.OwnCrane != (OwnCrane{true, true}) || p.ComesAt != usual.ComesAt || usual.ArrivesAt-p.ArrivesAt != unload/2 || p.Cost != usual.Cost {
+		t.Fatalf("without a crane it arrives at %d, and with two at %d, for %d and %d: %+v", usual.ArrivesAt, p.ArrivesAt, usual.Cost, p.Cost, p.OwnCrane)
+	}
+	_, err = w.PlanCarrierTrip(ctx, w.ours, carrier, order, p.Cost, key(10))
+	w.ok(err)
+	trip := w.rail(w.ours).Carriers[0].Trip
+	first, last := trip.Parts[0], trip.Parts[len(trip.Parts)-1]
+	closes := w.Game.clock.Real(sim.Train.Closes).Milliseconds()
+	if trip.OwnCrane == nil || first.Phase != phaseLoading || first.EndsAt-first.StartsAt != closes*60/100 || last.Phase != phaseUnloading || last.EndsAt-last.StartsAt != unload/2 {
+		t.Errorf("it loads from %d to %d and unloads from %d to %d", first.StartsAt, first.EndsAt, last.StartsAt, last.EndsAt)
+	}
+
+	var here, there int64
+	for _, v := range w.lands() {
+		if v.Stop == uhrineves {
+			here = v.ID
+		} else {
+			there = v.ID
+		}
+	}
+	w.waitUntil(first.StartsAt + 1)
+	if _, err := w.TearDownOnLand(ctx, w.ours, here, "crane", key(11)); !errors.Is(err, ErrCraneBusy) {
+		t.Errorf("torn down while it loads: %v", err)
+	}
+	if _, err := w.LeaveLand(ctx, w.ours, here, key(12)); !errors.Is(err, ErrCraneBusy) {
+		t.Errorf("given up while it loads: %v", err)
+	}
+	w.waitUntil(departs)
+	_, err = w.TearDownOnLand(ctx, w.ours, here, "crane", key(13))
+	w.ok(err)
+	_, err = w.TearDownOnLand(ctx, w.ours, there, "crane", key(14)) // it is still on its way there
+	w.ok(err)
+	if x := w.rail(w.ours).Carriers[0].Trip; x == nil || x.ArrivesAt != p.ArrivesAt {
+		t.Errorf("without the cranes, the trip = %+v, want %d as planned", x, p.ArrivesAt)
+	}
+	w.waitUntil(p.ArrivesAt)
+	if w.rail(w.ours).Carriers[0].Trip != nil {
+		t.Errorf("it has not arrived as planned at %d, now it is %d", p.ArrivesAt, w.clock.now().UnixMilli())
+	}
+
+	// While the buildings sleep, the crane does nothing.
+	w.hasBuilt("rail", billwerder, sim.Crane, 1)
+	levels, err := w.cranesOf(ctx, w.db, w.ours, "rail", billwerder, uhrineves)
+	w.ok(err)
+	w.exec(`INSERT INTO yard_books (company_id, counted_at, next_at, active_at, is_asleep) VALUES ($1, $2, $2, $2, true) ON CONFLICT (company_id) DO UPDATE SET is_asleep = true`, w.ours, w.clock.now())
+	asleep, err := w.cranesOf(ctx, w.db, w.ours, "rail", billwerder, uhrineves)
+	if err != nil || levels != [2]int{1, 0} || asleep != [2]int{} {
+		t.Errorf("cranes %v, and %v while they sleep, %v", levels, asleep, err)
+	}
+}
+
+// Whoever has a crane never waits for a track, a stand or a berth of the others, and takes none from them.
+func TestAnOwnCraneIsAnOwnPlace(t *testing.T) {
+	for _, tc := range []struct {
+		kind  sim.LineKind
+		space sim.Space
+		from  string
+		to    string
+		stay  string
+	}{
+		{sim.Train, sim.Track, uhrineves, billwerder, sim.StaySignal}, {sim.Plane, sim.Stand, "prague-airport", "vienna-airport", ""}, {sim.Boat, sim.Berth, dresden, magdeburg, sim.StayBerth},
+	} {
+		// Everybody else is at all places for loading, all the time.
+		taken := func(s sim.Slot) *sim.Who {
+			space, _, _ := s.Space()
+			if space.Name == tc.space.Name {
+				return &sim.Who{ID: "other", Kind: "freight"}
+			}
+			return nil
+		}
+		run := sim.Run{Starts: 0, Moves: 10 * time.Hour, Meters: 300_000, From: tc.from, To: tc.to, Loads: tc.kind.Closes, Unload: tc.kind.Unload}
+		find := func(r sim.Run) sim.Found {
+			mode, _ := tc.kind.Way.Mode("")
+			switch {
+			case tc.kind.Air != nil:
+				return tc.kind.Way.PlanAir(r, nil, taken)
+			case tc.kind.Water != nil:
+				return tc.kind.Way.PlanRiver(r, false, taken)
+			}
+			return tc.kind.Way.PlanRail(r, nil, mode, nil, taken)
+		}
+		if f := find(run); f.IsOk {
+			t.Errorf("%s: it finds a place where there is none: %+v", tc.kind.ID, f)
+		}
+		run.OwnFrom, run.OwnTo = true, true
+		f := find(run)
+		if !f.IsOk || slices.ContainsFunc(f.Stays, func(s sim.Stay) bool { return s.Kind == tc.stay }) || slices.ContainsFunc(f.Slots, func(s sim.Slot) bool { x, _, _ := s.Space(); return x.Name == tc.space.Name }) {
+			t.Errorf("%s: with own cranes %+v", tc.kind.ID, f)
+		}
+	}
+}

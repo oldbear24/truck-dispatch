@@ -208,7 +208,7 @@ func (g *Game) staysOn(ctx context.Context, q querier, p *CarrierPlan, m sim.Way
 	if !k.Way.HasOthers {
 		taken = func(sim.Slot) *sim.Who { return nil }
 	}
-	run := g.runOf(l, p.from, p.to, p.departs, moves, p.unload, p.atAnchor)
+	run := g.runOf(l, p.from, p.to, p.departs, moves, p.unload, p.atAnchor, p.cranes)
 	run.Stands = p.stand
 	var fixed fixedStops
 	switch {

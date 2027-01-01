@@ -26,6 +26,7 @@ var (
 	ErrOnlySomeHere  = errors.New("there is no room for another one of these on this land")
 	ErrLargestLand   = errors.New("this land cannot get any larger")
 	ErrLandGrows     = errors.New("this land is growing already")
+	ErrCraneBusy     = errors.New("the crane is loading or unloading right now, so wait until it is ready")
 	errNoSuchPlace   = Invalid("this land has no such place for this building")
 	errWhatOnTheLand = Invalid("choose a building from the list")
 )
@@ -239,6 +240,11 @@ func (g *Game) GrowLand(ctx context.Context, companyID, landID int64, price sim.
 // LeaveLand gives it up, with everything on it. It returns what the company gets back.
 func (g *Game) LeaveLand(ctx context.Context, companyID, landID int64, key string) (sim.Money, error) {
 	back, err := g.onLand(ctx, companyID, landID, key, map[string]any{"do": "leave land"}, func(tx pgx.Tx, l *land) (int64, error) {
+		if isBusy, err := g.isCraneBusy(ctx, tx, l); err != nil {
+			return 0, err
+		} else if isBusy {
+			return 0, ErrCraneBusy
+		}
 		sum := l.leaving(g.now())
 		if _, err := tx.Exec(ctx, `DELETE FROM line_building WHERE land_id = $1`, l.id); err != nil {
 			return 0, err
@@ -348,6 +354,13 @@ func (g *Game) TearDownOnLand(ctx context.Context, companyID, landID int64, plac
 			return 0, ErrNoBuilding
 		} else if b.isSite() {
 			return 0, ErrStopFirst
+		}
+		if b.What == sim.Crane {
+			if isBusy, err := g.isCraneBusy(ctx, tx, l); err != nil {
+				return 0, err
+			} else if isBusy {
+				return 0, ErrCraneBusy
+			}
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM line_building WHERE land_id = $1 AND place = $2`, l.id, place); err != nil {
 			return 0, err

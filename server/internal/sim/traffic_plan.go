@@ -41,6 +41,10 @@ type Run struct {
 
 	Stands int // the stand of a plane, which is the best one. 0 for none.
 
+	// The company has a crane of its own there, and with it a place that nobody else uses. So it takes none of the
+	// others and waits for none.
+	OwnFrom, OwnTo bool
+
 	// Behind is how much of the way is behind it already, from 0 to 1. Such a trip is on its way: it has left its
 	// start long ago, and it goes on however long it has to wait.
 	Behind     float64
@@ -52,6 +56,24 @@ type Run struct {
 	// After is when it has moved and waited for so long, for a boat that rests in the nights. Nil goes on all the time.
 	After func(start Moment, moved time.Duration) Moment
 }
+
+// placeAt says who is at the places for loading at a stop, which is nobody at an own one.
+func (r Run) placeAt(stop string, taken Taken) Taken {
+	if r.isOwn(stop) {
+		return func(Slot) *Who { return nil }
+	}
+	return taken
+}
+
+// slotsAt leaves out what it does not need from others, because it has a place of its own there.
+func (r Run) slotsAt(stop string, slots []Slot) []Slot {
+	if r.isOwn(stop) {
+		return nil
+	}
+	return slots
+}
+
+func (r Run) isOwn(stop string) bool { return stop == r.From && r.OwnFrom || stop == r.To && r.OwnTo }
 
 func (r Run) after(start Moment, moved time.Duration) Moment {
 	if r.After == nil {
@@ -170,7 +192,7 @@ func (w LineWay) PlanRail(r Run, trains []Other, m WayMode, fixed []Stay, taken 
 			by = who
 			continue
 		}
-		when, n, who, ok := Track.free(taken, r.From, start.Add(-r.Loads), latest.Add(-r.Loads), r.Loads)
+		when, n, who, ok := Track.free(r.placeAt(r.From, taken), r.From, start.Add(-r.Loads), latest.Add(-r.Loads), r.Loads)
 		if !ok {
 			return f
 		}
@@ -191,7 +213,7 @@ func (w LineWay) PlanRail(r Run, trains []Other, m WayMode, fixed []Stay, taken 
 	}
 	if !r.IsUnderway {
 		f.wait(StayTrack, first, r.Starts, start, by)
-		f.Slots = append(Start.Slots(r.From, 1, start, Start.Cell), Track.Slots(r.From, track, start.Add(-r.Loads), r.Loads)...)
+		f.Slots = append(Start.Slots(r.From, 1, start, Start.Cell), r.slotsAt(r.From, Track.Slots(r.From, track, start.Add(-r.Loads), r.Loads))...)
 	}
 	now := start
 	for i, s := range spots[1:] {
@@ -217,12 +239,12 @@ func (w LineWay) PlanRail(r Run, trains []Other, m WayMode, fixed []Stay, taken 
 			now = until
 		}
 	}
-	when, n, who, ok := Track.free(taken, r.To, now, now.Add(r.most()-f.waited), r.Unload)
+	when, n, who, ok := Track.free(r.placeAt(r.To, taken), r.To, now, now.Add(r.most()-f.waited), r.Unload)
 	if !ok {
 		return f
 	}
 	f.wait(StaySignal, last, now, when, who)
-	f.Slots = append(f.Slots, Track.Slots(r.To, n, when, r.Unload)...)
+	f.Slots = append(f.Slots, r.slotsAt(r.To, Track.Slots(r.To, n, when, r.Unload))...)
 	f.IsOk = f.waited <= r.most()
 	return f
 }
@@ -276,8 +298,8 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 		in, _, who, _ := Runway.free(land, r.To, there.up(Runway.Cell), there.Add(forEver), Runway.Cell)
 		f.wait(StayHolding, last, there, in, who)
 		// On the ground, it waits beside the stand if that is not free yet. Nobody sends a plane away for that.
-		at, n, _, _ := Stand.free(taken, r.To, in, in.Add(forEver), r.Unload)
-		f.Slots, f.IsOk = append(Runway.Slots(r.To, 1, in, Runway.Cell), Stand.Slots(r.To, n, at, r.Unload)...), true
+		at, n, _, _ := Stand.free(r.placeAt(r.To, taken), r.To, in, in.Add(forEver), r.Unload)
+		f.Slots, f.IsOk = append(Runway.Slots(r.To, 1, in, Runway.Cell), r.slotsAt(r.To, Stand.Slots(r.To, n, at, r.Unload))...), true
 		return f
 	}
 	if ice != nil {
@@ -295,10 +317,10 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 			continue
 		}
 		from, boards := r.Stands, start.Add(-r.Loads)
-		if from == 0 || slices.ContainsFunc(Stand.Slots(r.From, from, start.Add(-r.Loads), r.Loads), func(s Slot) bool { return taken(s) != nil }) {
+		if from == 0 || slices.ContainsFunc(Stand.Slots(r.From, from, start.Add(-r.Loads), r.Loads), func(s Slot) bool { return r.placeAt(r.From, taken)(s) != nil }) {
 			var who *Who
 			var ok bool
-			if boards, from, who, ok = Stand.free(taken, r.From, boards, boards, r.Loads); !ok {
+			if boards, from, who, ok = Stand.free(r.placeAt(r.From, taken), r.From, boards, boards, r.Loads); !ok {
 				by = who
 				continue
 			}
@@ -309,7 +331,7 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 			by = who // there is no place at the goal either
 			continue
 		}
-		stands, to, whoStands, ok := Stand.free(taken, r.To, in, in, r.Unload)
+		stands, to, whoStands, ok := Stand.free(r.placeAt(r.To, taken), r.To, in, in, r.Unload)
 		if !ok {
 			by = whoStands
 			continue
@@ -319,7 +341,7 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 			f.Stays[n-1].Before, f.Stays[n-1].Ups = before, ups
 		}
 		f.wait(StayHolding, last, there, in, who)
-		f.Slots = slices.Concat(out, Stand.Slots(r.From, from, boards, r.Loads), Runway.Slots(r.To, 1, in, Runway.Cell), Stand.Slots(r.To, to, stands, r.Unload))
+		f.Slots = slices.Concat(out, r.slotsAt(r.From, Stand.Slots(r.From, from, boards, r.Loads)), Runway.Slots(r.To, 1, in, Runway.Cell), r.slotsAt(r.To, Stand.Slots(r.To, to, stands, r.Unload)))
 		f.IsOk = f.waited <= r.most()
 		return f
 	}
@@ -352,13 +374,13 @@ func (w LineWay) PlanRiver(r Run, needsBridge bool, taken Taken) (f Found) {
 	if !r.IsUnderway {
 		n := 0
 		loads, ok := waits(StayBerth, first, 0, func(now Moment) (found Moment, by *Who, ok bool) {
-			found, n, by, ok = Berth.free(taken, r.From, now.Add(-r.Loads), now.Add(-r.Loads), r.Loads)
+			found, n, by, ok = Berth.free(r.placeAt(r.From, taken), r.From, now.Add(-r.Loads), now.Add(-r.Loads), r.Loads)
 			return found, by, ok
 		})
 		if !ok {
 			return f
 		}
-		f.Slots = Berth.Slots(r.From, n, loads, r.Loads)
+		f.Slots = r.slotsAt(r.From, Berth.Slots(r.From, n, loads, r.Loads))
 	}
 	for _, s := range r.inOrder(w.Spots) {
 		if s.Name == bridgeAt && needsBridge {
@@ -377,13 +399,13 @@ func (w LineWay) PlanRiver(r Run, needsBridge bool, taken Taken) (f Found) {
 	}
 	n := 0
 	now, ok := waits(StayBerth, last, r.Moves, func(now Moment) (found Moment, by *Who, ok bool) {
-		found, n, by, ok = Berth.free(taken, r.To, now, now, r.Unload)
+		found, n, by, ok = Berth.free(r.placeAt(r.To, taken), r.To, now, now, r.Unload)
 		return found, by, ok
 	})
 	if !ok {
 		return f
 	}
-	f.Slots = append(f.Slots, Berth.Slots(r.To, n, now, r.Unload)...)
+	f.Slots = append(f.Slots, r.slotsAt(r.To, Berth.Slots(r.To, n, now, r.Unload))...)
 	f.IsOk = true
 	return f
 }
