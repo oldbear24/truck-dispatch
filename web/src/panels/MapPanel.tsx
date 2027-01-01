@@ -9,6 +9,7 @@ import type { Address } from '../address';
 import { CityWeather } from '../almanac/AlmanacCards';
 import { disasterIn } from '../almanac/almanac';
 import type { Almanac, City, Closure, Driver, GreatRoad, Heard, Trouble, Truck, Yard, YardOnMap } from '../api';
+import { CbRadio } from '../cb/CbRadio';
 import { Cities, Places } from '../cities';
 import { canFetchIn, rowsOf, trucksOnMap, visibleCities } from '../fleet';
 import { plural } from '../format';
@@ -82,6 +83,8 @@ interface Props {
   closed: Closure[];
   /** What drivers have warned of. */
   radio: Heard[];
+  /** Changes with what other players say on the CB radio. Null with a server that has none. */
+  cb: number | null;
   /** Who works for the company. Empty until it is loaded. */
   crew: Driver[];
   season: Season;
@@ -110,7 +113,7 @@ const callCardHeight = 460;
 const settlesIn = { road: 150, camera: 400 };
 
 /** The map with all trucks. It is kept while other panels are open, so that it opens at once and where it was, but it does nothing until then. */
-export const MapPanel = memo(function MapPanel({ isShown, address, cities, greatRoads, trucks, fleet, companyId, homeCity, yards, yardMap, service, balance, market, notes, almanac, troubles, closed, radio, crew, season, gameTimeAt, isPhone, speed, now, tick }: Props) {
+export const MapPanel = memo(function MapPanel({ isShown, address, cities, greatRoads, trucks, fleet, companyId, homeCity, yards, yardMap, service, balance, market, notes, almanac, troubles, closed, radio, cb, crew, season, gameTimeAt, isPhone, speed, now, tick }: Props) {
   const lines = useLines();
   const [byId, places] = [useContext(Cities), useContext(Places)];
   const panel = useRef<HTMLElement>(null);
@@ -334,6 +337,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
       {ridden && (
         <Ride truck={ridden} isPhone={isPhone} isMine={ridden.companyId === companyId} crew={crew} helpers={service.trucks} yards={everyYard} cities={cities} almanac={almanac} season={season} speed={speed} gameTimeAt={gameTimeAt} now={now} tick={tick} onClose={() => leave()} />
       )}
+      {cb !== null && truck?.companyId === companyId && !wish && !city && <CbRadio key={truck.id} vehicle={truck.id} companyId={companyId} news={cb} now={now} tick={tick} isPhone={isPhone} isRide={ridden !== null} />}
     </section>
   );
 }, (a, b) => !a.isShown && !b.isShown);

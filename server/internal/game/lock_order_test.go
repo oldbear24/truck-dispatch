@@ -25,9 +25,22 @@ type lockWatch struct {
 	wrong map[string]*wrongOrder
 
 	// With LOCK_PAIRS=1, it also notes in which order all tables are changed, to look for
-	// two orders among those that lockKind does not name.
-	tables map[*pgx.Conn][]string
-	pairs  map[[2]string]string
+	// two orders among those that lockKind does not name. Two such transactions cannot wait for each
+	// other if both have taken the same lock before, so it also notes which ones they had.
+	tables map[*pgx.Conn][]changedTable
+	pairs  map[[2]string]map[string]*pairUse
+	alone  map[string]map[string]*pairUse // each table, by the locks before its first change
+}
+
+type changedTable struct {
+	name string
+	had  []string // kinds of locks, when the table was changed the first time
+}
+
+// pairUse is how often two tables are changed in one order with the same locks before both.
+type pairUse struct {
+	times int
+	where string
 }
 
 type heldLock struct {
@@ -43,25 +56,64 @@ type wrongOrder struct {
 	example string
 }
 
-var locks = &lockWatch{held: map[*pgx.Conn][]heldLock{}, wrong: map[string]*wrongOrder{}, tables: map[*pgx.Conn][]string{}, pairs: map[[2]string]string{}}
+var locks = &lockWatch{held: map[*pgx.Conn][]heldLock{}, wrong: map[string]*wrongOrder{}, tables: map[*pgx.Conn][]changedTable{}, pairs: map[[2]string]map[string]*pairUse{}, alone: map[string]map[string]*pairUse{}}
 
 var seesPairs = os.Getenv("LOCK_PAIRS") != ""
 
-var changesTable = regexp.MustCompile(`(?:^|\) )(?:UPDATE|DELETE FROM) (\w+)|FROM (\w+) .*FOR (?:NO KEY )?(?:UPDATE|SHARE)(?: OF \w+)?$`)
+// A new row also waits for another transaction, if that one is about to write the same.
+var changesTable = regexp.MustCompile(`(?:^|\) )(?:UPDATE|DELETE FROM) (\w+)|FROM (\w+) .*FOR (?:NO KEY )?(?:UPDATE|SHARE)(?: OF \w+)?(?: SKIP LOCKED)?$|INSERT INTO (\w+) .*ON CONFLICT`)
 
 func (w *lockWatch) notePair(conn *pgx.Conn, table string) {
 	where := whoLocks()
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if slices.Contains(w.tables[conn], table) {
+	if slices.ContainsFunc(w.tables[conn], func(c changedTable) bool { return c.name == table }) {
 		return
 	}
 	for _, before := range w.tables[conn] {
-		if pair := [2]string{before, table}; w.pairs[pair] == "" {
-			w.pairs[pair] = where
+		pair, had := [2]string{before.name, table}, strings.Join(before.had, "+")
+		if w.pairs[pair] == nil {
+			w.pairs[pair] = map[string]*pairUse{}
+		}
+		if w.pairs[pair][had] == nil {
+			w.pairs[pair][had] = &pairUse{where: where}
+		}
+		w.pairs[pair][had].times++
+	}
+	var had []string
+	for _, h := range w.held[conn] {
+		if !slices.Contains(had, h.kind.String()) {
+			had = append(had, h.kind.String())
 		}
 	}
-	w.tables[conn] = append(w.tables[conn], table)
+	slices.Sort(had)
+	w.tables[conn] = append(w.tables[conn], changedTable{table, had})
+	all := strings.Join(had, "+")
+	if w.alone[table] == nil {
+		w.alone[table] = map[string]*pairUse{}
+	}
+	if w.alone[table][all] == nil {
+		w.alone[table][all] = &pairUse{}
+	}
+	use := w.alone[table][all]
+	use.times++
+	if place, _, _ := strings.Cut(where, "<"); !strings.Contains(use.where, place) {
+		use.where = strings.TrimSpace(use.where + " " + place)
+	}
+}
+
+// alwaysHad returns the locks that were there before both tables in every case of one order.
+func alwaysHad(uses map[string]*pairUse) (list []string) {
+	first := true
+	for had := range uses {
+		kinds := strings.Split(had, "+")
+		if first {
+			list, first = kinds, false
+			continue
+		}
+		list = slices.DeleteFunc(list, func(k string) bool { return !slices.Contains(kinds, k) })
+	}
+	return slices.DeleteFunc(list, func(k string) bool { return k == "" })
 }
 
 var spaces = regexp.MustCompile(`\s+`)
@@ -114,7 +166,7 @@ func statementOf(sql string) *statement {
 		}
 	}
 	if m := changesTable.FindStringSubmatch(text); m != nil {
-		s.changes = m[1] + m[2]
+		s.changes = m[1] + m[2] + m[3]
 	}
 	statements.Store(sql, s)
 	return s
@@ -206,9 +258,30 @@ func whoLocks() string {
 func (w *lockWatch) report() (isWrong bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	for pair, where := range w.pairs {
-		if other := w.pairs[[2]string{pair[1], pair[0]}]; other != "" && pair[0] < pair[1] {
-			fmt.Fprintf(os.Stderr, "both orders: %s and then %s (%s), and the other way round (%s)\n", pair[0], pair[1], where, other)
+	inPairs := map[string]bool{}
+	pairs := slices.SortedFunc(maps.Keys(w.pairs), func(a, b [2]string) int { return slices.Compare(a[:], b[:]) })
+	for _, pair := range pairs {
+		back := [2]string{pair[1], pair[0]}
+		if w.pairs[back] == nil || pair[0] > pair[1] {
+			continue
+		}
+		inPairs[pair[0]], inPairs[pair[1]] = true, true
+		both := slices.DeleteFunc(alwaysHad(w.pairs[pair]), func(k string) bool { return !slices.Contains(alwaysHad(w.pairs[back]), k) })
+		fmt.Fprintf(os.Stderr, "both orders: %s and %s, always after: %s\n", pair[0], pair[1], strings.Join(both, ", "))
+		if len(both) > 0 {
+			continue
+		}
+		for _, p := range [][2]string{pair, back} {
+			for _, had := range slices.Sorted(maps.Keys(w.pairs[p])) {
+				fmt.Fprintf(os.Stderr, "    %s, then %s: %d times after [%s], such as %s\n", p[0], p[1], w.pairs[p][had].times, had, w.pairs[p][had].where)
+			}
+		}
+	}
+	// If a table only ever changes after the lock that its rows belong to, nobody waits for them.
+	for _, name := range slices.Sorted(maps.Keys(inPairs)) {
+		fmt.Fprintf(os.Stderr, "changes of %s, always after: %s\n", name, strings.Join(alwaysHad(w.alone[name]), ", "))
+		for _, had := range slices.Sorted(maps.Keys(w.alone[name])) {
+			fmt.Fprintf(os.Stderr, "    %s: %d times after [%s], such as %s\n", name, w.alone[name][had].times, had, w.alone[name][had].where)
 		}
 	}
 	for _, what := range slices.Sorted(maps.Keys(w.wrong)) {

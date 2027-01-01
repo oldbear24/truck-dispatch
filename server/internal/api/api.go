@@ -101,6 +101,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	s.addYards(mux)
 	s.addLines(mux)
 	s.addMessages(mux)
+	s.addCB(mux)
 	s.addPush(mux, g)
 	// Also without the slash, where the redirect would show that there is a panel.
 	mux.Handle("/api/admin", s.adminSite())
@@ -329,6 +330,7 @@ type liveMessage struct {
 	ServiceTrucks []game.ServiceTruckView `json:"serviceTrucks"` // all own ones, and those of others that are on the road
 	Calls         []game.CallView         `json:"calls"`         // of strangers, only those of the player's own company
 
+	CB int64 `json:"cb"` // changes when another company has said something on the CB radio that an own vehicle can hear
 	// Lines changes with the own trains and their orders, and the page asks for them then. It is not there without trains.
 	Lines *int64 `json:"lines,omitempty"`
 }
@@ -415,8 +417,12 @@ func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID
 	if err != nil {
 		return err
 	}
+	cb, err := s.game.CBNews(ctx, companyID)
+	if err != nil {
+		return err
+	}
 	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, UnreadLetters: unread, Trucks: trucks, Gone: goneOf(ids, trucks),
-		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers, Closures: s.game.ClosureNews(), Radio: radio, Yards: yards, YardMap: yardMap, ServiceTrucks: serviceTrucks, Calls: calls, Lines: s.game.LineNews(companyID)})
+		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers, Closures: s.game.ClosureNews(), Radio: radio, Yards: yards, YardMap: yardMap, ServiceTrucks: serviceTrucks, Calls: calls, Lines: s.game.LineNews(companyID), CB: cb})
 }
 
 func pingWithin(ctx context.Context, conn *websocket.Conn, d time.Duration) error {
@@ -492,6 +498,8 @@ var statusOf = []struct {
 	{game.ErrFee, http.StatusConflict},
 	{game.ErrAnswered, http.StatusConflict},
 	{game.ErrTooLate, http.StatusConflict},
+	{game.ErrCBTooSoon, http.StatusConflict},
+	{game.ErrCBNotTrue, http.StatusConflict},
 	{game.ErrHasDispatcher, http.StatusConflict},
 	{game.ErrNoDispatcher, http.StatusConflict},
 	{game.ErrTooExpensive, http.StatusConflict},

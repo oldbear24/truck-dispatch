@@ -121,7 +121,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     const isFirstEver = isPaid && !isGivenUp(trip) && isFirstDelivery(await getTrips().catch(() => []), trip.id);
     say(arrivedText({ trip, truck, report, isFirst, isFirstEver }, names));
   };
-  const { trucks, fleet: vehicles, drop: dropVehicle, trailers, dropTrailer, yards, yardMap, serviceTrucks, calls, balance, unreadLetters, troubles, radio, closures, messageCount, lineNews: lineNumber, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
+  const { trucks, fleet: vehicles, drop: dropVehicle, trailers, dropTrailer, yards, yardMap, serviceTrucks, calls, balance, unreadLetters, troubles, radio, cb, closures, messageCount, lineNews: lineNumber, isOnline, now, tick } = useLive({ world, companyId: me.company.id, onArrival, onSignedOut: () => onLeave('ended') });
   const mail = useMail({ count: messageCount, fleet: vehicles, now: tick, onNew: (m) => { if (!currentAddress().isMessages) say(newMessageText(m)); } });
   /** The own vehicles, which also know why they take another road. */
   const fleet = useMemo(() => vehicles.map((t): Truck => {
@@ -241,7 +241,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
       : <Trips messages={mail.list} fleet={fleet} chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
     bank: <Bank balance={balance} />,
-    notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isCards={address.isCards === true} card={address.card} isRoads={address.isRoads === true} isBadges={address.isBadges === true} isAlbum={address.isAlbum === true} greatRoads={world.greatRoads} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
+    notebook: <Notebook hasCb={cb !== null} notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isCards={address.isCards === true} card={address.card} isRoads={address.isRoads === true} isBadges={address.isBadges === true} isAlbum={address.isAlbum === true} greatRoads={world.greatRoads} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),
   };
 
@@ -257,7 +257,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
           onSignOut={() => signOut().then(() => { forgetDevice(); go({ panel: 'home' }); onLeave('signedOut'); }, (e) => say({ truck: 0, title: 'You are still signed in', detail: message(e), isBad: true }))} />
         <main className="stage">
           {hasMap && guarded('map',
-            <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} greatRoads={world.greatRoads} trucks={onRoad} fleet={driving} companyId={me.company.id} homeCity={me.company.homeCity} yards={yards} yardMap={yardMap} service={service} balance={balance} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles} closed={closed} radio={radio} crew={crew.data?.drivers ?? nobody} season={calendarAt(world, time).season} gameTimeAt={gameTimeAt}
+            <MapPanel isShown={panel === 'map'} address={address} cities={world.cities} greatRoads={world.greatRoads} trucks={onRoad} fleet={driving} companyId={me.company.id} homeCity={me.company.homeCity} yards={yards} yardMap={yardMap} service={service} balance={balance} market={market} notes={notebook.notes} almanac={almanac} troubles={troubles} closed={closed} radio={radio} cb={cb} crew={crew.data?.drivers ?? nobody} season={calendarAt(world, time).season} gameTimeAt={gameTimeAt}
               isPhone={isPhone} speed={world.speed} now={now} tick={tick} />,
           )}
           {hasHome && guarded('home',

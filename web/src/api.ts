@@ -1017,6 +1017,8 @@ interface LiveMessage {
   closures?: number;
   /** Everything that the company has heard. */
   radio?: Heard[];
+  /** Another number means that another player has said something on the CB radio near an own vehicle. Missing with a server that has none. */
+  cb?: number;
   /** All of the own company. An older server knows none. */
   yards?: Yard[];
   /** Another number means that the map of all yards has changed. */
