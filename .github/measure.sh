@@ -15,7 +15,7 @@ if [[ $1 == company-* || $1 == year-* || $1 == when-* ]]; then # what trains, pl
   git checkout -q origin/first-lines-next -- server; git log -1 --oneline origin/first-lines-next
   cd server
   if [[ $1 == year-* ]]; then
-    LINE_YEAR=${1#*-} go test -timeout 300m ./internal/game -run 'TestAYearOnTheLines$' -v 2>&1 | grep -v " INFO \|=== " | tee ../result.txt || true
+    LINE_WORLDS=3 LINE_YEAR=${1#*-} go test -parallel 4 -timeout 300m ./internal/game -run 'TestAYearOnTheLines$' -v 2>&1 | grep -v " INFO \|=== " | tee ../result.txt || true
   elif [[ $1 == when-* ]]; then # when to buy a train
     LINE_WAYS=${1##*-}; LINE_COMPANY=${1#*-}; export LINE_WAYS LINE_COMPANY=${LINE_COMPANY%-*} # when-2-plane
     go test -timeout 300m ./internal/sim -run 'TestWhenToBuyATrain$' -v 2>&1 | grep -v "=== " | tee ../result.txt || true
