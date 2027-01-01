@@ -249,7 +249,7 @@ func (g *Game) noteMachine(ctx context.Context, tx pgx.Tx, l line, t carrierTrip
 	burnt := 0
 	switch {
 	case t.needs != nil:
-		burnt = int(math.Round(float64(*t.needs) * float64(moved) / float64(t.drive)))
+		burnt = int(math.Round(float64(*t.needs) * float64(moved) / float64(t.drive-t.stands())))
 	case l.kind.Air != nil:
 		burnt = int(moved.Minutes() * g.clock.Speed * l.kind.Air.KgPerMinute)
 	}

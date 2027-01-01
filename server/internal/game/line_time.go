@@ -78,9 +78,10 @@ func (l line) nearest(t carrierTrip, list []sim.LineChoice) (best int) {
 	return best
 }
 
-// place is where a carrier is after some part of its way, from 0 to 1. The metres count from the first
+// place is where a carrier is after some part of its driving time, from 0 to 1. The metres count from the first
 // stop of the line. A trip that begins beside the line has none, so it gets those of its goal.
 func (l line) place(t carrierTrip, part float64) (at [2]float64, meters int64, isOnLine bool) {
+	part = t.wayAt(part)
 	gone := int64(float64(l.way.Meters) * part)
 	switch {
 	case t.from == l.stops[0] && t.to == l.stops[1]:
@@ -134,29 +135,54 @@ func (g *Game) asksFor(e sim.LineEmergency) time.Duration {
 func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 	now, gone, left := t.departs, 0.0, t.drive
 	var at [2]float64 // where it is now
-	move := func(until time.Time, to float64) {
+	step := func(until time.Time, to float64, stay *PartStay) {
 		p, m, isOnLine := l.place(t, gone)
 		q, n, _ := l.place(t, to)
-		part := LinePart{now.UnixMilli(), until.UnixMilli(), m, n, nil}
+		part := LinePart{now.UnixMilli(), until.UnixMilli(), m, n, nil, stay}
 		if !isOnLine {
 			part.Off = &OffLine{p, q}
 		}
 		x.parts = append(x.parts, part)
 		now, gone, at = until, to, q
 	}
+	// move does the same, and shows the stops in between that were known before.
+	move := func(until time.Time, to float64) {
+		start, from, span := now, gone, until.Sub(now)
+		when := func(part float64) time.Time {
+			return start.Add(time.Duration(float64(span) * (part - from) / (to - from))).Truncate(time.Millisecond)
+		}
+		if to > from {
+			t.plateaus(func(s tripStay, a, b float64) {
+				if a, b = max(a, from), min(b, to); a >= b {
+					return
+				}
+				if a > gone {
+					step(when(a), a, nil)
+				}
+				if b == to {
+					step(until, b, &PartStay{s.Kind, s.Where})
+				} else {
+					step(when(b), b, &PartStay{s.Kind, s.Where})
+				}
+			})
+		}
+		if gone < to || from == to {
+			step(until, to, nil)
+		}
+	}
 	// land flies straight to another stop from where it is, and returns whether it has to.
 	land := func(stop string) {
 		_, m, _ := l.place(t, gone)
 		to := l.position(stop)
 		until := now.Add(g.clock.Real(l.kind.Air.Flight(straight(at, to)) - l.kind.Air.UpAndDown/2)).Truncate(time.Millisecond)
-		x.parts = append(x.parts, LinePart{now.UnixMilli(), until.UnixMilli(), m, m, &OffLine{at, to}})
+		x.parts = append(x.parts, LinePart{now.UnixMilli(), until.UnixMilli(), m, m, &OffLine{at, to}, nil})
 		now, at = until, to
 	}
 	// sail goes on to some part of the way, and for a boat past the shallow place if that is in between.
 	sail := func(takes time.Duration, to float64) {
 		end := now.Add(takes)
 		if l.kind.Water != nil {
-			if s := l.shallow(t.from); s >= gone && s < to {
+			if s := t.partAt(l.shallow(t.from)); s >= gone && s < to {
 				if x.near = now.Add(time.Duration(float64(takes) * (s - gone) / (to - gone))).Truncate(time.Millisecond); t.near != nil {
 					x.near = *t.near
 				}
@@ -190,7 +216,7 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 	if !isElsewhere {
 		end, close := now.Add(left), 1.0
 		if l.kind.Air != nil {
-			close = max(gone, 1-circlesBefore/l.wayOf(t))
+			close = max(gone, t.partAt(1-circlesBefore/l.wayOf(t)))
 			x.near = end.Add(-time.Duration(float64(left) * (1 - close) / max(1-gone, 1e-9))).Truncate(time.Millisecond)
 		}
 		if t.hold == nil || l.kind.Water != nil {
@@ -212,7 +238,7 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 	}
 	x.arrives = now.Add(t.unload)
 	_, m, isOnLine := l.place(t, gone)
-	last := LinePart{now.UnixMilli(), x.arrives.UnixMilli(), m, m, nil}
+	last := LinePart{now.UnixMilli(), x.arrives.UnixMilli(), m, m, nil, nil}
 	if isElsewhere || !isOnLine {
 		last.Off = &OffLine{at, at}
 	}

@@ -1,0 +1,256 @@
+package game
+
+import (
+	"math"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+)
+
+// real gives the lines their usual way again, see calm.
+func (w *world) real() {
+	w.t.Helper()
+	w.Game.lines = slices.Clone(w.Game.lines)
+	for i, l := range w.Game.lines {
+		usual, err := w.anyLine(l.id)
+		w.ok(err)
+		w.Game.lines[i] = usual
+	}
+}
+
+func (p WayPlan) option(id string) ModeOption {
+	return p.Options[slices.IndexFunc(p.Options, func(o ModeOption) bool { return o.ID == id })]
+}
+
+func (p WayPlan) stands() (sum int64) {
+	for _, s := range p.Stays {
+		sum += s.Lasts
+	}
+	return sum
+}
+
+// A plan knows all stops of a train, and the train really stands there. Also an emergency in between
+// changes nothing about them.
+func TestOtherTrainsOnTheWay(t *testing.T) {
+	t.Run("a quiet trip", func(t *testing.T) { otherTrains(t, false) })
+	t.Run("with an emergency", func(t *testing.T) { otherTrains(t, true) })
+}
+
+func otherTrains(t *testing.T, strikes bool) {
+	w := newLines(t)
+	ctx := t.Context()
+	w.again(LinesOn)
+	w.real()
+	id, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", "hamburg-billwerder", sim.Train.Models[0].Price, key(1)) // so the places come the other way round
+	w.ok(err)
+	v := w.rail(w.ours)
+	departs := v.Departures[slices.IndexFunc(v.Departures, func(at int64) bool { return w.hourOf(time.UnixMilli(at)) == 18 })]
+	plan := func(mode string) CarrierPlan {
+		t.Helper()
+		p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{DepartsAt: &departs, Mode: mode})
+		w.ok(err)
+		return p
+	}
+	p := plan("")
+	passes, others := 0, 0
+	for i, s := range p.Way.Stays {
+		if s.Kind == sim.StayPassing {
+			passes++
+		} else {
+			others++
+		}
+		if i > 0 && s.Meters > p.Way.Stays[i-1].Meters {
+			t.Errorf("the stops are not in the order of the trip: %+v", p.Way.Stays)
+		}
+	}
+	if p.Way.Mode != "usual" || passes != 3 || others > 1 || len(p.Way.Options) != 3 || p.Way.Wind != nil || p.Why != nil {
+		t.Fatalf("way = %+v, %v", p.Way, p.Why)
+	}
+	fast, slow := plan("express"), plan("goods")
+	if o := p.Way.option("express"); o.Cost != fast.Cost || fast.Cost != p.Cost+250*sim.Euro || o.ArrivesAt != fast.ArrivesAt || fast.ArrivesAt != p.ArrivesAt-3*w.Game.clock.Real(20*time.Minute).Milliseconds() || len(fast.Way.Stays) != others {
+		t.Errorf("express = %+v, %+v", o, fast.Way)
+	}
+	if slow.Cost != p.Cost-200*sim.Euro || slow.ArrivesAt != p.ArrivesAt+3*w.Game.clock.Real(20*time.Minute).Milliseconds() || p.Way.option("goods").ArrivesAt != slow.ArrivesAt || asJSON(slow.Way.Options) != asJSON(p.Way.Options) {
+		t.Errorf("goods = %+v", slow.Way)
+	}
+	if _, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{DepartsAt: &departs, Mode: "high"}); err == nil {
+		t.Error("a train flies high")
+	}
+	w.luck = luckIs(strikes, 0.5)
+	_, err = w.PlanCarrierTrip(ctx, w.ours, id, CarrierOrder{DepartsAt: &departs, Mode: "goods"}, slow.Cost, key(2))
+	w.ok(err)
+	w.again(LinesOn) // the plan counts, whatever the server thinks about the way then
+	w.luck = luckIs(strikes, 0.5)
+	w.waitUntil(departs)
+	var last CarrierTripView
+	for w.rail(w.ours).Carriers[0].Trip != nil {
+		last = *w.rail(w.ours).Carriers[0].Trip
+		w.wantParts(&last)
+		w.waitUntil(w.clock.now().Add(5 * time.Minute).UnixMilli())
+	}
+	late := int64(0)
+	if strikes {
+		late = last.Emergency.DecideUntil - last.Emergency.At + w.Game.clock.Real(3*time.Hour).Milliseconds()
+		if part := float64(last.Emergency.Meters) / float64(v.Meters); part < 0.2 || part > 0.8 {
+			t.Errorf("the emergency is after %.2f of the way", part)
+		}
+	}
+	if last.ArrivesAt != slow.ArrivesAt+late || last.Mode != "goods" {
+		t.Errorf("it arrives %d ms after the plan, want %d", last.ArrivesAt-slow.ArrivesAt, late)
+	}
+	stood, at := int64(0), []int64{}
+	for _, x := range last.Parts {
+		if x.Stay != nil {
+			if stood += x.EndsAt - x.StartsAt; x.FromMeters != x.ToMeters {
+				t.Errorf("it moves while it stands: %+v", x)
+			}
+			if at = append(at, x.FromMeters); x.Stay.Where == "" {
+				t.Errorf("a stop without a place: %+v", x)
+			}
+		}
+	}
+	for i, s := range slow.Way.Stays {
+		if i < len(at) && len(at) == len(slow.Way.Stays) && max(at[i]-s.Meters, s.Meters-at[i]) > 2 {
+			t.Errorf("it stands at %d, want %d", at[i], s.Meters)
+		}
+	}
+	if d := stood - slow.Way.stands(); d > 10 || d < -10 {
+		t.Errorf("it stood for %d ms, want %d", stood, slow.Way.stands())
+	}
+	if got := w.count(`SELECT moved_ms FROM carrier_trip`); math.Abs(float64(got)-float64(slow.ArrivesAt-slow.DepartsAt-slow.Way.stands()-w.Game.clock.Real(time.Hour).Milliseconds())) > 20 {
+		t.Errorf("it has moved for %d ms", got)
+	}
+	w.wantLinesFit(ctx)
+}
+
+// Everybody knows the works on a railway two days before, and they are in the quote.
+func TestWorksOnTheRailway(t *testing.T) {
+	w := newLines(t)
+	w.again(LinesOn)
+	w.real()
+	l, err := w.line("rail")
+	w.ok(err)
+	today, seen := w.Game.clock.Day(w.clock.now()), 0
+	for day := range 60 {
+		if s := w.worksOn(l, today+day); s != nil {
+			seen++
+			if day <= 2 != slices.ContainsFunc(w.rail(w.ours).Works, func(x LineWorks) bool {
+				return x.StartsAt == w.Game.clock.DayStart(today+day).UnixMilli() && x.Where == s.Spot.Name
+			}) {
+				t.Errorf("day %d is not as it should be in %+v", day, w.rail(w.ours).Works)
+			}
+		}
+	}
+	if seen < 6 || seen > 26 || len(w.river().Works) != 0 {
+		t.Errorf("works on %d of 60 days", seen)
+	}
+}
+
+// The wind helps in one direction as much as it hinders in the other. High up there is more of it.
+// At night, Vienna costs more.
+func TestWindAndNightOfAPlane(t *testing.T) {
+	w := newAir(t, LinesOn)
+	w.real()
+	ctx := t.Context()
+	there, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "prague-airport", sim.Plane.Models[0].Price, key(1))
+	w.ok(err)
+	back, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "vienna-airport", sim.Plane.Models[0].Price, key(2))
+	w.ok(err)
+	w.exec(`UPDATE weather SET kind = 'rain', late_kind = 'rain', early_kind = 'rain', temperature = 12, late_temperature = 12, early_temperature = 12`)
+	quote := func(id int64, o CarrierOrder) CarrierPlan {
+		t.Helper()
+		p, err := w.QuoteCarrier(ctx, w.ours, id, o)
+		w.ok(err)
+		return p
+	}
+	noon := w.Game.clock.DayStart(w.Game.clock.Day(w.clock.now()) + 1).Add(w.Game.clock.Real(12 * time.Hour)).UnixMilli()
+	a, b := quote(there, CarrierOrder{DepartsAt: &noon}), quote(back, CarrierOrder{DepartsAt: &noon})
+	high := quote(there, CarrierOrder{DepartsAt: &noon, Mode: "high"})
+	if a.Way.Wind == nil || *a.Way.Wind != -*b.Way.Wind || *a.Way.Wind == 0 || max(*high.Way.Wind-2**a.Way.Wind, 2**a.Way.Wind-*high.Way.Wind) > 1 {
+		t.Errorf("wind there %v, back %v, high %v", *a.Way.Wind, *b.Way.Wind, *high.Way.Wind)
+	}
+	flight := func(p CarrierPlan) int64 { return p.ArrivesAt - p.DepartsAt - p.Way.stands() }
+	faster, slower := a, b
+	if *a.Way.Wind < 0 {
+		faster, slower = b, a
+	}
+	if flight(faster) >= flight(slower) || faster.Energy.Needs > slower.Energy.Needs { // with little wind, both are the same 10 kg
+		t.Errorf("there %d ms and %d kg, back %d ms and %d kg", flight(a), a.Energy.Needs, flight(b), b.Energy.Needs)
+	}
+
+	// From 23 to 6 o'clock, it costs more there, in both directions, and everybody knows it before.
+	at := func(hours, minutes int) int64 {
+		return w.Game.clock.DayStart(w.Game.clock.Day(w.clock.now()) + 1).Add(w.Game.clock.Real(time.Duration(hours)*time.Hour + time.Duration(minutes)*time.Minute)).UnixMilli()
+	}
+	fee := sim.Plane.Air.NightFee
+	for _, tc := range []struct {
+		name string
+		id   int64
+		when int64
+		want sim.Money
+	}{
+		{"from Prague at 23:30", there, at(23, 30), fee}, {"from Prague at 20:00", there, at(20, 0), 0}, {"from Prague at 4:00", there, at(4, 0), fee}, {"from Prague at 5:55", there, at(5, 55), 0}, // it lands after six
+		{"from Vienna at 23:30", back, at(23, 30), fee}, {"from Vienna at 22:55", back, at(22, 55), 0}, {"from Vienna at 5:55", back, at(5, 55), fee}, {"from Vienna at 6:05", back, at(6, 5), 0},
+	} {
+		p := quote(tc.id, CarrierOrder{DepartsAt: &tc.when})
+		if p.Why != nil || p.Way.NightFee != tc.want || p.Cost != 1_300*sim.Euro+p.Energy.Price+tc.want || p.Way.option("usual").Cost != p.Cost {
+			t.Errorf("%s: a fee of %d in %d, %v", tc.name, p.Way.NightFee, p.Cost, p.Why)
+		}
+	}
+	w.exec(`UPDATE weather SET kind = 'frost', temperature = -5, late_kind = 'frost', late_temperature = -5`)
+	p := quote(back, CarrierOrder{})
+	if p.Why != nil || p.Way.Stays[0].Kind != sim.StayIce || p.Way.Stays[0].Price != 180*sim.Euro || p.Cost != 1_480*sim.Euro+p.Energy.Price+p.Way.NightFee {
+		t.Errorf("in the frost = %+v for %d, %v", p.Way.Stays, p.Cost, p.Why)
+	}
+	p = quote(there, CarrierOrder{})
+	// What the quote says is what one gets.
+	w.takesOff(there, CarrierOrder{}, 3)
+	if x := w.air().Carriers[0].Trip; x == nil || x.ArrivesAt != p.ArrivesAt || x.Parts[0].Stay == nil || x.Parts[0].FromMeters != 0 || x.Parts[0].ToMeters != 0 {
+		t.Errorf("trip = %+v, want it to arrive at %d", x, p.ArrivesAt)
+	}
+}
+
+// A boat can go slowly and save diesel. It meets others by day, and with containers it does not fit under
+// a bridge at high water.
+func TestBendsAndBridges(t *testing.T) {
+	w := newRiver(t, LinesOn)
+	w.real()
+	ctx := t.Context()
+	id := w.buysBoat(dresden)
+	o := w.bigOrder(dresden, 20, 24, 1)
+	w.exec(`UPDATE line_order SET cargo = 'containers' WHERE id = $1`, o.ID)
+	order := CarrierOrder{Loads: ids(o, "inStore")}
+	quote := func(o CarrierOrder) CarrierPlan {
+		t.Helper()
+		p, err := w.QuoteCarrier(ctx, w.ours, id, o)
+		w.ok(err)
+		return p
+	}
+	has := func(p CarrierPlan, kind string) bool {
+		return slices.ContainsFunc(p.Way.Stays, func(s StayView) bool { return s.Kind == kind })
+	}
+	p := quote(order)
+	slow, fast := p.Way.option("slow"), p.Way.option("fast")
+	if p.Why != nil || !has(p, sim.StayOncoming) || has(p, sim.StayBridge) || slow.Energy >= p.Energy.Needs || fast.Energy <= p.Energy.Needs || slow.ArrivesAt <= p.ArrivesAt || fast.ArrivesAt >= p.ArrivesAt || slow.Burns >= fast.Burns || slow.Cost != fast.Cost {
+		t.Fatalf("way = %+v, needs %d, %v", p.Way, p.Energy.Needs, p.Why)
+	}
+	w.rain(-1, 1) // 330 cm today
+	if p = quote(order); p.Water.Start.Cm != 330 || !has(p, sim.StayBridge) {
+		t.Errorf("containers at %d cm: %+v", p.Water.Start.Cm, p.Way.Stays)
+	}
+	w.exec(`UPDATE line_order SET cargo = 'coal' WHERE id = $1`, o.ID)
+	if p = quote(order); has(p, sim.StayBridge) {
+		t.Errorf("coal under the bridge: %+v", p.Way.Stays)
+	}
+	w.exec(`UPDATE weather SET kind = 'fog' WHERE region = 'saxony'`)
+	if foggy := quote(order); foggy.Way.Slower == nil || *foggy.Way.Slower != "fog" || foggy.ArrivesAt-foggy.DepartsAt < p.ArrivesAt-p.DepartsAt+w.Game.clock.Real(4*time.Hour).Milliseconds() {
+		t.Errorf("in the fog: %+v", foggy.Way)
+	}
+	w.rain(-2, 1)
+	if p = quote(order); p.Water.Start.Cm <= sim.FloodCm || p.Why == nil || !strings.Contains(*p.Why, "too high") {
+		t.Errorf("at %d cm: %v", p.Water.Start.Cm, p.Why)
+	}
+}

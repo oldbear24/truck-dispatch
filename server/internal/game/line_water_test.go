@@ -21,6 +21,7 @@ func newRiver(t *testing.T, mode LinesMode) *world {
 	w := newWorld(t)
 	w.quiet()
 	w.ok(w.openLines(t.Context(), mode))
+	w.calm()
 	w.gift(w.ours, 600_000*sim.Euro)
 	w.events()
 	for day := -3; day <= 3; day++ {
