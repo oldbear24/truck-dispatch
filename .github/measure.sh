@@ -15,6 +15,9 @@ fi
 next=first-lines-next
 if [[ $1 == split-* ]]; then next=first-lines-split; set -- "${1#split-}" "${@:2}"; fi # with the player who splits orders, and the new river
 if [[ $1 == splitold-* ]]; then next=first-lines-split-base; set -- "${1#splitold-}" "${@:2}"; fi # the same without the river
+if [[ $1 == active-* ]]; then # a plane of somebody who looks in every half hour, for 14 days: active-1-year-splits-1
+  next=first-lines-active; export LINE_ONLY=air LINE_EVERY=30m LINE_LOOKS=672; set -- "seed-${1#active-}" "${@:2}"
+fi
 if [[ $1 == old-* ]]; then next=first-lines-base; set -- "${1#old-}" "${@:2}"; fi # the same without the newest change
 if [[ $1 == boat-* ]]; then export LINE_ONLY=river; set -- "seed-${1#boat-}" "${@:2}"; fi
 if [[ $1 == seed-* ]]; then # seed-4-year-sensible-1: a year in the worlds 4, 5 and 6
