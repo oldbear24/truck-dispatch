@@ -14,12 +14,12 @@ import { nameOf } from './words';
 interface Props { own: OwnLand; place: LandPlace; balance: number | null; speed: number; now: number; onPreview: (view: { kind: string; level: BuildingLevel; site: null } | null) => void }
 
 /** One place of an own land: what stands there, what it does, and what can be built. It is the panel of a yard. */
-export function LandPlot({ own: { line, land }, place, balance, speed, now, onPreview }: Props) {
+export function LandPlot({ own: { line, stop, land }, place, balance, speed, now, onPreview }: Props) {
   const ground = landGround(line, land);
   const { tank } = land;
   const unit = line.energy?.unit ?? 'l';
   return (
-    <GroundPanel ground={ground} plot={{ ...place, plot: place.place }} title={spotName(line.kind, place.place)} {...{ balance, speed, now, onPreview }}
+    <GroundPanel ground={ground} plot={{ ...place, plot: place.place }} title={place.kind ? stop.name : spotName(line.kind, place.place)} {...{ balance, speed, now, onPreview }}
       station={place.level > 0 && (place.kind === 'works' ? !land.isAsleep && <InWorks line={line} stop={land.stop} now={now} /> : place.kind === 'office' && place.saved && <Saved saved={place.saved} speed={speed} van={line.vehicle ?? 'truck'} />)}
       tank={place.kind === 'tank' && tank && (
         <TankStation about={`energy-${land.id}`} tank={tank} now={now} text={(n) => energyAmount(n, unit)} perText={(cents) => `${exactMoney(cents)} for 100 ${unit}`} costs={(n) => (n * tank.offer.price) / 100}
