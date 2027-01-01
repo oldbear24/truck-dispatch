@@ -1,4 +1,4 @@
-import { type CarrierLook, plainLook } from '../garage/carriers/look';
+import { type CarrierLook, modelIn, plainLook } from '../garage/carriers/look';
 import type { Carrier, Line } from './api';
 import type { CarrierDress } from './dress';
 
@@ -20,12 +20,13 @@ interface More {
  * How a carrier looks, on its page and on the map. One that nobody has painted yet has the colours of its company, as all own trucks begin,
  * and a plane stays white on top.
  */
-export function firstLook({ kind, stops }: Pick<Line, 'kind'> & Partial<Pick<Line, 'stops'>>, carrier: Pick<Carrier, 'number'> & Partial<Pick<Carrier, 'name' | 'sign' | 'home' | 'look'>>, company: Colours, { dress = dressOf(carrier), loads, cityName }: More = {}): CarrierLook {
+export function firstLook({ kind, stops }: Pick<Line, 'kind'> & Partial<Pick<Line, 'stops'>>, carrier: Pick<Carrier, 'number'> & Partial<Pick<Carrier, 'model' | 'name' | 'sign' | 'home' | 'look'>>, company: Colours, { dress = dressOf(carrier), loads, cityName }: More = {}): CarrierLook {
   const plain = plainLook[kind];
   const usual = kind === 'plane' || kind === 'boat' ? { main: plain.main, second: company.main } : { main: company.main, second: company.second };
   const home = stops?.find((s) => s.id === carrier.home)?.city;
   return {
     ...plain, ...(dress ? { main: dress.look.main, second: dress.look.second, scheme: dress.look.scheme, extras: dress.look.extras } : usual),
+    ...(carrier.model && { model: modelIn(kind, carrier.model) }),
     name: dress?.name?.trim() ?? '', company: company.name, registration: carrier.sign ?? `${kind === 'plane' ? 'OK-' : ''}${carrier.number}`,
     ...(home && cityName && { home: cityName(home) }), ...(loads && { loads }),
   };

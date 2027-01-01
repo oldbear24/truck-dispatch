@@ -34,6 +34,7 @@ describe('the look of a carrier', () => {
 
   it('is that of the company, until it has its own', () => {
     expect(firstLook({ kind: 'train' }, { number: 1 }, company)).toMatchObject({ main: '#111111', second: '#222222', name: '', company: 'Novák' });
+    expect([firstLook({ kind: 'plane' }, { number: 2, model: 'air_2' }, company).model, firstLook({ kind: 'plane' }, { number: 2, model: 'air_9' }, company).model]).toEqual(['air_2', 'air_1']);
     expect(firstLook({ kind: 'plane' }, { number: 2 }, company)).toMatchObject({ second: '#111111', registration: 'OK-2' });
     expect(firstLook({ kind: 'boat', stops }, { number: 1, name: 'Elbe', sign: '09912345', home: 'b', look: { ...usual, scheme: 'wave' } }, company, { cityName: (id) => id.toUpperCase() })).toMatchObject({ main: usual.main, scheme: 'wave', name: 'Elbe', registration: '09912345', home: 'MAGDEBURG' });
     const both = ({ main, second }: { main: string; second: string }) => ({ main, second });
