@@ -197,6 +197,7 @@ type ChoiceView struct {
 
 type LineOrderView struct {
 	ID          int64          `json:"id"`
+	IsOwn       bool           `json:"isOwn"` // from the customers of the own goods shed, so nobody else sees it
 	From        string         `json:"from"`
 	To          string         `json:"to"`
 	FromPlace   string         `json:"fromPlace"`
@@ -300,10 +301,10 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 			if v.Carriers, err = g.carrierViews(ctx, tx, l, companyID); err != nil {
 				return err
 			}
-			if v.Offers, err = g.lineOrderViews(ctx, tx, `o.line = $1 AND o.state = 'open' AND o.expires_at > $2`, `o.is_easy DESC, o.id`, l.id, g.now()); err != nil {
+			if v.Offers, err = g.lineOrderViews(ctx, tx, companyID, `o.line = $1 AND o.state = 'open' AND o.expires_at > $2 AND (o.own_for IS NULL OR o.own_for = $3)`, `o.is_easy DESC, o.id`, l.id, g.now(), companyID); err != nil {
 				return err
 			}
-			if v.Orders, err = g.lineOrderViews(ctx, tx, `o.line = $1 AND o.company_id = $2 AND (o.state = 'taken' OR o.id IN (SELECT x.id FROM line_order x WHERE x.line = $1 AND x.company_id = $2 AND x.state IN ('done', 'given_back') ORDER BY x.ended_at DESC, x.id DESC LIMIT $3))`,
+			if v.Orders, err = g.lineOrderViews(ctx, tx, companyID, `o.line = $1 AND o.company_id = $2 AND (o.state = 'taken' OR o.id IN (SELECT x.id FROM line_order x WHERE x.line = $1 AND x.company_id = $2 AND x.state IN ('done', 'given_back') ORDER BY x.ended_at DESC, x.id DESC LIMIT $3))`,
 				`o.state <> 'taken', o.due_at, o.id`, l.id, companyID, lineOrdersShown); err != nil {
 				return err
 			}
@@ -462,8 +463,12 @@ func lastTripOf(ctx context.Context, q querier, carrierID int64) (*LastTrip, err
 	return &v, err
 }
 
-func (g *Game) lineOrderViews(ctx context.Context, q querier, where, order string, args ...any) ([]LineOrderView, error) {
-	rows, err := q.Query(ctx, `SELECT o.id, o.from_stop, o.to_stop, o.from_place, o.to_place, o.cargo, o.loads, o.tonnes, o.pay, o.expires_at, o.due_ms, o.due_at, o.state, o.paid, o.first_meters, o.first_ms, o.last_meters, o.last_ms, o.line
+func (g *Game) lineOrderViews(ctx context.Context, q querier, companyID int64, where, order string, args ...any) ([]LineOrderView, error) {
+	own, err := g.officesOf(ctx, q, companyID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.Query(ctx, `SELECT o.id, o.from_stop, o.to_stop, o.from_place, o.to_place, o.cargo, o.loads, o.tonnes, o.pay, o.expires_at, o.due_ms, o.due_at, o.state, o.paid, o.first_meters, o.first_ms, o.last_meters, o.last_ms, o.line, o.own_for IS NOT NULL
 		FROM line_order o WHERE `+where+` ORDER BY `+order, args...)
 	if err != nil {
 		return nil, err
@@ -474,7 +479,7 @@ func (g *Game) lineOrderViews(ctx context.Context, q querier, where, order strin
 		var expires time.Time
 		var due *time.Time
 		var o lineOrder
-		if err := row.Scan(&v.ID, &v.From, &v.To, &v.FromPlace, &v.ToPlace, &v.Cargo, &v.Loads, &v.Tonnes, &pay, &expires, &v.DueMs, &due, &v.State, &paid, &o.FirstMeters, &o.FirstMs, &o.LastMeters, &o.LastMs, &o.Line); err != nil {
+		if err := row.Scan(&v.ID, &v.From, &v.To, &v.FromPlace, &v.ToPlace, &v.Cargo, &v.Loads, &v.Tonnes, &pay, &expires, &v.DueMs, &due, &v.State, &paid, &o.FirstMeters, &o.FirstMs, &o.LastMeters, &o.LastMs, &o.Line, &v.IsOwn); err != nil {
 			return v, err
 		}
 		v.Pay, v.ExpiresAt, v.DueAt, v.Items = sim.Money(pay), expires.UnixMilli(), milli(due), []LineLoadView{}
@@ -484,9 +489,9 @@ func (g *Game) lineOrderViews(ctx context.Context, q querier, where, order strin
 		if v.GiveBackFee = sim.LineGiveBackFee(v.Pay); paid != nil {
 			v.Paid, v.Penalty = new(sim.Money(*paid)), new(v.Pay-sim.Money(*paid))
 		}
-		o.ToPlace = v.ToPlace
+		o.ToPlace, o.FromStop, o.ToStop = v.ToPlace, v.From, v.To
 		offer := func(on legOf) HireView {
-			price, takes, meters := g.hire(o, on)
+			price, takes, meters, _ := g.hireFor(own, o, on)
 			return HireView{price, meters, takes.Milliseconds()}
 		}
 		v.Hire = HireViews{First: offer(firstLeg), Last: offer(lastLeg)}

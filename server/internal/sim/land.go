@@ -132,6 +132,9 @@ func (k LandKind) Level(n int) LandLevel {
 	return landBuildings[k][n-1]
 }
 
+// CooledFrom is the level of a shed from which on its customers have cooled goods, too.
+const CooledFrom = 2
+
 // shedLoads is the most in an order of the own shed. The smallest usual one of a boat has 10 loads, and with so
 // many, a shed would pay for itself in two weeks.
 const shedLoads = 4

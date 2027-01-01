@@ -397,7 +397,7 @@ func TestTheLargestBoatCanBeFull(t *testing.T) {
 	if len(orders) != 2 {
 		t.Fatalf("%d orders wait in Dresden", len(orders))
 	}
-	q, err := w.QuoteTake(ctx, orders, true)
+	q, err := w.QuoteTake(ctx, w.ours, orders, true)
 	w.ok(err)
 	w.ok(w.TakeLineOrders(ctx, w.ours, orders, true, q.Price, key(1)))
 	w.waitUntil(*q.ArrivesAt + 1)

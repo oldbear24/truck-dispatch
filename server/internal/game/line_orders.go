@@ -67,7 +67,7 @@ func (g *Game) bringLineOffers(ctx context.Context, tx pgx.Tx, p lineOffersPaylo
 	hasNew = tag.RowsAffected() > 0
 	var open int
 	var hasEasy bool
-	if err := tx.QueryRow(ctx, `SELECT count(*), coalesce(bool_or(is_easy), false) FROM line_order WHERE state = 'open' AND line = $1 AND from_stop = $2`, l.id, p.Stop).Scan(&open, &hasEasy); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*), coalesce(bool_or(is_easy), false) FROM line_order WHERE state = 'open' AND line = $1 AND from_stop = $2 AND own_for IS NULL`, l.id, p.Stop).Scan(&open, &hasEasy); err != nil {
 		return false, err
 	}
 	first, err := g.lineRoads(ctx, tx, l, p.Stop, true)
@@ -85,14 +85,20 @@ func (g *Game) bringLineOffers(ctx context.Context, tx pgx.Tx, p lineOffersPaylo
 			next = now.Add(retryDelay) // the roads are not known yet
 			break
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO line_order (line, from_stop, to_stop, from_place, to_place, first_road, first_meters, first_ms, last_road, last_meters, last_ms, cargo, loads, tonnes, pay, is_easy, expires_at, due_ms)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`, l.id, p.Stop, l.other(p.Stop), from.place.ID, to.place.ID, from.id, from.meters, from.ms, to.id, to.meters, to.ms,
-			o.Cargo.ID, o.Loads, o.Tonnes, int64(o.Pay), !hasEasy, now.Add(g.clock.Real(o.OpenFor)).Truncate(time.Millisecond), g.clock.Real(o.DueIn).Milliseconds()); err != nil {
+		if err := g.addLineOffer(ctx, tx, l, p.Stop, o, from, to, !hasEasy, nil, now); err != nil {
 			return false, err
 		}
 		hasEasy, hasNew = true, true
 	}
 	return hasNew, schedule(ctx, tx, next, lineOffers, p)
+}
+
+// addLineOffer puts an order into the list at a stop: for everybody, or for one company only.
+func (g *Game) addLineOffer(ctx context.Context, tx pgx.Tx, l line, stop string, o sim.LineOrder, from, to lineRoad, isEasy bool, ownFor *int64, now time.Time) error {
+	_, err := tx.Exec(ctx, `INSERT INTO line_order (line, from_stop, to_stop, from_place, to_place, first_road, first_meters, first_ms, last_road, last_meters, last_ms, cargo, loads, tonnes, pay, is_easy, expires_at, due_ms, own_for)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`, l.id, stop, l.other(stop), from.place.ID, to.place.ID, from.id, from.meters, from.ms, to.id, to.meters, to.ms,
+		o.Cargo.ID, o.Loads, o.Tonnes, int64(o.Pay), isEasy, now.Add(g.clock.Real(o.OpenFor)).Truncate(time.Millisecond), g.clock.Real(o.DueIn).Milliseconds(), ownFor)
+	return err
 }
 
 // inventLineOrder picks two customers and a cargo that suits both. Those of an easy order are in the
@@ -179,7 +185,7 @@ func (g *Game) TakeLineOrder(ctx context.Context, companyID, orderID int64, key 
 
 // takeLineOrder gives an order to a company, with loads that wait at the customer.
 func (g *Game) takeLineOrder(ctx context.Context, tx pgx.Tx, companyID, orderID int64, hires bool, now time.Time) error {
-	tag, err := tx.Exec(ctx, `UPDATE line_order SET state = 'taken', company_id = $2, due_at = $3::timestamptz + due_ms * interval '1 millisecond', is_hired = $4 WHERE id = $1 AND state = 'open' AND expires_at > $3`, orderID, companyID, now, hires)
+	tag, err := tx.Exec(ctx, `UPDATE line_order SET state = 'taken', company_id = $2, due_at = $3::timestamptz + due_ms * interval '1 millisecond', is_hired = $4 WHERE id = $1 AND state = 'open' AND expires_at > $3 AND (own_for IS NULL OR own_for = $2)`, orderID, companyID, now, hires)
 	if err != nil {
 		return err
 	}

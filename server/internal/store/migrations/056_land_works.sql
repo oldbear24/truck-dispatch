@@ -1,5 +1,5 @@
 -- What the buildings at the stops do for the own trains, planes and boats.
-LOCK TABLE carrier, carrier_trip;
+LOCK TABLE company, carrier, carrier_trip, line_order;
 
 -- The levels of the own cranes with which a trip was planned. It keeps them, whatever happens to the cranes.
 ALTER TABLE carrier_trip
@@ -22,3 +22,17 @@ ALTER TABLE line_land
 ALTER TABLE carrier_trip
     ADD COLUMN own_energy bigint NOT NULL DEFAULT 0 CHECK (own_energy >= 0),
     ADD COLUMN own_value  bigint NOT NULL DEFAULT 0 CHECK (own_value >= 0);
+
+-- An order of the customers of an own goods shed. Nobody else may know about it.
+ALTER TABLE line_order ADD COLUMN own_for bigint REFERENCES company;
+CREATE INDEX line_order_own ON line_order (own_for, line, from_stop) WHERE own_for IS NOT NULL AND state = 'open';
+-- When the customers of the sheds on some land come again. Null without a shed.
+ALTER TABLE line_land ADD COLUMN orders_at timestamptz;
+
+-- How much less the hired trucks at an own office have cost, each time when somebody has paid for some.
+CREATE TABLE line_saving (
+    land_id bigint NOT NULL REFERENCES line_land,
+    at      timestamptz NOT NULL,
+    amount  bigint NOT NULL CHECK (amount > 0) -- cents
+);
+CREATE INDEX line_saving_land ON line_saving (land_id, at);

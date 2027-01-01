@@ -258,6 +258,9 @@ func (g *Game) LeaveLand(ctx context.Context, companyID, landID int64, key strin
 		if err := emptyStore(ctx, tx, l.id); err != nil {
 			return 0, err
 		}
+		if err := endShedOrders(ctx, tx, l); err != nil {
+			return 0, err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE line_land SET left_at = $2, grows_since = NULL, grows_until = NULL WHERE id = $1`, l.id, g.now()); err != nil {
 			return 0, err
 		}
@@ -358,10 +361,12 @@ func (g *Game) StopOnLand(ctx context.Context, companyID, landID int64, place, k
 // TearDownOnLand takes a building away. It returns what the company gets back.
 func (g *Game) TearDownOnLand(ctx context.Context, companyID, landID int64, place, key string) (sim.Money, error) {
 	back, err := g.onLand(ctx, companyID, landID, key, map[string]any{"do": "tear down on land", "place": place}, func(tx pgx.Tx, l *land) (int64, error) {
-		b := l.on(place)
-		if b == nil {
+		at := l.on(place)
+		if at == nil {
 			return 0, ErrNoBuilding
-		} else if b.isSite() {
+		}
+		b := *at
+		if b.isSite() {
 			return 0, ErrStopFirst
 		}
 		if b.What == sim.Works {
@@ -380,6 +385,12 @@ func (g *Game) TearDownOnLand(ctx context.Context, companyID, landID int64, plac
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM line_building WHERE land_id = $1 AND place = $2`, l.id, place); err != nil {
 			return 0, err
+		}
+		l.buildings = slices.DeleteFunc(l.buildings, func(x landBuilding) bool { return x.Place == place })
+		if n, _ := l.shedOrders(); b.What == sim.GoodsShed && n == 0 {
+			if err := endShedOrders(ctx, tx, l); err != nil {
+				return 0, err
+			}
 		}
 		if b.What == sim.EnergyStore {
 			if err := emptyStore(ctx, tx, l.id); err != nil {
@@ -459,6 +470,11 @@ func (g *Game) finishOnLand(ctx context.Context, tx pgx.Tx, p lineLandPayload) (
 	if _, err := tx.Exec(ctx, `UPDATE line_building SET level = level + 1, paid = paid + site_paid, site_since = NULL, site_until = NULL, site_paid = NULL WHERE land_id = $1 AND place = $2`, l.id, p.Place); err != nil {
 		return 0, err
 	}
+	if b.What == sim.GoodsShed { // also a larger one has new customers at once
+		if err := nextShedOrders(ctx, tx, l.id, at); err != nil {
+			return 0, err
+		}
+	}
 	return companyID, g.openBooks(ctx, tx, companyID, at, *b.Since)
 }
 
@@ -482,9 +498,10 @@ type LandPlace struct {
 	Place string           `json:"place"`
 	Kind  *sim.LandKind    `json:"kind"` // null if it is free
 	Level int              `json:"level"`
-	Site  *BuildingSite    `json:"site"` // what is built there now, or null
-	Back  []Back           `json:"back"` // for tearing it down. Null as long as nothing is finished.
-	Does  map[string]int64 `json:"does"` // as in the catalogue, for the level that works now. Null without one.
+	Site  *BuildingSite    `json:"site"`  // what is built there now, or null
+	Back  []Back           `json:"back"`  // for tearing it down. Null as long as nothing is finished.
+	Does  map[string]int64 `json:"does"`  // as in the catalogue, for the level that works now. Null without one.
+	Saved *Saved           `json:"saved"` // only for an office, as soon as somebody has hired a truck there
 }
 
 // landViews returns the land of a company on one line.
@@ -520,6 +537,11 @@ func (g *Game) landViews(ctx context.Context, q querier, companyID int64, lineID
 				}
 				if x.Level > 0 {
 					p.Back, p.Does = []Back{{x.tearing(), nil}}, landDoes(x.What, x.Level, percent, of.kind)
+					if x.What == sim.LineOffice {
+						if p.Saved, err = g.savedOn(ctx, q, l.id); err != nil {
+							return nil, err
+						}
+					}
 				}
 			}
 			v.Places = append(v.Places, p)
@@ -542,6 +564,9 @@ func landDoes(k sim.LandKind, level int, percent yardLevels, of sim.LineKind) ma
 		list["percentLess"] = int64(l.Quicker)
 	case sim.GoodsShed:
 		list["loads"], list["percentMore"] = int64(l.Orders), sim.OwnLoadPercent
+		if level >= sim.CooledFrom && slices.ContainsFunc(of.Orders.Goods, func(c sim.Cargo) bool { return c.Trailer == sim.Reefer }) {
+			list["isCooled"] = 1
+		}
 	case sim.Works:
 		list["partsPercentOff"], list["percentLess"], list["carriers"] = int64(l.PartsOff), int64(l.WorkQuicker), int64(l.Carriers)
 	case sim.LineOffice:

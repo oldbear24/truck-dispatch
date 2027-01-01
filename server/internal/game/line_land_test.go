@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
@@ -646,4 +648,167 @@ func TestCurrentInTheNight(t *testing.T) {
 	if night*125/80 < morning-1 || night*125/80 > morning+1 || lasts < 6*time.Hour || lasts > 7*time.Hour {
 		t.Errorf("in the night %d for %v more, and in the morning %d", night, lasts, morning)
 	}
+}
+
+// The customers of an own shed bring small orders that nobody else sees or takes. They come beside the market, and go
+// with the shed.
+func TestOwnGoodsShed(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	w.gift(w.ours, 1_000_000*sim.Euro)
+	_, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", uhrineves, sim.Train.Usual().Price, key(1))
+	w.ok(err)
+	w.hasBuilt("rail", uhrineves, sim.GoodsShed, 1)
+	land := w.lands()[0].ID
+	market := len(w.rail(w.ours).Offers)
+	w.exec(`INSERT INTO yard_books (company_id, counted_at, next_at, active_at) VALUES ($1, $2, $3, $2)`, w.ours, w.clock.now(), w.clock.now().Add(1000*time.Hour))
+	comes := func() {
+		t.Helper()
+		w.ok(pgx.BeginFunc(ctx, w.db, func(tx pgx.Tx) error { return nextShedOrders(ctx, tx, land, w.clock.now()) }))
+		w.events()
+	}
+	own := func(company int64) (list []LineOrderView) {
+		for _, o := range w.rail(company).Offers {
+			if o.IsOwn {
+				list = append(list, o)
+			}
+		}
+		return list
+	}
+	comes()
+	list := own(w.ours)
+	if len(list) != 1 || len(w.rail(w.ours).Offers) != market+1 || len(w.rail(w.rival).Offers) != market || list[0].From != uhrineves || list[0].Loads != sim.Train.Orders.OfShed().Loads[0] || list[0].Pay%(10*sim.Euro) != 0 {
+		t.Fatalf("own orders = %+v, with %d and %d of %d in the list", list, len(w.rail(w.ours).Offers), len(w.rail(w.rival).Offers), market)
+	}
+	o := list[0]
+	if err := w.TakeLineOrder(ctx, w.rival, o.ID, key(2)); !errors.Is(err, ErrOrderGone) {
+		t.Errorf("somebody else takes it: %v", err)
+	}
+	if _, err := w.QuoteTake(ctx, w.rival, []int64{o.ID}, true); !errors.Is(err, ErrOrderGone) {
+		t.Errorf("somebody else asks for it: %v", err)
+	}
+	comes()
+	if again := own(w.ours); len(again) != 1 || again[0].ID != o.ID {
+		t.Errorf("with one that waits, more come: %+v", again)
+	}
+	w.ok(w.TakeLineOrder(ctx, w.ours, o.ID, key(3)))
+	if x := w.rail(w.ours).Orders[0]; !x.IsOwn || x.State != "taken" {
+		t.Errorf("after it was taken: %+v", x)
+	}
+	// A larger one has more, and cooled goods among them. So many are enough to see some.
+	for range 40 {
+		comes()
+		for _, o := range own(w.ours) {
+			if sim.CargoByID(o.Cargo).Trailer == sim.Reefer {
+				t.Fatalf("a small shed has %s", o.Cargo)
+			}
+		}
+		w.exec(`DELETE FROM line_order WHERE own_for IS NOT NULL AND state = 'open'`)
+	}
+	w.hasBuilt("rail", uhrineves, sim.GoodsShed, 3)
+	cooled := 0
+	for range 40 {
+		comes()
+		for _, o := range own(w.ours) {
+			if sim.CargoByID(o.Cargo).Trailer == sim.Reefer {
+				cooled++
+			}
+		}
+		if n := len(own(w.ours)); n != 3 {
+			t.Fatalf("a large shed has %d orders", n)
+		}
+		w.exec(`DELETE FROM line_order WHERE own_for IS NOT NULL AND state = 'open'`)
+	}
+	if cooled == 0 || placeOn(w.lands()[0], "1").Does["isCooled"] != 1 {
+		t.Error("a large shed has no cooled goods")
+	}
+	// Nobody brings anything while it sleeps.
+	w.exec(`UPDATE yard_books SET is_asleep = true`)
+	if comes(); len(own(w.ours)) != 0 {
+		t.Error("a shed that sleeps has new orders")
+	}
+	w.exec(`UPDATE yard_books SET is_asleep = false`)
+	comes()
+	_, err = w.TearDownOnLand(ctx, w.ours, land, "1", key(4))
+	w.ok(err)
+	if len(own(w.ours)) != 0 || len(w.rail(w.ours).Offers) != market || w.rail(w.ours).Orders[0].State != "taken" {
+		t.Errorf("without the shed: %+v", own(w.ours))
+	}
+	w.passGame(13 * time.Hour)
+	if len(own(w.ours)) != 0 {
+		t.Error("the customers come to a shed that has gone")
+	}
+}
+
+// An office makes the hired trucks at its stop cheaper, by the same amount wherever somebody sees or pays the price.
+func TestOwnOffice(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	w.gift(w.ours, 1_000_000*sim.Euro)
+	carrier, err := w.BuyCarrier(ctx, w.ours, "rail", "rail_1", uhrineves, sim.Train.Usual().Price, key(1))
+	w.ok(err)
+	w.byHand()
+	w.luck, w.isLineTest = luckIs(false, 0.5), false
+	offer := func() LineOrderView {
+		t.Helper()
+		list := w.rail(w.ours).Offers
+		return list[slices.IndexFunc(list, func(o LineOrderView) bool { return o.From == uhrineves })]
+	}
+	usual := offer()
+	w.hasBuilt("rail", uhrineves, sim.LineOffice, 3)
+	w.hasBuilt("rail", billwerder, sim.LineOffice, 2)
+	o := offer()
+	less := func(p sim.Money, percent sim.Money) sim.Money { return p * (100 - percent) / 100 }
+	if o.ID != usual.ID || o.Hire.First.Price != less(usual.Hire.First.Price, 3) || o.Hire.Last.Price != less(usual.Hire.Last.Price, 2) {
+		t.Fatalf("with two offices %+v, without any %+v", o.Hire, usual.Hire)
+	}
+	loads := sim.Money(o.Loads)
+	first, last := o.Hire.First.Price*loads, o.Hire.Last.Price*loads
+	if q, err := w.QuoteTake(ctx, w.ours, []int64{o.ID}, true); err != nil || q.Price != first {
+		t.Errorf("taking it costs %d, %v, want %d", q.Price, err, first)
+	}
+	if q, err := w.QuoteTake(ctx, w.rival, []int64{o.ID}, true); err != nil || q.Price != usual.Hire.First.Price*loads {
+		t.Errorf("for somebody without an office, it costs %d, %v", q.Price, err)
+	}
+	cash := w.cash()
+	w.ok(w.TakeLineOrders(ctx, w.ours, []int64{o.ID}, true, first, key(2)))
+	if w.cash() != cash-first {
+		t.Errorf("paid %d, want %d", cash-w.cash(), first)
+	}
+	w.waitUntil(*w.rail(w.ours).Orders[0].Items[0].ArrivesAt)
+
+	// On by themselves at the goal.
+	isOn := true
+	order := leaves(ids(w.rail(w.ours).Orders[0], "inStore"), w.rail(w.ours).Departures[0])
+	order.GoOn = &isOn
+	p, err := w.QuoteCarrier(ctx, w.ours, carrier, order)
+	w.ok(err)
+	if p.GoOn.Price != last {
+		t.Errorf("the plan says %d for the trucks at the goal, want %d", p.GoOn.Price, last)
+	}
+	_, err = w.PlanCarrierTrip(ctx, w.ours, carrier, order, p.Cost, key(3))
+	w.ok(err)
+	w.waitUntil(p.ArrivesAt - 1)
+	paid := func() sim.Money {
+		return sim.Money(-w.count(`SELECT coalesce(sum(e.amount), 0)::int FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.kind = 'hired_truck'`))
+	}
+	before := paid()
+	w.waitUntil(p.ArrivesAt)
+	if got := paid() - before; got != last {
+		t.Errorf("the trucks at the goal cost %d, want %d", got, last)
+	}
+	for _, v := range w.lands() {
+		want := usual.Hire.First.Price*loads - first
+		if v.Stop == billwerder {
+			want = usual.Hire.Last.Price*loads - last
+		}
+		if s := placeOn(v, "1").Saved; s == nil || s.Amount != want || s.Days < 1 || s.Days > 3 {
+			t.Errorf("the office in %s has saved %+v, want %d", v.Stop, s, want)
+		}
+	}
+	w.exec(`INSERT INTO yard_books (company_id, counted_at, next_at, active_at, is_asleep) VALUES ($1, $2, $2, $2, true)`, w.ours, w.clock.now())
+	if x := offer(); x.Hire.First.Price != w.rail(w.rival).Offers[slices.IndexFunc(w.rail(w.rival).Offers, func(y LineOrderView) bool { return y.ID == x.ID })].Hire.First.Price {
+		t.Error("an office that sleeps makes the trucks cheaper")
+	}
+	w.wantBooksInOrder()
 }

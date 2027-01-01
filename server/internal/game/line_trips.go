@@ -525,13 +525,17 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	if order.GoOn != nil {
 		p.GoOn.IsOn = *order.GoOn
 	}
+	own, err := g.officesOf(ctx, q, companyID)
+	if err != nil {
+		return p, err
+	}
 	var orders []lineOrder                  // of each load
 	var pays, lateCosts, latePays sim.Money // what these loads bring, see TripResult
 	for _, o := range parts {
 		for range o.Loads {
 			orders = append(orders, o.lineOrder)
 		}
-		price, takes, _ := g.hire(o.lineOrder, lastLeg)
+		price, takes, _, _ := g.hireFor(own, o.lineOrder, lastLeg)
 		p.GoOn.Price += price * sim.Money(len(o.Loads))
 		// What these loads bring: a share of the order, less what being late takes away, and more if an old one
 		// carries them. That is worked out from the lowered pay, as at the end.
