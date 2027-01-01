@@ -21,7 +21,7 @@ const job = (more: Partial<CarJob> = {}): CarJob => ({ id: 'papers-1', kind: 'pa
 const own = (more: Partial<OwnerCar & { car: Car }> = {}) => ({ car, offers: null, lookPrice: 25_000, jobs: [], job: null, lastJob: null, cities: [], ...more });
 const quote = (more: Partial<CarQuote> = {}): CarQuote => ({ id: 'q', to: louny, meters: 64_000, arrivesAt: now + 9 * min, legs: [], segments, cost: { fuel: 512, wear: 320, sum: 832 }, litres: 3.46, seen: [], why: null, until: now + 10 * min, ...more });
 const page = (o: ReturnType<typeof own>) => renderToStaticMarkup(<CarPage own={o} balance={100_000} now={now} onSay={() => {}} />);
-const panel = (q: CarQuote | null, more: Partial<Parameters<typeof DrivePanel>[0]> = {}) => renderToStaticMarkup(<DrivePanel own={own()} to="13.80000,50.35000" quote={q} error={null} onAskAgain={() => {}} balance={100_000} now={now} {...more} />);
+const panel = (q: CarQuote | null, more: Partial<Parameters<typeof DrivePanel>[0]> = {}) => renderToStaticMarkup(<DrivePanel own={own()} to="13.80000,50.35000" quote={q} error={null} onAskAgain={() => {}} balance={100_000} now={now} isFollowing={false} onFollow={() => {}} onLook={() => {}} {...more} />);
 
 describe('the small car of the owner', () => {
   it('has addresses of its own', () => {
@@ -32,6 +32,12 @@ describe('the small car of the owner', () => {
     expect(formatAddress(above(parseAddress('/trucks/car')))).toBe('/trucks');
     expect(fromAddress(inAddress(louny))).toEqual([13.8, 50.35]);
     expect([fromAddress(undefined), fromAddress('a,b')]).toEqual([undefined, undefined]);
+  });
+  it('can be followed while it drives, and one can look around where it stands', () => {
+    const drives = { own: { ...own(), car: { ...car, at: null, trip } } };
+    expect(panel(null, { ...drives, to: undefined })).toContain('>Follow</button>');
+    expect(panel(null, { ...drives, to: undefined, isFollowing: true })).toContain('>Stop following</button>');
+    expect(panel(null, { to: undefined })).toContain('>Look around here</button>');
   });
   it('says where it is and what it does', () => {
     expect(carState(car, now)).toBe('Stands at Malešice industrial area');

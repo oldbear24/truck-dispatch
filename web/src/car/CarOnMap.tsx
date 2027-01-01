@@ -1,14 +1,16 @@
-import type { Map as MapLibre, MapMouseEvent } from 'maplibre-gl';
+import type { Map as MapLibre, MapMouseEvent, Marker } from 'maplibre-gl';
 import { useEffect, useMemo, useRef } from 'react';
 import { useRoads } from '../hooks/useRoads';
 import { Icon } from '../Icon';
-import type { Camera } from '../map/MapView';
+import { type Land, landOf } from '../map/land';
+import type { Camera, View } from '../map/MapView';
 import { Pin } from '../map/Pin';
 import { drawRoads, type LngLat } from '../map/style';
+import { follow } from '../map/Traffic';
 import { roadIdsOf } from '../progress';
 import type { Car, CarQuote, Sighting } from './api';
 import './car.css';
-import { placeOfCar, roadsOfCar } from './onLand';
+import { carOnLand, placeOfCar, roadsOfCar } from './onLand';
 import { carState } from './words';
 
 interface Props {
@@ -27,28 +29,42 @@ interface Props {
   tick: number;
   onOpen: () => void;
   onPick: (at: LngLat) => void;
+  /** The map goes along with it while it drives. */
+  isFollowing: boolean;
+  /** What nothing else covers. */
+  free: View;
 }
+/** From here on one sees the car itself in 3D, and its sign stands above it. */
+const nearFrom = 14.5;
 
 /** The small car on the map, the road that it drives or would drive, and what there is to see. */
-export function CarOnMap({ map, camera, car, isShown, isChoosing, to, quote, sights, now, tick, onOpen, onPick }: Props) {
+export function CarOnMap({ map, camera, car, isShown, isChoosing, to, quote, sights, now, tick, onOpen, onPick, isFollowing, free }: Props) {
   const { trip } = car;
   const roads = useRoads(isShown ? [...(trip ? roadIdsOf(trip) : []), ...(quote && isChoosing ? roadIdsOf(quote) : [])] : []);
-  const pin = useRef<{ setLngLat: (at: LngLat) => unknown } | null>(null);
+  const pin = useRef<Marker | null>(null);
   const at = placeOfCar(car, roads, tick);
-  const latest = useRef({ onPick });
-  latest.current = { onPick };
+  const latest = useRef({ onPick, car, roads, isFollowing, free });
+  latest.current = { onPick, car, roads, isFollowing, free };
 
-  // It moves with every picture, as the trucks do.
+  // It moves with every picture, as the trucks do. The land is made again now and then, so it hears of the car all the time.
   const isReady = at !== undefined;
   useEffect(() => {
-    if (!isShown || !trip || !isReady) return;
+    if (!isShown || !isReady) return;
+    let land: Land | null = null;
     let frame = requestAnimationFrame(function move() {
       frame = requestAnimationFrame(move);
-      const place = placeOfCar(car, roads, now());
-      if (place) pin.current?.setLngLat(place);
+      const { car: own, roads: known, isFollowing: isWith, free: open } = latest.current;
+      const car3d = carOnLand(own, known, now());
+      const here = car3d.at(0);
+      if (!here) return;
+      land = landOf(map) ?? null;
+      const isSeen = land?.isSeen === true && map.getZoom() > nearFrom;
+      land?.drive(isSeen ? car3d : null);
+      pin.current?.setLngLat(here).setOffset([0, isSeen ? -26 : 0]);
+      if (isWith && own.trip && !map.isZooming()) follow(map, here, open);
     });
-    return () => cancelAnimationFrame(frame);
-  }, [isShown, car, isReady, roads, now]);
+    return () => { cancelAnimationFrame(frame); land?.drive(null); };
+  }, [map, isShown, isReady, now]);
 
   // Its road is only there while one looks at the car.
   const goes = trip ?? quote;

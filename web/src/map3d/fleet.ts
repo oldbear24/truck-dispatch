@@ -1,4 +1,5 @@
 import { Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
+import { createCar } from '../garage/cars/build';
 import { Model } from '../garage/models/model';
 import type { OnLand } from '../map/land';
 import type { Stay } from '../map/spotOf';
@@ -12,6 +13,8 @@ import { type Bay, fromRoad } from './spots';
 const [seenFrom, most] = [2600, 14];
 /** From the driven axle of a truck, in metres along its road: to its front axle, and to the axles of its trailer. */
 const [ahead, behind] = [4, -9.5];
+/** Both axles of a small car, from its middle. */
+const axle = 1.2;
 
 interface Spot { x: number; z: number; y: number }
 interface Shown { /** Whether it is in the shadows of the land, which are only drawn now and then. */ casts: boolean; shade: Mesh; look: string; group: Group; parts: Model[]; /** How far each of its three points stands beside the way of the planner, and on which road. */ beside: { x: number; z: number; road: object | null }[]; turns: [number, number] }
@@ -69,13 +72,14 @@ export class Fleet {
       if (!shown) {
         if (isBusy) continue;
         isBusy = true;
-        const trailer = v.trailer();
-        const parts = [Model.of(v.vehicle()), ...(trailer ? [Model.of(trailer, null, true)] : [])];
+        const trailer = v.car ? null : v.trailer();
+        const parts = v.car ? [createCar(v.car())] : [Model.of(v.vehicle()), ...(trailer ? [Model.of(trailer, null, true)] : [])];
         const group = new Group();
         group.add(...parts.map((m) => m.group));
         for (const part of parts) part.group.traverse((o) => { o.castShadow = false; });
         const shade = new Mesh(this.dark.shape, this.dark.material);
-        shade.scale.set(trailer ? 13 : 6.4, 1, 2.7);
+        if (v.car) shade.scale.set(4.3, 1, 1.9);
+        else shade.scale.set(trailer ? 13 : 6.4, 1, 2.7);
         shade.position.set(trailer ? -middleOfTruck : 0, 0.05, 0);
         // It turns with the last part, so that it lies below the trailer.
         parts.at(-1)!.group.add(shade);
@@ -97,7 +101,7 @@ export class Fleet {
       // How quick it is, in metres for each millisecond
       const pace = Math.hypot(at(120).x - at(-120).x, at(120).z - at(-120).z) / 240;
       const isMoving = pace > 0.0004;
-      const spots = [ahead, 0, behind].map((metres, i): Spot | null => {
+      const spots = (v.car ? [axle, 0, -axle] : [ahead, 0, behind]).map((metres, i): Spot | null => {
         const way = isMoving ? at(Math.max(-3000, Math.min(3000, metres / pace))) : p;
         const [from, to] = isMoving ? [at((metres - 3) / pace), at((metres + 3) / pace)] : [p, p];
         const long = Math.hypot(to.x - from.x, to.z - from.z);

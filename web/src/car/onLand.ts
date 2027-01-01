@@ -35,6 +35,8 @@ export function carOnLand(car: Car, roads: Roads, now: number): CarOnLand {
   const stage = car.trip?.segments[stageAt(car.trip.segments, now)];
   return {
     id: car.id, at: (later) => placeOfCar(car, roads, now + later) ?? null, car: () => look, look: JSON.stringify(look),
-    road: car.trip ? roadsOfCar(car.trip, roads).flat() : [], isDriving: stage?.kind === 'drive' && now < stage.endsAt,
+    // Only put together for who asks, because the map in 3D wants the rest with every picture.
+    get road() { return car.trip ? roadsOfCar(car.trip, roads).flat() : []; },
+    isDriving: stage?.kind === 'drive' && now < stage.endsAt,
   };
 }

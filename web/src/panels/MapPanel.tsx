@@ -164,6 +164,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const [hasDriven, showDriven] = useSwitch(`truck-dispatch-driven-roads-${companyId}`, false);
   useEffect(() => { if (isShown && address.isRoads) showDriven(true); }, [isShown, address.isRoads]);
   const [followed, setFollowed] = useState<number | null>(null);
+  const [isWithCar, setIsWithCar] = useState(false);
   const toggleRivals = () => {
     if (hasRivals && truck && truck.companyId !== companyId) leave();
     showRivals(!hasRivals);
@@ -312,7 +313,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
               <ServiceSigns map={map} isShown={isShown && !isRide} service={service} companyId={companyId} everybody={trucks} roads={roads} call={call} truck={helper} speed={speed} now={now} tick={tick}
                 onCall={(id) => (id === address.call ? leave() : go({ panel: 'map', call: id }))} onTruck={(id) => (id === address.service ? leave() : go({ panel: 'map', service: id }))} onClose={() => leave()} />
               {lineOfRide && ownRide && <CarrierRide key={ownRide.id} map={map} line={lineOfRide} carrier={ownRide} quick={speed} now={now} tick={tick} onClose={() => go({ panel: 'trucks', line: lineOfRide.id, carrier: ownRide.id })} />}
-              {ownCar?.car && !isRide && <CarOnMap map={map} camera={camera} car={ownCar.car} isShown={isShown} isChoosing={isDriving} to={carGoal} quote={carWay.quote} sights={sightsToSee.data ?? null} now={now} tick={tick}
+              {ownCar?.car && !isRide && <CarOnMap map={map} camera={camera} car={ownCar.car} isShown={isShown} isChoosing={isDriving} to={carGoal} quote={carWay.quote} sights={sightsToSee.data ?? null} now={now} tick={tick} isFollowing={isWithCar && isDriving} free={free}
                 onOpen={() => go({ panel: 'map', isCar: true })} onPick={([lon, lat]) => go({ panel: 'map', isCar: true, to: inAddress({ lon, lat }) })} />}
               {lines && !isRide && !wish && <LandSigns map={map} lines={lines.lines} company={company} />}
               {lines && <LineSigns map={map} isShown={isShown && !isRide} lines={lines.lines} company={company} now={now} tick={tick} speed={speed} onSelect={(line, carrier) => go({ panel: 'trucks', line, carrier })} />}
@@ -328,7 +329,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
           )}
         </MapView>
       )}
-      {isDriving && <DrivePanel own={{ ...ownCar, car: ownCar.car! }} to={carGoal && address.to} quote={carWay.quote} error={carWay.error} onAskAgain={carWay.askAgain} balance={balance} now={tick} />}
+      {isDriving && <DrivePanel own={{ ...ownCar, car: ownCar.car! }} to={carGoal && address.to} quote={carWay.quote} error={carWay.error} onAskAgain={carWay.askAgain} balance={balance} now={tick}
+        isFollowing={isWithCar} onFollow={setIsWithCar} onLook={() => { const at = ownCar.car!.at; if (at) camera?.goClose([at.lon, at.lat]); }} />}
       {wish && (
         <SitePanel key={wish.city} wish={wish} sites={land.sites} error={land.error} onReload={land.reload} chosen={siteId} onChoose={pick} yards={yards ?? []} balance={balance}
           onDone={(id) => (wish.yard ? leave({ panel: 'map', yard: id }) : leave({ panel: 'home', yard: id }))} onClose={() => leave({ panel: 'home', isLand: true })} />

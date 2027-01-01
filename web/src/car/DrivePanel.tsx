@@ -22,10 +22,15 @@ interface Props {
   onAskAgain: () => void;
   balance: number | null;
   now: number;
+  /** The map goes along with it while it drives. */
+  isFollowing: boolean;
+  onFollow: (on: boolean) => void;
+  /** Goes so near to where it stands that one can look around there. */
+  onLook: () => void;
 }
 
 /** Beside the map: where the car shall drive, what that costs, and when it is there. */
-export function DrivePanel({ own, to, quote, error, onAskAgain, balance, now }: Props) {
+export function DrivePanel({ own, to, quote, error, onAskAgain, balance, now, isFollowing, onFollow, onLook }: Props) {
   const { car, job } = own;
   const { trip } = car;
   const { run, isBusy, failure } = useDecision('car-drive');
@@ -56,12 +61,14 @@ export function DrivePanel({ own, to, quote, error, onAskAgain, balance, now }: 
               <dt>There at</dt><dd>{clock(trip.arrivesAt)}, in {duration(Math.max(0, trip.arrivesAt - now))}</dd>
               <dt>Way</dt><dd>{kilometres(trip.meters)}</dd>
             </dl>
+            <button type="button" className="plain" aria-pressed={isFollowing} onClick={() => onFollow(!isFollowing)}>{isFollowing ? 'Stop following' : 'Follow'}</button>
             {!trip.isBack && <><button type="button" className="plain" aria-disabled={isBusy} onClick={() => void turn()}>Turn around</button><p className="hint">Then it drives back {toPlace(trip.from.name)}, and you only pay for what it really drives.</p></>}
             <Failed failure={failure} />
           </>
         ) : !to ? (
           <>
             <p>Tap any place on the map. The small yellow points are sights that you have not seen yet.</p>
+            <button type="button" className="plain" onClick={onLook}>Look around here</button>
             {goal && <Link to={{ panel: 'map', isCar: true, to: inAddress(goal) }} className="plain">{`${jobName(job)}: ${toPlace(goal.name)}`}</Link>}
           </>
         ) : error ? <Trouble what="The way" isOld={false} error={error} onRetry={onAskAgain} />
