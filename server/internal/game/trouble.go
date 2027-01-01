@@ -678,7 +678,7 @@ func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident in
 		return way, nil
 	}
 	points, err := pointsOf(ctx, g.db, l.RoadID)
-	if err != nil {
+	if err != nil || len(points) == 0 {
 		return way, err
 	}
 	t, err := troubleByID(ctx, g.db, h.trouble)
