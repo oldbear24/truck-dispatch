@@ -886,29 +886,39 @@ func (g *Game) canAfford(ctx context.Context, tx pgx.Tx, companyID int64, loss s
 	if err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `SELECT coalesce(t.fuel + t.tolls + t.wages + t.upkeep + t.dispatcher + t.service + t.fines + t.penalty, 0), coalesce(f.reward, 0), coalesce(f.due_at, t.arrives_at, now()), coalesce(t.arrives_at, now()), `+nextLoads+`
-		FROM truck k LEFT JOIN trip t ON t.truck_id = k.id AND t.state IN ($1, 'paused') LEFT JOIN freight f ON f.id = t.freight_id LEFT JOIN driver d ON d.id = k.driver_id
-		WHERE k.company_id = $2 AND (t.id IS NOT NULL OR EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting'))`, "active", companyID)
-	if err != nil {
-		return err
-	}
-	var costs, reward int64
-	var due, arrives time.Time
-	var data []byte
-	if _, err := pgx.ForEachRow(rows, []any{&costs, &reward, &due, &arrives, &data}, func() error {
-		loss += max(sim.Money(costs)-sim.Payment(sim.Money(reward), lateness(g.clock, arrives, due)), 0)
-		next, err := g.nextViews(data, nil, nil)
-		for _, n := range next {
-			loss += max(-n.Profit, 0)
-		}
-		return err
-	}); err != nil {
+	if err := g.onTheWay(ctx, tx, companyID, func(costs, income sim.Money) { loss += max(costs-income, 0) }); err != nil {
 		return err
 	}
 	if cash-loss < -sim.Overdraft {
 		return ErrNoMoney
 	}
 	return nil
+}
+
+// onTheWay calls a function for each trip on the road, at a stop or planned for later. What they cost and bring is
+// only booked when they are over.
+func (g *Game) onTheWay(ctx context.Context, q querier, companyID int64, each func(costs, income sim.Money)) error {
+	rows, err := q.Query(ctx, `SELECT t.id IS NOT NULL, coalesce(t.fuel + t.tolls + t.wages + t.upkeep + t.dispatcher + t.service + t.fines + t.penalty, 0), coalesce(f.reward, 0), coalesce(f.due_at, t.arrives_at, now()), coalesce(t.arrives_at, now()), `+nextLoads+`
+		FROM truck k LEFT JOIN trip t ON t.truck_id = k.id AND t.state IN ($1, 'paused') LEFT JOIN freight f ON f.id = t.freight_id LEFT JOIN driver d ON d.id = k.driver_id
+		WHERE k.company_id = $2 AND (t.id IS NOT NULL OR EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting'))`, "active", companyID)
+	if err != nil {
+		return err
+	}
+	var isUnderWay bool
+	var costs, reward int64
+	var due, arrives time.Time
+	var data []byte
+	_, err = pgx.ForEachRow(rows, []any{&isUnderWay, &costs, &reward, &due, &arrives, &data}, func() error {
+		if isUnderWay {
+			each(sim.Money(costs), sim.Payment(sim.Money(reward), lateness(g.clock, arrives, due)))
+		}
+		next, err := g.nextViews(data, nil, nil)
+		for _, n := range next {
+			each(n.Costs.Total(), n.Income)
+		}
+		return err
+	})
+	return err
 }
 
 // depart starts a trip that has been worked out. The key is nil for a trip

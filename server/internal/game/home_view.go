@@ -122,8 +122,8 @@ func (g *Game) Home(ctx context.Context, companyID int64) (v HomeView, err error
 		}
 	}
 	v.Wage = WageView{Amount: h.wage, Step: sim.WageStep, Most: sim.MostWage, BillsAYear: int(sim.GameYear / (sim.YardBillDays * 24 * time.Hour)), NextAt: milli(h.next), Ready: h.ready, Waits: h.waits, Reserve: sim.WageReserve,
-		Days: int(g.gameTime(sim.DispatcherWaits).Hours() / 24), Balance: h.cash}
-	if v.Wage.Due, err = g.dueUntil(ctx, g.db, companyID, now.Add(sim.DispatcherWaits)); err != nil {
+		Days: sim.WageKeeps, Balance: h.cash}
+	if v.Wage.Due, err = g.dueFrom(ctx, g.db, companyID, now); err != nil {
 		return v, err
 	}
 	v.Wage.Keeps = v.Wage.Due.sum() + sim.WageReserve

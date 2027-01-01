@@ -146,13 +146,15 @@ type HomeDue struct {
 	People    sim.Money `json:"people"`
 	Buildings sim.Money `json:"buildings"`
 	Debts     sim.Money `json:"debts"`
+	Trips     sim.Money `json:"trips"` // that are planned or on the road, without what they will earn
 }
 
-func (d HomeDue) sum() sim.Money { return d.Leases + d.People + d.Buildings + d.Debts }
+func (d HomeDue) sum() sim.Money { return d.Leases + d.People + d.Buildings + d.Debts + d.Trips }
 
-// dueUntil counts all payments that come until some moment, and those that were missed. What the buildings earn only
-// counts for what they cost.
-func (g *Game) dueUntil(ctx context.Context, q querier, companyID int64, until time.Time) (d HomeDue, err error) {
+// dueFrom counts all payments of the next sim.WageKeeps days, and those that were missed. What the buildings earn only
+// counts for what they cost. Nobody pays for a carrier while there are no lines.
+func (g *Game) dueFrom(ctx context.Context, q querier, companyID int64, now time.Time) (d HomeDue, err error) {
+	until := now.Add(g.clock.Real(sim.WageKeeps * 24 * time.Hour))
 	payments := func(next time.Time, days int) int {
 		if next.After(until) {
 			return 0
@@ -160,7 +162,7 @@ func (g *Game) dueUntil(ctx context.Context, q querier, companyID int64, until t
 		return int(until.Sub(next)/g.clock.Real(time.Duration(days)*24*time.Hour)) + 1
 	}
 	rows, err := q.Query(ctx, `SELECT l.payment, l.days, l.next_at, l.missed FROM lease l LEFT JOIN truck k ON k.id = l.truck_id LEFT JOIN trailer r ON r.id = l.trailer_id WHERE coalesce(k.company_id, r.company_id) = $1
-		UNION ALL SELECT l.payment, l.days, l.next_at, l.missed FROM carrier_lease l JOIN carrier c ON c.id = l.carrier_id WHERE c.company_id = $1`, companyID)
+		UNION ALL SELECT l.payment, l.days, l.next_at, l.missed FROM carrier_lease l JOIN carrier c ON c.id = l.carrier_id WHERE c.company_id = $1 AND $2`, companyID, g.HasLines())
 	if err != nil {
 		return d, err
 	}
@@ -184,7 +186,7 @@ func (g *Game) dueUntil(ctx context.Context, q querier, companyID int64, until t
 		return d, err
 	}
 	var later, fee int64
-	rows, err = q.Query(ctx, `SELECT b.later, b.fee, b.payment, b.left_over, b.missed, b.next_at FROM carrier_debt b JOIN carrier c ON c.id = b.carrier_id WHERE c.company_id = $1 AND b.ended_at IS NULL`, companyID)
+	rows, err = q.Query(ctx, `SELECT b.later, b.fee, b.payment, b.left_over, b.missed, b.next_at FROM carrier_debt b JOIN carrier c ON c.id = b.carrier_id WHERE c.company_id = $1 AND $2 AND b.ended_at IS NULL`, companyID, g.HasLines())
 	if err != nil {
 		return d, err
 	}
@@ -195,11 +197,14 @@ func (g *Game) dueUntil(ctx context.Context, q querier, companyID int64, until t
 	}); err != nil {
 		return d, err
 	}
+	if err := g.onTheWay(ctx, q, companyID, func(costs, _ sim.Money) { d.Trips += costs }); err != nil {
+		return d, err
+	}
 	b, err := readBooks(ctx, q, companyID)
 	if err != nil || b == nil {
 		return d, err
 	}
-	now, err := readPrices(ctx, q, g.usualPrices())
+	prices, err := readPrices(ctx, q, g.usualPrices())
 	if err != nil {
 		return d, err
 	}
@@ -214,10 +219,10 @@ func (g *Game) dueUntil(ctx context.Context, q querier, companyID int64, until t
 	var sum sums
 	bills := g.between() * int64(payments(b.next, sim.YardBillDays))
 	for _, y := range yards {
-		sum = sum.after(y.books, 1).after(rate(y, now.yards), bills)
+		sum = sum.after(y.books, 1).after(rate(y, prices.yards), bills)
 	}
 	for _, l := range lands {
-		sum = sum.after(l.books, 1).after(l.rate(now.yards), bills)
+		sum = sum.after(l.books, 1).after(l.rate(prices.yards), bills)
 	}
 	earns, costs := g.money(sum)
 	d.Buildings = max(costs-earns, 0)
@@ -275,6 +280,9 @@ func (g *Game) layWage(ctx context.Context, tx pgx.Tx, p homeWagePayload) (owner
 		if _, err := tx.Exec(ctx, `INSERT INTO home_wage (company_id, at, amount) VALUES ($1, $2, $3)`, p.CompanyID, at, int64(h.wage)); err != nil {
 			return 0, err
 		}
+		if h.waits != nil && *h.waits == "away" {
+			h.waits = nil // that is over, and payWages says what happens to this one
+		}
 	} else {
 		h.waits = new("away")
 	}
@@ -311,7 +319,7 @@ func (g *Game) payWages(ctx context.Context, companyID int64) error {
 			return err
 		}
 		now := g.now()
-		due, err := g.dueUntil(ctx, tx, companyID, now.Add(sim.DispatcherWaits))
+		due, err := g.dueFrom(ctx, tx, companyID, now)
 		if err != nil {
 			return err
 		}
