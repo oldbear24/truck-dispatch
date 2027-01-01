@@ -7,10 +7,12 @@ import { go } from '../navigation';
 import type { Carrier, Line } from './api';
 import { paintOf } from './carrier';
 import { CarrierCard } from './CarrierCard';
+import { CarrierShow } from './CarrierShow';
+import { lookOf } from './look';
 import { kindOf } from './words';
 
 /** The own page of one train, plane or boat, as each truck has one. */
-export function CarrierPage({ line, carrier, paint, now }: { line: Line; carrier: Carrier; paint: string; now: number }) {
+export function CarrierPage({ line, carrier, company, paint, now }: { line: Line; carrier: Carrier; /** Its name. */ company: string; paint: string; now: number }) {
   const names = useNames();
   const { name, slot } = kindOf[line.kind];
   const model = line.models.find((m) => m.id === carrier.model);
@@ -20,9 +22,12 @@ export function CarrierPage({ line, carrier, paint, now }: { line: Line; carrier
     <div className="carrier-page">
       <Link to={{ panel: 'lines', line: line.id }} className="quiet with-icon"><Icon name="back" />Back to the line</Link>
       <h2>{name} {carrier.number} <small>{model?.name}</small></h2>
+      <div className="carrier-top">
       <ul className="line-list">
         <CarrierCard line={line} carrier={carrier} paint={paint} now={now} isOnPage hasOrders={line.orders.some((o) => o.state === 'taken')} onOrders={() => go({ panel: 'lines', line: line.id })} />
       </ul>
+        <CarrierShow look={lookOf(line, carrier, company, paint)} />
+      </div>
       <div className="carrier-facts">
         {loads.length > 0 && (
           <section className="line-card" aria-label="On board">

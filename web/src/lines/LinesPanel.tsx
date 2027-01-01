@@ -21,10 +21,10 @@ import { rowsOf } from './store';
 import { reloadLines } from './useLines';
 import { kindOf, linesName, questions, stateText } from './words';
 
-interface Props { address: Address; lines: Lines; fleet: Truck[]; balance: number | null; paint: string; now: number }
+interface Props { address: Address; lines: Lines; /** The name of the own one. */ company: string; fleet: Truck[]; balance: number | null; paint: string; now: number }
 
 /** The own trains, later also planes and boats: what the company does between two stops. */
-export function LinesPanel({ address, lines, fleet, balance, paint, now }: Props) {
+export function LinesPanel({ address, lines, company, fleet, balance, paint, now }: Props) {
   const line = lines.lines.find((l) => l.id === address.line) ?? lines.lines[0];
   const chosen = line?.carriers.find((c) => c.id === address.carrier);
   // Only a train that stands at a stop can be loaded. Otherwise, its own page says what it does.
@@ -43,14 +43,14 @@ export function LinesPanel({ address, lines, fleet, balance, paint, now }: Props
               : <LoadTrain key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />}
           </div>
         )}
-        {line && !carrier && chosen && <CarrierPage key={chosen.id} line={line} carrier={chosen} paint={paint} now={now} />}
+        {line && !carrier && chosen && <CarrierPage key={chosen.id} line={line} carrier={chosen} company={company} paint={paint} now={now} />}
         {line && !chosen && <LinePage lines={lines.lines} line={line} fleet={fleet} balance={balance} paint={paint} now={now} />}
       </div>
     </section>
   );
 }
 
-function LinePage({ lines, line, fleet, balance, paint, now }: { lines: readonly Line[]; line: Line } & Omit<Props, 'address' | 'lines'>) {
+function LinePage({ lines, line, fleet, balance, paint, now }: { lines: readonly Line[]; line: Line } & Omit<Props, 'address' | 'lines' | 'company'>) {
   const names = useNames();
   const [isBuying, setBuying] = useState(false);
   const { name, low, model } = kindOf[line.kind];
