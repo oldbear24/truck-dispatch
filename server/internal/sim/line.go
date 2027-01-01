@@ -46,14 +46,14 @@ type LineKind struct {
 	Emergency LineEmergency
 	Repair    time.Duration // after one, before it can leave again
 
-	Look LookRules
+	Look    LookRules
+	Machine Machine
 }
 
 // LineEmergency is what can happen once on a trip. The carrier stands still until the player
 // has chosen. Nobody ever loses it, and the dearest choice is the most that it can cost.
 type LineEmergency struct {
 	Kind    string
-	OneOf   int // so many trips has it
 	Choices []LineChoice
 	Safe    string // what happens if nobody chooses. Empty for the nearest place to land.
 
@@ -96,12 +96,12 @@ var Train = LineKind{
 	ID:     "train",
 	Models: []CarrierModel{{ID: "rail_1", Name: "Rail 1", Price: 120_000 * Euro, MaxLoads: 20, MaxTonnes: 720, Empty: 18, Fast: 90, Slow: 60}},
 	Every:  6 * time.Hour, Closes: time.Hour, Unload: time.Hour,
-	PerKm: 260, PerLoadKm: 30,
-	Vehicle: Truck, Look: trainLook,
+	PerKm: 85, PerLoadKm: 22,
+	Vehicle: Truck, Look: trainLook, Machine: trainMachine,
 	Orders: LineOrders{Goods: Cargoes, Open: 6, NewAfter: 2 * time.Hour, Within: 130, DueIn: 48 * time.Hour, Waits: [2]time.Duration{12 * time.Hour, 24 * time.Hour},
 		Loads: [2]int{2, 8}, EasyLoads: 4, EasyTonnes: 18, Step: 1, PerLoad: 300 * Euro, PerLineKm: 110, PerRoadKm: 150},
 	Hire: HiredVehicle{PerLoad: 90 * Euro, PerKm: 190, Comes: time.Hour, Loads: time.Hour},
-	Emergency: LineEmergency{Kind: "locomotive", OneOf: 3, Safe: "wait", Waits: 2 * time.Hour, Choices: []LineChoice{
+	Emergency: LineEmergency{Kind: "locomotive", Safe: "wait", Waits: 2 * time.Hour, Choices: []LineChoice{
 		{ID: "wait", Price: 400 * Euro, Takes: 3 * time.Hour},
 		{ID: "hire", Price: 1_800 * Euro, Takes: 45 * time.Minute},
 	}},
@@ -114,6 +114,14 @@ func (k LineKind) Model(id string) (CarrierModel, bool) {
 		return CarrierModel{}, false
 	}
 	return k.Models[i], true
+}
+
+// Carries is how many tonnes of freight it can take at most, for a plane together with its fuel.
+func (k LineKind) Carries() float64 {
+	if k.Air != nil {
+		return k.Air.MostTonnes - k.Air.EmptyTonnes
+	}
+	return k.Models[0].MaxTonnes
 }
 
 // Weight is what some loads weigh together with what comes along for them.
@@ -140,9 +148,11 @@ func (k LineKind) Cost(meters int64, loads int) Money {
 // An emergency comes between these parts of the way.
 const emergencyFrom, emergencyTo = 0.2, 0.8
 
-// Strikes decides whether a trip has an emergency, and at which part of the way.
-func (e LineEmergency) Strikes(rng *rand.Rand, always bool) (part float64, does bool) {
-	does, part = rng.IntN(e.OneOf) == 0, emergencyFrom+(emergencyTo-emergencyFrom)*rng.Float64()
+// Strikes decides whether a trip has an emergency, and at which part of the way. How likely that is
+// follows from the machine.
+func (e LineEmergency) Strikes(rng *rand.Rand, chance float64, always bool) (part float64, does bool) {
+	const fine = 100_000
+	does, part = rng.IntN(fine) < int(chance*fine), emergencyFrom+(emergencyTo-emergencyFrom)*rng.Float64()
 	return part, does || always
 }
 

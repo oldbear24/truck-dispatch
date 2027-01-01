@@ -95,29 +95,22 @@ func (g *Game) outlook(ctx context.Context, q querier, l line, stop string, at t
 
 // planFlight works out the fuel and the weight of a plan, and returns how long the flight takes in game
 // time.
-func (g *Game) planFlight(p *CarrierPlan, wish *int, hinder func(error)) time.Duration {
+func (g *Game) planFlight(p *CarrierPlan, c carrier, wish *int, less, more float64, hinder func(error)) time.Duration {
 	a, freight := p.line.kind.Air, p.Tonnes
 	way := float64(p.line.way.Meters)
 	if !slices.Contains(p.line.stops[:], p.from) {
 		way = straight(p.line.position(p.from), p.line.position(p.to))
 	}
-	f := &FuelPlan{MostKg: a.Most(freight), KgPerMinute: a.KgPerMinute * g.clock.Speed}
-	f.WayKg, f.ReserveKg = a.Fuel(way, straight(p.line.position(p.to), p.line.position(p.line.alternate.ID)))
+	f := &FuelPlan{MostKg: a.Most(freight, less), KgPerMinute: a.KgPerMinute * g.clock.Speed * more}
+	f.WayKg, f.ReserveKg = a.Fuel(way, straight(p.line.position(p.to), p.line.position(p.line.alternate.ID)), more)
 	f.LeastKg = f.WayKg + f.ReserveKg
-	if f.Kg = f.LeastKg; wish != nil {
-		f.Kg = *wish
-	}
-	p.wait = g.clock.Real(a.CanWait(f.Kg - f.LeastKg)).Truncate(time.Millisecond)
+	g.planEnergy(p, c, f.WayKg, f.LeastKg, f.MostKg, wish, hinder)
+	f.Kg = p.Energy.Amount
+	p.wait = g.clock.Real(time.Duration(float64(a.CanWait(f.Kg-f.LeastKg)) / more)).Truncate(time.Millisecond)
 	f.WaitsMs, p.Fuel = p.wait.Milliseconds(), f
-	p.Weight = &WeightPlan{math.Round((a.EmptyTonnes+freight+float64(f.Kg)/1000)*100) / 100, a.MostTonnes}
-	p.Cost += a.PerKg * sim.Money(max(f.Kg, 0))
-	switch {
-	case f.Kg < f.LeastKg:
-		hinder(Invalid(fmt.Sprintf("for this flight, it needs at least %d kg of fuel", f.LeastKg)))
-	case f.Kg > a.TankKg:
-		hinder(Invalid(fmt.Sprintf("its tank only takes %d kg of fuel", a.TankKg)))
-	case f.Kg > f.MostKg:
-		hinder(Invalid(fmt.Sprintf("this is %.2f tonnes, and it can take off with %.1f", p.Weight.Tonnes, a.MostTonnes)))
+	p.Weight = &WeightPlan{math.Round((a.EmptyTonnes+freight+float64(f.Kg)/1000)*100) / 100, math.Round((a.MostTonnes-less)*100) / 100}
+	if f.Kg > f.MostKg {
+		hinder(Invalid(fmt.Sprintf("this is %.2f tonnes, and it can take off with %.1f", p.Weight.Tonnes, p.Weight.Most)))
 	}
 	return a.Flight(way)
 }
@@ -164,8 +157,8 @@ func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []
 	if w.Start.ahead == 0 && w.Start.Kind == sim.Storm {
 		hinder(Invalid(fmt.Sprintf("there is a storm in %s at that time, so it cannot take off", g.atlas[g.atlas.cityOf(p.from)].name)))
 	}
-	fire := Risk{Kind: e.Kind, Chance: int(math.Round(100 / float64(e.OneOf)))}
-	for _, c := range p.line.choices(carrierTrip{from: p.from, to: p.to}) {
+	fire := Risk{Kind: e.Kind, Chance: int(math.Ceil(100 * p.chance))}
+	for _, c := range p.line.choices(carrierTrip{from: p.from, to: p.to, isWorn: p.hasWorn}) {
 		costs, late := c.Price, g.asksFor(e)+g.clock.Real(c.Takes)
 		switch c.Ends {
 		case sim.AtAlternate:
