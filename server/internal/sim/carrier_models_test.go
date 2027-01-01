@@ -55,7 +55,7 @@ func TestEveryModelHasItsUse(t *testing.T) {
 	}{
 		{Train, 694_523, 16, 333 * Euro, []int{4, 6, 8, 10, 12, 16, 20, 24, 28, 32, 40}, 0},
 		{Plane, 291_047, 0.75, 656 * Euro, []int{1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20}, 0},
-		{Boat, 287_468, 25, 120 * Euro, []int{8, 10, 14, 18, 24, 30, 40, 50, 60, 80, 110}, 250},
+		{Boat, 275_561, 25, 120 * Euro, []int{8, 10, 14, 18, 24, 30, 40, 50, 60, 80, 110}, 250},
 	} {
 		best, soonest := map[string][]int{}, map[string][]int{}
 		for _, n := range tc.waiting {
@@ -143,7 +143,7 @@ func TestNearlyEmptyTripsCostLittle(t *testing.T) {
 		tonnes float64
 		each   Money // as in TestEveryModelHasItsUse
 	}{
-		{Train, 694_523, 16, 333 * Euro}, {Plane, 291_047, 0.65, 656 * Euro}, {Boat, 287_468, 25, 120 * Euro},
+		{Train, 694_523, 16, 333 * Euro}, {Plane, 291_047, 0.65, 656 * Euro}, {Boat, 275_561, 25, 120 * Euro},
 	} {
 		for _, m := range tc.kind.Models {
 			k := tc.kind.With(m.ID)

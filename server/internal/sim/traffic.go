@@ -366,6 +366,10 @@ func (r *River) day(on, way int) (list []Other) {
 		kmh, from, to = upKmh, to, from
 		slices.Reverse(spots)
 	}
+	virtual := from // where it would begin if the way had its old length
+	if way == 1 {
+		virtual += r.way.Shorter
+	}
 	kmh *= float64(max(r.way.Quick, 1))
 	for h := range 48 {
 		often := boatsAtNight
@@ -378,8 +382,10 @@ func (r *River) day(on, way int) (list []Other) {
 			continue
 		}
 		now := (Moment(on) * day).Add(time.Duration(h)*30*time.Minute + time.Duration(late)*5*time.Minute)
-		o := Other{Who: Who{ID: fmt.Sprintf("boat-%d-%d-%d", on, way, h), Kind: "barge"}, Look: look, IsBack: way == 1, Passes: []Pass{{Meters: from, At: now, Leaves: now}}}
-		at := from
+		o := Other{Who: Who{ID: fmt.Sprintf("boat-%d-%d-%d", on, way, h), Kind: "barge"}, Look: look, IsBack: way == 1}
+		leaves := now.Add(takes(virtual-from, kmh))
+		o.Passes = []Pass{{Meters: from, At: leaves, Leaves: leaves}}
+		at := virtual
 		for _, s := range spots {
 			s = s.on(way == 1)
 			now = now.Add(takes(max(s.Meters-at, at-s.Meters), kmh))

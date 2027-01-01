@@ -121,14 +121,14 @@ func TestHowDeepABoatIsLoaded(t *testing.T) {
 		name     string
 		most     float64
 		down, up float64 // hours
-	}{{130, "low", 420, 26, 29}, {180, "normal", 720, 25, 30}, {230, "normal", 1_020, 24, 32}, {285, "normal", 1_350, 23, 34}, {330, "high", 1_620, 22, 36}} {
-		down, up := 287.468/w.Speed(tc.cm, true), 287.468/w.Speed(tc.cm, false)
+	}{{130, "low", 300, 25, 28}, {180, "normal", 600, 24, 29}, {230, "normal", 900, 23, 31}, {285, "normal", 1_230, 22, 33}, {330, "high", 1_500, 21, 34}} {
+		down, up := 275.561/w.Speed(tc.cm, true), 275.561/w.Speed(tc.cm, false)
 		if WaterName(tc.cm) != tc.name || w.Most(tc.cm) != tc.most || w.Needs(tc.most) != tc.cm || w.Needs(tc.most+1) != tc.cm+1 || math.Abs(down-tc.down) > 0.5 || math.Abs(up-tc.up) > 0.5 {
 			t.Errorf("%d cm: %s, %.0f t, %.1f hours down and %.1f up, want %+v", tc.cm, WaterName(tc.cm), w.Most(tc.cm), down, up, tc)
 		}
 	}
-	if w.Lighten(730, 180) != 200*Euro || w.Lighten(900, 180) != 360*Euro {
-		t.Errorf("a second boat costs %d for 10 tonnes and %d for 180", w.Lighten(730, 180), w.Lighten(900, 180))
+	if w.Lighten(610, 180) != 200*Euro || w.Lighten(780, 180) != 360*Euro {
+		t.Errorf("a second boat costs %d for 10 tonnes and %d for 180", w.Lighten(610, 180), w.Lighten(780, 180))
 	}
 	// The easy order fits also at the lowest water.
 	if heaviest := float64(Boat.Orders.EasyLoads) * Boat.Orders.EasyTonnes; heaviest > w.Most(leastWater) {

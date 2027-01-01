@@ -316,7 +316,7 @@ func TestNobodyIsLaterThanTheQuoteSays(t *testing.T) {
 				w.real()
 				ctx := t.Context()
 				id := w.buysBoat(dresden)
-				o := w.bigOrder(dresden, 48, 25, 1) // 1,200 tonnes need 260 cm
+				o := w.bigOrder(dresden, 48, 22.5, 1) // 1,080 tonnes need 260 cm
 				day := w.Game.clock.Day(w.clock.now()) + 1
 				w.waitUntil(w.Game.clock.DayStart(day).UnixMilli())
 				w.rain(-1, 0.55) // 267 cm today, and less on the next days
