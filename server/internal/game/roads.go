@@ -503,17 +503,25 @@ func (p *roadPlan) askFor(ctx context.Context) *question {
 		if p.ahead[w] != nil || i > 0 && open >= p.atOnce || !okA || !okB {
 			continue
 		}
-		q := &question{done: make(chan struct{})}
-		p.ahead[w] = q
+		p.ahead[w] = p.begin(ctx, a.position(), b.position(), w.class)
 		open++
-		go func() {
-			defer close(q.done)
-			began := time.Now()
-			q.found, q.err = p.g.ask(ctx, a.position(), b.position(), w.class)
-			q.took = time.Since(began)
-		}()
 	}
 	return p.ahead[p.queue[0]]
+}
+
+// begin asks without waiting for the answer.
+func (p *roadPlan) begin(ctx context.Context, a, b routing.LonLat, class string) *question {
+	q := &question{done: make(chan struct{})}
+	go func() {
+		defer close(q.done)
+		began := time.Now()
+		q.err = caught("a question for a road", func() (err error) {
+			q.found, err = p.g.ask(ctx, a, b, class)
+			return err
+		})
+		q.took = time.Since(began)
+	}()
+	return q
 }
 
 // learnFrom decides from an answer how many questions may be open from now on. After an

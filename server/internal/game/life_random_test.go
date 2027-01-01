@@ -419,7 +419,11 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 		}
 	}
 	luck := rand.New(rand.NewPCG(seed, 7))
+	holes := rand.New(rand.NewPCG(seed, 9))
 	for round := range rounds {
+		if holes.IntN(4) == 0 { // a road is stored without its points, as some in old worlds
+			w.exec(`UPDATE route_cache SET points = '[]' WHERE id = (SELECT id FROM route_cache ORDER BY id OFFSET $1 % (SELECT count(*) FROM route_cache) LIMIT 1)`, holes.Int64N(1000))
+		}
 		var all sync.WaitGroup
 		for i := range players {
 			r := rand.New(rand.NewPCG(seed, uint64(round*100+i)))

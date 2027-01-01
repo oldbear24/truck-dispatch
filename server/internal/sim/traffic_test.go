@@ -392,3 +392,42 @@ func TestNobodyWaitsAgainForLongerThanAQuoteSays(t *testing.T) {
 	}
 	t.Logf("at most: %v", most)
 }
+
+// A plane that lands first takes the next slot that no player has, whatever the others need.
+func TestLandsFirst(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 8))
+	waited, behind := 0, 0
+	for n := range 5000 {
+		hour := int64(24 + rng.IntN(500))
+		taken := map[Slot]*Who{}
+		for h := hour; h < hour+6; h++ {
+			for _, o := range planeWay.PlanesIn(luckOf(int(h), 1), airStops[1], h) {
+				taken[o.Slots[0]] = &o.Who
+			}
+			for range rng.IntN(12) {
+				taken[Slot{"runway " + airStops[1], h*30 + rng.Int64N(30)}] = &Who{ID: "trip-1", IsPlayer: true}
+			}
+		}
+		r := Run{Starts: Moment(hour)*Moment(time.Hour) + Moment(rng.Int64N(int64(time.Hour))), Moves: 20 * time.Minute, Meters: airMeters, From: airStops[0], To: airStops[1], Unload: Plane.Unload, IsUnderway: true, IsFirst: n%5 != 0}
+		f := planeWay.PlanAir(r, nil, func(s Slot) *Who { return taken[s] })
+		there := r.Starts.Add(r.Moves)
+		for c := int64(there.up(Runway.Cell) / Moment(Runway.Cell)); c < f.Slots[0].Cell; c++ {
+			who := taken[Slot{f.Slots[0].Place, c}]
+			if who == nil || r.IsFirst && !who.IsPlayer {
+				t.Fatalf("it lands in %+v, and %d was free for it: %+v", f.Slots[0], c, who)
+			}
+			if r.IsFirst {
+				behind++
+			}
+		}
+		if who := taken[f.Slots[0]]; who != nil && (who.IsPlayer || !r.IsFirst) {
+			t.Fatalf("it takes the slot of %+v (first: %v)", *who, r.IsFirst)
+		}
+		if r.IsFirst && f.waited > Runway.Cell {
+			waited++
+		}
+	}
+	if waited == 0 || behind == 0 {
+		t.Error("no plane of a player was before it")
+	}
+}
