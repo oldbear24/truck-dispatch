@@ -3,7 +3,7 @@ import './flight.css';
 import type { Wagon } from './TrainPicture';
 
 /** The plane from the side: its hold with the loads, and the tank in the wing, as full as it is. */
-export function PlanePicture({ paint, loads, places, tank }: { paint: string; loads: readonly Wagon[]; places: number; /** 0 to 1 */ tank: number }) {
+export function PlanePicture({ paint, loads, places, tank, isFlying = false }: { paint: string; loads: readonly Wagon[]; places: number; /** 0 to 1 */ tank: number; isFlying?: boolean }) {
   const wide = 150 / places;
   return (
     <svg className="plane-picture" viewBox="0 8 320 100" aria-hidden="true">
@@ -24,8 +24,8 @@ export function PlanePicture({ paint, loads, places, tank }: { paint: string; lo
       <rect x="110" y="77" width={102 * Math.max(0, Math.min(1, tank))} height="14" fill="#ffb81c" clipPath="url(#plane-tank)" />
       <rect x="196" y="74" width="34" height="13" rx="6" fill={paint} stroke="#0d141b" strokeWidth="1.500" />
       <ellipse cx="233" cy="80.500" rx="2.500" ry="15" fill="#9fb1c3" opacity="0.75" />
-      {[108, 262].map((x) => <g key={x}><path d={`M${x} 80v14`} stroke="#5d7186" strokeWidth="3" /><circle cx={x} cy="97" r="5.500" fill="#0d141b" stroke="#5d7186" strokeWidth="2" /></g>)}
-      <path d="M6 103h308" stroke="#5d7186" strokeWidth="1.500" />
+      {!isFlying && [108, 262].map((x) => <g key={x}><path d={`M${x} 80v14`} stroke="#5d7186" strokeWidth="3" /><circle cx={x} cy="97" r="5.500" fill="#0d141b" stroke="#5d7186" strokeWidth="2" /></g>)}
+      {!isFlying && <path d="M6 103h308" stroke="#5d7186" strokeWidth="1.500" />}
     </svg>
   );
 }

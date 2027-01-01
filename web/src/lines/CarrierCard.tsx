@@ -58,7 +58,7 @@ export function CarrierCard({ line, carrier, paint, now }: { line: Line; carrier
       </div>
       <Failed failure={failure} />
       {line.kind === 'train' && <TrainPicture paint={paint} loads={wagons} wagons={model?.maxLoads ?? 0} />}
-      {isPlane && <PlanePicture paint={paint} loads={wagons} places={model?.maxLoads ?? 0} tank={(trip?.fuelKg ?? 0) / (model?.air?.tankKg ?? 1)} />}
+      {isPlane && <PlanePicture paint={paint} loads={wagons} places={model?.maxLoads ?? 0} tank={(trip?.fuelKg ?? 0) / (model?.air?.tankKg ?? 1)} isFlying={isAway && !isUnloading} />}
       {isAway && (
         <div className="way" role="img" aria-label={`It has driven ${kilometres(isBack ? line.meters - meters : meters)} of ${kilometres(line.meters)}`}>
           <span>{line.stops[0].name}</span>
