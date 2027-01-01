@@ -336,9 +336,14 @@ func (l line) ground(kind, at string, n int) (lines.Place, bool) {
 // withPlaces tells the rules where somebody stands who waits: on a side track, or before a narrow place.
 func (l line) withPlaces() line {
 	const head = 40 // metres from the end of a side track to the locomotive
-	l.kind.Way.Spots = slices.Clone(l.kind.Way.Spots)
-	for i := range l.kind.Way.Spots {
-		s := &l.kind.Way.Spots[i]
+	l.kind.Way.Spots, l.kind.Way.Sides = slices.Clone(l.kind.Way.Spots), slices.Clone(l.kind.Way.Sides)
+	for i := range len(l.kind.Way.Spots) + len(l.kind.Way.Sides) {
+		s := &l.kind.Way.Spots[0]
+		if n := len(l.kind.Way.Spots); i < n {
+			s = &l.kind.Way.Spots[i]
+		} else {
+			s = &l.kind.Way.Sides[i-n]
+		}
 		if p, ok := l.ground("side", s.Name, 0); ok {
 			s.Stands = [2]int64{p.To - head, p.From + head}
 		}

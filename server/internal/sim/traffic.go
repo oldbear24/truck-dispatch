@@ -71,7 +71,7 @@ var (
 	Start  = Space{"start", 5 * time.Minute, 1} // of trains, one after the other
 	Track  = Space{"track", 15 * time.Minute, 3}
 	Berth  = Space{"berth", 30 * time.Minute, 2}
-	Narrow = Space{"narrow", 5 * time.Minute, 1} // on a river
+	Narrow = Space{"narrow", 2 * time.Minute, 1} // on a river
 	Stand  = Space{"stand", 10 * time.Minute, 3} // of planes of companies
 )
 
@@ -201,9 +201,10 @@ const (
 	passenger                = "passenger"
 	passengerKmh, freightKmh = 140, 80
 
-	passengerEvery = 2 // hours, from 5 to 21 o'clock
-	freightWindow  = 4 // hours. In most of these, one freight train leaves.
-	freightOften   = 65
+	passengerFrom, passengerTo = 5 * time.Hour, 22 * time.Hour // of the day
+	passengerEvery             = 90 * time.Minute
+	freightWindow              = 4 // hours. In most of these, one freight train leaves.
+	freightOften               = 65
 
 	// The others never take all tracks of a terminal. They leave from one and come to another one.
 	leavesFrom, comesTo = 3, 2
@@ -224,8 +225,8 @@ func (w LineWay) TrainsOn(luck *rand.Rand, on int, meters int64, stops [2]string
 			return Other{Who: Who{ID: fmt.Sprintf("%s-%d-%d-%d", name, on, way, n), Kind: name}, Look: luck.IntN(looks), IsBack: isBack,
 				Passes: []Pass{{Meters: from, At: start, Leaves: start}, {Meters: to, At: start.Add(takes(meters, kmh)), Leaves: start.Add(takes(meters, kmh))}}}
 		}
-		for h := 5; h <= 21; h += passengerEvery {
-			list = append(list, run(passenger, h, midnight.Add(time.Duration(h)*time.Hour+time.Duration(luck.IntN(11))*5*time.Minute), passengerKmh))
+		for n, at := 0, passengerFrom; at < passengerTo; n, at = n+1, at+passengerEvery {
+			list = append(list, run(passenger, n, midnight.Add(at+time.Duration(luck.IntN(8))*5*time.Minute), passengerKmh))
 		}
 		for h := 0; h < 24; h += freightWindow {
 			// So two of them are always 90 minutes apart, and the tracks are free again.
@@ -278,7 +279,7 @@ const (
 	downKmh, upKmh = 12, 9
 	boatsFrom      = 5 // o'clock. One boat in most half hours by day, and hardly any at night.
 	boatsTo        = 21
-	boatsOften     = 80
+	boatsOften     = 90
 	boatsAtNight   = 5
 	boatCalls      = 8 // one of so many loads or unloads at the same quay as ours
 	othersBerth    = 1
@@ -286,6 +287,10 @@ const (
 	// NarrowTakes is how long a boat has a narrow place for itself. That is 900 metres long, which takes 5 or 6
 	// minutes. Whoever waits goes on soon after the other one has come out, or he would wait for nobody.
 	NarrowTakes = 8 * time.Minute
+
+	// The others never fill a narrow place for so long that nobody else gets through: after this time at most, there is
+	// a gap. A boat that would close it does not sail.
+	narrowBusy, narrowGap = 50 * time.Minute, 10 * time.Minute
 )
 
 func (w LineWay) narrow() time.Duration { return NarrowTakes / time.Duration(max(w.Quick, 1)) }
@@ -390,7 +395,38 @@ func (r *River) day(on, way int) (list []Other) {
 		for _, x := range o.Slots {
 			r.takenT[x] = &o.Who
 		}
+		if way == 1 && !r.leavesGaps(o) {
+			for _, x := range o.Slots {
+				delete(r.takenT, x)
+			}
+			continue
+		}
 		list = append(list, o)
 	}
 	return list
+}
+
+// leavesGaps reports whether own boats still get through everywhere where a boat has just taken its cells.
+func (r *River) leavesGaps(o Other) bool {
+	gap, most := int64(narrowGap/Narrow.Cell), int64(narrowBusy/Narrow.Cell)
+	for _, s := range r.way.Spots {
+		place, from, to := Narrow.place(s.Name, 1), int64(math.MaxInt64), int64(0)
+		for _, x := range o.Slots {
+			if x.Place == place {
+				from, to = min(from, x.Cell), max(to, x.Cell)
+			}
+		}
+		free, busy := int64(0), int64(0) // cells in a row, and since the last gap
+		for c := from - most - gap; c <= to+most+gap; c++ {
+			if busy++; r.takenT[Slot{place, c}] != nil {
+				free = 0
+			} else if free++; free >= gap {
+				busy = 0
+			}
+			if busy > most+gap {
+				return false
+			}
+		}
+	}
+	return true
 }

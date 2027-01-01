@@ -15,6 +15,7 @@ import (
 type LineWay struct {
 	Modes []WayMode // the usual one is called UsualMode
 	Spots []WaySpot // real places, in metres from the first stop
+	Sides []WaySpot // more stations where a train can wait. Nothing else happens there, so that the works stay where they are.
 
 	HasOthers bool // other trains, planes or boats, see traffic.go
 	Quick     int  // everything on a river goes so many times as fast, for a test game. 0 is usual.
@@ -97,6 +98,7 @@ var (
 		HasOthers: true,
 		Modes:     []WayMode{{ID: "express", Price: 250 * Euro, Speed: 1, Energy: 1}, {ID: UsualMode, Speed: 1, Energy: 1, Passes: 1}, {ID: "goods", Price: -200 * Euro, Speed: 1, Energy: 1, Passes: 2}},
 		Spots:     []WaySpot{{Name: "Lovosice", Meters: 100_300}, {Name: "Děčín", Meters: 143_600}, {Name: "Dresden", Meters: 205_700}, {Name: "Berlin", Meters: 384_800}, {Name: "Stendal", Meters: 489_900}, {Name: "Ludwigslust", Meters: 587_700}, {Name: "Büchen", Meters: 656_600}},
+		Sides:     []WaySpot{{Name: "Elsterwerda", Meters: 259_000}, {Name: "Doberlug-Kirchhain", Meters: 280_200}, {Name: "Luckau-Uckro", Meters: 305_600}, {Name: "Baruth", Meters: 331_600}, {Name: "Rathenow", Meters: 454_700}},
 	}
 	planeWay = LineWay{
 		HasOthers: true,
