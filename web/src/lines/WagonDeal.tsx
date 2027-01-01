@@ -1,4 +1,4 @@
-import { type FormEvent, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useNames } from '../cities';
 import { Failed } from '../Failed';
 import { money, plural, roundChange } from '../format';
@@ -110,18 +110,18 @@ export function WagonDeal({ line, wagons: w, balance, onSay }: Props) {
   // After a lost answer it may be paid already. The same key finds that out.
   const isUnclear = failure?.isUnclear ?? false;
   const canAgree = isUnclear || (w.most > 0 && balance !== null && lacks === 0);
-  const tooMany = tooManyText(own + n, line);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const tooMany = tooManyText(own + n, w);
+  const buy = async () => {
     if (!canAgree || isBusy) return;
     const wish = { kind: w.kind, stop, count: n };
     if (await run([wish, price], (key) => buyWagons(line.id, wish, price, key)) === undefined) return;
     setCount(1);
-    onSay({ truck: -900, title: `${someWagons(n, w.kind)} more`, detail: `They stand at ${stopName(line, stop)}, and go along by themselves when a load needs them.` });
+    onSay({ truck: -900, title: `${someWagons(n, w.kind)} more`, detail: n === 1 ? `It stands at ${stopName(line, stop)}, and goes along by itself when a load needs it.` : `They stand at ${stopName(line, stop)}, and go along by themselves when a load needs them.` });
     void reloadLines();
   };
   return (
-    <form className="deal" onSubmit={submit}>
+    // Not a form, because the dialog for selling is one, and a form inside of a form does nothing
+    <div className="deal">
       <div className="scroll plan">
         <div className="plan-head">
           <h2>{wagonName[w.kind]} <small>New wagon</small></h2>
@@ -154,10 +154,10 @@ export function WagonDeal({ line, wagons: w, balance, onSay }: Props) {
         {!isUnclear && w.most > 0 && lacks > 0 && <p className="notice">You need {money(Math.ceil(lacks / 100) * 100)} more.</p>}
         <div className="result">
           {isUnclear ? <p><span>It is paid only once</span>{money(price)}</p> : <Bill what="Price" price={price} balance={balance} />}
-          <button type="submit" className="action" aria-disabled={isBusy || !canAgree}>{isBusy ? 'One moment…' : isUnclear ? 'Try again' : `Buy ${someWagons(n, w.kind)}`}</button>
+          <button type="button" className="action" aria-disabled={isBusy || !canAgree} onClick={() => void buy()}>{isBusy ? 'One moment…' : isUnclear ? 'Try again' : `Buy ${someWagons(n, w.kind)}`}</button>
         </div>
       </div>
-    </form>
+    </div>
   );
 }
 
@@ -178,7 +178,7 @@ function SellWagons({ line, wagons: w, balance, onSay }: Props) {
     if (await run([wish, price], (key) => sellWagons(line.id, wish, price, key)) === undefined) return;
     setFrom(null);
     setCount(1);
-    onSay({ truck: -900, title: `${someWagons(n, w.kind)} sold`, amount: roundChange(price), detail: 'The dealer has taken them away.' });
+    onSay({ truck: -900, title: `${someWagons(n, w.kind)} sold`, amount: roundChange(price), detail: `The dealer has taken ${n === 1 ? 'it' : 'them'} away.` });
     void reloadLines();
   };
   return (

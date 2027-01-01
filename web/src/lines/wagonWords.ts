@@ -5,7 +5,7 @@ import type { WagonKind } from '../garage';
 import { listText } from '../names';
 import type { Trailer } from '../api';
 import { kindText } from '../trailers/words';
-import type { Line, LineOrder, OwnWagons, WagonsOnTrip } from './api';
+import type { LineOrder, OwnWagons, WagonsOnTrip } from './api';
 
 export const wagonName: Record<WagonKind, string> = { closed: 'Closed wagon', open: 'Open wagon', container: 'Container wagon', cooled: 'Cooled wagon', tank: 'Tank wagon', cars: 'Car wagon' };
 /** In a sentence, such as "3 open wagons". A newer server can know more kinds than this page. */
@@ -23,21 +23,16 @@ export const wagonSample: Partial<Record<WagonKind, string>> = { closed: '#b9814
 
 export const ownOf = ({ here, away }: Pick<OwnWagons, 'here' | 'away'>): number => Object.values(here).reduce((sum, n) => sum + n, away);
 
-/** Three trips in a real day are usual for a train that somebody looks after. */
-const tripsADay = 3;
-export function paysText({ paysAfter, saves }: Pick<OwnWagons, 'paysAfter' | 'saves'>, money: (cents: number) => string): string {
-  const days = paysAfter / tripsADay;
-  const time = days >= 14 ? `${Math.round(days / 7)} weeks` : plural(Math.round(days), 'day');
-  return `It saves ${money(saves)} on each trip with a load on it. After ${plural(paysAfter, 'trip')}, it has paid for itself. With three trips a day, that is about ${time}.`;
+const dayMs = 86_400_000;
+export function paysText({ paysAfter, paysMs, saves }: Pick<OwnWagons, 'paysAfter' | 'paysMs' | 'saves'>, money: (cents: number) => string): string {
+  const days = paysMs === undefined ? 0 : paysMs / dayMs;
+  const time = days >= 14 ? `${Math.round(days / 7)} weeks` : plural(Math.max(1, Math.round(days)), 'day');
+  return `It saves ${money(saves)} on each trip with a load on it. After ${plural(paysAfter, 'trip')}, it has paid for itself.${days ? ` That is about ${time}, if it goes along every time.` : ''}`;
 }
 
-/** The longest train of the company, in wagons. */
-export const longestTrain = ({ carriers, models }: Pick<Line, 'carriers' | 'models'>): number => Math.max(0, ...carriers.map((c) => models.find((m) => m.id === c.model)?.maxLoads ?? 0));
-/** More of a kind than fit on a train rarely go along. Undefined as long as that is not so. */
-export function tooManyText(all: number, line: Pick<Line, 'carriers' | 'models'>): string | undefined {
-  const most = longestTrain(line);
-  return most > 0 && all > most ? `Your longest train takes ${plural(most, 'wagon')}. With ${all} of one kind, some mostly stand around at the other end, and save nothing there.` : undefined;
-}
+/** More of a kind than all trains can take along rarely help. Undefined as long as that is not so, and without a train. */
+export const tooManyText = (all: number, { useful }: Pick<OwnWagons, 'useful'>): string | undefined =>
+  (useful && all > useful ? `All your trains together can take ${useful} of this kind at once. With ${all}, some mostly stand around at the other end, and save nothing there.` : undefined);
 
 /** Which wagons a train takes along, and which of them belong to the company. */
 export function wagonsText(wagons: readonly WagonsOnTrip[], money: (cents: number) => string): { takes: string; own: string } {

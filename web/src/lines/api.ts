@@ -17,6 +17,10 @@ export interface OwnWagons {
   saves: number;
   /** So many trips until it has paid for itself. */
   paysAfter: number;
+  /** The same in real time, if it goes along every time. Missing on an older server, like `useful`. */
+  paysMs?: number;
+  /** So many of this kind could go along at once with all trains of the company. 0 without a train. */
+  useful?: number;
   /** How many more the company can buy. */
   most: number;
   /** Own ones that stand free at each stop, and those that are on a trip or planned for one. */

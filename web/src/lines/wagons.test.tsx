@@ -12,7 +12,7 @@ import { WagonDeal } from './WagonDeal';
 import { WagonPart } from './WagonPart';
 import { needsText, ownOf, paysText, someWagons, tooManyText, trailerNeed, wagonsText } from './wagonWords';
 
-const wagons = (more: Partial<OwnWagons> = {}): OwnWagons => ({ kind: 'open', price: 240_000, saves: 1200, paysAfter: 200, most: 100, here: { a: 3, b: 0 }, away: 2, worth: 216_000, ...more });
+const wagons = (more: Partial<OwnWagons> = {}): OwnWagons => ({ kind: 'open', price: 240_000, saves: 1200, paysAfter: 200, paysMs: 70 * 86_400_000, useful: 20, most: 100, here: { a: 3, b: 0 }, away: 2, worth: 216_000, ...more });
 const line = (more: Partial<Line> = {}) => ({ id: 'rail', kind: 'train', stops: [{ id: 'a', name: 'East terminal', city: 'prague' }, { id: 'b', name: 'West terminal', city: 'hamburg' }], carriers: [{ id: 1, model: 'rail_1' }], orders: [], models: [{ id: 'rail_1', maxLoads: 20 }, { id: 'rail_2', maxLoads: 32 }], wagons: [wagons()], ...more }) as unknown as Line;
 
 describe('the wagons of a train', () => {
@@ -39,15 +39,15 @@ describe('the wagons of a train', () => {
 
 describe('wagons at the dealer', () => {
   it('say after how many trips and how long they have paid for themselves', () => {
-    expect(paysText(wagons(), money)).toBe('It saves €12 on each trip with a load on it. After 200 trips, it has paid for itself. With three trips a day, that is about 10 weeks.');
-    expect(paysText(wagons({ paysAfter: 30 }), money)).toContain('about 10 days.');
+    expect(paysText(wagons(), money)).toBe('It saves €12 on each trip with a load on it. After 200 trips, it has paid for itself. That is about 10 weeks, if it goes along every time.');
+    expect(paysText(wagons({ paysMs: 10 * 86_400_000 }), money)).toContain('about 10 days,');
+    expect(paysText(wagons({ paysMs: undefined }), money)).toMatch(/has paid for itself\.$/);
     expect([ownOf(wagons()), someWagons(1, 'cooled'), someWagons(3, 'new')]).toEqual([5, '1 cooled wagon', '3 special wagons']);
   });
 
-  it('warn only when there are more of a kind than the longest train takes', () => {
-    expect([tooManyText(20, line()), tooManyText(20, line({ carriers: [] }))]).toEqual([undefined, undefined]);
-    expect(tooManyText(21, line())).toMatch(/^Your longest train takes 20 wagons\. With 21 of one kind/);
-    expect(tooManyText(32, line({ carriers: [{ model: 'rail_1' }, { model: 'rail_2' }] as Line['carriers'] }))).toBeUndefined();
+  it('warn only when there are more of a kind than all trains can take along', () => {
+    expect([tooManyText(20, wagons()), tooManyText(99, wagons({ useful: 0 })), tooManyText(99, wagons({ useful: undefined }))]).toEqual([undefined, undefined, undefined]);
+    expect(tooManyText(21, wagons())).toMatch(/^All your trains together can take 20 of this kind at once\. With 21, some mostly stand around/);
   });
 
   it('can be bought and sold on one page', () => {
@@ -58,6 +58,8 @@ describe('wagons at the dealer', () => {
     expect(page(wagons({ here: { a: 0, b: 0 } }))).toContain('nothing, because all are with a train');
     expect(page(wagons({ most: 0 }))).toMatch(/There is no room for more wagons.*aria-disabled="true"/s);
     expect(page(wagons(), 100_000)).toContain('You need €1,400 more.');
+    // The dialog for selling is a form, and one inside of another does nothing.
+    expect(page(wagons())).not.toContain('<form');
   });
 
   it('have names in the bank', () => {
