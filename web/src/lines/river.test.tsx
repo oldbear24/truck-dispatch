@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { choiceOf, formatAddress, parseAddress } from '../address';
 import type { City } from '../api';
 import { Cities } from '../cities';
@@ -9,6 +9,8 @@ import type { RiverDay, RiverMap } from './riverApi';
 import { RiverPanel } from './RiverPanel';
 import { wayOf } from './way';
 
+// What the tests say about the time of day holds only on this day: on every other one, the page writes the weekday, too.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
 const way = wayOf([[0, 0], [1, 0], [2, 0], [3, 0]], 300);
 const min = 60_000;
 const day = (cm: number, leastCm: number, more: Partial<RiverDay> = {}): RiverDay => ({ day: 1, startsAt: 0, sure: 'now', cm, isFlood: false, isLockNeeded: false, stretches: [{ from: 0, to: 150, depthCm: cm + 60, leastCm: leastCm + 60 }, { from: 150, to: 250, depthCm: cm, leastCm }, { from: 250, to: 300, depthCm: cm + 30, leastCm: leastCm + 30 }], ...more });

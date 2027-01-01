@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { choiceOf, formatAddress, parseAddress } from '../address';
 import { lookOfOther } from '../map3d/others';
 import type { Line } from './api';
@@ -9,6 +9,8 @@ import { otherOnLand, type Movement } from './traffic';
 import type { LinePart } from './way';
 import { wayOf } from './way';
 
+// What the tests say about the time of day holds only on this day: on every other one, the page writes the weekday, too.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
 const [now, min] = [new Date(2027, 0, 1, 12).getTime(), 60_000];
 const stop = (id: string, name: string) => ({ id, name, place: id, city: id, at: [0, 0] });
 const line = (id: string, kind: Line['kind'], more: object = {}) => ({ id, kind, stops: [stop('a', 'East terminal'), stop('b', 'West terminal')], alternate: null, meters: 100_000, points: [[0, 0], [1, 0]], carriers: [], ...more }) as unknown as Line;
