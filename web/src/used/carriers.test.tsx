@@ -9,6 +9,7 @@ import type { CarrierFind } from '../barn/api';
 import { BarnCard, BarnFind, BarnList, carrierOf } from '../barn/BarnFind';
 import { addressOf as placeOf, stepsOf, textOf } from '../barn/words';
 import { energyName, energyText, partOf } from '../lines/careWords';
+import { lineName } from '../panels/Bank';
 import { AdPage } from './AdPage';
 import { type CarrierAd, keyOf } from './api';
 import { addressOf, carrierInAd, hiddenParts } from './words';
@@ -77,6 +78,11 @@ describe('a great find', () => {
     expect(worn(findSteps.train).dirt).toBe(0);
     const { min, max } = createCover(carrierOf(find('train', { barn: { isCovered: true, done: [] } }))).box;
     expect(max.x - min.x).toBeGreaterThan(18);
+  });
+
+  it('has a name of its own in the bank', () => {
+    const barn = (parts: Record<string, number>) => lineName({ kind: 'barn', amount: -50_000, parts });
+    expect([barn({ lines: -50_000 }), barn({ vehicles: -50_000 })]).toEqual(['Great find', 'Old truck from a barn']);
   });
 
   it('burns coal, if it is a steam locomotive', () => {
