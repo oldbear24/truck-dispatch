@@ -18,6 +18,7 @@ func (s *server) addLines(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /api/lines", s.signedIn(s.lines))
 	mux.HandleFunc("GET /api/lines/{id}/traffic", s.signedIn(s.traffic))
+	mux.HandleFunc("GET /api/lines/{id}/water", s.signedIn(s.riverMap))
 	mux.HandleFunc("POST /api/lines/{id}/carriers", s.signedIn(s.buyCarrier))
 	mux.HandleFunc("GET /api/carrier-dealer", s.signedIn(s.carrierDealer))
 	mux.HandleFunc("POST /api/lines/{line}/wagons", s.signedIn(s.buyWagons))
@@ -68,6 +69,12 @@ func (s *server) traffic(w http.ResponseWriter, r *http.Request, me account.Me) 
 		return time.UnixMilli(n)
 	}
 	v, err := s.game.Traffic(r.Context(), me.Company.ID, r.PathValue("id"), at("from"), at("to"))
+	reply(w, r, v, err)
+}
+
+// riverMap tells how deep the water of a line is, and nothing for a line without any.
+func (s *server) riverMap(w http.ResponseWriter, r *http.Request, me account.Me) {
+	v, err := s.game.RiverMap(r.Context(), me.Company.ID, r.PathValue("id"))
 	reply(w, r, v, err)
 }
 
