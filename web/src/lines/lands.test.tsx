@@ -5,7 +5,7 @@ import type { LevelTerms } from '../api';
 import { lineName, whatText } from '../panels/Bank';
 import { BooksPart } from '../yards/Books';
 import { newsOf, remember } from '../yards/useYardNews';
-import { newsText, offersFor } from '../yards/words';
+import { newsText, offersFor, siteText } from '../yards/words';
 import { landSlots } from '../yard/decor/landSpots';
 import { carrierSize, landOrder, landPlans, landYards, sitesOf, standsFor } from '../yard/landPlan';
 import type { Line } from './api';
@@ -163,4 +163,10 @@ describe('the land on the 3D map', () => {
     expect([on(0)[0]!.key === on(100)[0]!.key, on(0)[0]!.key === on(700)[0]!.key]).toEqual([true, false]);
     expect(on(0)[1]!.make()).toMatchObject({ company: { name: 'Others' }, places: { crane: { kind: 'crane', level: 2 }, works: { kind: null }, plots: [{ kind: null }, { kind: null }, { kind: null }] } });
   });
+});
+
+it('builds a crane without walls and a roof', () => {
+  const site = { level: 1 as const, startedAt: 0, endsAt: 900, back: [] };
+  expect([100, 400, 800].map((now) => siteText({ kind: 'crane', level: 0, site }, now))).toEqual(['The workers dig and lay the ground.', 'Its frame of steel grows.', 'It stands. Now it gets its motors and its paint.']);
+  expect(siteText({ kind: 'works', level: 0, site }, 400)).toBe('The walls grow.');
 });

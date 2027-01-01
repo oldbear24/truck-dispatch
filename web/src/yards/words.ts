@@ -44,7 +44,9 @@ export const viewOf = ({ kind, level, site }: Plot, now: number): PlotView => ({
 
 const workFor: Record<SiteStep, string> = { 1: 'The workers dig and lay the ground.', 2: 'The walls grow.', 3: 'It stands. Now it gets its roof and its paint.' };
 const changes: Record<SiteStep, string> = { 1: 'The scaffold is up. The old building works on.', 2: 'The new frame grows around the old building, which works on.', 3: 'It stands. Now it gets its roof and its paint.' };
-export const siteText = (plot: Pick<Plot, 'level' | 'site'>, now: number): string => (plot.level ? changes : workFor)[stepAt(plot.site!, now)];
+/** A crane has neither walls nor a roof. */
+const workForCrane: Record<SiteStep, string> = { 1: workFor[1], 2: 'Its frame of steel grows.', 3: 'It stands. Now it gets its motors and its paint.' };
+export const siteText = (plot: Pick<Plot, 'level' | 'site'> & { kind?: string | null }, now: number): string => (plot.level ? changes : plot.kind === 'crane' ? workForCrane : workFor)[stepAt(plot.site!, now)];
 
 export interface Offer<K extends string = BuildingKind> { kind: K; level: BuildingLevel; terms: LevelTerms; /** Why it cannot be built now. */ why: string | null; /** Only a larger yard helps, whatever the player has. */ needsLand: boolean }
 /** What counts of a plot here, in a yard or anywhere else. */
