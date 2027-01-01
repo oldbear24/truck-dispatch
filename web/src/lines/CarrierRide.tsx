@@ -6,8 +6,10 @@ import { landOf } from '../map/land';
 import { firstSeat, limits, type Seat } from '../map3d/seat';
 import { heightAt } from './flight';
 import type { Carrier, Line } from './api';
+import { hornOf, mixOf, RideSound } from './rideSound';
 import { rideFacts } from './rideWords';
 import { nameOf } from './words';
+import { read, write } from '../storage';
 import { placeAt, wayOf } from './way';
 import './ride.css';
 
@@ -92,14 +94,33 @@ export function CarrierRide({ map, line, carrier, quick, now, tick, onClose }: P
     e.stopPropagation();
     moves[e.key]!();
   };
+  // The browser only lets a page make a sound after a click. So it begins with the button, or with the first touch when it was on before.
+  const [hasSound, setHasSound] = useState(() => read('ride-sound') === 'on');
+  const sound = useRef<RideSound | null>(null);
+  const silence = useCallback(() => { sound.current?.close(); sound.current = null; }, []);
+  useEffect(() => silence, [silence]);
+  const wake = () => {
+    if (sound.current) return;
+    try { sound.current = new RideSound(new AudioContext()); sound.current.begin(); } catch { /* A device without sound */ }
+  };
+  const toggleSound = () => {
+    write('ride-sound', hasSound ? 'off' : 'on');
+    if (hasSound) silence(); else wake();
+    setHasSound(!hasSound);
+  };
+  const horn = hornOf(line.kind, carrier.model, carrier.look?.extras?.includes('horn-deep') ?? false);
+  const blow = () => { wake(); sound.current?.horn(horn); if (!hasSound) window.setTimeout(silence, 1900); };
   const drop = (e: PointerEvent) => { held.current.delete(e.pointerId); };
 
   const spot = spotOf(carrier, line, wayOf(line.points, line.meters), tick);
   const facts = rideFacts(carrier, line, tick, quick, line.kind === 'plane' ? heightAt(spot.way, spot.meters) : null);
   const name = nameOf(line.kind, carrier);
+  const fastest = line.models.find((m) => m.id === carrier.model)?.fastKmh ?? 90;
+  const share = facts.isMoving ? Math.min(1, facts.kmh / fastest) : 0;
+  useEffect(() => { if (hasSound) sound.current?.set(mixOf(line.kind, carrier.model, share, isInside, facts.high !== null)); }, [hasSound, share, isInside, facts.high !== null, tick]);
   return (
     <div ref={box} className="carrier-ride" role="group" tabIndex={0} aria-label={`Ride along with ${name}. The arrow keys turn the view, plus and minus zoom, Home begins again, and Escape leaves.`} onKeyDown={onKey}
-      onPointerDown={(e) => { if ((e.target as Element).closest('button')) return; held.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); e.currentTarget.setPointerCapture(e.pointerId); }}
+      onPointerDown={(e) => { if ((e.target as Element).closest('button')) return; if (hasSound) wake(); held.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); e.currentTarget.setPointerCapture(e.pointerId); }}
       onPointerMove={onMove} onPointerUp={drop} onPointerCancel={drop} onDoubleClick={() => setSeat((s) => ({ ...s, turn: 0, tilt: 0, zoom: 1 }))}>
       {!isThere && <p className="carrier-ride-wait" role="status">The land is on its way…</p>}
       <div className="carrier-ride-bar">
@@ -110,6 +131,8 @@ export function CarrierRide({ map, line, carrier, quick, now, tick, onClose }: P
         {facts.isMoving && <p className="carrier-ride-speed"><b>{facts.kmh}</b> km/h</p>}
         {facts.high && <p className="carrier-ride-speed">{facts.high}</p>}
         <div className="carrier-ride-buttons">
+          {horn.length > 0 && <button type="button" className="plain" onClick={blow}>Horn</button>}
+          <button type="button" className="plain" aria-pressed={hasSound} onClick={toggleSound}>{hasSound ? 'Sound off' : 'Sound on'}</button>
           <button type="button" className="plain" aria-pressed={isInside} onClick={() => setSeat((s) => ({ ...s, place: isInside ? 'outside' : 'inside', turn: 0, tilt: 0 }))}>{isInside ? 'From outside' : 'From inside'}</button>
           <button type="button" className="tool" aria-label="Leave" title="Leave (Escape)" onClick={onClose}><Icon name="close" /></button>
         </div>
