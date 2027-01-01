@@ -55,7 +55,8 @@ import { forgetDrafts } from './plan/known';
 import { gameTime } from './progress';
 import { panelName } from './text';
 import { LinesPanel } from './lines/LinesPanel';
-import { forgetLines, linesChanged, useLines } from './lines/useLines';
+import { newCarrierText } from './lines/dealerWords';
+import { forgetLines, linesChanged, reloadLines, useLines } from './lines/useLines';
 import { kindOf, lineNews, linesName, questions } from './lines/words';
 import { hourOf } from './yard/light';
 import { coloursOfCompany } from './panels/landYards';
@@ -216,6 +217,13 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     board: <Board cities={world.cities} homeCity={me.company.homeCity} address={address} market={market} fleet={driving} balance={balance} isPhone={isPhone} speed={world.speed} now={tick} onDone={onDone} onCancelled={onCancelled}
       onHired={() => say(dispatcherText)} onDismissed={(person) => say(dismissedText(person))} />,
     trucks: <Trucks greatRoads={world.greatRoads} fleet={fleet} yards={yards} finds={finds} market={market} address={address} isPhone={isPhone} balance={balance} crew={crew} speed={world.speed} now={tick} homeCity={me.company.homeCity} onCancelled={onCancelled} onGone={onGone} onTrailerGone={onTrailerGone}
+      onNewCarrier={async ({ id, name, stop }, model, how) => {
+        // Its page needs the newest lines, or it would not know it.
+        await reloadLines();
+        leave({ panel: 'lines', line: model.line, carrier: id });
+        const line = lines?.lines.find((l) => l.id === model.line);
+        if (line) say(newCarrierText(line, id, name, stop, model, how));
+      }}
       onNewTrailer={(id, trailer, how) => { leave({ panel: 'trucks', trailer: id }); say(newTrailerText(id, trailer, how)); }}
       onNew={(vehicle, model, how) => { leave({ panel: 'trucks', truck: vehicle.id }); say(newVehicleText(vehicle, model, how)); }}
       onUsed={(vehicle) => leave({ panel: 'trucks', truck: vehicle.id, isCare: true })}
@@ -226,7 +234,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     trips: address.film !== undefined
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
       : <Trips messages={mail.list} fleet={fleet} chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
-    ...(lines && { lines: <LinesPanel address={address} lines={lines} company={{ ...coloursOfCompany(fleet), name: fleet[0]?.companyName ?? me.company.name }} fleet={driving} balance={balance} now={tick} hourAt={hourAt} /> }),
+    ...(lines && { lines: <LinesPanel address={address} lines={lines} company={{ ...coloursOfCompany(fleet), name: fleet[0]?.companyName ?? me.company.name }} fleet={driving} balance={balance} now={tick} hourAt={hourAt} onSay={say} /> }),
     bank: <Bank balance={balance} />,
     notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isCards={address.isCards === true} card={address.card} isRoads={address.isRoads === true} isBadges={address.isBadges === true} isAlbum={address.isAlbum === true} greatRoads={world.greatRoads} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),

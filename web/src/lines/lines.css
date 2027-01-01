@@ -45,8 +45,6 @@
 .line-tabs small { color: var(--haze); font-size: 0.9375rem; }
 .line-tabs [aria-current] { background: var(--sign); border-color: #fff; }
 .line-tabs [aria-current] small { color: #dbe8fb; }
-.model-tabs { display: flex; gap: 0.5rem; }
-.model-tabs [aria-pressed='true'] { background: var(--sign); border-color: #fff; }
 .carrier-card .plane-picture { max-width: 30rem; }
 .line-list { display: grid; gap: 0.625rem; margin-bottom: 0.5rem; }
 .line-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; padding: 0.875rem 1rem; background: var(--asphalt); border: 1px solid var(--line); border-radius: 0.875rem; }
@@ -178,3 +176,5 @@
 .more-work input { width: 1.25rem; height: 1.25rem; margin-top: 0.125rem; accent-color: var(--amber); }
 .more-work span { display: grid; }
 .more-work small { color: var(--haze); font-size: 0.9375rem; }
+.deal .load > .pair { display: contents; }
+.deal .stop-choice { margin-top: 1.25rem; }

@@ -126,3 +126,10 @@ export function lineNews(before: readonly Line[], now: readonly Line[]): Text[] 
   }
   return news;
 }
+
+/** The dealer of the trucks sells them. An older server has only one model of each kind, and sells it on the page of the line. */
+export const hasDealer = ({ models }: Pick<Line, 'models'>): boolean => models.length > 1;
+/** The one in the middle, which is right for most companies. */
+export const usualOf = ({ models }: Pick<Line, 'models'>): Line['models'][number] => models.find((m) => m.id.endsWith('_1')) ?? models[0]!;
+/** Whether a name in an address is that of a train, a plane or a boat, also before the dealer has told it. */
+export const isCarrierModel = (id: string): boolean => /^(rail|air|river)_/.test(id);

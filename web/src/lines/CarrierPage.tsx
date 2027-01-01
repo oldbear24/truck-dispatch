@@ -7,6 +7,8 @@ import { go } from '../navigation';
 import type { Carrier, Line } from './api';
 import { paintOf, wagonsOf } from './carrier';
 import { CarrierCard } from './CarrierCard';
+import type { Text } from '../happenings';
+import { CarrierOwnership } from './CarrierOwnership';
 import { CareShort, TankPart } from './CareShort';
 import { CrewSeats } from './CrewSeats';
 import { CarrierShow } from './CarrierShow';
@@ -15,7 +17,7 @@ import { OwnSign, Sign } from './SignPart';
 import { kindOf, nameOf } from './words';
 
 /** The own page of one train, plane or boat, as each truck has one. */
-export function CarrierPage({ line, carrier, company, balance, now }: { line: Line; carrier: Carrier; company: Colours; balance: number | null; now: number }) {
+export function CarrierPage({ line, carrier, company, balance, now, onSay }: { line: Line; carrier: Carrier; company: Colours; balance: number | null; now: number; onSay: (text: Text) => void }) {
   const names = useNames();
   const { name, slot } = kindOf[line.kind];
   const paint = paintOfCarrier(line, carrier, company);
@@ -64,6 +66,7 @@ export function CarrierPage({ line, carrier, company, balance, now }: { line: Li
             </dl>
           </section>
         )}
+        <CarrierOwnership line={line} carrier={carrier} balance={balance} onSay={onSay} />
       </div>
     </div>
   );
