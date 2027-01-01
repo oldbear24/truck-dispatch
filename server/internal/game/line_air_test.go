@@ -72,6 +72,7 @@ func (w *world) readyPlane() (id int64, o LineOrderView) {
 	v := w.air()
 	id, err := w.BuyCarrier(ctx, w.ours, "air", "air_1", "prague-airport", v.Models[1].Price, key(901))
 	w.ok(err)
+	w.byHand()
 	o = v.Offers[slices.IndexFunc(v.Offers, func(o LineOrderView) bool { return o.From == "prague-airport" })]
 	if o.Loads != 2 || o.Tonnes > 0.6 {
 		w.t.Fatalf("the first order is not easy: %+v", o)

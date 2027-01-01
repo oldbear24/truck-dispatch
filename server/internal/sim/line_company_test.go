@@ -51,7 +51,8 @@ type ownLine struct {
 
 	river []int // cm on each game day
 
-	waits bool // trucks or vans wait at the goal, and nobody has to send them
+	waits  bool // trucks or vans wait at the goal, and nobody has to send them
+	longer float64
 
 	lineLog
 }
@@ -63,6 +64,7 @@ type income struct {
 
 type lineLog struct {
 	trips, empty, loads, orders, late, clicks, emergencies int
+	atOnce                                                 int
 	earned, spent                                          sim.Money // orders, and everything that they cost
 	paidBack                                               time.Duration
 }
@@ -79,6 +81,8 @@ type tuning struct {
 	energy float64 // the price of energy, the same
 	each   float64 // what each load costs on the way, the same
 	waits  bool
+	longer float64 // others are on the way, so a trip takes this share longer
+	small  bool    // the small models cost less on their trips
 }
 
 func (t tuning) of(k sim.LineKind) sim.LineKind {
@@ -106,12 +110,31 @@ func (t tuning) of(k sim.LineKind) sim.LineKind {
 
 func openLine(k sim.LineKind, model string, seed uint64, now time.Duration, t tuning) *ownLine {
 	k = t.of(k)
-	l := &ownLine{waits: t.waits, kind: k.With(model), usual: k, meters: lineMeters[k.ID], rng: rand.New(rand.NewPCG(seed, 77)), since: now, free: now, looked: now}
+	own := k.With(model)
+	if t.small {
+		own = lessForSmall(own, model)
+	}
+	l := &ownLine{waits: t.waits, longer: t.longer, kind: own, usual: k, meters: lineMeters[k.ID], rng: rand.New(rand.NewPCG(seed, 77)), since: now, free: now, looked: now}
 	l.paid = l.kind.Usual().Price
 	if k.Water != nil {
 		l.river = riverFor(seed, 56*4+10)
 	}
 	return l
+}
+
+// lessForSmall is what the small models would cost on their trips: 80, 55 and 50 of 100 for a train
+// instead of 90, 75 and 80, and 85, 40 and 40 for a boat instead of 100, 60 and 70.
+func lessForSmall(k sim.LineKind, model string) sim.LineKind {
+	x, ok := map[string][3]float64{"rail_0": {0.8 / 0.9, 0.55 / 0.75, 0.5 / 0.8}, "river_0": {0.85, 0.4 / 0.6, 0.4 / 0.7}}[model]
+	if !ok {
+		return k
+	}
+	times := func(m sim.Money, x float64) sim.Money { return sim.Money(float64(m) * x) }
+	k.PerTrip, k.PerKm = times(k.PerTrip, x[0]), times(k.PerKm, x[0])
+	c, e := &k.Machine, &k.Machine.Energy
+	e.PerKm, e.PerTonneKm, e.PerHour, e.PerTonneHr = e.PerKm*x[1], e.PerTonneKm*x[1], e.PerHour*x[1], e.PerTonneHr*x[1]
+	c.PerKm, c.CheckPrice = times(c.PerKm, x[2]), times(c.CheckPrice, x[2])
+	return k
 }
 
 // riverFor is the water of some days of the game, from the weather that the game deals.
@@ -261,6 +284,9 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 		drive = time.Duration(float64(l.meters) / 1000 / speed * float64(time.Hour))
 		needs = l.kind.Machine.Energy.Needs(l.meters, tonnes, drive, 1)
 	}
+	if l.kind.Air != nil {
+		needs = int(float64(needs) * (1 + l.longer)) // it burns fuel in its circles, too
+	}
 	care := sim.Money(float64(l.kind.Machine.PerKm)*float64(l.meters)/1000) + l.kind.Machine.CheckPrice*sim.Money(l.meters)/sim.Money(l.kind.Machine.CheckEvery)
 	trip := l.kind.Cost(l.meters, loads) + l.kind.Machine.Energy.Costs(needs, l.kind.Machine.Energy.Price) + care
 	if brings < trip { // nobody goes for a loss, unless nothing has come here for long
@@ -272,6 +298,8 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 	l.clicks += len(takes) + 2 // take each order, choose the loads, and leave
 	if !l.waits {
 		l.clicks += len(takes) // and hire for each
+	} else if len(takes) > 0 {
+		l.atOnce += len(takes) - 1 // what one click for all that fits would save
 	}
 	for _, o := range takes {
 		o.due = now + o.DueIn
@@ -285,7 +313,7 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 	for i := range parts {
 		parts[i] = 65
 	}
-	drive += 45 * time.Minute // others on the way
+	drive = time.Duration(float64(drive)*(1+l.longer)) + 45*time.Minute // others on the way
 	if l.rng.Float64() < l.kind.Machine.ChanceOf(l.kind.Machine.Effects(parts, false)) {
 		l.emergencies++
 		e := l.kind.Emergency
@@ -578,7 +606,7 @@ func TestCarriersWithOtherNumbers(t *testing.T) {
 }
 
 // carrierAlone is what one brings in a real day, its trips and its loads.
-func carrierAlone(model string, p player, tune tuning, worlds, weeks int) (day, trips, loads, clicks float64) {
+func carrierAlone(model string, p player, tune tuning, worlds, weeks int) (day, trips, loads, clicks, atOnce float64) {
 	k, _ := lineOf(model)
 	for seed := range uint64(worlds) {
 		l := openLine(k, model, seed, 0, tune)
@@ -592,8 +620,9 @@ func carrierAlone(model string, p player, tune tuning, worlds, weeks int) (day, 
 		l.until(time.Duration(float64(7*weeks) * 24 * sim.DefaultSpeed * float64(time.Hour)))
 		all := float64(worlds * 7 * weeks)
 		day, trips, loads, clicks = day+float64(l.earned-l.spent)/100/all, trips+float64(l.trips)/all, loads+float64(l.loads)/all, clicks+float64(l.clicks)/all
+		atOnce += float64(l.clicks-l.atOnce) / all
 	}
-	return day, trips, loads / max(trips, 0.01), clicks
+	return day, trips, loads / max(trips, 0.01), clicks, atOnce
 }
 
 // Which numbers let all three models of a kind pay for themselves after about ten real weeks?
@@ -620,7 +649,7 @@ func TestNumbersForTenWeeks(t *testing.T) {
 							x.rarely = float64(k.Orders.Open) / float64(open)
 						}
 						for i, m := range k.Models {
-							day, _, _, _ := carrierAlone(m.ID, average, x.tuning, 6, 8)
+							day, _, _, _, _ := carrierAlone(m.ID, average, x.tuning, 6, 8)
 							x.weeks[i] = float64(m.Price) / 100 / max(day, 1) / 7
 							x.off = max(x.off, math.Abs(math.Log(x.weeks[i]/10)))
 						}
@@ -637,14 +666,26 @@ func TestNumbersForTenWeeks(t *testing.T) {
 }
 
 // recommended is the second correction a little milder, with small models that cost less on their trips.
-var recommended = set{"recommended", map[string]tuning{"train": {pay: 0.53, energy: 0.6, waits: true}, "plane": {pay: 0.55, energy: 0.35, waits: true}, "boat": {pay: 0.69, energy: 0.35, each: 0.15, waits: true}}}
+var recommended = set{"recommended", map[string]tuning{"train": {pay: 0.53, energy: 0.6, waits: true, small: true}, "plane": {pay: 0.55, energy: 0.35, waits: true, small: true}, "boat": {pay: 0.69, energy: 0.35, each: 0.15, waits: true, small: true}}}
+
+// with returns the same numbers with something else changed for all three.
+func (s set) with(name string, change func(*tuning)) set {
+	n := set{name, map[string]tuning{}}
+	for id, t := range s.of {
+		change(&t)
+		n.of[id] = t
+	}
+	return n
+}
+
+var inTraffic = recommended.with("recommended, and trips 8% longer", func(t *tuning) { t.longer = 0.08 })
 
 // One table for all models: as it is, and with each correction.
 func TestTableOfCorrections(t *testing.T) {
 	if os.Getenv("LINE_COMPANY") == "" {
 		t.Skip("only if somebody asks for it: LINE_COMPANY=3")
 	}
-	sets := append(slices.Clone(corrections), recommended, set{"as it is, and trucks go by themselves", map[string]tuning{"train": {waits: true}, "plane": {waits: true}, "boat": {waits: true}}})
+	sets := append(slices.Clone(corrections), recommended, inTraffic, recommended.with("recommended, and trips 25% longer", func(t *tuning) { t.longer = 0.25 }), set{"as it is, and trucks go by themselves", map[string]tuning{"train": {waits: true}, "plane": {waits: true}, "boat": {waits: true}}})
 	for _, x := range sets {
 		t.Logf("%s:", x.name)
 		for _, model := range []string{"rail_0", "rail_1", "rail_2", "air_0", "air_1", "air_2", "river_0", "river_1", "river_2"} {
@@ -652,8 +693,8 @@ func TestTableOfCorrections(t *testing.T) {
 			price := float64(k.With(model).Usual().Price) / 100
 			var text []string
 			for _, p := range []player{average, seldom} {
-				day, trips, loads, clicks := carrierAlone(model, p, x.of[k.ID], 30, 12)
-				text = append(text, fmt.Sprintf("%s EUR %.0f a day, %.1f weeks, %.1f trips with %.1f loads, %.0f clicks", p.name, day, price/max(day, 1)/7, trips, loads, clicks))
+				day, trips, loads, clicks, atOnce := carrierAlone(model, p, x.of[k.ID], 30, 12)
+				text = append(text, fmt.Sprintf("%s EUR %.0f a day, %.1f weeks, %.1f trips with %.1f loads, %.0f clicks, %.0f with one for all orders", p.name, day, price/max(day, 1)/7, trips, loads, clicks, atOnce))
 			}
 			t.Logf("    %-8s %s", model, strings.Join(text, " | "))
 		}
