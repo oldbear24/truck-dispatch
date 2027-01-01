@@ -31,7 +31,7 @@ export const fitting = ({ members }: Pick<Crew, 'members'>, role: Role): Member[
 /** One seat in a plan: who sits there and what that costs. `isBad` if the own person cannot go. */
 export function seatText({ member, why, readyAt, price }: CrewQuote['seats'][number], owner: Pick<Member, 'name'> | undefined): { text: string; isBad: boolean } {
   const own = owner?.name ?? 'Your own person';
-  if (why) return { isBad: true, text: `${own} ${why === 'tired' ? 'is too tired' : 'is not there yet'}${readyAt === null ? '' : `, until ${clock(readyAt)}`}. A hired person goes instead, for ${money(price)}` };
+  if (why) return { isBad: true, text: `${own} ${why === 'tired' ? 'is too tired' : 'is not there yet'}${readyAt === null ? '' : ` until ${clock(readyAt)}`}. A hired person goes instead, for ${money(price)}` };
   return { isBad: false, text: member === null ? `A hired person, ${money(price)}` : `${own}, ${money(price)}` };
 }
 

@@ -37,6 +37,8 @@ function SeatLine({ line, carrier, seat, crew, now }: { line: Line; carrier: Car
   const member = crew?.members.find((m) => m.id === seat.member);
   const who = isOnTrip(seat) && seat.name !== null ? { name: seat.name, face: seat.face ?? 0, age: seat.age ?? 40 } : member;
   const people = crew ? fitting(crew, seat.role).filter((m) => m.id !== seat.member) : [];
+  // That somebody works here says the seat already.
+  const isWaiting = member && ((member.readyAt ?? 0) > now || (member.restedAt ?? 0) > now);
   const canChange = carrier.trip === null && (people.length > 0 || seat.member !== null);
   const wanted = chosen === undefined ? seat.member : chosen;
   const change = async () => {
@@ -51,7 +53,7 @@ function SeatLine({ line, carrier, seat, crew, now }: { line: Line; carrier: Car
       <div>
         <small>{seatName[seat.seat]}</small>
         <b>{who ? who.name : seat.member === null ? 'A hired person' : 'Your own person'}</b>
-        {member && !carrier.trip && <small>{memberState(member, line, now, cityName)}</small>}
+        {isWaiting && !carrier.trip && <small>{memberState(member, line, now, cityName)}</small>}
         {canChange && (
           <div className="seat-change">
             <select aria-label={`${seatName[seat.seat]}: who`} value={wanted ?? ''} disabled={isBusy} onChange={(e) => setChosen(e.target.value === '' ? null : Number(e.target.value))}>

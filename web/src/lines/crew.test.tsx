@@ -34,7 +34,7 @@ describe('the people of a carrier', () => {
   it('cost what the plan says, and a hired person goes for who cannot', () => {
     expect(seatText({ ...seat, member: null, price: 29_000 }, undefined)).toEqual({ isBad: false, text: 'A hired person, €290' });
     expect(seatText(seat, marta)).toEqual({ isBad: false, text: 'Marta, €140' });
-    expect(seatText({ ...seat, why: 'tired', readyAt: now, price: 29_000 }, marta)).toEqual({ isBad: true, text: 'Marta is too tired, until 12:00. A hired person goes instead, for €290' });
+    expect(seatText({ ...seat, why: 'tired', readyAt: now, price: 29_000 }, marta)).toEqual({ isBad: true, text: 'Marta is too tired until 12:00. A hired person goes instead, for €290' });
     expect([savesText({ saves: 27_500 }), savesText({ saves: 0 }), savesText({ saves: -500 })]).toEqual(['Your own people make this trip €275 cheaper.', undefined, 'Your own people make this trip €5 dearer.']);
   });
 
