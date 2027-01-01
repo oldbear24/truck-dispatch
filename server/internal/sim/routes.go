@@ -1,0 +1,94 @@
+package sim
+
+import "slices"
+
+// Route is what one line has of its own: everything with a name on the map, and the water of its river. What all lines
+// of a kind have in common, such as speeds and prices, is in LineKind. Nothing else here may know a line by its name.
+type Route struct {
+	Spots []WaySpot // real places, in metres from the first stop
+	Sides []WaySpot // more stations where a train can wait. Nothing else happens there, so that the works stay where they are.
+	Snowy string    // the spot where trains wait until the snow is gone
+
+	Airports  map[string]AirTraffic // both of a line in the air, and the one beside it
+	Elsewhere string                // the id of the choice in an emergency that leads to the airport beside the line
+
+	Lock    WaySpot // on a river, that boats only need when the water is low
+	Bridge  string  // the spot with a low bridge
+	Shorter int64   // metres that a river has lost at its end. Others from there leave later, so they are everywhere else when they always were.
+	Stream  *Stream // the water
+}
+
+// AirTraffic is how much the others use an airport.
+type AirTraffic struct {
+	Usual    Movements
+	Diverted Movements // so many more use a runway while the other one is closed
+}
+
+// Movements are how many take off or land in an hour.
+type Movements struct{ Quiet, Busy, Night int }
+
+// Stream is how the water of a river behaves, and what boats do because of it.
+type Stream struct {
+	Regions []string // above, whose rain comes down
+
+	Usual   [4]float64 // cm without any rain, by season
+	Dry     float64    // cm less than usual in a drought
+	OfRain  float64    // cm after a day with the heaviest rain everywhere
+	OfSnow  float64    // cm if all of the deepest snow melts at once
+	LeastCm float64    // Only a drought goes down to it, and an easy order still fits then.
+	MostCm  float64
+
+	LowCm, HighCm int // below the first one and from the second one on, people call it low and high
+	LockCm        int // below that, the water of the way to the port is held back by a lock
+	BridgeCm      int // from here on, a boat with containers needs more water inside to fit under the bridge
+	FloodCm       int // all boats stay
+
+	Shallow       string  // the place that decides, if the water has fallen on the way
+	ShallowMeters float64 // from the first stop
+}
+
+// On returns the rules of a kind on one line.
+func (k LineKind) On(r Route) LineKind {
+	k.Way.Route = r
+	if k.Water != nil && r.Stream != nil {
+		w := *k.Water
+		w.Stream = *r.Stream
+		k.Water = &w
+	}
+	if r.Elsewhere != "" {
+		k.Emergency.Choices = slices.Clone(k.Emergency.Choices)
+		for i := range k.Emergency.Choices {
+			if k.Emergency.Choices[i].Ends == AtAlternate {
+				k.Emergency.Choices[i].ID = r.Elsewhere
+			}
+		}
+	}
+	return k
+}
+
+// PragueHamburg is the way of the trains over Dresden and Berlin.
+var PragueHamburg = Route{
+	Spots: []WaySpot{{Name: "Lovosice", Meters: 100_300}, {Name: "Děčín", Meters: 143_600}, {Name: "Dresden", Meters: 205_700}, {Name: "Berlin", Meters: 384_800}, {Name: "Stendal", Meters: 489_900}, {Name: "Ludwigslust", Meters: 587_700}, {Name: "Büchen", Meters: 656_600}},
+	Sides: []WaySpot{{Name: "Elsterwerda", Meters: 259_000}, {Name: "Doberlug-Kirchhain", Meters: 280_200}, {Name: "Luckau-Uckro", Meters: 305_600}, {Name: "Baruth", Meters: 331_600}, {Name: "Rathenow", Meters: 454_700}},
+	Snowy: "Děčín",
+}
+
+// PragueVienna is the way of the planes, with Brno beside it.
+var PragueVienna = Route{
+	Airports: map[string]AirTraffic{
+		"prague-airport": {Movements{4, 16, 1}, Movements{3, 5, 1}},
+		"vienna-airport": {Movements{8, 22, 2}, Movements{4, 3, 1}},
+		"brno-airport":   {Usual: Movements{1, 4, 0}},
+	},
+	Elsewhere: "brno",
+}
+
+// DresdenMagdeburg is the way of the boats on the Elbe.
+var DresdenMagdeburg = Route{
+	Spots:   []WaySpot{{Name: "Meissen", Meters: 21_600}, {Name: "Riesa", Meters: 47_000}, {Name: "Torgau", Meters: 94_900}, {Name: "Wittenberg", Meters: 154_700}, {Name: "Rosslau", Meters: 196_700}, {Name: "Aken", Meters: 214_900}, {Name: "Barby", Meters: 232_300}},
+	Lock:    WaySpot{Name: "Magdeburg", Meters: 273_978},
+	Bridge:  "Torgau",
+	Shorter: 287_468 - 275_561,
+	Stream: &Stream{Regions: []string{"bohemia", "saxony"}, Usual: [4]float64{190, 125, 145, 175}, Dry: 40, OfRain: 140, OfSnow: 150, LeastCm: 122, MostCm: 420,
+		LowCm: 180, HighCm: 300, LockCm: 170, BridgeCm: 320, FloodCm: 390, Shallow: "Coswig", ShallowMeters: 181_000},
+}

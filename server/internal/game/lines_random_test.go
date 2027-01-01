@@ -240,7 +240,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 				loads, price = ids(o, "inFarStore"), o.Hire.Last.Price
 			}
 			if v.ID == "air" && r.IntN(3) == 0 { // from Brno
-				loads, price = nil, o.Hire.Brno.Price
+				loads, price = nil, o.Hire.Beside.Price
 				for _, l := range o.Items {
 					if l.State == "inStore" && l.Stop != nil {
 						loads = append(loads, l.ID)

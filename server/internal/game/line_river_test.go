@@ -193,7 +193,7 @@ func TestTheLockAtLowWater(t *testing.T) {
 		w.ok(err)
 	}
 	s := lock(p)
-	if p.Water.Start.Cm >= sim.LockCm || p.Why != nil || s == nil || s.Where != "Magdeburg" || s.Meters != 273_978 || s.Lasts != w.Game.clock.Real(30*time.Minute).Milliseconds() || s.By != nil || s.Price != 0 {
+	if p.Water.Start.Cm >= sim.DresdenMagdeburg.Stream.LockCm || p.Why != nil || s == nil || s.Where != "Magdeburg" || s.Meters != 273_978 || s.Lasts != w.Game.clock.Real(30*time.Minute).Milliseconds() || s.By != nil || s.Price != 0 {
 		t.Fatalf("at %d cm, it stops at %+v (%v)", p.Water.Start.Cm, s, p.Why)
 	}
 	_, err = w.PlanCarrierTrip(ctx, w.ours, id, CarrierOrder{Loads: ids(o, "inStore"), DepartsAt: &p.DepartsAt}, p.Cost, key(50))

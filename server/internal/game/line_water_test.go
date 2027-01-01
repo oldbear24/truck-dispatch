@@ -40,7 +40,7 @@ func (w *world) river() LineView { w.t.Helper(); return w.lineOf("river", w.ours
 // clear day.
 func (w *world) rain(ahead int, much float64) {
 	w.t.Helper()
-	for _, region := range sim.Boat.Water.Regions {
+	for _, region := range sim.DresdenMagdeburg.Stream.Regions {
 		w.exec(`INSERT INTO weather (region, day, kind, temperature, snow, snowfall, rain, fog, early_kind, early_temperature, late_kind, late_temperature) VALUES ($1, $2, 'clear', 10, 0, 0, $3, 0, 'clear', 10, 'clear', 10)
 			ON CONFLICT (region, day) DO UPDATE SET kind = 'clear', temperature = 10, snow = 0, snowfall = 0, rain = $3, fog = 0, early_kind = 'clear', early_temperature = 10, late_kind = 'clear', late_temperature = 10`, region, w.Game.clock.Day(w.clock.now())+ahead, much)
 	}

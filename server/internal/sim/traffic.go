@@ -251,23 +251,14 @@ func (w LineWay) TrainsOn(luck *rand.Rand, on int, meters int64, stops [2]string
 }
 
 // Planes.
-type rush struct{ quiet, busy, night int } // movements in an hour
-
-var (
-	rushAt = map[string]rush{"prague-airport": {4, 16, 1}, "vienna-airport": {8, 22, 2}, "brno-airport": {1, 4, 0}}
-
-	// So many more use a runway while the other one is closed.
-	diverted = map[string]rush{"prague-airport": {3, 5, 1}, "vienna-airport": {4, 3, 1}}
-)
-
-func (r rush) at(hour int) int {
+func (m Movements) at(hour int) int {
 	switch {
 	case isRush(hour):
-		return r.busy
+		return m.Busy
 	case isNight(hour):
-		return r.night
+		return m.Night
 	}
-	return r.quiet
+	return m.Quiet
 }
 
 func isRush(hour int) bool {
@@ -278,14 +269,14 @@ func isNight(hour int) bool { return hour >= 23 || hour < 5 }
 // PlanesIn are the others that take off or land at an airport in an hour, counted from the first midnight. Those that
 // are diverted only come while the other runway is closed. All the rest do not notice them.
 func (w LineWay) PlanesIn(luck *rand.Rand, airport string, hour int64) (list []Other) {
-	r, ok := rushAt[airport]
+	a, ok := w.Airports[airport]
 	if !ok || !w.HasOthers {
 		return nil
 	}
 	const cells = 30 // in an hour
-	n, h := r.at(int(hour%24)), int(hour%24)
+	n, h := a.Usual.at(int(hour%24)), int(hour%24)
 	all := luck.Perm(cells)
-	usual, more := all[:n], all[n:n+diverted[airport].at(h)]
+	usual, more := all[:n], all[n:n+a.Diverted.at(h)]
 	slices.Sort(usual)
 	for i, c := range append(slices.Clone(usual), more...) {
 		at := Moment(hour)*Moment(time.Hour) + Moment(c)*Moment(Runway.Cell)

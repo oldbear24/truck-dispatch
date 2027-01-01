@@ -89,7 +89,8 @@ func worldWithSeed(t *testing.T, seed uint64) (*world, yearLucks) {
 	return w, lucks
 }
 
-func yearOnTheLines(t *testing.T, seed uint64) {
+// seen is called before each look, and with -1 in the end.
+func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int)) {
 	who, size, _ := strings.Cut(os.Getenv("LINE_YEAR"), "-") // with -0 or -2 for the small or the large models
 	size = cmp.Or(size, "1")[:1]                             // what follows is only the name of a job
 	thinks := who != "naive"
@@ -159,6 +160,9 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 		steps = n
 	}
 	for step := range steps {
+		for _, see := range seen {
+			see(w, step)
+		}
 		look := looks[step%len(looks)]
 		date := sim.DateOf(w.Game.clock.Day(w.clock.now()))
 		s := of[date.Season]
@@ -179,7 +183,7 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 					}
 				}
 				if len(brno) > 0 {
-					w.ok(w.HireTrucks(ctx, w.ours, brno, sim.Money(len(brno))*o.Hire.Brno.Price, next()))
+					w.ok(w.HireTrucks(ctx, w.ours, brno, sim.Money(len(brno))*o.Hire.Beside.Price, next()))
 				}
 			}
 			for _, c := range v.Carriers {
@@ -295,7 +299,7 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 				if p.Way.Slower != nil {
 					s.slower++
 				}
-				if p.Water != nil && p.Water.Start.Cm > sim.FloodCm { // on the day when it leaves
+				if p.Water != nil && p.Water.Start.Cm > sim.DresdenMagdeburg.Stream.FloodCm { // on the day when it leaves
 					t.Errorf("it leaves in a flood with %d cm", p.Water.Start.Cm)
 				}
 				_, err := w.PlanCarrierTrip(ctx, w.ours, c.ID, order, p.Cost, next())
@@ -327,6 +331,9 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 				t.Fatalf("on %+v", date)
 			}
 		}
+	}
+	for _, see := range seen {
+		see(w, -1)
 	}
 	w.wantBooksInOrder()
 	w.wantLinesFit(ctx)

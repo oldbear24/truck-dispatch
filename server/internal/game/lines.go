@@ -22,7 +22,8 @@ import (
 // bring the loads to the stop, a carrier takes them along, and trucks bring them on from there. The
 // customer pays once, when the last load has arrived.
 //
-// All kinds of lines go the same way through this code. What is different is only in sim.LineKind.
+// All lines go the same way through this code. What is different is in sim.LineKind for all of a kind, and in sim.Route,
+// in allLines and in lines.Places for one of them. So nothing else may know a line or a stop by its name.
 //
 // There is a switch, see Config.Lines. If it is off, nothing here plans an event or answers, and
 // what has begun stands still.
@@ -53,12 +54,12 @@ type line struct {
 }
 
 var allLines = []line{
-	{id: "rail", kind: sim.Train, stops: [2]string{"prague-uhrineves", "hamburg-billwerder"}, way: lines.Rail()},
-	{id: "air", kind: sim.Plane, stops: [2]string{"prague-airport", "vienna-airport"}, way: lines.Air(), own: []places.Place{
+	{id: "rail", kind: sim.Train.On(sim.PragueHamburg), stops: [2]string{"prague-uhrineves", "hamburg-billwerder"}, way: lines.Rail()},
+	{id: "air", kind: sim.Plane.On(sim.PragueVienna), stops: [2]string{"prague-airport", "vienna-airport"}, way: lines.Air(), own: []places.Place{
 		{ID: "prague-airport", City: "prague", Kind: string(sim.Airport), Name: "Prague Airport", Lon: 14.27207, Lat: 50.10778},
 		{ID: "vienna-airport", City: "vienna", Kind: string(sim.Airport), Name: "Vienna Airport", Lon: 16.5605, Lat: 48.1206},
 	}, alternate: &places.Place{ID: "brno-airport", City: "brno", Name: "Brno Airport", Lon: 16.6944, Lat: 49.1513}, nightStop: "vienna-airport"},
-	{id: "river", kind: sim.Boat, stops: [2]string{"dresden-alberthafen", "magdeburg-hansehafen"}, way: lines.River()},
+	{id: "river", kind: sim.Boat.On(sim.DresdenMagdeburg), stops: [2]string{"dresden-alberthafen", "magdeburg-hansehafen"}, way: lines.River()},
 }
 
 // hasStop reports whether a carrier can stand somewhere.

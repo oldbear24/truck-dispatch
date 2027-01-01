@@ -301,7 +301,7 @@ func TestBendsAndBridges(t *testing.T) {
 		t.Errorf("in the fog: %+v", foggy.Way)
 	}
 	w.rain(-2, 1)
-	if p = quote(order); p.Water.Start.Cm <= sim.FloodCm || p.Why == nil || !strings.Contains(*p.Why, "too high") {
+	if p = quote(order); p.Water.Start.Cm <= sim.DresdenMagdeburg.Stream.FloodCm || p.Why == nil || !strings.Contains(*p.Why, "too high") {
 		t.Errorf("at %d cm: %v", p.Water.Start.Cm, p.Why)
 	}
 }

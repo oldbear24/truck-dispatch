@@ -399,7 +399,7 @@ func (w LineWay) PlanRiver(r Run, needs RiverStops, taken Taken) (f Found) {
 			stands(StayLock, s, lockTakes)
 			continue
 		}
-		if s.Name == bridgeAt && needs.Bridge {
+		if s.Name == w.Bridge && needs.Bridge {
 			stands(StayBridge, s, bridgeTakes)
 		}
 		now, ok := waits(StayOncoming, s, r.gone(s.Meters), func(now Moment) (Moment, *Who, bool) {

@@ -336,8 +336,8 @@ func TestTheLongestTripOfABoat(t *testing.T) {
 			slow = min(slow, x.Speed)
 		}
 		took := func(kmh, more float64) time.Duration { return time.Duration(275.561 / kmh * more * float64(time.Hour)) }
-		usual, longest := took(k.Water.Kmh, 1), took(k.Water.Speed(FloodCm, true)*fog*slow*(1-worstSlower), 1.25)
-		if up := took(k.Water.Speed(FloodCm, false)*fog*slow*(1-worstSlower), 1.25); up > longest {
+		usual, longest := took(k.Water.Kmh, 1), took(k.Water.Speed(elbe.FloodCm, true)*fog*slow*(1-worstSlower), 1.25)
+		if up := took(k.Water.Speed(elbe.FloodCm, false)*fog*slow*(1-worstSlower), 1.25); up > longest {
 			longest = up
 		}
 		// At anchor in the nights, the second crew stays at home, and a full tank needs no energy.

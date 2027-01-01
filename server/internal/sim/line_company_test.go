@@ -143,7 +143,7 @@ func riverFor(seed uint64, n int) []int {
 		days = append(days, d)
 	}
 	var list []int
-	for _, x := range sim.WaterAfter(days) {
+	for _, x := range sim.DresdenMagdeburg.Stream.WaterAfter(days) {
 		list = append(list, x.Cm)
 	}
 	return list
@@ -396,7 +396,7 @@ func (l *ownLine) worth(now time.Duration) sim.Money {
 
 // wishes of a company: a model of a carrier, or a truck.
 func lineOf(model string) (k sim.LineKind, ok bool) {
-	for _, k := range []sim.LineKind{sim.Train, sim.Plane, sim.Boat} {
+	for _, k := range []sim.LineKind{sim.Train.On(sim.PragueHamburg), sim.Plane.On(sim.PragueVienna), sim.Boat.On(sim.DresdenMagdeburg)} {
 		if _, ok := k.Model(model); ok {
 			return k, true
 		}

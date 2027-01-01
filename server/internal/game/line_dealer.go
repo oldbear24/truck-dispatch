@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -109,7 +110,7 @@ func (g *Game) AcquireCarrier(ctx context.Context, companyID int64, in CarrierPu
 	var l line
 	var model *sim.CarrierModel
 	for _, x := range g.lines {
-		if m, ok := x.kind.Sold(in.Model); ok {
+		if m, ok := x.kind.Sold(in.Model); ok && (model == nil || slices.Contains(x.stops[:], in.Stop)) { // the stop says for which line
 			model, l = &m, x
 		}
 	}
