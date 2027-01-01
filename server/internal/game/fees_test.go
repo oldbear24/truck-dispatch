@@ -20,6 +20,9 @@ func (f Fees) String() string {
 	}
 	if f.FallsAt != nil {
 		list = append(list, "until "+time.UnixMilli(*f.FallsAt).UTC().Format("2 15:04"))
+		if *f.FallsTo != sim.CancelFee {
+			list = append(list, fmt.Sprint("then ", *f.FallsTo))
+		}
 	}
 	return strings.Join(list, ", ")
 }

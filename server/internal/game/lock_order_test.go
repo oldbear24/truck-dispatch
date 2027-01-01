@@ -49,12 +49,8 @@ var seesPairs = os.Getenv("LOCK_PAIRS") != ""
 
 var changesTable = regexp.MustCompile(`(?:^|\) )(?:UPDATE|DELETE FROM) (\w+)|FROM (\w+) .*FOR (?:NO KEY )?(?:UPDATE|SHARE)(?: OF \w+)?$`)
 
-func (w *lockWatch) notePair(conn *pgx.Conn, sql string) {
-	m := changesTable.FindStringSubmatch(sql)
-	if m == nil {
-		return
-	}
-	table, where := m[1]+m[2], whoLocks()
+func (w *lockWatch) notePair(conn *pgx.Conn, table string) {
+	where := whoLocks()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if slices.Contains(w.tables[conn], table) {
@@ -78,7 +74,10 @@ var lockingStatements = []struct {
 }{
 	{lockWorld, regexp.MustCompile(`FROM world FOR|^UPDATE world SET`), -1},
 	{lockCharacters, regexp.MustCompile(`FROM city_character .*FOR UPDATE`), -1},
+	{lockTrip, regexp.MustCompile(`FROM trip t JOIN truck k ON k\.id = t\.truck_id WHERE k\.id = \$1 .*FOR UPDATE`), -1}, // that of a truck
+	{lockTrip, regexp.MustCompile(`FROM trip WHERE truck_id = \$1 .*FOR UPDATE`), -1},
 	{lockTrip, regexp.MustCompile(`FROM trip .*FOR UPDATE`), 0},
+	{lockTruck, regexp.MustCompile(`FROM truck WHERE company_id = \$1 .*FOR NO KEY UPDATE`), -1},
 	{lockTruck, regexp.MustCompile(`FROM truck (WHERE id = \$1 |k (JOIN company c ON c\.id = k\.company_id )?WHERE k\.id = \$1 ).*FOR (NO KEY )?UPDATE`), 0},
 	{lockYard, regexp.MustCompile(`FROM yard WHERE company_id = \$1 ORDER BY id FOR NO KEY UPDATE`), -1},
 	{lockYard, regexp.MustCompile(`FROM yard WHERE id = \$1 FOR NO KEY UPDATE`), 0},
@@ -90,47 +89,65 @@ var lockingStatements = []struct {
 	{lockMoney, regexp.MustCompile(`^UPDATE company `), -1},
 }
 
+// statement is what is known about some SQL. The tests run some of them a million times, so
+// each one is only read once.
+type statement struct {
+	ends       bool // a transaction, or begins one
+	isAdvisory bool
+	locks      int // in lockingStatements, -1 for nothing
+	isImplied  bool
+	changes    string // a table
+}
+
+var statements sync.Map
+
+func statementOf(sql string) *statement {
+	if s, ok := statements.Load(sql); ok {
+		return s.(*statement)
+	}
+	text := strings.TrimSpace(spaces.ReplaceAllString(sql, " "))
+	first, _, _ := strings.Cut(strings.ToLower(text), " ")
+	s := &statement{ends: first == "begin" || first == "commit" || first == "rollback", isAdvisory: strings.HasPrefix(text, "SELECT pg_advisory_xact_lock($1, $2)"), locks: -1, isImplied: strings.HasPrefix(text, "UPDATE")}
+	for i, x := range lockingStatements {
+		if s.locks < 0 && x.sql.MatchString(text) {
+			s.locks = i
+		}
+	}
+	if m := changesTable.FindStringSubmatch(text); m != nil {
+		s.changes = m[1] + m[2]
+	}
+	statements.Store(sql, s)
+	return s
+}
+
 func (w *lockWatch) TraceQueryStart(ctx context.Context, conn *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
-	sql := strings.TrimSpace(spaces.ReplaceAllString(q.SQL, " "))
-	if first, _, _ := strings.Cut(strings.ToLower(sql), " "); first == "begin" || first == "commit" || first == "rollback" {
+	s := statementOf(q.SQL)
+	if s.ends {
 		w.mu.Lock()
 		delete(w.held, conn)
 		delete(w.tables, conn)
 		w.mu.Unlock()
 		return ctx
 	}
-	if conn.PgConn().TxStatus() != 'T' {
+	if !s.isAdvisory && s.locks < 0 && (!seesPairs || s.changes == "") || conn.PgConn().TxStatus() != 'T' {
 		return ctx // one statement alone cannot take two in a wrong order
 	}
-	if seesPairs {
-		w.notePair(conn, sql)
+	if seesPairs && s.changes != "" {
+		w.notePair(conn, s.changes)
 	}
 	var l heldLock
-	if strings.HasPrefix(sql, "SELECT pg_advisory_xact_lock($1, $2)") && len(q.Args) == 2 {
-		switch q.Args[0] {
-		case int32(fleetLock):
-			l = heldLock{kind: lockFleetOf}
-		case int32(trailerLock):
-			l = heldLock{kind: lockTrailersOf}
-		default:
-			return ctx
-		}
-		l.key = fmt.Sprint(q.Args[1])
-	} else {
-		i := slices.IndexFunc(lockingStatements, func(s struct {
-			kind lockKind
-			sql  *regexp.Regexp
-			arg  int
-		}) bool {
-			return s.sql.MatchString(sql)
-		})
-		if i < 0 {
-			return ctx
-		}
-		l.kind, l.isImplied = lockingStatements[i].kind, strings.HasPrefix(sql, "UPDATE")
-		if n := lockingStatements[i].arg; n >= 0 && n < len(q.Args) {
+	switch {
+	case s.isAdvisory && len(q.Args) == 2 && q.Args[0] == int32(fleetLock):
+		l = heldLock{kind: lockFleetOf, key: fmt.Sprint(q.Args[1])}
+	case s.isAdvisory && len(q.Args) == 2 && q.Args[0] == int32(trailerLock):
+		l = heldLock{kind: lockTrailersOf, key: fmt.Sprint(q.Args[1])}
+	case s.locks >= 0:
+		l.kind, l.isImplied = lockingStatements[s.locks].kind, s.isImplied
+		if n := lockingStatements[s.locks].arg; n >= 0 && n < len(q.Args) {
 			l.key = fmt.Sprint(q.Args[n])
 		}
+	default:
+		return ctx
 	}
 	l.where = whoLocks()
 	w.mu.Lock()
@@ -194,7 +211,7 @@ func (w *lockWatch) report() (isWrong bool) {
 		if regexp.MustCompile(` at [a-z_0-9]+_test\.go`).MatchString(what) {
 			continue // a test may do that
 		}
-		if strings.Contains(what, "then truck at market.go") && strings.Contains(what, "company.go") {
+		if strings.Contains(what, "then truck at") && strings.Contains(what, "company.go") {
 			continue // nobody else knows the truck of a new company yet
 		}
 		isWrong = true

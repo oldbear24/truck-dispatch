@@ -100,7 +100,8 @@ func (g *Game) YardCatalogue(ctx context.Context, companyID, yardID int64) (Yard
 		c.Sizes[size] = s
 	}
 	for _, kind := range sim.BuildingKinds {
-		for i, l := range kind.Levels() {
+		for i := range kind.Levels() {
+			l := percent.of(kind, i+1)
 			c.Buildings[kind] = append(c.Buildings[kind], LevelForSale{Price: percent.price(l.Price), Hours: l.Takes.Hours(), Costs: l.Costs * sim.Money(percent.costs) / 100, Does: does(l, percent),
 				PaysBackDays: habits.paysBack(kind, i+1, percent)})
 		}

@@ -31,6 +31,8 @@ type Fees struct {
 	Loads   []LoadFee `json:"cancelFees"`
 	FallsAt *int64    `json:"feeFallsAt"` // when they cost less again, if nothing goes back until then. Null if they do not cost more now.
 
+	FallsTo *sim.Money `json:"feeFallsTo"` // what one load costs then
+
 	sum sim.Money
 }
 
@@ -62,7 +64,7 @@ func (g *Game) feesFor(loads []returned, last *time.Time) Fees {
 			fee.Fee, fee.Why = l.agreed, FeeOld
 		case again:
 			fee.Fee, fee.Why = g.laterFee, FeeLater
-			f.FallsAt = new(last.Add(sim.CancelFeeFalls).UnixMilli())
+			f.FallsAt, f.FallsTo = new(last.Add(sim.CancelFeeFalls).UnixMilli()), new(sim.CancelFee)
 		}
 		f.Loads, f.sum = append(f.Loads, fee), f.sum+fee.Fee
 	}

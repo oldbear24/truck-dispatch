@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -178,5 +179,72 @@ func TestAnAdminMovesATruckIntoTheMuseum(t *testing.T) {
 				t.Errorf("%d trailers are in two places", n)
 			}
 		})
+	}
+}
+
+// The same for a truck that stands in the museum already, while its company changes something else
+// there.
+func TestAnAdminTakesATruckOutOfTheMuseum(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.stands(1, sim.Museum, 2)
+	ctx, home := t.Context(), w.home().ID
+	first, second := w.has(w.ours, "bozena", "prague"), w.has(w.ours, "bozena", "prague")
+	m, err := w.Museum(ctx, w.ours, home)
+	must(t, err)
+	list := make([]*int64, len(m.Stands))
+	list[0] = &first
+	_, err = w.SetStands(ctx, w.ours, home, list, keyA)
+	must(t, err)
+	both := slices.Clone(list)
+	both[1] = &second
+	admin, museum := w.whileItWaits(func(tx pgx.Tx) error {
+		if _, err := w.pullOut(ctx, tx, first); err != nil {
+			return err
+		}
+		return w.leaveMuseum(ctx, tx, w.ours, first)
+	}, func() error { _, err := w.SetStands(ctx, w.ours, home, both, keyB); return err },
+		func(tx pgx.Tx) error { return park(ctx, tx, first, "berlin", w.main("berlin")) })
+	must(t, admin)
+	if n := w.count(`SELECT count(*) FROM museum_stand`); n != 0 || !errors.Is(museum, inOtherCity) {
+		t.Errorf("the museum shows %d trucks, and says %v", n, museum)
+	}
+}
+
+// Until version 0.20.1, it could stay in the museum then, although it stands in another city. The
+// company can still change everything else there, and take it out.
+func TestAGuestThatStandsInAnotherCity(t *testing.T) {
+	w := newWorld(t)
+	w.quiet()
+	w.stands(1, sim.Museum, 2)
+	ctx, home := t.Context(), w.home().ID
+	first, second := w.has(w.ours, "bozena", "prague"), w.has(w.ours, "bozena", "prague")
+	m, err := w.Museum(ctx, w.ours, home)
+	must(t, err)
+	list := make([]*int64, len(m.Stands))
+	list[0] = &first
+	_, err = w.SetStands(ctx, w.ours, home, list, keyA)
+	must(t, err)
+	w.exec(`UPDATE truck SET city_id = 'berlin', place_id = $2 WHERE id = $1`, first, w.main("berlin"))
+
+	stands := func() TruckView {
+		list, err := w.Trucks(ctx, w.ours, first)
+		must(t, err)
+		return list[0]
+	}
+
+	list[1] = &second
+	m, err = w.SetStands(ctx, w.ours, home, list, keyB)
+	if err != nil || m.Stands[0] == nil || *m.Stands[0] != first || m.Stands[1] == nil {
+		t.Fatalf("the museum shows %+v, %v", m.Stands, err)
+	}
+	if k := stands(); !k.IsShown || k.CityID == nil || *k.CityID != "berlin" {
+		t.Errorf("the page has %+v", k)
+	}
+	list[0] = nil
+	_, err = w.SetStands(ctx, w.ours, home, list, keyC)
+	must(t, err)
+	if k := stands(); k.IsShown || k.CityID == nil || *k.CityID != "berlin" {
+		t.Errorf("after it has left, the page has %+v", k)
 	}
 }

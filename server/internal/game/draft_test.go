@@ -481,3 +481,28 @@ func TestADraftNamesTheStepLikeThePage(t *testing.T) {
 		t.Errorf("%d messages after the draft was emptied, and it is %+v", told, d)
 	}
 }
+
+// A truck goes on, in whatever order the database has the steps of its plan. With more than two of
+// them, the numbers could meet for a moment, and then the truck stood at its goal for ever.
+func TestALongPlanGoesOnInAnyOrder(t *testing.T) {
+	for _, moved := range [][]int{{}, {2}, {3}, {2, 3}, {3, 2}, {4, 3, 2}, {1, 4, 2, 3}} {
+		t.Run(strings.Trim(asJSON(moved), "[]"), func(t *testing.T) {
+			w := newWorld(t)
+			w.quiet()
+			w.dispatch(keyA)
+			w.drafts(drivesTo("kiel"), drivesTo("berlin"), drivesTo("hamburg"), drivesTo("prague"))
+			must(t, w.bookDraft(keyB))
+			for _, seq := range moved { // the row gets a new place, behind all others
+				w.exec(`UPDATE booking SET fee = fee WHERE state = 'waiting' AND seq = $1`, seq)
+			}
+			for _, city := range []string{"kiel", "berlin", "hamburg", "prague"} {
+				w.arrive()
+				w.events()
+				w.wantTrip(city)
+			}
+			if k := w.truck(); len(k.Steps) != 0 {
+				t.Errorf("the truck still has %+v", k.Steps)
+			}
+		})
+	}
+}

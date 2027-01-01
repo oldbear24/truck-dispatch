@@ -12,14 +12,23 @@ ALTER TABLE booking
     DROP CONSTRAINT booking_seq_check,
     ADD CONSTRAINT booking_seq_check CHECK (seq > 0);
 
--- Giving back more than one load in a real day costs more now. Loads that somebody has taken
--- before this version keep their old price.
-ALTER TABLE freight ADD COLUMN old_fee boolean NOT NULL DEFAULT false;
-UPDATE freight SET old_fee = true WHERE id IN (SELECT freight_id FROM booking WHERE state = 'waiting' UNION SELECT freight_id FROM trip WHERE state IN ('active', 'paused'));
+-- Giving loads back more than once in a real day costs more now. What somebody has taken before
+-- this version keeps its old price. That is true for every load that is there now, and whoever
+-- takes one from now on writes false. No row changes here: the oldest ones break a rule that is
+-- newer than they are, so nobody can write them again.
+ALTER TABLE freight ADD COLUMN old_fee boolean NOT NULL DEFAULT true;
+ALTER TABLE freight ALTER COLUMN old_fee SET DEFAULT false;
 
 -- When a company has given a load back the last time and paid for it.
 ALTER TABLE company ADD COLUMN gave_back_at timestamptz;
 UPDATE company SET gave_back_at = m.at FROM (SELECT company_id, max(at) AS at FROM money_transaction WHERE kind = 'cancel_fee' GROUP BY company_id) m WHERE m.company_id = company.id;
+
+-- The road of a trip can lead past the same place twice, such as to a trailer, back, and there
+-- again with the load. The vehicle waits each time if there is trouble, but only one of them was
+-- in here. A check still happens once.
+ALTER TABLE incident DROP CONSTRAINT incident_once;
+CREATE UNIQUE INDEX incident_once ON incident (trip_id, trouble_id, kind) WHERE kind <> 'trouble';
+CREATE UNIQUE INDEX incident_place ON incident (trip_id, trouble_id, leg, at_ms) WHERE kind = 'trouble';
 
 -- What a player only thinks about. Nothing in it is taken, so a load in it can be gone at
 -- any time, and nobody else learns of it.

@@ -441,10 +441,55 @@ func TestAdminOpensABorderAtOnce(t *testing.T) {
 	w.wantOpened()
 }
 
+// Level 2 of the workshop brings more since the rest of Poland came. An old world goes on with the
+// bills and the estimate of version 0.20.1 until its border opens. A bill that is written already
+// stays.
+func TestTheWorkshopBringsMoreAfterTheOpening(t *testing.T) {
+	w, newMap := atBorder(t)
+	w.stands(1, sim.Workshop, 2)
+	says := func(when string, earns sim.Money, paysBack int) {
+		t.Helper()
+		c, err := w.YardCatalogue(t.Context(), w.ours, 0)
+		must(t, err)
+		if l := c.Buildings[sim.Workshop][1]; l.Does["earns"] != int64(earns) || l.PaysBackDays == nil || *l.PaysBackDays != paysBack {
+			t.Errorf("%s, the page says %s", when, asJSON(l))
+		}
+		if b := w.home().Books; b.Earns != earns {
+			t.Errorf("%s, the next bill has %+v", when, b)
+		}
+	}
+	bills := func(when string, want ...int) {
+		t.Helper()
+		var have []int
+		for _, l := range w.lines("yard") {
+			have = append(have, l.Parts["yard_income"])
+		}
+		if !slices.Equal(have, want) {
+			t.Errorf("%s, the workshop has earned %v, want %v", when, have, want)
+		}
+	}
+	says("with a closed border", 240*sim.Euro, 350) // it costs 7,500 EUR, and brings 4 times 150 EUR more than level 1 in 28 days
+	w.passGame(7 * day)
+	bills("with a closed border", 24_000)
+	newMap()
+	must(t, w.followMap(t.Context()))
+	w.passGame(3 * day)
+	says("with a border that will open", 240*sim.Euro, 350)
+	must(t, w.OpenBorder(t.Context(), eastern, func(pgx.Tx, BorderForAdmin, BorderForAdmin) error { return nil }))
+	w.due()
+	says("after the opening", 260*sim.Euro, 309)
+	w.passGame(4 * day)
+	bills("after the opening", 26_000, 24_000)
+	w.wantBooksInOrder()
+}
+
 func TestANewWorldHasNoBorders(t *testing.T) {
 	w := newSmallEarth(t)
 	if list, err := w.Borders(t.Context(), 0); err != nil || list == nil || len(list) != 0 || len(w.citiesBehind()) != 0 || w.price("fuelPoland").Value != sim.FuelCountries["PL"] || !slices.Contains(w.openCities(), "warsaw") {
 		t.Errorf("borders = %+v, %v", list, err)
+	}
+	if l := w.yardPrices().of(sim.Workshop, 2); l.Earns != 260*sim.Euro {
+		t.Errorf("its workshop earns %d", l.Earns)
 	}
 	for region, b := range bordersOf {
 		i := slices.IndexFunc(growths, func(gr growth) bool { return gr.id == region })
@@ -549,6 +594,31 @@ func world0201(t *testing.T) oldWorld {
 	return o
 }
 
+// The players of the promise below do not stay until the first bill of the yard and the next wage of
+// the dispatcher, and never open the list of buildings. So this is for these three, in the same world.
+// Version 0.20.1 itself says what is here.
+func TestTheYardOfAnOldWorld(t *testing.T) {
+	t.Parallel()
+	w := fromVersion0201(t)
+	c, err := w.YardCatalogue(t.Context(), w.ours, 0)
+	must(t, err)
+	if is, was := asJSON(c.Buildings[sim.Workshop]), `[{"price":750000,"hours":16,"costs":4000,"does":{"earns":6000,"fewerBreakdowns":50,"minutes":60,"serviceTrucks":1},"paysBackDays":null},`+
+		`{"price":750000,"hours":48,"costs":7000,"does":{"earns":24000,"fewerBreakdowns":60,"minutes":45,"serviceTrucks":1},"paysBackDays":350},`+
+		`{"price":1200000,"hours":96,"costs":13000,"does":{"earns":38000,"fewerBreakdowns":70,"minutes":30,"serviceTrucks":2},"paysBackDays":1050}]`; is != was {
+		t.Errorf("the workshop is %s\ninstead of %s", is, was)
+	}
+	for range 3 { // the bill comes after 34 and a half hours
+		w.clock.advance(12 * time.Hour)
+		w.events()
+	}
+	if list := w.lines("yard"); len(list) != 1 || list[0].At != 1799215200000 || list[0].Parts["yard_income"] != 58_000 || list[0].Parts["yard"] != -16_000 {
+		t.Errorf("the bill is %s, and was 58000 and 16000", asJSON(list))
+	}
+	if list := w.lines("dispatcher"); len(list) != 2 || list[0].At != 1799215200000 || list[0].Amount != -40_000 || list[0].Balance != 30_748_166 {
+		t.Errorf("the wage of the dispatcher is %s, and was 40000, with 30748166 in the bank after it", asJSON(list))
+	}
+}
+
 // happened counts what a world has to have for a promise about everything.
 func (w *world) happened(log []string) map[string]int {
 	w.t.Helper()
@@ -583,6 +653,16 @@ func TestAThirdLoadInAnOldWorld(t *testing.T) {
 	w.scan(&cities, `SELECT array_agg(id ORDER BY id) FROM city WHERE id IN (SELECT from_city FROM freight)`)
 	w.allRoads(cities)
 	ctx, booked, refused := t.Context(), 0, 0
+	// The books of the old version say when a company has paid for giving something back the last
+	// time. The rule says what the next load costs then.
+	thirdCosts := func(company, load int64) Fees {
+		var paid *time.Time
+		must(t, w.db.QueryRow(ctx, `SELECT max(at) FROM money_transaction WHERE company_id = $1 AND kind = 'cancel_fee'`, company).Scan(&paid))
+		if paid == nil || !paid.Add(24*time.Hour).After(w.clock.now()) {
+			return Fees{Loads: []LoadFee{{load, sim.CancelFee, FeeFirst}}}
+		}
+		return Fees{Loads: []LoadFee{{load, sim.LaterCancelFee, FeeLater}}, FallsAt: new(paid.Add(24 * time.Hour).UnixMilli()), FallsTo: new(sim.CancelFee)}
+	}
 	for _, company := range []int64{w.ours, w.rival} {
 		steps := func(truck int64) []*NextView {
 			list, err := w.Trucks(ctx, company, truck)
@@ -615,8 +695,12 @@ func TestAThirdLoadInAnOldWorld(t *testing.T) {
 				case err == nil && len(now) == 3 && now[2].FreightID == f.ID && !now[2].OpensMarket:
 					booked++
 					for i := range now[:2] {
-						now[i].CancelFee -= sim.CancelFee // of the third one
-						now[i].Fees.Loads = now[i].Fees.Loads[:len(now[i].Fees.Loads)-1]
+						third, last := now[i].Fees.Loads[len(now[i].Fees.Loads)-1], len(now[i].Fees.Loads)-1
+						if want := thirdCosts(company, f.ID); !equalJSON(Fees{Loads: now[i].Fees.Loads[last:], FallsAt: now[i].FallsAt, FallsTo: now[i].FallsTo}, want) {
+							t.Errorf("the third load of truck %d costs %s, want %s", k.ID, asJSON(now[i].Fees), asJSON(want))
+						}
+						now[i].CancelFee -= third.Fee
+						now[i].Fees.Loads, now[i].FallsAt, now[i].FallsTo = now[i].Fees.Loads[:last], nil, nil
 					}
 				case errors.As(err, &none) && len(now) == 2:
 					refused++

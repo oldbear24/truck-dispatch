@@ -531,6 +531,63 @@ func TestAdminEndsTrouble(t *testing.T) {
 	}
 }
 
+// The server hears a moment later that a trouble is over. A vehicle that has come there in this
+// moment has not waited, and one that waited already waits as planned. Both can still be stopped.
+func TestAdminEndsTheTroubleWhenATruckIsThere(t *testing.T) {
+	for name, early := range map[string]time.Duration{"just before": time.Second, "while it waits": -5 * time.Minute} {
+		t.Run(name, func(t *testing.T) {
+			w, along := newRoad(t, 25*time.Minute)
+			w.dispatch(keyA)
+			planned := w.truck().Trip
+			id := w.putTrouble(along[3].ID, 12*time.Hour, 40*time.Minute)
+			waits := w.truck().Trip
+			w.clock.advance(time.UnixMilli(stageOf(waits.Segments, "wait").StartsAt).Add(-early).Sub(w.clock.now()))
+			w.events()
+			must(t, w.EndTrouble(t.Context(), id, func(pgx.Tx, TroubleView) error { return nil }))
+			w.clock.advance(2 * time.Second)
+			w.events()
+			want := planned
+			if early < 0 {
+				want = waits
+			}
+			if k := w.truck(); !equalJSON(k.Trip.Segments, want.Segments) {
+				t.Errorf("trip = %+v, want %+v", k.Trip.Segments, want.Segments)
+			}
+			w.wantSamePast(w.Game, 0)
+		})
+	}
+}
+
+// The road of a trip can lead past the same place twice, such as to a trailer, back, and there
+// again with the load. The vehicle waits each time.
+func TestTheSameTroubleTwice(t *testing.T) {
+	w, along := newRoad(t, 25*time.Minute)
+	w.putTrouble(along[3].ID, 20*24*time.Hour, 40*time.Minute)
+	order := Order{TruckID: 1, Fetch: w.trailer(sim.Reefer, "hamburg"), FreightID: w.need(sim.Reefer, "prague", "hamburg", 20)}
+	must(t, w.Dispatch(t.Context(), w.ours, order, keyA))
+	waits := func() (list []SegmentView) {
+		for _, s := range w.truck().Trip.Segments {
+			if s.Kind == "wait" {
+				list = append(list, s)
+			}
+		}
+		return list
+	}
+	planned := waits()
+	if len(planned) != 3 || planned[0].Leg != 0 || planned[2].Leg != 2 {
+		t.Fatalf("it waits %+v, want once on each of three roads", planned)
+	}
+	for i, s := range planned {
+		w.clock.advance(time.UnixMilli(s.EndsAt).Add(time.Minute).Sub(w.clock.now()))
+		w.events()
+		w.wantSamePast(w.Game, i)
+	}
+	w.stop(later, 1)
+	if !equalJSON(waits(), planned) {
+		t.Errorf("after it has stopped, it has waited %+v", waits())
+	}
+}
+
 // detourRouter knows a way around everything, which takes 40 minutes.
 type detourRouter struct {
 	fakeRouter
