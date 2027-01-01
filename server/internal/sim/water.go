@@ -32,15 +32,16 @@ const (
 	waterOfSnow = 150.0 // cm if all of the deepest snow melts at once
 	waterDry    = 40.0  // cm less than usual in a drought
 
-	leastWater, mostWater = 122, 420 // cm. Only a drought goes down to the least, and an easy order still fits then.
+	leastWater, mostWater = 132, 420 // cm. Only a drought goes down to the least, and an easy order still fits then.
 
 	// WaterRemembers is how many days of weather decide about the level. What was before that is much
 	// less than a millimetre.
 	WaterRemembers = 40
 )
 
-// usualWater is the level without any rain, in cm.
-var usualWater = [4]float64{190, 125, 145, 175}
+// usualWater is the level without any rain, in cm. It is 10 cm more than it was before boats kept 20 cm of water below
+// their keel: without that, a usual boat earned a fifth less than it should.
+var usualWater = [4]float64{200, 135, 155, 185}
 
 // WaterDay is what a day does to a river.
 type WaterDay struct {
