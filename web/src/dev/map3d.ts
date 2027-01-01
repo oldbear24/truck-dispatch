@@ -7,6 +7,7 @@ import type { Season } from '../yard/outside';
 import { begins, Map3d, pitchAt, whole } from '../map3d/Map3d';
 import { plainLook } from '../garage/carriers/look';
 import { berthId } from '../lines/berths';
+import { loadGround, taxiOf } from '../lines/ground';
 import { placeAt, wayOf } from '../lines/way';
 import { firstSeat, type Seat } from '../map3d/seat';
 import { sampleBerths, sampleSpots, sampleYards } from './yards3d';
@@ -96,6 +97,20 @@ for (const [kind, label] of [['train', 'Own train'], ['boat', 'Own boat'], ['pla
   // &seat=inside or &seat=outside rides along.
   if (query.has(kind)) void run(kind, Number(query.get(kind)), query.has('still')).then(() => { if (query.has('seat')) land.sit({ ...firstSeat(1, kind), place: query.get('seat') as Seat['place'] }); });
 }
+// &taxi=prague-1-out:900,prague-4-out:60 puts planes on their ways on the ground, and &roll lets them go on.
+if (query.has('taxi')) void loadGround().then(() => {
+  const began = performance.now();
+  const go = () => {
+    const gone = query.has('roll') ? ((performance.now() - began) / 1000) * 12 : 0;
+    land.ownTrains = query.get('taxi')!.split(',').flatMap((text, i) => {
+      const [id, at] = text.split(':');
+      const way = taxiOf(id!);
+      return way ? [{ id: i + 1, kind: 'plane' as const, way, head: () => Math.min(way.meters, way.metersOf(Number(at)) + gone), isBack: false, look: { ...plainLook.plane, model: (['air_0', 'air_1', 'air_2'] as const)[i % 3], main: colours[i % colours.length]! }, loads: [] }] : [];
+    });
+    if (query.has('roll')) requestAnimationFrame(go);
+  };
+  go();
+});
 const speeds = ([['Real speed', 1], ['4× as in the game', 4]] as const).map(([label, times]) => {
   const button = add('speeds', label, () => { land.quick = times; for (const b of speeds) b.setAttribute('aria-pressed', String(b === button)); });
   button.setAttribute('aria-pressed', String(times === 1));
