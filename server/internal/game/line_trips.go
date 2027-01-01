@@ -170,6 +170,7 @@ type CarrierPlan struct {
 	PerLoad   *sim.Money  `json:"perLoad"` // the cost for each load, null without one
 	DepartsAt int64       `json:"departsAt"`
 	ArrivesAt int64       `json:"arrivesAt"` // the loads are in the store then, if nothing happens
+	ComesAt   int64       `json:"comesAt"`   // at the goal, before the unloading
 	Energy    *EnergyPlan `json:"energy"`
 	Effects   EffectsView `json:"effects"` // of worn parts
 	Late      []int64     `json:"late"`    // orders that cannot be in time any more
@@ -191,6 +192,7 @@ type CarrierPlan struct {
 
 	taken  sim.Taken  // what others have
 	slots  []sim.Slot // what this trip needs
+	stand  int        // where a plane stands now
 	isFull bool
 
 	chance  float64 // of an emergency
@@ -250,6 +252,7 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	p.Way, p.atAnchor = WayPlan{Mode: mode.ID, Stays: []StayView{}}, order.AtAnchor
 	worn := machine.effects
 	p.chance, p.Effects, p.hasWorn = kind.Machine.ChanceOf(worn), effectsView(kind, worn), machine.canFail()
+	p.unload = time.Duration(float64(g.clock.Real(kind.Unload)) * (1 + worn.Stop)).Truncate(time.Millisecond)
 	less := kind.Carries() * worn.Weight
 	hinder := func(why error) {
 		if p.problem == nil {
@@ -264,6 +267,13 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	p.from = p.line.stops[0]
 	if c.Stop != nil {
 		p.from = *c.Stop
+	}
+	if kind.Air != nil {
+		stands, err := standsOf(ctx, q, companyID, c.Line)
+		if err != nil {
+			return p, err
+		}
+		p.stand = stands[c.ID]
 	}
 	if p.to = p.line.other(p.from); !slices.Contains(p.line.stops[:], p.from) {
 		if p.to = order.To; !slices.Contains(p.line.stops[:], p.to) {
@@ -459,14 +469,13 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		p.Way.NightFee = kind.Air.NightFee
 		p.Cost += p.Way.NightFee
 	}
-	p.unload = time.Duration(float64(g.clock.Real(kind.Unload)) * (1 + worn.Stop)).Truncate(time.Millisecond)
 	p.arrives = g.afterMoving(order.AtAnchor, p.departs, p.drive).Add(p.unload)
 	p.Crew.AtAnchorMs = (p.arrives.Sub(p.departs) - p.drive - p.unload).Milliseconds()
 	p.Kmh = int(math.Round(speed))
 	if n := sim.Money(len(known)); n > 0 {
 		p.PerLoad = new((p.Cost + n/2) / n)
 	}
-	p.DepartsAt, p.ArrivesAt, p.Late = p.departs.UnixMilli(), p.arrives.UnixMilli(), []int64{}
+	p.DepartsAt, p.ArrivesAt, p.ComesAt, p.Late = p.departs.UnixMilli(), p.arrives.UnixMilli(), p.arrives.Add(-p.unload).UnixMilli(), []int64{}
 	p.GoOn = GoOnPlan{IsOn: c.GoesOn, Loads: len(known)}
 	if order.GoOn != nil {
 		p.GoOn.IsOn = *order.GoOn

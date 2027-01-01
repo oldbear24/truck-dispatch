@@ -163,9 +163,9 @@ func (g *Game) timeTable(l line, t carrierTrip) (x lineTime) {
 					step(when(a), a, nil)
 				}
 				if b == to {
-					step(until, b, &PartStay{s.Kind, s.Where})
+					step(until, b, &PartStay{Kind: s.Kind, Where: s.Where})
 				} else {
-					step(when(b), b, &PartStay{s.Kind, s.Where})
+					step(when(b), b, &PartStay{Kind: s.Kind, Where: s.Where})
 				}
 			})
 		}

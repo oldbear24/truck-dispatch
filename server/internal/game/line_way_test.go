@@ -18,7 +18,7 @@ func (w *world) real() {
 	for i, l := range w.Game.lines {
 		usual, err := w.anyLine(l.id)
 		w.ok(err)
-		w.Game.lines[i] = usual
+		w.Game.lines[i] = usual.withPlaces()
 	}
 }
 
@@ -55,26 +55,45 @@ func otherTrains(t *testing.T, strikes bool) {
 		w.ok(err)
 		return p
 	}
-	p := plan("")
-	passes, others := 0, 0
-	for i, s := range p.Way.Stays {
-		if s.Kind == sim.StayPassing {
-			passes++
-		} else {
-			others++
+	// waits is how long it stands for other trains, and for how many.
+	waits := func(p CarrierPlan) (sum int64, passes int) {
+		t.Helper()
+		for i, s := range p.Way.Stays {
+			if s.By != nil {
+				sum += s.Lasts
+			}
+			if s.Kind == sim.StayPassing {
+				passes++
+			}
+			if isOther := s.Kind != sim.StayWorks && s.Kind != sim.StaySnow; isOther != (s.By != nil) {
+				t.Errorf("for whom is this stop? %+v", s)
+			}
+			if i > 0 && (s.Meters > p.Way.Stays[i-1].Meters || s.StartsAt < p.Way.Stays[i-1].StartsAt+p.Way.Stays[i-1].Lasts) {
+				t.Errorf("the stops are not in the order of the trip: %+v", p.Way.Stays)
+			}
 		}
-		if i > 0 && s.Meters > p.Way.Stays[i-1].Meters {
-			t.Errorf("the stops are not in the order of the trip: %+v", p.Way.Stays)
+		return sum, passes
+	}
+	// At some departure, others pass a usual train, and even more a cheap one.
+	p, slow, fast := plan(""), plan("goods"), plan("express")
+	for _, at := range v.Departures {
+		departs = at
+		p, slow, fast = plan(""), plan("goods"), plan("express")
+		_, n := waits(p)
+		if _, more := waits(slow); p.Why == nil && slow.Why == nil && n > 0 && more > n {
+			break
 		}
 	}
-	if p.Way.Mode != "usual" || passes != 3 || others > 1 || len(p.Way.Options) != 3 || p.Way.Wind != nil || p.Why != nil {
+	usual, n := waits(p)
+	cheap, more := waits(slow)
+	if p.Way.Mode != "usual" || n == 0 || more <= n || len(p.Way.Options) != 3 || p.Way.Wind != nil || p.Why != nil || p.NextAt != nil {
 		t.Fatalf("way = %+v, %v", p.Way, p.Why)
 	}
-	fast, slow := plan("express"), plan("goods")
-	if o := p.Way.option("express"); o.Cost != fast.Cost || fast.Cost != p.Cost+250*sim.Euro || o.ArrivesAt != fast.ArrivesAt || fast.ArrivesAt != p.ArrivesAt-3*w.Game.clock.Real(20*time.Minute).Milliseconds() || len(fast.Way.Stays) != others {
-		t.Errorf("express = %+v, %+v", o, fast.Way)
+	// On the second track, everybody passes an express train without any stop.
+	if none, passes := waits(fast); none != 0 || passes != 0 || fast.Cost != p.Cost+250*sim.Euro || p.Way.option("express").Cost != fast.Cost || p.Way.option("express").ArrivesAt != fast.ArrivesAt || max(p.ArrivesAt-fast.ArrivesAt-usual, fast.ArrivesAt+usual-p.ArrivesAt) > 10 {
+		t.Errorf("express = %+v, and the usual one waits for %d ms", fast.Way, usual)
 	}
-	if slow.Cost != p.Cost-200*sim.Euro || slow.ArrivesAt != p.ArrivesAt+3*w.Game.clock.Real(20*time.Minute).Milliseconds() || p.Way.option("goods").ArrivesAt != slow.ArrivesAt || asJSON(slow.Way.Options) != asJSON(p.Way.Options) {
+	if slow.Cost != p.Cost-200*sim.Euro || cheap <= usual || p.Way.option("goods").ArrivesAt != slow.ArrivesAt || asJSON(slow.Way.Options) != asJSON(p.Way.Options) {
 		t.Errorf("goods = %+v", slow.Way)
 	}
 	if _, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{DepartsAt: &departs, Mode: "high"}); err == nil {
@@ -99,7 +118,8 @@ func otherTrains(t *testing.T, strikes bool) {
 			t.Errorf("the emergency is after %.2f of the way", part)
 		}
 	}
-	if last.ArrivesAt != slow.ArrivesAt+late || last.Mode != "goods" {
+	// After an emergency, it finds its place among the others again, so it can wait for somebody else.
+	if d := last.ArrivesAt - slow.ArrivesAt - late; last.Mode != "goods" || !strikes && d != 0 || d < -cheap-10 || d > (slow.ArrivesAt-slow.DepartsAt)/4 {
 		t.Errorf("it arrives %d ms after the plan, want %d", last.ArrivesAt-slow.ArrivesAt, late)
 	}
 	stood, at := int64(0), []int64{}
@@ -108,10 +128,14 @@ func otherTrains(t *testing.T, strikes bool) {
 			if stood += x.EndsAt - x.StartsAt; x.FromMeters != x.ToMeters {
 				t.Errorf("it moves while it stands: %+v", x)
 			}
-			if at = append(at, x.FromMeters); x.Stay.Where == "" {
+			if at = append(at, x.FromMeters); x.Stay.Where == "" || x.Stay.Kind == sim.StayPassing && (x.Ground == nil || x.Stay.By == nil) {
 				t.Errorf("a stop without a place: %+v", x)
 			}
 		}
+	}
+	if strikes {
+		w.wantLinesFit(ctx)
+		return
 	}
 	for i, s := range slow.Way.Stays {
 		if i < len(at) && len(at) == len(slow.Way.Stays) && max(at[i]-s.Meters, s.Meters-at[i]) > 2 {
@@ -209,7 +233,7 @@ func TestWindAndNightOfAPlane(t *testing.T) {
 	p = quote(there, CarrierOrder{})
 	// What the quote says is what one gets.
 	w.takesOff(there, CarrierOrder{}, 3)
-	if x := w.air().Carriers[0].Trip; x == nil || x.ArrivesAt != p.ArrivesAt || x.Parts[0].Stay == nil || x.Parts[0].FromMeters != 0 || x.Parts[0].ToMeters != 0 {
+	if x := w.air().Carriers[0].Trip; x == nil || x.ArrivesAt != p.ArrivesAt || x.part(sim.StayIce).StartsAt != x.DepartsAt || x.part(sim.StayIce).Ground == nil {
 		t.Errorf("trip = %+v, want it to arrive at %d", x, p.ArrivesAt)
 	}
 }

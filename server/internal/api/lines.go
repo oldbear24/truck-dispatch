@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/account"
 	"github.com/oldbear24/truck-dispatch/server/internal/game"
@@ -15,6 +17,7 @@ func (s *server) addLines(mux *http.ServeMux) {
 		return
 	}
 	mux.HandleFunc("GET /api/lines", s.signedIn(s.lines))
+	mux.HandleFunc("GET /api/lines/{id}/traffic", s.signedIn(s.traffic))
 	mux.HandleFunc("POST /api/lines/{id}/carriers", s.signedIn(s.buyCarrier))
 	mux.HandleFunc("GET /api/carrier-dealer", s.signedIn(s.carrierDealer))
 	mux.HandleFunc("POST /api/carriers", s.signedIn(s.acquireCarrier))
@@ -42,6 +45,16 @@ func (s *server) addLines(mux *http.ServeMux) {
 func (s *server) lines(w http.ResponseWriter, r *http.Request, me account.Me) {
 	list, err := s.game.Lines(r.Context(), me.Company.ID)
 	reply(w, r, map[string]any{"lines": list}, err)
+}
+
+// traffic tells what moves on a line in some time, and how busy its stops will be.
+func (s *server) traffic(w http.ResponseWriter, r *http.Request, me account.Me) {
+	at := func(name string) time.Time {
+		n, _ := strconv.ParseInt(r.URL.Query().Get(name), 10, 64)
+		return time.UnixMilli(n)
+	}
+	v, err := s.game.Traffic(r.Context(), me.Company.ID, r.PathValue("id"), at("from"), at("to"))
+	reply(w, r, v, err)
 }
 
 func (s *server) buyCarrier(w http.ResponseWriter, r *http.Request, me account.Me) {

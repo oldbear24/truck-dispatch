@@ -38,6 +38,8 @@ type Run struct {
 	Loads  time.Duration // before the departure
 	Unload time.Duration
 
+	Stands int // the stand of a plane, which is the best one. 0 for none.
+
 	// Behind is how much of the way is behind it already, from 0 to 1. Such a trip is on its way: it has left its
 	// start long ago, and it goes on however long it has to wait.
 	Behind     float64
@@ -133,7 +135,7 @@ func (w LineWay) PlanRail(r Run, trains []Other, m WayMode, fixed []Stay, taken 
 		if start > latest+rounded {
 			return f
 		}
-		if who := taken(Start.slots(r.From, 1, start, Start.Cell)[0]); who != nil {
+		if who := taken(Start.Slots(r.From, 1, start, Start.Cell)[0]); who != nil {
 			by = who
 			continue
 		}
@@ -156,7 +158,7 @@ func (w LineWay) PlanRail(r Run, trains []Other, m WayMode, fixed []Stay, taken 
 	}
 	if !r.IsUnderway {
 		f.wait(StayTrack, first, r.Starts, start, by)
-		f.Slots = append(Start.slots(r.From, 1, start, Start.Cell), Track.slots(r.From, track, start.Add(-r.Loads), r.Loads)...)
+		f.Slots = append(Start.Slots(r.From, 1, start, Start.Cell), Track.Slots(r.From, track, start.Add(-r.Loads), r.Loads)...)
 	}
 	now := start
 	for i, s := range spots[1:] {
@@ -184,7 +186,7 @@ func (w LineWay) PlanRail(r Run, trains []Other, m WayMode, fixed []Stay, taken 
 		return f
 	}
 	f.wait(StaySignal, last, now, when, who)
-	f.Slots = append(f.Slots, Track.slots(r.To, n, when, r.Unload)...)
+	f.Slots = append(f.Slots, Track.Slots(r.To, n, when, r.Unload)...)
 	f.IsOk = f.waited <= r.most()
 	return f
 }
@@ -231,7 +233,7 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 		f.wait(StayHolding, last, there, in, who)
 		// On the ground, it waits beside the stand if that is not free yet. Nobody sends a plane away for that.
 		at, n, _, _ := Stand.free(taken, r.To, in, in.Add(forEver), r.Unload)
-		f.Slots, f.IsOk = append(Runway.slots(r.To, 1, in, Runway.Cell), Stand.slots(r.To, n, at, r.Unload)...), true
+		f.Slots, f.IsOk = append(Runway.Slots(r.To, 1, in, Runway.Cell), Stand.Slots(r.To, n, at, r.Unload)...), true
 		return f
 	}
 	if ice != nil {
@@ -241,17 +243,21 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 	before, ups := 0, []time.Duration(nil)
 	var by *Who
 	for start := ready.up(Runway.Cell); start <= ready.Add(r.most())+rounded; start = start.Add(Runway.Cell) {
-		out := Runway.slots(r.From, 1, start, Runway.Cell)
+		out := Runway.Slots(r.From, 1, start, Runway.Cell)
 		if who := taken(out[0]); who != nil {
 			if by = who; who.IsGoing {
 				before, ups = before+1, append(ups, start.Add(Runway.Cell).Sub(ready))
 			}
 			continue
 		}
-		_, from, who, ok := Stand.free(taken, r.From, start.Add(-r.Loads), start.Add(-r.Loads), r.Loads)
-		if !ok {
-			by = who
-			continue
+		from := r.Stands
+		if from == 0 || slices.ContainsFunc(Stand.Slots(r.From, from, start.Add(-r.Loads), r.Loads), func(s Slot) bool { return taken(s) != nil }) {
+			var who *Who
+			var ok bool
+			if _, from, who, ok = Stand.free(taken, r.From, start.Add(-r.Loads), start.Add(-r.Loads), r.Loads); !ok {
+				by = who
+				continue
+			}
 		}
 		there := start.Add(r.Moves)
 		in, _, who, ok := Runway.free(taken, r.To, there.up(Runway.Cell), there.Add(longHolding), Runway.Cell)
@@ -269,7 +275,7 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 			f.Stays[n-1].Before, f.Stays[n-1].Ups = before, ups
 		}
 		f.wait(StayHolding, last, there, in, who)
-		f.Slots = slices.Concat(out, Stand.slots(r.From, from, start.Add(-r.Loads), r.Loads), Runway.slots(r.To, 1, in, Runway.Cell), Stand.slots(r.To, to, in, r.Unload))
+		f.Slots = slices.Concat(out, Stand.Slots(r.From, from, start.Add(-r.Loads), r.Loads), Runway.Slots(r.To, 1, in, Runway.Cell), Stand.Slots(r.To, to, in, r.Unload))
 		f.IsOk = f.waited <= r.most()
 		return f
 	}
@@ -287,7 +293,7 @@ func (w LineWay) PlanRiver(r Run, needsBridge bool, taken Taken) (f Found) {
 		}
 		start = loading.Add(r.Loads)
 		f.wait(StayBerth, first, r.Starts, start, by)
-		f.Slots = Berth.slots(r.From, n, loading, r.Loads)
+		f.Slots = Berth.Slots(r.From, n, loading, r.Loads)
 	}
 	stood := time.Duration(0) // since the start
 	for _, s := range r.inOrder(w.Spots) {
@@ -314,7 +320,7 @@ func (w LineWay) PlanRiver(r Run, needsBridge bool, taken Taken) (f Found) {
 		if f.wait(StayOncoming, s, from, from.Add(waits), by); waits > 0 {
 			stood += waits
 		}
-		f.Slots = append(f.Slots, Narrow.slots(s.Name, 1, now, w.narrow())...)
+		f.Slots = append(f.Slots, Narrow.Slots(s.Name, 1, now, w.narrow())...)
 	}
 	now := r.after(start, r.Moves+stood)
 	when, n, by, ok := Berth.free(taken, r.To, now, now.Add(r.most()-f.waited), r.Unload)
@@ -322,7 +328,7 @@ func (w LineWay) PlanRiver(r Run, needsBridge bool, taken Taken) (f Found) {
 		return f
 	}
 	f.wait(StayBerth, last, now, when, by)
-	f.Slots = append(f.Slots, Berth.slots(r.To, n, when, r.Unload)...)
+	f.Slots = append(f.Slots, Berth.Slots(r.To, n, when, r.Unload)...)
 	f.IsOk = f.waited <= r.most()
 	return f
 }

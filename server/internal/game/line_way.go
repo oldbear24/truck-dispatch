@@ -182,8 +182,10 @@ func (g *Game) planStays(ctx context.Context, q querier, p *CarrierPlan, m sim.W
 		p.Cost, sum = p.Cost+x.Price, sum+ms(x.Ms)
 	}
 	run := g.runs(carrierTrip{atAnchor: p.atAnchor}, tripLeg{At: p.departs.UnixMilli(), Ms: (g.clock.Real(moves) + sum).Milliseconds(), Stays: p.stays})
+	stood := time.Duration(0)
 	for _, x := range p.stays {
-		starts := run.when(run.after(x.Part) - ms(x.Ms))
+		starts := run.when(time.Duration(float64(run.moves())*x.Part) + stood)
+		stood += ms(x.Ms)
 		p.Way.Stays = append(p.Way.Stays, StayView{x.Kind, x.Where, x.Meters, x.Ms, x.Price, starts.UnixMilli(), x.By, x.Before})
 	}
 	return sum, nil
@@ -206,7 +208,8 @@ func (g *Game) staysOn(ctx context.Context, q querier, p *CarrierPlan, m sim.Way
 	if !k.Way.HasOthers {
 		taken = func(sim.Slot) *sim.Who { return nil }
 	}
-	run := g.runOf(l, p.from, p.to, p.departs, moves, p.atAnchor)
+	run := g.runOf(l, p.from, p.to, p.departs, moves, p.unload, p.atAnchor)
+	run.Stands = p.stand
 	var fixed fixedStops
 	switch {
 	case k.Air != nil:

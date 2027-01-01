@@ -252,9 +252,9 @@ func (g *Game) findPlace(l line, run sim.Run, m sim.WayMode, fixed fixedStops, t
 	return w.PlanRail(run, g.trainsAround(l, run.Starts.Day()), m, fixed.rail, taken)
 }
 
-// runOf is a whole trip that looks for its place.
-func (g *Game) runOf(l line, from, to string, departs time.Time, moves time.Duration, atAnchor bool) sim.Run {
-	r := sim.Run{Starts: g.clock.Moment(departs), Moves: moves, IsBack: from == l.stops[1], Meters: l.way.Meters, From: from, To: to, Loads: l.kind.Closes, Unload: l.kind.Unload}
+// runOf is a whole trip that looks for its place. The unloading is in real time, because it takes longer with worn parts.
+func (g *Game) runOf(l line, from, to string, departs time.Time, moves, unload time.Duration, atAnchor bool) sim.Run {
+	r := sim.Run{Starts: g.clock.Moment(departs), Moves: moves, IsBack: from == l.stops[1], Meters: l.way.Meters, From: from, To: to, Loads: l.kind.Closes, Unload: g.gameTime(unload)}
 	if atAnchor {
 		r.After = func(start sim.Moment, moved time.Duration) sim.Moment {
 			return g.clock.Moment(g.afterMoving(true, g.clock.At(start), g.clock.Real(moved)))
@@ -364,4 +364,89 @@ func numberOf(slots []sim.Slot, space sim.Space, stop string) int {
 		}
 	}
 	return 0
+}
+
+// standsOf says for each plane of a company that is at an airport on which stand it is: where it has come to, or next to
+// that if another own one is there. There are only a few, so it can be on none.
+func standsOf(ctx context.Context, q querier, companyID int64, lineID string) (map[int64]int, error) {
+	rows, err := q.Query(ctx, `SELECT c.id, c.stop, coalesce((SELECT (t.legs->-1->>'comes')::int FROM carrier_trip t WHERE t.carrier_id = c.id AND t.state = 'done' ORDER BY t.id DESC LIMIT 1), 0)
+		FROM carrier c WHERE c.company_id = $1 AND c.line = $2 AND c.stop IS NOT NULL AND c.gone_at IS NULL ORDER BY c.id`, companyID, lineID)
+	if err != nil {
+		return nil, err
+	}
+	type at struct {
+		stop string
+		n    int
+	}
+	stands, used := map[int64]int{}, map[at]bool{}
+	var id int64
+	var x at
+	_, err = pgx.ForEachRow(rows, []any{&id, &x.stop, &x.n}, func() error {
+		x.n = max(x.n, 1)
+		for range sim.Stand.Count {
+			if !used[x] {
+				used[x], stands[id] = true, x.n
+				break
+			}
+			x.n = x.n%sim.Stand.Count + 1
+		}
+		return nil
+	})
+	return stands, err
+}
+
+// placesFromBefore reserves places for trips from before there was traffic, as far as they are free. Those trips keep all
+// their times, also where somebody else is. So nobody who plans a trip now comes into their way.
+func (g *Game) placesFromBefore(ctx context.Context, tx pgx.Tx, l line) error {
+	if err := lockTraffic(ctx, tx, l); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT `+carrierTripRow+` FROM carrier_trip t JOIN carrier c ON c.id = t.carrier_id WHERE c.line = $1 AND t.state IN ('planned', 'underway') AND t.legs IS NULL AND NOT EXISTS (SELECT FROM line_slot s WHERE s.trip_id = t.id) ORDER BY t.id`, l.id)
+	if err != nil {
+		return err
+	}
+	trips, err := pgx.CollectRows(rows, scanCarrierTrip)
+	if err != nil {
+		return err
+	}
+	for _, t := range trips {
+		of, err := g.lineFor(t.line, t.model)
+		if err != nil {
+			continue // from a later version
+		}
+		taken, err := g.takenOn(ctx, tx, of, t.id)
+		if err != nil {
+			return err
+		}
+		goal := t.to
+		if t.endsAt != nil {
+			goal = *t.endsAt
+		}
+		lands := g.clock.Moment(g.timeTable(of, t).arrives.Add(-t.unload))
+		leaves, unload := g.clock.Moment(t.departs), g.gameTime(t.unload)
+		space, slots := sim.Track, []sim.Slot{}
+		switch {
+		case l.kind.Air != nil:
+			space, slots = sim.Stand, sim.Runway.Slots(goal, 1, lands, time.Second)
+			if t.state == "planned" {
+				slots = append(slots, sim.Runway.Slots(t.from, 1, leaves, time.Second)...)
+			}
+		case l.kind.Water != nil:
+			space = sim.Berth
+		case t.state == "planned":
+			slots = sim.Start.Slots(t.from, 1, leaves, time.Second)
+		}
+		for n := range space.Count {
+			list := space.Slots(goal, n+1, lands, unload)
+			if !slices.ContainsFunc(list, func(s sim.Slot) bool { return taken(s) != nil }) {
+				slots = append(slots, list...)
+				break
+			}
+		}
+		slots = slices.DeleteFunc(slots, func(s sim.Slot) bool { return taken(s) != nil })
+		if err := keepSlots(ctx, tx, l, t.id, t.from, slots); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -49,10 +49,10 @@ func TestMomentsAndCells(t *testing.T) {
 	if at.up(5*time.Minute) != at || at.Add(3*time.Millisecond).up(5*time.Minute) != at || at.Add(time.Minute).up(5*time.Minute) != at.Add(5*time.Minute) {
 		t.Error("a cell begins at another time")
 	}
-	if n := len(Track.slots("x", 1, at, time.Hour)); n != 4 {
+	if n := len(Track.Slots("x", 1, at, time.Hour)); n != 4 {
 		t.Errorf("an hour has %d cells", n)
 	}
-	if n := len(Track.slots("x", 1, at.Add(time.Minute), time.Hour)); n != 5 {
+	if n := len(Track.Slots("x", 1, at.Add(time.Minute), time.Hour)); n != 5 {
 		t.Errorf("an hour in between touches %d cells", n)
 	}
 }
@@ -100,6 +100,20 @@ func TestOthersNeverShareACell(t *testing.T) {
 	t.Logf("in %d days: %v, a boat against the stream waits for %v on average, and for %v at most at one place", days, kinds, waits/time.Duration(kinds["barge"]/2), longest)
 }
 
+// othersFor are the trains around a day.
+func othersFor(on int) (trains []Other, taken Taken) {
+	all := map[Slot]*Who{}
+	for d := on - 1; d <= on+1; d++ {
+		trains = append(trains, trainWay.TrainsOn(luckOf(d, 0), d, railMeters, railStops, Train.Closes, Train.Unload)...)
+	}
+	for i := range trains {
+		for _, s := range trains[i].Slots {
+			all[s] = &trains[i].Who
+		}
+	}
+	return trains, func(s Slot) *Who { return all[s] }
+}
+
 // plans is an own trip at some hour of some day, with the others and without them.
 type plans struct {
 	kind  string
@@ -110,17 +124,7 @@ type plans struct {
 
 func ourTrips(days int, each func(p plans, taken Taken, others []Other)) {
 	for on := 1; on <= days; on++ {
-		var trains []Other
-		for d := on - 1; d <= on+1; d++ {
-			trains = append(trains, trainWay.TrainsOn(luckOf(d, 0), d, railMeters, railStops, Train.Closes, Train.Unload)...)
-		}
-		all := map[Slot]*Who{}
-		for i := range trains {
-			for _, s := range trains[i].Slots {
-				all[s] = &trains[i].Who
-			}
-		}
-		rails := func(s Slot) *Who { return all[s] }
+		trains, rails := othersFor(on)
 		for h := 0; h < 24; h += 6 {
 			for _, isBack := range []bool{false, true} {
 				for _, m := range trainWay.Modes {

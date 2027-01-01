@@ -153,6 +153,11 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
 		}
 	}
 	g.lineNews.Store(g.now().UnixMilli())
+	for _, l := range g.lines {
+		if err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error { return g.placesFromBefore(ctx, tx, l) }); err != nil {
+			return err
+		}
+	}
 	return pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
 		now := g.now()
 		if err := g.completeCarriers(ctx, tx); err != nil {

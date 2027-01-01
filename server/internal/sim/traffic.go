@@ -106,8 +106,8 @@ func (s Space) place(at string, n int) string {
 	return fmt.Sprintf("%s %s %d", s.Name, at, n)
 }
 
-// slots are all cells of a place that some time touches.
-func (s Space) slots(at string, n int, from Moment, lasts time.Duration) (list []Slot) {
+// Slots are all cells of a place that some time touches.
+func (s Space) Slots(at string, n int, from Moment, lasts time.Duration) (list []Slot) {
 	place := s.place(at, n)
 	for c := floor(from+rounded/2, Moment(s.Cell)); c <= floor(from.Add(lasts)-rounded/2, Moment(s.Cell)); c++ {
 		list = append(list, Slot{place, c})
@@ -137,7 +137,7 @@ func (s Space) free(taken Taken, at string, from, last Moment, lasts time.Durati
 		for n = 1; n <= s.Count; n++ {
 			var who *Who
 			var until Moment
-			for _, x := range s.slots(at, n, when, lasts) {
+			for _, x := range s.Slots(at, n, when, lasts) {
 				if w := taken(x); w != nil {
 					who, until = w, s.until(x.Cell)
 				}
@@ -231,7 +231,7 @@ func (w LineWay) TrainsOn(luck *rand.Rand, on int, meters int64, stops [2]string
 			start, does := midnight.Add(time.Duration(h)*time.Hour+time.Duration(luck.IntN(30))*5*time.Minute), luck.IntN(100) < freightOften
 			if o := run("freight", h, start, freightKmh); does {
 				end := o.Passes[1].At
-				o.Slots = slices.Concat(Start.slots(stops[way], 1, start, Start.Cell), Track.slots(stops[way], leavesFrom, start.Add(-loads), loads), Track.slots(stops[1-way], comesTo, end, unloads))
+				o.Slots = slices.Concat(Start.Slots(stops[way], 1, start, Start.Cell), Track.Slots(stops[way], leavesFrom, start.Add(-loads), loads), Track.Slots(stops[1-way], comesTo, end, unloads))
 				list = append(list, o)
 			}
 		}
@@ -267,7 +267,7 @@ func (w LineWay) PlanesIn(luck *rand.Rand, airport string, hour int64) (list []O
 	for _, c := range all {
 		at := Moment(hour)*Moment(time.Hour) + Moment(c)*Moment(Runway.Cell)
 		list = append(list, Other{Who: Who{ID: fmt.Sprintf("plane-%s-%d-%d", airport, hour, c), Kind: "airliner", IsGoing: luck.IntN(2) == 0}, Look: luck.IntN(looks),
-			Course: float64(luck.IntN(360)), Passes: []Pass{{At: at, Leaves: at.Add(Runway.Cell)}}, Slots: Runway.slots(airport, 1, at, Runway.Cell)})
+			Course: float64(luck.IntN(360)), Passes: []Pass{{At: at, Leaves: at.Add(Runway.Cell)}}, Slots: Runway.Slots(airport, 1, at, Runway.Cell)})
 	}
 	return list
 }
@@ -374,7 +374,7 @@ func (r *River) day(on, way int) (list []Other) {
 			enters, _, by, _ := Narrow.free(func(x Slot) *Who { return r.takenT[x] }, s.Name, now, math.MaxInt64/2, r.way.narrow())
 			o.Passes = append(o.Passes, Pass{Meters: at, At: now, Leaves: enters, By: by})
 			now = enters
-			o.Slots = append(o.Slots, Narrow.slots(s.Name, 1, now, r.way.narrow())...)
+			o.Slots = append(o.Slots, Narrow.Slots(s.Name, 1, now, r.way.narrow())...)
 		}
 		now = now.Add(takes(max(to-at, at-to), kmh))
 		o.Passes = append(o.Passes, Pass{Meters: to, At: now, Leaves: now})
@@ -384,8 +384,8 @@ func (r *River) day(on, way int) (list []Other) {
 				o.Slots = append(o.Slots, slots...)
 			}
 		}
-		call(calls%boatCalls == 0, Berth.slots(r.stops[way], othersBerth, o.Passes[0].At.Add(-r.loads), r.loads))
-		call(calls/boatCalls == 0, Berth.slots(r.stops[1-way], othersBerth, now, r.unload))
+		call(calls%boatCalls == 0, Berth.Slots(r.stops[way], othersBerth, o.Passes[0].At.Add(-r.loads), r.loads))
+		call(calls/boatCalls == 0, Berth.Slots(r.stops[1-way], othersBerth, now, r.unload))
 		for _, x := range o.Slots {
 			r.takenT[x] = &o.Who
 		}

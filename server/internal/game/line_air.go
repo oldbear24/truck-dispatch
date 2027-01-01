@@ -200,9 +200,10 @@ func (g *Game) nearCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierTri
 	return g.crewWrites(ctx, tx, l, *t, *t.hold, at)
 }
 
-// clearsUp is when a plane can land after all. It needs a new place on the runway.
+// clearsUp is when a plane can land after all. It needs a new place on the runway. A boat at the shallow place has
+// found its place already, because everybody has known how long it stays.
 func (g *Game) clearsUp(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip) error {
-	if t.isClear = true; t.legs != nil {
+	if t.isClear = true; t.legs != nil && l.kind.Air != nil {
 		if err := g.nextLeg(ctx, tx, l, t, func(last tripLeg, taken sim.Taken) (tripLeg, []sim.Slot) {
 			return g.goesOnFrom(l, *t, last, *t.clears, last.left(), *t.hold, taken)
 		}); err != nil {

@@ -33,7 +33,8 @@ type tripLeg struct {
 // legCut is where a leg has ended because something has happened.
 type legCut struct {
 	At     int64      `json:"at"`
-	Part   float64    `json:"part"` // of the way of the leg
+	Part   float64    `json:"part"`  // of the way of the leg
+	Moved  int64      `json:"moved"` // ms until there, without its stops
 	Meters int64      `json:"meters"`
 	Point  [2]float64 `json:"point"`
 }
@@ -91,35 +92,37 @@ func (r legRun) after(part float64) time.Duration {
 	return d
 }
 
-// partAt is how much of its way is behind it at a moment.
-func (r legRun) partAt(at time.Time) float64 {
+// movedAt is how long it has driven at a moment, without its stops. All of that is in whole milliseconds, so nothing gets
+// lost when a trip goes on after something has happened.
+func (r legRun) movedAt(at time.Time) time.Duration {
 	d := at.Sub(r.start)
 	for _, n := range r.nights {
 		if at.After(n.from) {
 			d -= sooner(n.until, at).Sub(n.from)
 		}
 	}
-	moves := float64(max(r.moves(), 1))
 	for _, s := range r.Stays {
-		before := time.Duration(moves * s.Part)
+		before := time.Duration(float64(r.moves()) * s.Part)
 		if d <= before {
 			break
 		}
 		if d <= before+ms(s.Ms) {
-			return s.Part
+			d = before
+			break
 		}
 		d -= ms(s.Ms)
 	}
-	return max(0, min(float64(d)/moves, 1))
+	return max(0, min(d, r.moves()))
 }
 
 // cut ends the leg that a trip is on. Something has happened.
 func (g *Game) cut(l line, t *carrierTrip, at time.Time) {
 	t.legs = slices.Clone(t.legs)
 	x := &t.legs[len(t.legs)-1]
-	part := g.runs(*t, *x).partAt(at)
+	moved := g.runs(*t, *x).movedAt(at)
+	part := float64(moved) / float64(max(x.moves(), 1))
 	point, meters := x.at(l, part)
-	x.Cut = &legCut{at.UnixMilli(), part, meters, point}
+	x.Cut = &legCut{at.UnixMilli(), part, moved.Milliseconds(), meters, point}
 }
 
 // struckAt is where the emergency of a trip has happened.
@@ -137,9 +140,7 @@ func (l line) struckAt(t carrierTrip) (point [2]float64, meters int64) {
 }
 
 // left is how long a trip still has to drive when its leg was cut.
-func (x tripLeg) left() time.Duration {
-	return time.Duration(float64(x.moves()) * (1 - x.Cut.Part)).Truncate(time.Millisecond)
-}
+func (x tripLeg) left() time.Duration { return x.moves() - ms(x.Cut.Moved) }
 
 // goesOnFrom is the leg to the goal after another one was cut, and the places that it needs. Without somebody who
 // knows what is taken, it does not wait for others.
@@ -148,7 +149,7 @@ func (g *Game) goesOnFrom(l line, t carrierTrip, last tripLeg, at time.Time, mov
 	if last.Off != nil {
 		x.Off = &OffLine{last.Cut.Point, last.Off.To}
 	}
-	run := g.runOf(l, t.from, t.to, at, g.gameTime(moves), t.atAnchor)
+	run := g.runOf(l, t.from, t.to, at, g.gameTime(moves), t.unload, t.atAnchor)
 	run.IsUnderway, run.Behind = true, run.Part(last.Cut.Meters)
 	if last.Off != nil {
 		run.Behind = last.Cut.Part
@@ -201,7 +202,7 @@ func (g *Game) fliesTo(l line, t carrierTrip, last tripLeg, stop string, at time
 	takes := l.kind.Air.Flight(straight(last.Cut.Point, to)) - l.kind.Air.UpAndDown/2
 	x = tripLeg{At: at.UnixMilli(), From: last.Cut.Meters, To: last.Cut.Meters, Off: &OffLine{last.Cut.Point, to}, Ends: stop, Why: why, Stays: []tripStay{}}
 	if taken != nil && l.kind.Way.HasOthers {
-		run := g.runOf(l, t.from, stop, at, takes, false)
+		run := g.runOf(l, t.from, stop, at, takes, t.unload, false)
 		run.IsUnderway = true
 		found := g.findPlace(l, run, sim.WayMode{}, fixedStops{}, taken)
 		for _, s := range found.Stays {
@@ -378,7 +379,7 @@ func (g *Game) legParts(l line, t carrierTrip, leg tripLeg) (parts []LinePart) {
 			p.Off = &OffLine{pa, pb}
 		}
 		if stay != nil {
-			p.Stay = &PartStay{stay.Kind, stay.Where}
+			p.Stay = &PartStay{stay.Kind, stay.Where, stay.By}
 			p.Ground = l.waitsAt(t, *stay)
 		}
 		parts = append(parts, p)
@@ -440,7 +441,13 @@ func (g *Game) legParts(l line, t carrierTrip, leg tripLeg) (parts []LinePart) {
 		add(from, end, gone, gone, s.Kind, s)
 	}
 	to(1)
-	// Rounding must not leave gaps.
+	// Rounding must not leave gaps, not even of a millisecond.
+	if len(parts) > 0 {
+		parts[0].StartsAt = leg.At
+		if parts[len(parts)-1].EndsAt = until; leg.Cut == nil {
+			parts[len(parts)-1].EndsAt = r.when(ms(leg.Ms)).UnixMilli()
+		}
+	}
 	for i := 1; i < len(parts); i++ {
 		parts[i].StartsAt = parts[i-1].EndsAt
 	}
@@ -472,8 +479,8 @@ func (l line) waitsAt(t carrierTrip, s tripStay) *PartGround {
 	if !ok {
 		return nil
 	}
-	if kind == "wait" && t.from == l.stops[1] { // there is one on each side
-		p.ID = p.ID[:len(p.ID)-len("down")] + "up"
+	if kind == "wait" {
+		return l.narrowWait(at, t.from == l.stops[1])
 	}
 	return &PartGround{Way: p.ID}
 }
@@ -498,7 +505,7 @@ func (g *Game) queues(l line, t carrierTrip, leg tripLeg, s tripStay, from, end 
 		if to = min(to, end.UnixMilli(), until); to <= now {
 			return
 		}
-		p := LinePart{StartsAt: now, EndsAt: to, FromMeters: meters, ToMeters: meters, Phase: sim.StayQueue, Before: new(before), Stay: &PartStay{s.Kind, s.Where}}
+		p := LinePart{StartsAt: now, EndsAt: to, FromMeters: meters, ToMeters: meters, Phase: sim.StayQueue, Before: new(before), Stay: &PartStay{s.Kind, s.Where, s.By}}
 		if ok {
 			p.Ground = &PartGround{way.ID, a, b}
 		}
