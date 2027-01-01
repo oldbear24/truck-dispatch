@@ -390,19 +390,19 @@ func (g *Game) legParts(l line, t carrierTrip, leg tripLeg) (parts []LinePart) {
 		}
 		parts = append(parts, p)
 	}
-	// drives goes from one part of the way to another, and rests in the nights.
-	drives := func(a, b float64, from time.Duration, phase string) {
-		now, end, at := r.when(from), r.when(from+time.Duration(moves*(b-a))), a
+	// spends drives from one part of the way to another, or stands at one place, and rests in the nights.
+	spends := func(takes time.Duration, a, b float64, from time.Duration, phase string, stay *tripStay) {
+		now, end, at := r.when(from), r.when(from+takes), a
 		for _, n := range r.nights {
 			if n.from.Before(now) || !n.from.Before(end) {
 				continue
 			}
 			to := min(b, at+float64(n.from.Sub(now))/max(moves, 1))
-			add(now, n.from, at, to, phase, nil)
+			add(now, n.from, at, to, phase, stay)
 			add(n.from, n.until, to, to, phaseAnchor, nil)
 			now, at = n.until, to
 		}
-		add(now, end, at, b, phase, nil)
+		add(now, end, at, b, phase, stay)
 	}
 	// Planes have more phases, which change at some parts of the way.
 	type border struct {
@@ -433,7 +433,7 @@ func (g *Game) legParts(l line, t carrierTrip, leg tripLeg) (parts []LinePart) {
 			}
 			a, z := max(gone, b.part), min(part, end)
 			if z > a {
-				drives(a, z, done, b.phase)
+				spends(time.Duration(moves*(z-a)), a, z, done, b.phase, nil)
 				done += time.Duration(moves*z) - time.Duration(moves*a)
 				gone = z
 			}
@@ -447,7 +447,7 @@ func (g *Game) legParts(l line, t carrierTrip, leg tripLeg) (parts []LinePart) {
 			parts = append(parts, g.queues(l, t, leg, *s, from, end, until)...)
 			continue
 		}
-		add(from, end, gone, gone, s.Kind, s)
+		spends(ms(s.Ms), gone, gone, done-ms(s.Ms), s.Kind, s)
 	}
 	to(1)
 	// Rounding must not leave gaps, not even of a millisecond.
