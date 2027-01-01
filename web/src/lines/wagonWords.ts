@@ -50,12 +50,13 @@ export function wagonsText(wagons: readonly WagonsOnTrip[], money: (cents: numbe
 export interface TrailerNeed { needs: TrailerKind; /** An own truck can take it, maybe after it has fetched the trailer. */ can: boolean; text: string }
 /**
  * Seen before somebody sends an own truck. Null if nobody has to think about it: for vans, with normal trailers, and with an older server.
- * @param trucks Own ones that could drive from the city.
+ * @param city Where the loads are. Null if no own truck is near, and then only the trailer is named.
  */
 export function trailerNeed({ trailer: needs }: Pick<LineOrder, 'trailer'>, fleet: readonly Truck[], trailers: readonly Trailer[] | null, city: string | null, cityName: (id: string) => string): TrailerNeed | null {
   if (!needs || !trailers) return null;
   const what = `An own truck needs a ${kindText(needs)} for it`;
-  const pulls = city === null ? [] : fleet.filter((t) => t.type === 'truck' && canFetchIn(t, city)).map((t) => ({ name: t.name, pull: pullFor(t, { trailer: needs }, trailers) }));
+  if (city === null) return needs === 'curtain' ? null : { needs, can: false, text: `${what}.` };
+  const pulls = fleet.filter((t) => t.type === 'truck' && canFetchIn(t, city)).map((t) => ({ name: t.name, pull: pullFor(t, { trailer: needs }, trailers) }));
   const has = pulls.find((p) => p.pull.kind === 'has');
   if (has) return needs === 'curtain' ? null : { needs, can: true, text: `${what}, and ${has.name} has one.` };
   const takes = pulls.flatMap((p) => (p.pull.kind === 'takes' ? [p.pull.trailer] : []))[0];

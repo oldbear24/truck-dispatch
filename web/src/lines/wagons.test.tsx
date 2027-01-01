@@ -80,6 +80,11 @@ describe('the trailer that an own truck needs for an order', () => {
     expect(need('tipper', [truck('Berta', 'curtain')], [free('tipper', null, { truckId: 77 })])).toMatchObject({ can: false, text: expect.stringContaining('and yours is busy.') });
   });
 
+  it('only names the trailer when no own truck is near', () => {
+    const far = (trailer: TrailerKind) => trailerNeed({ trailer }, [truck('Berta', 'tipper')], [free('tipper', null, { truckId: 5 })], null, (id) => id);
+    expect([far('tipper'), far('curtain')]).toEqual([{ needs: 'tipper', can: false, text: 'An own truck needs a tipper for it.' }, null]);
+  });
+
   it('is nothing to think about with normal trailers, for vans, and with an older server', () => {
     const trucks = [truck('Berta', 'curtain')];
     expect([need('curtain', trucks, [free('curtain', null, { truckId: 5 })]), need(null, trucks, []), need(undefined, trucks, []), need('tipper', trucks, null)]).toEqual([null, null, null, null]);

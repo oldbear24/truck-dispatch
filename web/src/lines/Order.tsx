@@ -87,7 +87,7 @@ function Trucks({ line, order, loads, hire, goal, at, fleet }: { line: Line; ord
   const from = isFirst ? cityOf(order.fromPlace) : line.stops.find((s) => s.id === order.to)?.city ?? null;
   const isNear = from !== null && visibleCities(fleet.filter((t) => t.type === type)).has(from);
   // Seen before the click, and not only when the truck is refused
-  const need = trailerNeed(order, isNear ? fleet : [], trailers, from, cityName);
+  const need = trailerNeed(order, fleet, trailers, isNear ? from : null, cityName);
   const send = async (n: number) => {
     if (isBusy) return;
     const ids = loads.slice(0, n).map((l) => l.id);
@@ -104,7 +104,7 @@ function Trucks({ line, order, loads, hire, goal, at, fleet }: { line: Line; ord
         {own && isNear && need?.can !== false && <Link to={{ panel: 'freight', offer: own.freightId! }} className="plain">Use an own {type}</Link>}
       </div>
       {need && !at && <p className={need.can ? 'trailer-need' : 'trailer-need is-missing'}><Icon name={need.needs} />{need.text}</p>}
-      <p className="hint">{at ? `Or take them along when the ${kindOf[line.kind].low} flies on.` : isNear ? `An own ${type} gets no money for this load, because the order pays for all of it at the end.` : `An own ${type} can do it, too, but none of yours is in ${from ? cityName(from) : 'that city'}.`}</p>
+      {!(need && !need.can && isNear && !at) && <p className="hint">{at ? `Or take them along when the ${kindOf[line.kind].low} flies on.` : isNear ? `An own ${type} gets no money for this load, because the order pays for all of it at the end.` : `An own ${type} can do it, too, but none of yours is in ${from ? cityName(from) : 'that city'}.`}</p>}
       <Failed failure={failure} />
     </div>
   );
