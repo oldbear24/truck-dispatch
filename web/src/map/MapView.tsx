@@ -9,7 +9,7 @@ import { isSpot, lookOf } from '../map3d/footprints';
 import { allStops } from './stopList';
 import { getLines } from '../lines/api';
 import { berthsOf } from '../lines/berths';
-import { type Air, type SpotOnLand, type YardOnLand, chooseLand, landOf, setLand, wantsLand } from './land';
+import { type Air, type SpotOnLand, type LandOnMap, type YardOnLand, chooseLand, landOf, setLand, wantsLand } from './land';
 import { isNear } from './near';
 import { type LngLat, addRoads, drawnOn, styleFor } from './style';
 
@@ -46,6 +46,8 @@ interface Props {
   airAt?: (place: LngLat) => Air;
   /** The yards that stand on it. */
   yards?: readonly YardOnLand[];
+  /** The own land at the lines. */
+  lands?: readonly LandOnMap[];
   /** Somebody rides along on it, so it has to be there, whatever the player has chosen. */
   needsLand?: boolean;
   /** More buttons below the ones for the camera. */
@@ -60,7 +62,7 @@ export function MapView(props: Props) {
   return hasTiles === undefined ? <div className="map-area" /> : <Surface key={String(hasTiles)} hasTiles={hasTiles} {...props} />;
 }
 
-function Surface({ hasTiles, ref, cities, free, className = '', onMoved, airAt, yards = noYards, needsLand = false, tools, children }: Props & { hasTiles: boolean }) {
+function Surface({ hasTiles, ref, cities, free, className = '', onMoved, airAt, yards = noYards, lands = noLands, needsLand = false, tools, children }: Props & { hasTiles: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const latest = useRef({ free, onMoved });
   latest.current = { free, onMoved };
@@ -92,7 +94,7 @@ function Surface({ hasTiles, ref, cities, free, className = '', onMoved, airAt, 
     };
   }, [cities, hasTiles]);
 
-  const [hasLand, showLand] = useLand(hasTiles ? map : null, cities, airAt, yards, needsLand);
+  const [hasLand, showLand] = useLand(hasTiles ? map : null, cities, airAt, yards, lands, needsLand);
   const camera = useMemo(() => map && cameraOf(map, cities, () => latest.current.free), [map, cities]);
   useImperativeHandle(ref, () => camera ?? { settle() {}, reveal() {}, goTo() {}, goClose() {}, showAll() {}, isNear: () => false }, [camera]);
 
@@ -115,15 +117,17 @@ function Surface({ hasTiles, ref, cities, free, className = '', onMoved, airAt, 
 }
 
 /** The land in 3D under the map, if the player wants it. Without it, not even its code is loaded. */
-function useLand(map: MapLibre | null, cities: City[], airAt: Props['airAt'], yards: readonly YardOnLand[], needsLand: boolean): [hasLand: boolean, show: (isOn: boolean) => void] {
+function useLand(map: MapLibre | null, cities: City[], airAt: Props['airAt'], yards: readonly YardOnLand[], lands: readonly LandOnMap[], needsLand: boolean): [hasLand: boolean, show: (isOn: boolean) => void] {
   const [isWanted, setHasLand] = useState(wantsLand);
   const hasLand = isWanted || needsLand;
   const latest = useRef(airAt);
   latest.current = airAt;
   const own = useRef(yards);
   own.current = yards;
+  const atLines = useRef(lands);
+  atLines.current = lands;
   /** The land leaves room for each yard, so it is made again when there is a new one or when one has moved. */
-  const places = yards.map(({ id, at, size }) => `${id} ${at.join()} ${size}`).join();
+  const places = [...yards.map(({ id, at, size }) => `${id} ${at.join()} ${size}`), ...lands.map(({ id, size }) => `${id} ${size}`)].join();
   const isThere = map !== null && hasLand && airAt !== undefined;
   /** The trees and the fields are made for one season. */
   const season = isThere ? airAt(centreOf(map)).outside.season : undefined;
@@ -133,7 +137,7 @@ function useLand(map: MapLibre | null, cities: City[], airAt: Props['airAt'], ya
     let timer = 0;
     import('../map3d/attach').then(({ attach }) => {
       if (isGone) return;
-      const land = attach(map, new Set(cities.map((c) => c.name)), season, own.current, spotsOf(cities));
+      const land = attach(map, new Set(cities.map((c) => c.name)), season, own.current, spotsOf(cities), atLines.current);
       setLand(map, land);
       const shine = () => { if (latest.current) land.shine(latest.current(centreOf(map))); };
       shine();
@@ -148,6 +152,7 @@ function useLand(map: MapLibre | null, cities: City[], airAt: Props['airAt'], ya
     };
   }, [isThere, map, cities, season, places]);
   useEffect(() => { if (map) landOf(map)?.yards(yards); }, [map, yards]);
+  useEffect(() => { if (map) landOf(map)?.lands(lands); }, [map, lands]);
   return [hasLand, (isOn) => { chooseLand(isOn); setHasLand(isOn); }];
 }
 
@@ -158,6 +163,7 @@ async function spotsOf(cities: readonly City[]): Promise<SpotOnLand[]> {
   return [...all.flatMap(({ id, kind, lon, lat }): SpotOnLand[] => (isSpot(kind) ? [{ id, kind, at: [lon, lat] }] : [])), ...berthsOf(lines, (place) => { const own = all.find((p) => p.id === place); return own && [own.lon, own.lat]; })];
 }
 const noYards: readonly YardOnLand[] = [];
+const noLands: readonly LandOnMap[] = [];
 const centreOf = (map: MapLibre): LngLat => { const { lng, lat } = map.getCenter(); return [lng, lat]; };
 
 function cameraOf(map: MapLibre, cities: City[], free: () => View): Camera & { home: () => void } {

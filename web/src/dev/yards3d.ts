@@ -1,9 +1,10 @@
-import type { SpotOnLand, YardOnLand } from '../map/land';
+import type { LandOnMap, SpotOnLand, YardOnLand } from '../map/land';
 import type { Line } from '../lines/api';
-import { berthsOf } from '../lines/berths';
+import { berthsOf, wayBeside } from '../lines/berths';
+import { loadGround } from '../lines/ground';
 import type { LngLat } from '../map/style';
 import type { YardSize } from '../yard/plan';
-import { plans } from '../yard/plan';
+import { plans, yardSizes } from '../yard/plan';
 import type { BuildingKind, BuildingLevel, PlotView } from '../yard/plots';
 import type { Parked } from '../yard/vehicle';
 import { inventedPlate } from '../plates/plate';
@@ -35,3 +36,20 @@ export const sampleBerths = async (): Promise<readonly SpotOnLand[]> => {
 };
 
 export const sampleYards: readonly YardOnLand[] = [yard(1, [15.8, 50.2205], 'large', 9), yard(2, [12.8, 47.325], 'small', 3)];
+
+/** Own land at all six stops. Its size is that of ?lands=small, medium or large. */
+export async function sampleLands(size: YardSize | null): Promise<readonly LandOnMap[]> {
+  if (!size) return [];
+  const [{ default: rail }, { default: river }] = await Promise.all([import('./rail.json'), import('./river.json'), loadGround()]);
+  const ends = (...ids: string[]) => ids.map((id) => ({ id })) as Line['stops'];
+  const lines: Pick<Line, 'kind' | 'points' | 'meters' | 'stops'>[] = [
+    { kind: 'train', points: rail.points as LngLat[], meters: rail.meters, stops: ends('prague', 'hamburg') }, { kind: 'boat', points: river.points as LngLat[], meters: river.meters, stops: ends('dresden', 'magdeburg') },
+    { kind: 'plane', points: [], meters: 0, stops: ends('prague-airport', 'vienna-airport') },
+  ];
+  const level = (yardSizes.indexOf(size) + 1) as BuildingLevel;
+  const built = (kind: 'crane' | 'works' | 'store' | 'office' | 'tank') => ({ kind, level, site: null });
+  return lines.flatMap((line) => line.stops.flatMap(({ id }): LandOnMap[] => {
+    const along = wayBeside(line, id);
+    return along ? [{ id: `land ${id}`, kind: line.kind, size, along, key: size, make: () => ({ company: { name: 'Novák Trans', colours: ['#5fa23f', '#f3e6c3'] }, places: { crane: built('crane'), works: built('works'), plots: (['store', 'tank', 'office', 'store', 'store', 'office', 'tank', 'store', 'office', 'tank'] as const).map(built) } }) }] : [];
+  }));
+}

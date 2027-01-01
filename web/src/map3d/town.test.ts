@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Points } from '../ride/tiles';
 import type { YardSize } from '../yard/plan';
 import type { Building, Tile, Way } from './tile';
-import { footprints, isBerth, type SpotKind } from './footprints';
+import { footprints, isBerth, isLand, type SpotKind } from './footprints';
 import { createTown, doMeet, type Lot, rectangle } from './town';
 
 const boxOf = (p: Points): Building['box'] => { const [x, z] = [0, 1].map((k) => [...p].filter((_, i) => i % 2 === k)) as [number[], number[]]; return [Math.min(...x), Math.min(...z), Math.max(...x), Math.max(...z)]; };
@@ -60,7 +60,7 @@ describe('a yard on the 3D map', () => {
   });
 
   it('gives every kind of place its ground, and leaves a stop out where there is none', () => {
-    const kinds = Object.keys(footprints).filter((kind): kind is SpotKind => !kind.startsWith('yard-') && !isBerth(kind));
+    const kinds = Object.keys(footprints).filter((kind): kind is SpotKind => !kind.startsWith('yard-') && !isBerth(kind) && !isLand(kind));
     for (const kind of kinds) {
       const near = { id: kind, kind, x: 1280, z: 1000 };
       const tile = tileWith([street(20, 1000, 1980, 1000)], halls());
@@ -121,5 +121,40 @@ describe('a place along the rails or the water', () => {
     expect(createTown(tileWith([], []), [{ id: 'q', kind: 'quay', x: 600, z: 1000, along }]).placed).toEqual([]);
     const roads = Array.from({ length: 60 }, (_, i) => street(500, 880 + i * 4, 1500, 880 + i * 4));
     expect(createTown(tileWith([rails, ...roads], []), [{ id: 't', kind: 'terminal', x: 600, z: 1000, along }]).placed).toEqual([]);
+  });
+});
+
+describe('the own land of a company at a line', () => {
+  const rails: Way = { ...street(0, 1000, 2000, 1000), kind: 'rail' };
+  const along = [600, 1000, 1600, 1000] as unknown as Points;
+  const at = (kind: Lot['kind']): Lot => ({ id: 'own', kind, x: 600, z: 1000, along });
+  const cornersOf = (ring: Points) => Array.from({ length: 4 }, (_, i) => [Math.round(ring[i * 2]!), Math.round(ring[i * 2 + 1]!)].join());
+  it('stays where it is when it grows, and only takes more ground to its right and its back', () => {
+    const made = (['small', 'medium', 'large'] as const).map((size) => createTown(tileWith([rails], []), [at(`train-land-${size}`)]).placed[0]!);
+    for (const one of made) expect([one.x, one.z, one.turn]).toEqual([made[0]!.x, made[0]!.z, made[0]!.turn]);
+    const [small, medium, large] = made.map(({ ring }) => cornersOf(ring));
+    // One corner at the front never moves.
+    expect(small!.filter((c) => medium!.includes(c) && large!.includes(c))).toHaveLength(1);
+  });
+  it('rather lies some way off than on other tracks', () => {
+    const tracks = Array.from({ length: 12 }, (_, i): Way => ({ ...street(0, 1000 + (i - 6) * 9, 2000, 1000 + (i - 6) * 9), kind: 'rail' }));
+    const { placed: [found] } = createTown(tileWith(tracks, []), [at('train-land-large')]);
+    expect(Math.abs(found!.z - 1000)).toBeGreaterThan(40);
+    expect(tracks.filter((t) => doMeet(found!.ring, [rectangle(1000, t.points[1]!, 0, 2000, 2)]))).toEqual([]);
+  });
+  it('has no wagons of others on it', () => {
+    const tile = tileWith([rails], []);
+    tile.areas.push({ ground: 'rails', rings: [[0, 850, 2000, 850, 2000, 1150, 0, 1150] as unknown as Points], box: [0, 850, 2000, 1150], shade: 0 });
+    const { placed: [found], wagons } = createTown(tile, [at('train-land-large')]);
+    expect(wagons.length).toBeGreaterThan(20);
+    expect(wagons.filter((w) => doMeet(found!.ring, [rectangle(w.x, w.z, w.turn, 14, 3)]))).toEqual([]);
+  });
+  it('leaves room for the wings of everybody on the taxiway', () => {
+    const { placed: [found] } = createTown(tileWith([{ ...rails, kind: 'taxiway' }], []), [at('plane-land-medium')]);
+    expect(Math.abs(found!.z - 1000)).toBeGreaterThanOrEqual(30);
+  });
+  it('is somewhere, even where everything is full, because somebody has paid for it', () => {
+    const roads = Array.from({ length: 60 }, (_, i) => street(500, 880 + i * 4, 1500, 880 + i * 4));
+    expect(createTown(tileWith([rails, ...roads], []), [at('train-land-medium')]).placed).toHaveLength(1);
   });
 });

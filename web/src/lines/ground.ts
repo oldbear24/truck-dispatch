@@ -8,7 +8,7 @@ interface Place {
   id: string;
   line: 'air' | 'rail' | 'river';
   /** A way of a plane to the runway or back to its stand, a side track, a track in a terminal, or a place at the side of a river. */
-  kind: 'out' | 'in' | 'side' | 'track' | 'wait' | 'anchor';
+  kind: 'out' | 'in' | 'side' | 'track' | 'wait' | 'anchor' | 'runway';
   stop?: string;
   /** The metres on the line: where a way begins or ends there, or where it leaves the line and comes back. */
   at?: number;
@@ -33,6 +33,11 @@ export const loadGround = (): Promise<void> => (asked ??= import('./places.json'
 }));
 /** Until they are there, everything stays on its line. */
 export const placeOf = (id: string): Place | undefined => places.get(id);
+/** The way from the first stand of an airport to its runway, which all planes there use. */
+export function wayOutOf(stop: string): Way | null {
+  const first = [...places.values()].find((p) => p.kind === 'out' && p.stop === stop && p.points);
+  return first ? wayOf(first.points!, first.meters) : null;
+}
 
 const [lonMeters, latMeters] = [111_320, 110_574];
 /** Beside a point, as seen in a direction: metres to the right, and metres ahead. */
@@ -109,6 +114,21 @@ export function taxiOf(id: string): Taxi | null {
 
 /** Where the railway begins. */
 const firstStop = 'prague-uhrineves';
+/**
+ * From a runway that is not the usual one to where the flight joins its line, and the other way round for a landing. Null for a runway without such a curve.
+ * `meters` is how long the server thinks that it is. `ground` is where the plane leaves the runway after the landing.
+ */
+export function curveOf(runway: string, isLanding: boolean, ground?: LngLat): Way | null {
+  const points = placeOf(runway)?.points;
+  if (!points) return null;
+  if (!isLanding) return { ...wayOf(points, longOf(points)), inAir: [false, true] };
+  const back = points.toReversed();
+  // The curve ends where a take-off begins. A landing is over before that, where the way to the stand leaves the runway.
+  if (ground) back[back.length - 1] = ground;
+  return { ...wayOf(back, longOf(back)), inAir: [true, false] };
+}
+const longOf = (points: readonly LngLat[]) => points.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot((x - points[i]![0]) * lonMeters * Math.cos((y * Math.PI) / 180), (y - points[i]![1]) * latMeters), 0);
+
 const detours = new WeakMap<Way, Map<string, Way>>();
 
 /**
