@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Cb, CbLine } from './api';
 import { CbLines, Choices } from './CbRadio';
-import { answerFor, linesAt, listeningIn, most, pauseUntil, staysFor, waitOf } from './lines';
+import { answerFor, linesAt, listeningIn, mostFor, pauseUntil, staysFor, waitOf } from './lines';
 import { thankedText } from './Thanked';
 
 const now = 1_000_000;
@@ -10,11 +10,12 @@ const line = (id: string, at: number, kind: CbLine['from']['kind'] = 'driver'): 
 const cb: Cb = { lines: [], nextAt: now + 30_000, say: [{ id: 'thanks', text: 'Thank you, colleague!', canSay: true }, { id: 'jam', text: 'Careful, traffic jam behind me!', canSay: false }], sayAt: null, thanked: 0 };
 
 describe('the lines of the CB radio', () => {
-  const ids = (lines: CbLine[], at = now, hasPlayers = true, count: number = most.large) => linesAt(lines, at, { hasPlayers, count }).map((l) => l.id);
+  const ids = (lines: CbLine[], at = now, hasPlayers = true, count = 3) => linesAt(lines, at, { hasPlayers, count }).map((l) => l.id);
 
   it('are never more than three, and the newest stay', () => {
     const five = ['a', 'b', 'c', 'd', 'e'].map((id, i) => line(id, now - 5000 + i * 1000));
-    expect([ids(five), ids(five, now, true, most.phone)]).toEqual([['c', 'd', 'e'], ['d', 'e']]);
+    expect([ids(five), ids(five, now, true, 2)]).toEqual([['c', 'd', 'e'], ['d', 'e']]);
+    expect([mostFor(false, false), mostFor(false, true), mostFor(true, false), mostFor(true, true)]).toEqual([3, 3, 2, 1]);
   });
 
   it('come when they are said, and go after a while', () => {

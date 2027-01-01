@@ -7,8 +7,8 @@ export const listeningIn = (kept: string | null): Listening => (kept === 'on' ||
 
 /** So long a line stays if nothing new pushes it out, in milliseconds. Slow readers need some time. */
 export const staysFor = 30_000;
-/** So many at most, on a large screen and on a phone. */
-export const most = { large: 3, phone: 2 } as const;
+/** So many at most. On a phone, more would cover the vehicle, above all in a ride along. */
+export const mostFor = (isPhone: boolean, isRide: boolean): number => (!isPhone ? 3 : isRide ? 1 : 2);
 
 /** What one can read now, the oldest first. */
 export const linesAt = (lines: readonly CbLine[], now: number, { hasPlayers, count }: { /** The player wants to read other players. */ hasPlayers: boolean; count: number }): CbLine[] =>

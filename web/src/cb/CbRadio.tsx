@@ -9,7 +9,7 @@ import { read, write } from '../storage';
 import type { Cb, CbLine, SayId } from './api';
 import './cb.css';
 import { crackle } from './crackle';
-import { type Listening, linesAt, listeningIn, most, waitOf } from './lines';
+import { type Listening, linesAt, listeningIn, mostFor, waitOf } from './lines';
 import { useCb } from './useCb';
 
 interface Props {
@@ -31,7 +31,7 @@ export function CbRadio({ vehicle, companyId, news, now, tick, isPhone, isRide }
   const [listening, setListening] = useState<Listening>(() => listeningIn(read(key)));
   const [hasPlayers, showPlayers] = useSwitch(`truck-dispatch-cb-players-${companyId}`);
   const { cb, say } = useCb({ vehicle, isOn: listening !== 'off', news, now });
-  const lines = linesAt(cb?.lines ?? [], tick, { hasPlayers, count: isPhone ? most.phone : most.large });
+  const lines = linesAt(cb?.lines ?? [], tick, { hasPlayers, count: mostFor(isPhone, isRide) });
   const last = lines.at(-1);
   const heard = useRef<string | undefined>(undefined);
   useEffect(() => {
