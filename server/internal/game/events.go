@@ -115,6 +115,7 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 	hasNewLand := false // the same for land at a stop of a line
 	hasOpened := false  // a border
 	onLine := int64(0)  // the company for which something has changed on a line
+	withCar := int64(0) // the same for its small car
 	newOffers := false  // of a line, for everybody
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) (err error) {
 		var kind string
@@ -398,6 +399,12 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			}
 			onLine, err = g.finishOnLand(ctx, tx, p)
 			hasNewLand = onLine != 0
+		case carArrives:
+			var p carArrivesPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			withCar, err = g.endCarTrip(ctx, tx, p)
 		case lineGoOn:
 			var p lineGoOnPayload
 			if err := json.Unmarshal(payload, &p); err != nil {
@@ -457,6 +464,9 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 		}
 		if hasNewLand {
 			g.landsChanged(ctx, onLine)
+		}
+		if withCar != 0 {
+			g.tellCar(withCar)
 		}
 		if hasOpened {
 			if err := g.afterOpening(ctx); err != nil {

@@ -1,3 +1,5 @@
+import { useCar } from '../car/useCar';
+import { isCarModel } from '../car/words';
 import type { Postcard, SpecialPlace } from '../api';
 import { useCityName } from '../cities';
 import { Icon } from '../Icon';
@@ -22,12 +24,13 @@ export function CardsLink({ isOpen }: { isOpen: boolean }) {
 /** All special places, or one card in large. */
 export function Wall({ card }: { card?: string }) {
   const { places, data, error, reload } = usePostcards();
+  const hasCar = !!useCar()?.car;
   const [place, open] = [places.find((p) => p.id === card), data?.cards.find((c) => c.place === card)];
   if (place && open) return <Large place={place} card={open} />;
   return (
     <div className="scroll cards-wall">
       <h2>Postcards{data && <small>{countText(data.cards.length, places.length)}</small>}</h2>
-      <p className="hint">Only vans reach these places. When one of yours brings a special load there for the first time, its driver sends you a card.</p>
+      <p className="hint">Only vans reach these places. When one of yours brings a special load there for the first time, its driver sends you a card.{hasCar && ' With your own car, you can go there without a load.'}</p>
       {error && <Trouble what="The wall" isOld={data !== null} error={error} onRetry={reload} />}
       {data && <ul>{places.map((p) => <li key={p.id}><Small place={p} card={data.cards.find((c) => c.place === p.id)} /></li>)}</ul>}
     </div>
@@ -56,7 +59,7 @@ function Large({ place, card }: { place: SpecialPlace; card: Postcard }) {
     <div className="scroll cards-wall">
       <Link to={{ panel: 'notebook', isCards: true }} className="quiet way-back"><Icon name="back" />All postcards</Link>
       <article className="postcard" aria-labelledby="postcard">
-        <PostcardPicture key={place.id} card={card} width={1200} alt={`Your van in front of ${place.name}`} />
+        <PostcardPicture key={place.id} card={card} width={1200} alt={`Your ${isCarModel(card.van.model) ? 'car' : 'van'} in front of ${place.name}`} />
         <div>
           <blockquote>{card.words}{name && <footer>{name}</footer>}</blockquote>
           <div className="address">

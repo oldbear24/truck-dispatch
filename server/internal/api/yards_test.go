@@ -82,7 +82,7 @@ func TestYards(t *testing.T) {
 	anna.want(409, "another price", "POST", path("look"), fields{"look": fields{"sign": "sign-board"}, "price": 1, "key": numbered(9)})
 	anna.want(422, "does not fit", "POST", path("look"), fields{"look": fields{"sign": "tree-fir"}, "price": 1, "key": numbered(9)})
 	anna.want(409, "in this city already", "POST", "/api/yards", fields{"city": "prague", "price": 1_200_000, "key": numbered(10)})
-	anna.want(409, "none of your vehicles", "POST", "/api/yards", fields{"city": "hamburg", "price": 1_200_000, "key": numbered(10)})
+	anna.want(409, "nobody of your company has been", "POST", "/api/yards", fields{"city": "hamburg", "price": 1_200_000, "key": numbered(10)})
 	anna.want(409, "stays yours for ever", "POST", path("leave"), fields{"key": numbered(11)})
 	anna.want(409, "stop the work", "POST", path("tear-down"), fields{"plot": 2, "key": numbered(12)})
 

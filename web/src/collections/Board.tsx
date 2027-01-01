@@ -44,7 +44,7 @@ export function Board({ roads, won: { data, error, reload }, fleet }: { roads: r
                   <b>{road.name}</b>
                   <span>{kindText(road)} in {countryOf(road.country).name}, {road.fact}</span>
                   {one
-                    ? <small>{isHere ? <Link to={{ panel: 'trucks', truck: one.truck.id, isDiary: true }}>{one.truck.name}</Link> : one.truck.name}{one.driver && ` with ${one.driver === 'You' ? 'you' : one.driver}`}, {past(one.at)}</small>
+                    ? <small>{one.byCar ? <Link to={{ panel: 'trucks', isCar: true }}>{one.truck.name}</Link> : isHere ? <Link to={{ panel: 'trucks', truck: one.truck.id, isDiary: true }}>{one.truck.name}</Link> : one.truck.name}{one.driver && ` with ${one.driver === 'You' ? 'you' : one.driver}`}, {past(one.at)}</small>
                     : <small>{isOnlyForVans(road.id) ? 'Only a van gets there' : 'Not yet'}</small>}
                 </div>
               </li>

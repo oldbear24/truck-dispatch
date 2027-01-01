@@ -1,0 +1,762 @@
+[
+{
+"id": "grossglockner",
+"name": "Großglockner",
+"kind": "mountain",
+"lon": 12.7515,
+"lat": 47.0745,
+"isSpecial": true
+},
+{
+"id": "hallstatt",
+"name": "Hallstatt",
+"kind": "lake",
+"lon": 13.647,
+"lat": 47.556,
+"isSpecial": true
+},
+{
+"id": "bastei",
+"name": "Bastei",
+"kind": "mountain",
+"lon": 14.056,
+"lat": 50.9672,
+"isSpecial": true
+},
+{
+"id": "koenigsstuhl",
+"name": "Königsstuhl",
+"kind": "mountain",
+"lon": 13.6155,
+"lat": 54.5616,
+"isSpecial": true
+},
+{
+"id": "adrspach",
+"name": "Adršpach",
+"kind": "mountain",
+"lon": 16.1115,
+"lat": 50.6146,
+"isSpecial": true
+},
+{
+"id": "snezka",
+"name": "Sněžka",
+"kind": "mountain",
+"lon": 15.734,
+"lat": 50.694,
+"isSpecial": true
+},
+{
+"id": "strbske-pleso",
+"name": "Štrbské Pleso",
+"kind": "lake",
+"lon": 20.062,
+"lat": 49.119,
+"isSpecial": true
+},
+{
+"id": "ksiaz",
+"name": "Książ Castle",
+"kind": "castle",
+"lon": 16.29,
+"lat": 50.844,
+"isSpecial": true
+},
+{
+"id": "koenigssee",
+"name": "Königssee",
+"kind": "lake",
+"lon": 12.987,
+"lat": 47.5905,
+"isSpecial": true
+},
+{
+"id": "cesky-krumlov",
+"name": "Český Krumlov",
+"kind": "castle",
+"lon": 14.3175,
+"lat": 48.8127,
+"isSpecial": true
+},
+{
+"id": "neuschwanstein",
+"name": "Neuschwanstein",
+"kind": "castle",
+"lon": 10.737,
+"lat": 47.556,
+"isSpecial": true
+},
+{
+"id": "karlstejn",
+"name": "Karlštejn",
+"kind": "castle",
+"lon": 14.18788,
+"lat": 49.93929
+},
+{
+"id": "prazsky-hrad",
+"name": "Prague Castle",
+"kind": "castle",
+"lon": 14.39881,
+"lat": 50.09078
+},
+{
+"id": "hluboka",
+"name": "Hluboká",
+"kind": "castle",
+"lon": 14.44378,
+"lat": 49.05157
+},
+{
+"id": "krivoklat",
+"name": "Křivoklát",
+"kind": "castle",
+"lon": 13.87216,
+"lat": 50.03705
+},
+{
+"id": "kost",
+"name": "Kost",
+"kind": "castle",
+"lon": 15.13545,
+"lat": 50.49055
+},
+{
+"id": "trosky",
+"name": "Trosky",
+"kind": "castle",
+"lon": 15.23118,
+"lat": 50.51678
+},
+{
+"id": "konopiste",
+"name": "Konopiště",
+"kind": "castle",
+"lon": 14.65704,
+"lat": 49.77946
+},
+{
+"id": "loket",
+"name": "Loket",
+"kind": "castle",
+"lon": 12.75396,
+"lat": 50.18657
+},
+{
+"id": "pernstejn",
+"name": "Pernštejn",
+"kind": "castle",
+"lon": 16.31636,
+"lat": 49.44997
+},
+{
+"id": "bouzov",
+"name": "Bouzov",
+"kind": "castle",
+"lon": 16.89073,
+"lat": 49.70478
+},
+{
+"id": "lednice",
+"name": "Lednice",
+"kind": "castle",
+"lon": 16.80419,
+"lat": 48.80095
+},
+{
+"id": "opocno",
+"name": "Opočno",
+"kind": "castle",
+"lon": 16.11503,
+"lat": 50.26708
+},
+{
+"id": "spilberk",
+"name": "Špilberk",
+"kind": "castle",
+"lon": 16.59724,
+"lat": 49.19306
+},
+{
+"id": "bojnice",
+"name": "Bojnice",
+"kind": "castle",
+"lon": 18.57924,
+"lat": 48.77947
+},
+{
+"id": "bratislava-castle",
+"name": "Bratislava Castle",
+"kind": "castle",
+"lon": 17.09977,
+"lat": 48.14131
+},
+{
+"id": "devin",
+"name": "Devín",
+"kind": "castle",
+"lon": 16.97932,
+"lat": 48.17442
+},
+{
+"id": "trencin",
+"name": "Trenčín",
+"kind": "castle",
+"lon": 18.04509,
+"lat": 48.89342
+},
+{
+"id": "orava",
+"name": "Orava",
+"kind": "castle",
+"lon": 19.35708,
+"lat": 49.26185
+},
+{
+"id": "spis",
+"name": "Spiš",
+"kind": "castle",
+"lon": 20.77003,
+"lat": 48.99869
+},
+{
+"id": "schoenbrunn",
+"name": "Schönbrunn",
+"kind": "castle",
+"lon": 16.31201,
+"lat": 48.1871
+},
+{
+"id": "kreuzenstein",
+"name": "Kreuzenstein",
+"kind": "castle",
+"lon": 16.30897,
+"lat": 48.37895
+},
+{
+"id": "liechtenstein",
+"name": "Liechtenstein",
+"kind": "castle",
+"lon": 16.26902,
+"lat": 48.09283
+},
+{
+"id": "hohensalzburg",
+"name": "Hohensalzburg",
+"kind": "castle",
+"lon": 13.04687,
+"lat": 47.79574
+},
+{
+"id": "hohenwerfen",
+"name": "Hohenwerfen",
+"kind": "castle",
+"lon": 13.18651,
+"lat": 47.48385
+},
+{
+"id": "riegersburg",
+"name": "Riegersburg",
+"kind": "castle",
+"lon": 15.93343,
+"lat": 47.00631
+},
+{
+"id": "hochosterwitz",
+"name": "Hochosterwitz",
+"kind": "castle",
+"lon": 14.45327,
+"lat": 46.75502
+},
+{
+"id": "linderhof",
+"name": "Linderhof",
+"kind": "castle",
+"lon": 10.95867,
+"lat": 47.56979
+},
+{
+"id": "nymphenburg",
+"name": "Nymphenburg",
+"kind": "castle",
+"lon": 11.50379,
+"lat": 48.15906
+},
+{
+"id": "kaiserburg",
+"name": "Nuremberg Castle",
+"kind": "castle",
+"lon": 11.07615,
+"lat": 49.45816
+},
+{
+"id": "marienberg",
+"name": "Marienberg",
+"kind": "castle",
+"lon": 9.92109,
+"lat": 49.78991
+},
+{
+"id": "coburg",
+"name": "Coburg",
+"kind": "castle",
+"lon": 10.98182,
+"lat": 50.26395
+},
+{
+"id": "wartburg",
+"name": "Wartburg",
+"kind": "castle",
+"lon": 10.30659,
+"lat": 50.9667
+},
+{
+"id": "petersberg",
+"name": "Petersberg Citadel",
+"kind": "castle",
+"lon": 11.0188,
+"lat": 50.97914
+},
+{
+"id": "koenigstein",
+"name": "Königstein",
+"kind": "castle",
+"lon": 14.05548,
+"lat": 50.91898
+},
+{
+"id": "moritzburg",
+"name": "Moritzburg",
+"kind": "castle",
+"lon": 13.67817,
+"lat": 51.16539
+},
+{
+"id": "altenburg",
+"name": "Altenburg",
+"kind": "castle",
+"lon": 12.43294,
+"lat": 50.98703
+},
+{
+"id": "wernigerode",
+"name": "Wernigerode",
+"kind": "castle",
+"lon": 10.79503,
+"lat": 51.83017
+},
+{
+"id": "sanssouci",
+"name": "Sanssouci",
+"kind": "castle",
+"lon": 13.03838,
+"lat": 52.40463
+},
+{
+"id": "charlottenburg",
+"name": "Charlottenburg",
+"kind": "castle",
+"lon": 13.2951,
+"lat": 52.51894
+},
+{
+"id": "schwerin",
+"name": "Schwerin Castle",
+"kind": "castle",
+"lon": 11.41734,
+"lat": 53.62566
+},
+{
+"id": "gottorf",
+"name": "Gottorf",
+"kind": "castle",
+"lon": 9.54101,
+"lat": 54.51093
+},
+{
+"id": "marienburg",
+"name": "Marienburg",
+"kind": "castle",
+"lon": 9.76899,
+"lat": 52.17157
+},
+{
+"id": "moszna",
+"name": "Moszna",
+"kind": "castle",
+"lon": 17.76703,
+"lat": 50.441
+},
+{
+"id": "chiemsee",
+"name": "Chiemsee",
+"kind": "lake",
+"lon": 12.36698,
+"lat": 47.85973
+},
+{
+"id": "bodensee",
+"name": "Lake Constance",
+"kind": "lake",
+"lon": 9.68438,
+"lat": 47.54507
+},
+{
+"id": "wolfgangsee",
+"name": "Wolfgangsee",
+"kind": "lake",
+"lon": 13.36779,
+"lat": 47.76653
+},
+{
+"id": "traunsee",
+"name": "Traunsee",
+"kind": "lake",
+"lon": 13.79827,
+"lat": 47.91757
+},
+{
+"id": "attersee",
+"name": "Attersee",
+"kind": "lake",
+"lon": 13.54014,
+"lat": 47.9158
+},
+{
+"id": "mondsee",
+"name": "Mondsee",
+"kind": "lake",
+"lon": 13.35304,
+"lat": 47.85298
+},
+{
+"id": "zeller-see",
+"name": "Zeller See",
+"kind": "lake",
+"lon": 12.79804,
+"lat": 47.32495
+},
+{
+"id": "achensee",
+"name": "Achensee",
+"kind": "lake",
+"lon": 11.70612,
+"lat": 47.4341
+},
+{
+"id": "woerthersee",
+"name": "Wörthersee",
+"kind": "lake",
+"lon": 14.04235,
+"lat": 46.61424
+},
+{
+"id": "millstaetter-see",
+"name": "Millstätter See",
+"kind": "lake",
+"lon": 13.57397,
+"lat": 46.80393
+},
+{
+"id": "ossiacher-see",
+"name": "Ossiacher See",
+"kind": "lake",
+"lon": 13.98297,
+"lat": 46.67401
+},
+{
+"id": "neusiedler-see",
+"name": "Neusiedler See",
+"kind": "lake",
+"lon": 16.83387,
+"lat": 47.85606
+},
+{
+"id": "starnberger-see",
+"name": "Starnberger See",
+"kind": "lake",
+"lon": 11.34756,
+"lat": 47.99777
+},
+{
+"id": "ammersee",
+"name": "Ammersee",
+"kind": "lake",
+"lon": 11.16998,
+"lat": 47.99814
+},
+{
+"id": "tegernsee",
+"name": "Tegernsee",
+"kind": "lake",
+"lon": 11.75715,
+"lat": 47.70895
+},
+{
+"id": "walchensee",
+"name": "Walchensee",
+"kind": "lake",
+"lon": 11.3125,
+"lat": 47.59553
+},
+{
+"id": "eibsee",
+"name": "Eibsee",
+"kind": "lake",
+"lon": 10.9877,
+"lat": 47.45609
+},
+{
+"id": "mueritz",
+"name": "Müritz",
+"kind": "lake",
+"lon": 12.685,
+"lat": 53.51271
+},
+{
+"id": "steinhuder-meer",
+"name": "Steinhuder Meer",
+"kind": "lake",
+"lon": 9.35909,
+"lat": 52.45105
+},
+{
+"id": "maschsee",
+"name": "Maschsee",
+"kind": "lake",
+"lon": 9.74593,
+"lat": 52.35467
+},
+{
+"id": "lipno",
+"name": "Lipno",
+"kind": "lake",
+"lon": 14.22599,
+"lat": 48.64
+},
+{
+"id": "machovo-jezero",
+"name": "Máchovo jezero",
+"kind": "lake",
+"lon": 14.64695,
+"lat": 50.57102
+},
+{
+"id": "liptovska-mara",
+"name": "Liptovská Mara",
+"kind": "lake",
+"lon": 19.53612,
+"lat": 49.1117
+},
+{
+"id": "zemplinska-sirava",
+"name": "Zemplínska šírava",
+"kind": "lake",
+"lon": 21.98909,
+"lat": 48.79818
+},
+{
+"id": "brocken",
+"name": "Brocken",
+"kind": "mountain",
+"lon": 10.65802,
+"lat": 51.76499
+},
+{
+"id": "fichtelberg",
+"name": "Fichtelberg",
+"kind": "mountain",
+"lon": 12.95403,
+"lat": 50.42907
+},
+{
+"id": "grosser-arber",
+"name": "Großer Arber",
+"kind": "mountain",
+"lon": 13.11724,
+"lat": 49.11007
+},
+{
+"id": "zugspitze",
+"name": "Zugspitze",
+"kind": "mountain",
+"lon": 10.94174,
+"lat": 47.42713
+},
+{
+"id": "kahlenberg",
+"name": "Kahlenberg",
+"kind": "mountain",
+"lon": 16.33408,
+"lat": 48.27513
+},
+{
+"id": "dachstein",
+"name": "Dachstein",
+"kind": "mountain",
+"lon": 13.62232,
+"lat": 47.44744
+},
+{
+"id": "kitzsteinhorn",
+"name": "Kitzsteinhorn",
+"kind": "mountain",
+"lon": 12.72349,
+"lat": 47.22973
+},
+{
+"id": "hochkoenig",
+"name": "Hochkönig",
+"kind": "mountain",
+"lon": 13.13023,
+"lat": 47.38291
+},
+{
+"id": "schneeberg",
+"name": "Schneeberg",
+"kind": "mountain",
+"lon": 15.90809,
+"lat": 47.78702
+},
+{
+"id": "semmering",
+"name": "Semmering",
+"kind": "mountain",
+"lon": 15.82912,
+"lat": 47.63498
+},
+{
+"id": "jested",
+"name": "Ještěd",
+"kind": "mountain",
+"lon": 14.98547,
+"lat": 50.73288
+},
+{
+"id": "rip",
+"name": "Říp",
+"kind": "mountain",
+"lon": 14.28547,
+"lat": 50.38316
+},
+{
+"id": "praded",
+"name": "Praděd",
+"kind": "mountain",
+"lon": 17.29889,
+"lat": 50.07296
+},
+{
+"id": "lysa-hora",
+"name": "Lysá hora",
+"kind": "mountain",
+"lon": 18.42039,
+"lat": 49.58088
+},
+{
+"id": "radhost",
+"name": "Radhošť",
+"kind": "mountain",
+"lon": 18.26464,
+"lat": 49.48907
+},
+{
+"id": "klinovec",
+"name": "Klínovec",
+"kind": "mountain",
+"lon": 12.96824,
+"lat": 50.39607
+},
+{
+"id": "chopok",
+"name": "Chopok",
+"kind": "mountain",
+"lon": 19.58396,
+"lat": 48.96999
+},
+{
+"id": "lomnicky-stit",
+"name": "Lomnický štít",
+"kind": "mountain",
+"lon": 20.27706,
+"lat": 49.16608
+},
+{
+"id": "kralova-hola",
+"name": "Kráľova hoľa",
+"kind": "mountain",
+"lon": 20.14,
+"lat": 48.91311
+},
+{
+"id": "brno-ring",
+"name": "Brno race track",
+"kind": "racetrack",
+"lon": 16.44687,
+"lat": 49.20473
+},
+{
+"id": "most-ring",
+"name": "Most race track",
+"kind": "racetrack",
+"lon": 13.60596,
+"lat": 50.51887
+},
+{
+"id": "sachsenring",
+"name": "Sachsenring",
+"kind": "racetrack",
+"lon": 12.68845,
+"lat": 50.79069
+},
+{
+"id": "lausitzring",
+"name": "Lausitzring",
+"kind": "racetrack",
+"lon": 13.92654,
+"lat": 51.53285
+},
+{
+"id": "oschersleben",
+"name": "Oschersleben",
+"kind": "racetrack",
+"lon": 11.28003,
+"lat": 52.02813
+},
+{
+"id": "salzburgring",
+"name": "Salzburgring",
+"kind": "racetrack",
+"lon": 13.1681,
+"lat": 47.82328
+},
+{
+"id": "red-bull-ring",
+"name": "Spielberg race track",
+"kind": "racetrack",
+"lon": 14.76412,
+"lat": 47.2197
+},
+{
+"id": "slovakia-ring",
+"name": "Slovakia Ring",
+"kind": "racetrack",
+"lon": 17.56997,
+"lat": 48.05501
+},
+{
+"id": "norisring",
+"name": "Norisring",
+"kind": "racetrack",
+"lon": 11.12373,
+"lat": 49.43271
+},
+{
+"id": "schleizer-dreieck",
+"name": "Schleizer Dreieck",
+"kind": "racetrack",
+"lon": 11.80881,
+"lat": 50.56813
+}
+]

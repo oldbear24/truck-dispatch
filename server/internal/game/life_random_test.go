@@ -48,7 +48,8 @@ var fineToo = []error{ErrNotFound, ErrBusy, ErrSameCity, ErrFreightGone, ErrNoMo
 	ErrHasDispatcher, ErrNoDispatcher, ErrTooExpensive, ErrLeaves, ErrNoDriver, ErrDriverBusy, ErrFreightElsewhere, ErrWrongType, routing.ErrNoRoute, ErrTrailerLeaves, ErrWrongTrailer, ErrInherited, ErrLeased, ErrNotLeased, ErrTrailerBusy, ErrTrailerAway, ErrTrailerOfTruck,
 	ErrPlotTaken, ErrSiteThere, ErrWorkersBusy, ErrHighest, ErrSmallYard, ErrOnlySome, ErrNoSite, ErrNoBuilding, ErrStopFirst, ErrHasYard, ErrNeverThere, ErrYardAtHome, ErrOtherPrice, ErrNoDesk, ErrNoLand,
 	ErrOtherStop, ErrPaused, ErrNotPaused, ErrTrailerHere, ErrPartGone, ErrAllCare, ErrAdGone, ErrTalkOver, ErrFindGone, ErrNotHere, ErrCovered, ErrStepDone, ErrMechanics, ErrNoWorkshop, ErrInMuseum, ErrNoMuseum, ErrPlateTaken, ErrBadPlate, ErrWaits, ErrStopsSoon,
-	ErrHasPlan, ErrManySteps, ErrOtherDraft, ErrEmptyDraft, ErrCBTooSoon, ErrCBNotTrue}
+	ErrHasPlan, ErrManySteps, ErrOtherDraft, ErrEmptyDraft, ErrCBTooSoon, ErrCBNotTrue,
+	ErrHasCar, ErrNoCar, ErrCarDrives, ErrCarStands, ErrCarTurned, ErrCarQuotes, ErrCarQuoteOld, ErrCarGone, ErrCarJobGone, ErrHasCarJob}
 
 func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAdmin bool) {
 	w, along := newRoad(t, 25*time.Minute)
@@ -132,6 +133,10 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 	}
 	act := func(g *Game, r *rand.Rand) {
 		company := []int64{w.ours, w.ours, w.ours, w.rival}[r.IntN(4)]
+		if r.IntN(8) == 0 {
+			w.carAtRandom(g, r, company, nextKey, note)
+			return
+		}
 		v, ok := pick(r, g, company)
 		if !ok {
 			return
@@ -550,7 +555,11 @@ func (w *world) wantFit(round int, hasAdmin bool) {
 		"repairs of trips are paid by nobody": `SELECT count(*) FROM trip t WHERE t.state = 'done' AND EXISTS (SELECT FROM part_work p WHERE p.trip_id = t.id AND p.price > 0)
 			AND 0 = (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'upkeep' WHERE m.trip_id = t.id)`,
 		"used vehicles are paid wrong":      `SELECT count(*) FROM used_ad a WHERE a.truck_id IS NOT NULL AND 1 <> (SELECT count(*) FROM money_transaction m JOIN truck k ON k.id = a.truck_id JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.truck_id = a.truck_id AND m.kind = 'vehicle' AND e.amount = -k.paid)`,
-		"checks are paid wrong":             `SELECT abs((SELECT count(*) FROM used_talk WHERE checked_at IS NOT NULL) - (SELECT count(*) FROM money_transaction WHERE kind = 'inspection'))`,
+		"checks are paid wrong":             `SELECT abs((SELECT count(*) FROM used_talk WHERE checked_at IS NOT NULL) - (SELECT count(*) FROM car_job WHERE kind = 'truck' AND state = 'done') - (SELECT count(*) FROM money_transaction WHERE kind = 'inspection'))`,
+		"cars stand and drive":              `SELECT count(*) FROM owner_car c WHERE c.gone_at IS NULL AND (c.at IS NULL) <> EXISTS (SELECT FROM car_trip t WHERE t.car_id = c.id AND t.state = 'active')`,
+		"cars have driven another way":      `SELECT count(*) FROM owner_car c WHERE c.meters <> (SELECT coalesce(sum(t.meters), 0) FROM car_trip t WHERE t.car_id = c.id AND t.state = 'done')`,
+		"small jobs are paid wrong":         `SELECT abs((SELECT coalesce(sum(pays), 0) FROM car_job WHERE state = 'done') - (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.kind = 'small_work'))::int`,
+		"small jobs without a car":          `SELECT count(*) FROM car_job j JOIN owner_car c ON c.id = j.car_id WHERE j.ended_at IS NULL AND c.gone_at IS NOT NULL`,
 		"barn finds are paid wrong":         `SELECT abs((SELECT coalesce(sum(paid), 0) FROM barn_find) + (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.kind = 'barn'))::int`,
 		"trips are paid twice or not":       `SELECT count(*) FROM trip t WHERE t.state = 'done' AND 1 <> (SELECT count(*) FROM money_transaction m WHERE m.trip_id = t.id AND m.kind = 'trip_costs') AND t.fuel + t.tolls + t.wages + t.upkeep > 0`,
 		"penalties are wrong":               `SELECT count(*) FROM trip t WHERE t.state = 'done' AND t.penalty <> coalesce((SELECT sum(-e.amount) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.trip_id = t.id AND m.kind = 'penalty'), 0)`,

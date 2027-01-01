@@ -100,6 +100,7 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	s.addDispatcher(mux)
 	s.addYards(mux)
 	s.addLines(mux)
+	s.addCar(mux)
 	s.addMessages(mux)
 	s.addCB(mux)
 	s.addPush(mux, g)
@@ -191,11 +192,18 @@ func (s *server) stick(w http.ResponseWriter, r *http.Request, me account.Me) {
 	var in struct {
 		Sticker string `json:"sticker"`
 		TruckID int64  `json:"truckId"`
+		ByCar   bool   `json:"byCar"` // on a ride with the own small car
 	}
 	if !read(w, r, &in) {
 		return
 	}
-	isNew, err := s.game.Stick(r.Context(), me.Company.ID, in.Sticker, in.TruckID)
+	var isNew bool
+	var err error
+	if in.ByCar {
+		isNew, err = s.game.StickFromCar(r.Context(), me.Company.ID, in.Sticker)
+	} else {
+		isNew, err = s.game.Stick(r.Context(), me.Company.ID, in.Sticker, in.TruckID)
+	}
 	reply(w, r, struct {
 		IsNew bool `json:"isNew"`
 	}{isNew}, err)
@@ -332,6 +340,7 @@ type liveMessage struct {
 
 	// Lines changes with the own trains and their orders, and the page asks for them then. It is not there without trains.
 	Lines *int64 `json:"lines,omitempty"`
+	Car   int64  `json:"carNews,omitempty"` // changes with the small car of the owner. The page asks for it then.
 
 	CB int64 `json:"cb"` // changes when another company has said something on the CB radio that an own vehicle can hear
 }
@@ -423,7 +432,7 @@ func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID
 		return err
 	}
 	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, UnreadLetters: unread, Trucks: trucks, Gone: goneOf(ids, trucks),
-		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers, Closures: s.game.ClosureNews(), Radio: radio, Yards: yards, YardMap: yardMap, ServiceTrucks: serviceTrucks, Calls: calls, Lines: s.game.LineNews(companyID), CB: cb})
+		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers, Closures: s.game.ClosureNews(), Radio: radio, Yards: yards, YardMap: yardMap, ServiceTrucks: serviceTrucks, Calls: calls, Lines: s.game.LineNews(companyID), Car: s.game.CarNews(companyID), CB: cb})
 }
 
 func pingWithin(ctx context.Context, conn *websocket.Conn, d time.Duration) error {
@@ -539,6 +548,16 @@ var statusOf = []struct {
 	{game.ErrNoDesk, http.StatusConflict},
 	{game.ErrSiteTaken, http.StatusConflict},
 	{game.ErrNoLand, http.StatusConflict},
+	{game.ErrHasCar, http.StatusConflict},
+	{game.ErrNoCar, http.StatusConflict},
+	{game.ErrCarDrives, http.StatusConflict},
+	{game.ErrCarStands, http.StatusConflict},
+	{game.ErrCarTurned, http.StatusConflict},
+	{game.ErrCarQuotes, http.StatusTooManyRequests},
+	{game.ErrCarQuoteOld, http.StatusConflict},
+	{game.ErrCarGone, http.StatusConflict},
+	{game.ErrCarJobGone, http.StatusConflict},
+	{game.ErrHasCarJob, http.StatusConflict},
 	{game.ErrHasLand, http.StatusConflict},
 	{game.ErrSmallLand, http.StatusConflict},
 	{game.ErrOnlySomeHere, http.StatusConflict},

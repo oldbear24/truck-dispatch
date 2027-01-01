@@ -1,3 +1,4 @@
+import { carChanged } from '../car/useCar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Call, type Heard, type MessageCount, type ServiceTruck, type Trailer, type Trouble, type Truck, type World, type Yard, connect } from '../api';
 import { type Arrival, type Running, findArrivals } from '../arrivals';
@@ -62,6 +63,7 @@ export function useLive(options: Options) {
     setYards((old) => (isSame(old, m.yards ?? null) ? old : m.yards ?? null));
     setYardMap(m.yardMap ?? null);
     setLineNews(m.lines ?? null);
+    carChanged(m.carNews);
     setServiceTrucks((old) => (isSame(old, m.serviceTrucks ?? none) ? old : m.serviceTrucks ?? none));
     // The time of arrival gets later with every message, but the way stays as long as it is.
     const waiting = (m.calls ?? none).map(({ thereAt, ...c }): Call => ({ ...c, takes: Math.round((thereAt - m.now) / 1000) * 1000 }));
