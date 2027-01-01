@@ -63,6 +63,7 @@ export function CarrierCard({ line, carrier, paint, now, isOnPage = false, hasOr
           {!trip && !hasOrders && <button type="button" className="action" onClick={onOrders}>Take an order</button>}
           {trip && !isAway && <button type="button" className="plain" aria-disabled={isBusy} onClick={() => { if (!isBusy) void cancel(); }}>{isBusy ? 'One moment…' : `Cancel this trip, ${money(trip.cost)} back`}</button>}
           <Link to={{ panel: 'map', carrier: carrier.id }} className="plain">Show on the map</Link>
+          <Link to={{ panel: 'map', carrier: carrier.id, isRide: true }} className="plain">Ride along</Link>
           {!trip && !isBusyUntil && ready + onRoad.length === 0 && <Link {...plan} className="quiet">{isPlane ? 'Fly empty' : line.kind === 'boat' ? 'Go empty' : 'Drive empty'}</Link>}
         </div>
       </div>

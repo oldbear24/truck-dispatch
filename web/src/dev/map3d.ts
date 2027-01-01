@@ -8,6 +8,7 @@ import { begins, Map3d, pitchAt, whole } from '../map3d/Map3d';
 import { plainLook } from '../garage/carriers/look';
 import { berthId } from '../lines/berths';
 import { placeAt, wayOf } from '../lines/way';
+import { firstSeat, type Seat } from '../map3d/seat';
 import { sampleBerths, sampleSpots, sampleYards } from './yards3d';
 
 // A sample of the big map in 3D. It is a page of its own and not a part of the game yet.
@@ -92,7 +93,8 @@ async function run(kind: keyof typeof own, from: number, isStill = false): Promi
 }
 for (const [kind, label] of [['train', 'Own train'], ['boat', 'Own boat'], ['plane', 'Own plane']] as const) {
   add('cities', label, () => void run(kind, kind === 'boat' ? 4000 : 0));
-  if (query.has(kind)) void run(kind, Number(query.get(kind)), query.has('still'));
+  // &seat=inside or &seat=outside rides along.
+  if (query.has(kind)) void run(kind, Number(query.get(kind)), query.has('still')).then(() => { if (query.has('seat')) land.sit({ ...firstSeat(1, kind), place: query.get('seat') as Seat['place'] }); });
 }
 const speeds = ([['Real speed', 1], ['4× as in the game', 4]] as const).map(([label, times]) => {
   const button = add('speeds', label, () => { land.quick = times; for (const b of speeds) b.setAttribute('aria-pressed', String(b === button)); });

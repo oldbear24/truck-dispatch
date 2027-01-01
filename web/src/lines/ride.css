@@ -1,0 +1,16 @@
+/* Beside an own train, plane or boat. The land is drawn by the map below it. */
+.carrier-ride { position: absolute; inset: 0; z-index: 8; touch-action: none; user-select: none; cursor: grab; }
+.carrier-ride:active { cursor: grabbing; }
+.carrier-ride:focus-visible { outline: 3px solid var(--headlight); outline-offset: -3px; }
+.carrier-ride-wait { position: absolute; top: 42%; left: 50%; translate: -50%; margin: 0; padding: 0.5rem 1rem; color: var(--headlight); background: var(--asphalt); border-radius: 0.5rem; }
+.carrier-ride-bar {
+  position: absolute; left: 50%; bottom: 1rem; translate: -50%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; max-width: calc(100% - 1.5rem); padding: 0.5rem 0.625rem 0.5rem 1rem;
+  color: var(--headlight); background: color-mix(in srgb, var(--asphalt) 92%, transparent); border: 1px solid var(--haze); border-radius: 0.75rem; cursor: default;
+}
+.carrier-ride-bar > div:first-child { display: grid; }
+.carrier-ride-bar span { color: var(--dim, #a9b8c6); }
+.carrier-ride-speed { margin: 0; white-space: nowrap; }
+.carrier-ride-speed b { font: 700 1.5rem/1 var(--plate); }
+.carrier-ride-buttons { display: flex; gap: 0.5rem; margin-left: auto; }
+/* Signs and buttons of the map would hang in the picture. */
+.is-ridden .maplibregl-marker, .map-area:has(.is-ridden) .map-tools { display: none; }

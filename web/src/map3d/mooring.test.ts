@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { floatOf } from './ownTrains';
 import { headStart, metersTo, Mooring } from './mooring';
 
 // A river that flows to the east and turns a little to the south. The quay is on its northern side, 300 m from the stop.
@@ -15,6 +16,15 @@ describe('a train at its terminal', () => {
   it('needs no head start when the cranes are beside it anyway', () => expect(headStart(120, 345, 0)).toBe(0));
   it('never goes back while it loses its head start', () => {
     for (let gone = 0; gone < 2500; gone += 20) expect(20 + headStart(600, 200, gone + 20) - headStart(600, 200, gone)).toBeGreaterThan(8);
+  });
+});
+
+describe('the depth of a boat', () => {
+  it('grows with its freight, and the line between red and the other paint is at the water when it is full', () => {
+    // That line is 25 cm above the keel line of the model.
+    expect(floatOf(0)).toBeGreaterThan(floatOf(20));
+    expect(floatOf(60) + 0.25).toBeLessThan(0);
+    expect(floatOf(60) + 0.25).toBeGreaterThan(-0.3);
   });
 });
 

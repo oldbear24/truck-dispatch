@@ -26,7 +26,7 @@ interface Props {
 const icons = { train: 'rail', boat: 'port', plane: 'plane' } as const;
 
 /** Which way it is on now, and how far. A plane can also circle, fly to another airport, or stand there. */
-function spotOf(c: Carrier, line: Line, way: Way, now: number): { way: Way; meters: number; isBack: boolean } {
+export function spotOf(c: Carrier, line: Line, way: Way, now: number): { way: Way; meters: number; isBack: boolean } {
   const { meters, isBack } = whereIs(c, line, now);
   if (line.kind !== 'plane') return { way, meters, isBack };
   const other = line.alternate;

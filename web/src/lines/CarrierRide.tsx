@@ -1,0 +1,119 @@
+import type { Map as MapLibre } from 'maplibre-gl';
+import { type KeyboardEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { Icon } from '../Icon';
+import { spotOf } from '../map/LineSigns';
+import { landOf } from '../map/land';
+import { firstSeat, limits, type Seat } from '../map3d/seat';
+import { heightAt } from './flight';
+import type { Carrier, Line } from './api';
+import { rideFacts } from './rideWords';
+import { nameOf } from './words';
+import { placeAt, wayOf } from './way';
+import './ride.css';
+
+interface Props {
+  map: MapLibre;
+  line: Line;
+  carrier: Carrier;
+  /** How many times quicker than in real life the game goes. */
+  quick: number;
+  now: () => number;
+  /** The same once a second. */
+  tick: number;
+  onClose: () => void;
+}
+
+const clamp = (v: number, [low, high]: readonly [number, number]) => Math.max(low, Math.min(high, v));
+/** The map stays near it, because its land comes from there. In milliseconds. */
+const follows = 1500;
+
+/** Goes along beside an own train, plane or boat, in the land of the 3D map. One turns around it with the mouse or a finger, and zooms with the wheel. */
+export function CarrierRide({ map, line, carrier, quick, now, tick, onClose }: Props) {
+  const [seat, setSeat] = useState<Seat>(() => firstSeat(carrier.id, line.kind, carrier.model));
+  const [isThere, setIsThere] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const isInside = seat.place === 'inside';
+
+  const latest = useRef({ carrier, line, now });
+  latest.current = { carrier, line, now };
+  const place = useCallback(() => {
+    const { carrier: c, line: l, now: at } = latest.current;
+    const spot = spotOf(c, l, wayOf(l.points, l.meters), at());
+    return { ...spot, at: placeAt(spot.way, spot.meters) };
+  }, []);
+
+  // The map goes there first. Its land comes, and then one sees the seat.
+  useEffect(() => {
+    const go = () => map.jumpTo({ center: place().at, zoom: 16.5 });
+    go();
+    const timer = window.setInterval(() => { go(); setIsThere(landOf(map)?.isSitting ?? false); }, follows);
+    map.getContainer().classList.add('is-ridden');
+    box.current?.focus({ preventScroll: true });
+    return () => {
+      window.clearInterval(timer);
+      map.getContainer().classList.remove('is-ridden');
+      landOf(map)?.sit(null);
+    };
+  }, [map, place]);
+  // The land can come later than this page, when the map was flat before.
+  useEffect(() => { landOf(map)?.sit(seat); }, [map, seat, tick]);
+
+  const turn = (left: number, up: number) => setSeat((s) => ({
+    ...s, turn: s.place === 'inside' ? clamp(s.turn + left, [-limits.inside.turn, limits.inside.turn]) : (s.turn + left) % 360,
+    tilt: clamp(s.tilt + up, s.place === 'inside' ? limits.inside.tilt : limits.outside.tilt),
+  }));
+  const zoom = (times: number) => setSeat((s) => ({ ...s, zoom: clamp(s.zoom * times, limits.outside.zoom) }));
+  const held = useRef(new Map<number, { x: number; y: number }>());
+  const onMove = (e: PointerEvent) => {
+    const before = held.current.get(e.pointerId);
+    if (!before) return;
+    const [x, y] = [e.clientX - before.x, e.clientY - before.y];
+    const other = [...held.current].find(([id]) => id !== e.pointerId)?.[1];
+    if (other) {
+      const far = (p: { x: number; y: number }) => Math.max(20, Math.hypot(p.x - other.x, p.y - other.y));
+      zoom(far({ x: e.clientX, y: e.clientY }) / far(before));
+    } else turn(isInside ? x * 0.14 : -x * 0.28, isInside ? y * 0.1 : y * 0.18);
+    held.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  useEffect(() => {
+    const el = box.current!;
+    const onWheel = (e: WheelEvent) => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0012)); };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const moves: Record<string, () => void> = {
+      ArrowLeft: () => turn(isInside ? 6 : -8, 0), ArrowRight: () => turn(isInside ? -6 : 8, 0), ArrowUp: () => turn(0, 4), ArrowDown: () => turn(0, -4),
+      '+': () => zoom(1.15), '-': () => zoom(1 / 1.15), Home: () => setSeat((s) => ({ ...s, turn: 0, tilt: 0, zoom: 1 })), Escape: onClose,
+    };
+    if (!moves[e.key]) return;
+    e.preventDefault();
+    e.stopPropagation();
+    moves[e.key]!();
+  };
+  const drop = (e: PointerEvent) => { held.current.delete(e.pointerId); };
+
+  const spot = spotOf(carrier, line, wayOf(line.points, line.meters), tick);
+  const facts = rideFacts(carrier, line, tick, quick, line.kind === 'plane' ? heightAt(spot.way, spot.meters) : null);
+  const name = nameOf(line.kind, carrier);
+  return (
+    <div ref={box} className="carrier-ride" role="group" tabIndex={0} aria-label={`Ride along with ${name}. The arrow keys turn the view, plus and minus zoom, Home begins again, and Escape leaves.`} onKeyDown={onKey}
+      onPointerDown={(e) => { if ((e.target as Element).closest('button')) return; held.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); e.currentTarget.setPointerCapture(e.pointerId); }}
+      onPointerMove={onMove} onPointerUp={drop} onPointerCancel={drop} onDoubleClick={() => setSeat((s) => ({ ...s, turn: 0, tilt: 0, zoom: 1 }))}>
+      {!isThere && <p className="carrier-ride-wait" role="status">The land is on its way…</p>}
+      <div className="carrier-ride-bar">
+        <div>
+          <b>{name}</b>
+          <span>{facts.way}</span>
+        </div>
+        {facts.isMoving && <p className="carrier-ride-speed"><b>{facts.kmh}</b> km/h</p>}
+        {facts.high && <p className="carrier-ride-speed">{facts.high}</p>}
+        <div className="carrier-ride-buttons">
+          <button type="button" className="plain" aria-pressed={isInside} onClick={() => setSeat((s) => ({ ...s, place: isInside ? 'outside' : 'inside', turn: 0, tilt: 0 }))}>{isInside ? 'From outside' : 'From inside'}</button>
+          <button type="button" className="tool" aria-label="Leave" title="Leave (Escape)" onClick={onClose}><Icon name="close" /></button>
+        </div>
+      </div>
+    </div>
+  );
+}
