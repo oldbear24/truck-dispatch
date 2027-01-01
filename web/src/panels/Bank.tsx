@@ -50,11 +50,13 @@ export function whatText({ kind, what }: Pick<Transaction, 'kind' | 'what'>): st
 }
 
 /** What a line is about. Money that comes back has another name than what was paid. */
-export function lineName(transaction: Pick<Transaction, 'kind' | 'amount' | 'trailer' | 'yard'> & Partial<Pick<Transaction, 'line' | 'what'>>): string {
+export function lineName(transaction: Pick<Transaction, 'kind' | 'amount' | 'trailer' | 'yard'> & Partial<Pick<Transaction, 'line' | 'what' | 'parts'>>): string {
   const { kind, amount, trailer, yard } = transaction;
   const line = lineOf(transaction);
   const own = line && lineKinds[line][kind];
   if (own) return own;
+  // Money for the lines is about a train, a plane or a boat, and not about a truck.
+  if (kind === 'barn' && transaction.parts?.lines) return 'Great find';
   if (kind === 'deposit' && amount > 0) return 'Lease deposit back';
   if (amount > 0 && kind === 'land') return 'Money back for a yard';
   if (amount > 0 && kind === 'building') return 'Money back for a building';
