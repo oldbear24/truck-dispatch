@@ -1,6 +1,6 @@
 import { chance } from '../ride/path';
 import { isInside, type Points } from '../ride/tiles';
-import { type FootKind, footprints, isBerth } from './footprints';
+import { type FootKind, footprints, isBerth, isLand } from './footprints';
 import { raise } from './bridges';
 import type { Edge } from './bridges';
 import { type Crossing, findCrossings } from './crossings';
@@ -53,6 +53,8 @@ const setBack = [0, 9, 22];
  */
 function placeLot(tile: Tile, lot: Lot, taken: Grid, ground: Grid, isRaised: (way: Way) => boolean): (Placed & { isFree: boolean }) | null {
   if (isBerth(lot.kind)) return placeBerth(tile, lot, taken, ground);
+  // Own land looks for room for a large one first, so that it stays where it is when it grows. What a company owns is always somewhere.
+  if (isLand(lot.kind)) return placeBerth(tile, lot, taken, ground, true) ?? placeBerth(tile, lot, taken, ground) ?? placeBerth(tile, lot, taken, ground, false, Infinity);
   const { instead } = footprints[lot.kind];
   return findRoom(tile, lot, taken, isRaised) ?? (instead ? findRoom(tile, { ...lot, kind: instead }, taken, isRaised) : null);
 }
@@ -61,12 +63,20 @@ function placeLot(tile: Tile, lot: Lot, taken: Grid, ground: Grid, isRaised: (wa
 const underCrane = 14;
 /**
  * A strip of ground along the rails or along the bank. The made houses do not stand yet, so only what the map knows is in its way: every building
- * counts, and roads and other rails count much more.
+ * counts, and roads and other rails count much more. `hasGrown` asks for the room that it takes when it is large, and `most` is how much may be in its way.
  */
-function placeBerth(tile: Tile, { id, kind, along, near }: Lot, taken: Grid, ground: Grid): (Placed & { isFree: boolean }) | null {
+function placeBerth(tile: Tile, { id, kind, along, near }: Lot, taken: Grid, ground: Grid, hasGrown = false, most = 110): (Placed & { isFree: boolean }) | null {
   if (!along || along.length < 4) return null;
-  const { left, right, back, front, reach } = footprints[kind];
-  const [long, deep, isQuay] = [right - left, front - back, kind === 'quay'];
+  const foot = footprints[kind];
+  const { left, front, reach, grown } = foot;
+  const [right, back] = hasGrown && grown ? [-grown.left, grown.back] : [foot.right, foot.back];
+  // Where the middle of the strip is, seen from its origin
+  const [long, deep, shift] = [right - left, front - back, (left + right) / 2];
+  // Own land has its own track and its own apron, so it can lie further away.
+  const [isQuay, isPlane, isSiding] = [kind === 'quay' || kind.startsWith('boat-'), kind.startsWith('plane-'), kind.startsWith('train-')];
+  const isFree = isPlane || isSiding;
+  // From the strip to the line: under a crane, to the middle of a river, or beside the wings of everybody on the taxiway
+  const [nearest, farthest] = isQuay ? [8, 110] : isPlane ? [30, 170] : isSiding ? [6, 200] : [5, 45];
   let best: { cost: number; harm: number; out: number; x: number; z: number; turn: number } | null = null;
   let gone = 0;
   for (let i = 2; i < along.length && gone < reach; i += 2) {
@@ -85,7 +95,7 @@ function placeBerth(tile: Tile, { id, kind, along, near }: Lot, taken: Grid, gro
         // From the strip to the rails or to the water
         const [nx, nz] = [-dz * side, dx * side];
         const turn = Math.atan2(nx, nz);
-        for (let out = isQuay ? 8 : 5; out <= (isQuay ? 110 : 45); out += isQuay || out < underCrane ? 2 : 4) {
+        for (let out = nearest; out <= farthest; out += isFree ? 5 : isQuay || out < underCrane ? 2 : 4) {
           const [ox, oz] = [x - nx * out, z - nz * out];
           const ring = rectangle(ox - (nx * deep) / 2, oz - (nz * deep) / 2, turn, long, deep);
           if (ring.some((v) => v < edge || v > tile.size - edge)) continue;
@@ -105,7 +115,7 @@ function placeBerth(tile: Tile, { id, kind, along, near }: Lot, taken: Grid, gro
           if (isQuay && water < 17) continue;
           // It belongs to other works, to the side of its place, and not in front of a window. The cranes should reach the train.
           const away = near ? Math.hypot(ox - near.x, oz - near.z) * 0.12 : 0;
-          const cost = harm + odd * 0.15 + away + out * (isQuay ? 0.5 : 2.5) + (gone + at) * 0.05 + (isQuay || out < underCrane ? 0 : 70);
+          const cost = harm + odd * 0.15 + away + out * (isQuay ? 0.5 : isFree ? 0.2 : 2.5) + (gone + at) * 0.05 + (isQuay || isFree || out < underCrane ? 0 : 70);
           if (!best || cost < best.cost) best = { cost, harm, out, x: ox, z: oz, turn };
         }
       }
@@ -113,11 +123,15 @@ function placeBerth(tile: Tile, { id, kind, along, near }: Lot, taken: Grid, gro
     gone += piece;
   }
   // Nearly half of it may be full of old sheds, which make room for it. Otherwise the place stays as it is.
-  if (!best || best.harm > 110) return null;
-  const { x, z, turn, out } = best;
-  const ring = rectangle(x - (Math.sin(turn) * deep) / 2, z - (Math.cos(turn) * deep) / 2, turn, long, deep);
+  if (!best || best.harm > most) return null;
+  const { turn, out } = best;
+  // The ground that it takes today, seen from its origin
+  const [wide, now] = [foot.right - left, front - foot.back];
+  const [x, z] = [best.x - Math.cos(turn) * shift, best.z + Math.sin(turn) * shift];
+  const middle = (left + foot.right) / 2;
+  const ring = rectangle(x + Math.cos(turn) * middle - (Math.sin(turn) * now) / 2, z - Math.sin(turn) * middle - (Math.cos(turn) * now) / 2, turn, wide, now);
   // It needs no drive of its own.
-  return { id, kind, x, z, turn, ring, drive: rectangle(x - Math.sin(turn) * deep, z - Math.cos(turn) * deep, turn, 7, 2), isFree: false, out };
+  return { id, kind, x, z, turn, ring, drive: rectangle(x - Math.sin(turn) * now, z - Math.cos(turn) * now, turn, 7, 2), isFree: false, out };
 }
 /** The place after some metres of a line, or before its beginning in the same direction. */
 function spotAlong(points: Points, metres: number): [x: number, z: number] {
@@ -396,6 +410,8 @@ export function createTown(tile: Tile, lots: readonly Lot[] = []): Town {
   const isRails = (x: number, z: number) => ground.at(x, z) === grounds.indexOf('rails') && !nearRoad.some(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 < 58 * 58);
   const full = new Grid(size, 3);
   for (const way of tile.ways) if (way.kind === 'rail' && !way.isTunnel) full.line(way.points, 3.4, 1);
+  // No wagon stands on a terminal or on somebody's land.
+  for (const { ring } of placed) full.fill([ring], 1);
   for (const way of tile.ways) {
     if (way.kind !== 'rail' || way.isTunnel || way.isBridge) continue;
     for (const track of sideTracks) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { soon, stepsAhead } from './ahead';
 import { Grid } from './grid';
-import { bytesOf, pack, type Plan, tooMuch, unpack } from './plans';
+import { bytesOf, pack, type Plan, planName, tileMetres, tooMuch, unpack } from './plans';
 import type { TrainOnLand } from '../map/land';
 import { wayOf } from '../lines/way';
 
@@ -32,6 +32,22 @@ describe('the plans of the land on the disk', () => {
     expect(tooMuch([note('a', 1), note('b', 2, 10, 'old'), note('c', 3)], 'new', 100)).toEqual(['b']);
     expect(tooMuch([note('a', 3), note('b', 1), note('c', 2)], 'new', 25)).toEqual(['b']);
     expect(tooMuch([note('a', 3), note('b', 1), note('c', 2)], 'new', 30)).toEqual([]);
+  });
+});
+
+describe('the measure of the land', () => {
+  it('has only a few values, each near to the real one', () => {
+    const lats = Array.from({ length: 900 }, (_, i) => 46 + i / 100);
+    expect(new Set(lats.map((lat) => tileMetres(lat, 12))).size).toBeLessThanOrEqual(6);
+    for (const lat of lats) expect(Math.abs(tileMetres(lat, 12) / ((40_075_016.7 * Math.cos((lat * Math.PI) / 180)) / 4096) - 1), String(lat)).toBeLessThan(0.026);
+  });
+  it('is the same wherever in a region one opens the map', () => expect(tileMetres(50.08, 12)).toBe(tileMetres(49.2, 12)));
+  it('is in the name of a plan, so that nothing stands in a wrong place', () => {
+    // A map that was opened in Hamburg must not get what was planned for one that was opened in Prague.
+    const [prague, hamburg] = [50.08, 53.55].map((lat) => planName(2210, 1386, tileMetres(lat, 12), []));
+    expect(prague).not.toBe(hamburg);
+    expect(planName(2210, 1386, tileMetres(49.9, 12), [])).toBe(prague);
+    expect(planName(2210, 1386, tileMetres(49.9, 12), [{ id: 'yard 1' }])).not.toBe(prague);
   });
 });
 

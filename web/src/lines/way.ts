@@ -9,7 +9,7 @@ export interface LinePart {
   fromMeters: number;
   toMeters: number;
   /** A plane that leaves its line flies straight between these two points, such as to another airport. */
-  off?: { from: LngLat; to: LngLat } | null;
+  off?: { from: LngLat; to: LngLat; /** It uses another runway than usual, see ground.ts. Then it flies a curve between that and its line. */ runway?: string } | null;
   /** What it does there, such as `taxiOut` or `passing`. An older server does not say it. */
   phase?: string;
   /** How many are before it in the queue when this part begins. */

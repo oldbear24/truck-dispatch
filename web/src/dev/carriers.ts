@@ -3,6 +3,11 @@ import { AmbientLight, Box3, Color, DirectionalLight, HemisphereLight, Mesh, Mes
 import { createCarrier, createWagon } from '../garage/carriers/build';
 import { extrasOf } from '../garage/carriers/extras';
 import { Builder } from '../yard/models/kit';
+import { createLineLand, type LandPlaceView, landPlans } from '../yard/models/lineLand';
+import { addStore, addTank } from '../yard/models/linePlots';
+import type { YardSize } from '../yard/plan';
+import type { BuildingLevel, SiteStep } from '../yard/plots';
+import { natureOf } from '../yard/outside';
 import { addLoader, addWorks, type LandKind, standIn } from '../yard/models/works';
 import { wagonKinds, wagonPaint } from '../garage/carriers/wagons';
 import { type CarrierKind, plainLook } from '../garage/carriers/look';
@@ -24,6 +29,28 @@ if (wagons) {
   model.group.clear();
   const loads = ['#b5452c', '#2b2f33', '#2f6f9f', '#ef8a2c', '#3f8f5a', '#c9402f'];
   wagonKinds.forEach((k, i) => { const { group } = createWagon({ kind: k, paint: wagonPaint[k], load: wagons === 'full' ? loads[i]! : null, number: '31 54 456 1 204-7' }); group.position.set(i % 2 ? 8.1 : -8.1, 0, (Math.floor(i / 2) - 1) * 6); model.group.add(group); });
+}
+// ?plots=train shows the three levels of the shed and of what keeps the energy.
+const plots = query.get('plots') as LandKind | null;
+if (plots) {
+  const b = new Builder();
+  for (const [i, level] of ([1, 2, 3] as const).entries()) { b.place([(i - 1) * 16, 0, -7], {}, () => addStore(b, plots, level, natureOf('summer'))); b.place([(i - 1) * 16, 0, 7], {}, () => addTank(b, plots, level)); }
+  model.group.clear();
+  model.group.add(b.build());
+}
+// ?land=train&size=small shows the whole land, and &site=1 to 3 the same while it is built.
+const land = query.get('land') as LandKind | null;
+if (land) {
+  const size = (query.get('size') ?? 'small') as YardSize;
+  const step = number('site', 0) as 0 | SiteStep;
+  const level = { small: 1, medium: 2, large: 3 }[size] as BuildingLevel;
+  const place = (kind: LandPlaceView['kind'], of: BuildingLevel = level): LandPlaceView => (step ? { kind, level: 0, site: { level: of, step } } : { kind, level: of, site: null });
+  const plots = (['store', 'tank', null, 'office', 'store', 'store', null, 'store', 'office', 'tank'] as const).map((kind) => (kind ? place(kind) : { kind, level: 0 as const, site: null }));
+  const own = createCarrier({ ...plainLook[land] });
+  own.setLamps(0.1);
+  own.group.position.set(landPlans[size].crane, land === 'boat' ? -1.6 : 0.1, land === 'train' ? -7.2 : land === 'boat' ? 6.4 : 22);
+  model.group.clear();
+  model.group.add(createLineLand(land, size, { crane: place('crane'), works: place('works'), plots }, natureOf('summer'), { name: 'Oldbear Lines', colours: ['#ffb81c', '#f4f6f7'] }), own.group);
 }
 // ?works=train shows the three levels of the own workshop and of what loads, with a carrier inside.
 const works = query.get('works') as LandKind | null;
@@ -54,6 +81,7 @@ sun.shadow.bias = -0.0006;
 scene.add(sun);
 const floor = new Mesh(new PlaneGeometry(600, 600).rotateX(-Math.PI / 2), new MeshLambertMaterial({ color: kind === 'boat' ? '#5d8aa3' : '#8d928c' }));
 floor.receiveShadow = true;
+if (land) floor.position.y = land === 'boat' ? -1.9 : -0.4;
 scene.add(floor);
 model.setLamps(number('lamps', 0.3));
 const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
