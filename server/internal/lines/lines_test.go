@@ -6,9 +6,9 @@ import (
 )
 
 func TestWays(t *testing.T) {
-	t.Run("rail", func(t *testing.T) { checkWay(t, Rail(), 15_000) })
-	t.Run("river", func(t *testing.T) { checkWay(t, River(), 5_000) })
-	t.Run("air", func(t *testing.T) { checkWay(t, Air(), 20_000) }) // it flies straight for a long time
+	t.Run("rail", func(t *testing.T) { checkWay(t, WayOf("rail"), 15_000) })
+	t.Run("river", func(t *testing.T) { checkWay(t, WayOf("river"), 5_000) })
+	t.Run("air", func(t *testing.T) { checkWay(t, WayOf("air"), 20_000) }) // it flies straight for a long time
 }
 
 func checkWay(t *testing.T, w Way, longest float64) {
@@ -27,7 +27,7 @@ func checkWay(t *testing.T, w Way, longest float64) {
 }
 
 func TestAPlaceOnTheWay(t *testing.T) {
-	for _, w := range []Way{Rail(), Air(), River()} {
+	for _, w := range []Way{WayOf("rail"), WayOf("air"), WayOf("river")} {
 		first, last := w.Points[0], w.Points[len(w.Points)-1]
 		same := func(a, b [2]float64) bool { return math.Abs(a[0]-b[0])+math.Abs(a[1]-b[1]) < 1e-8 } // a millimetre
 		if !same(w.At(0), first) || !same(w.At(float64(w.Meters)), last) || !same(w.At(-5), first) || !same(w.At(float64(w.Meters)*2), last) {

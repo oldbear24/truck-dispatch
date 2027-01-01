@@ -3,20 +3,14 @@
 package lines
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"math"
 	"sync"
 )
 
-//go:embed rail.json
-var rail []byte
-
-//go:embed air.json
-var air []byte
-
-//go:embed river.json
-var river []byte
+//go:embed *.json
+var files embed.FS
 
 // Way leads from the first stop of a line to the second one.
 type Way struct {
@@ -60,18 +54,25 @@ func (w Way) turn(meters float64) float64 {
 	return meters
 }
 
-// Rail is the way of the trains from Prague to Hamburg.
-var Rail = sync.OnceValue(func() Way { return read(rail) })
+var (
+	mu   sync.Mutex
+	ways = map[string]Way{}
+)
 
-// Air is the way of the planes from Prague to Vienna, between the real runways.
-var Air = sync.OnceValue(func() Way { return read(air) })
-
-// River is the way of the boats on the Elbe from Dresden to Magdeburg, with the water.
-var River = sync.OnceValue(func() Way { return read(river) })
-
-func read(data []byte) (w Way) {
-	if err := json.Unmarshal(data, &w); err != nil {
-		panic(err) // the file is a part of the program
+// WayOf returns the way of a line by its id: for planes between the real runways, and for boats with the water.
+func WayOf(line string) Way {
+	mu.Lock()
+	defer mu.Unlock()
+	w, ok := ways[line]
+	if !ok {
+		data, err := files.ReadFile(line + ".json")
+		if err == nil {
+			err = json.Unmarshal(data, &w)
+		}
+		if err != nil {
+			panic(err) // the file is a part of the program
+		}
+		ways[line] = w
 	}
 	return w
 }

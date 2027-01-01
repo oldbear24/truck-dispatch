@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"slices"
 	"time"
 
@@ -46,6 +47,7 @@ type line struct {
 	own       []places.Place // stops that are no places of the usual game
 	alternate *places.Place  // beside the line, where a carrier can end, too. It is only a point.
 	nightStop string         // where a take-off or a landing costs more at night
+	hasLuck   bool           // of its own for orders. The first three share one with the crews and the emergencies, and so they stay as they are.
 
 	// For one trip: where it lands if it cannot land at its goal, empty for the alternate. And the second runways that it
 	// uses, empty for the usual ones.
@@ -54,12 +56,38 @@ type line struct {
 }
 
 var allLines = []line{
-	{id: "rail", kind: sim.Train.On(sim.PragueHamburg), stops: [2]string{"prague-uhrineves", "hamburg-billwerder"}, way: lines.Rail()},
-	{id: "air", kind: sim.Plane.On(sim.PragueVienna), stops: [2]string{"prague-airport", "vienna-airport"}, way: lines.Air(), own: []places.Place{
+	{id: "rail", kind: sim.Train.On(sim.PragueHamburg), stops: [2]string{"prague-uhrineves", "hamburg-billwerder"}, way: lines.WayOf("rail")},
+	{id: "air", kind: sim.Plane.On(sim.PragueVienna), stops: [2]string{"prague-airport", "vienna-airport"}, way: lines.WayOf("air"), own: []places.Place{
 		{ID: "prague-airport", City: "prague", Kind: string(sim.Airport), Name: "Prague Airport", Lon: 14.27207, Lat: 50.10778},
 		{ID: "vienna-airport", City: "vienna", Kind: string(sim.Airport), Name: "Vienna Airport", Lon: 16.5605, Lat: 48.1206},
 	}, alternate: &places.Place{ID: "brno-airport", City: "brno", Name: "Brno Airport", Lon: 16.6944, Lat: 49.1513}, nightStop: "vienna-airport"},
-	{id: "river", kind: sim.Boat.On(sim.DresdenMagdeburg), stops: [2]string{"dresden-alberthafen", "magdeburg-hansehafen"}, way: lines.River()},
+	{id: "river", kind: sim.Boat.On(sim.DresdenMagdeburg), stops: [2]string{"dresden-alberthafen", "magdeburg-hansehafen"}, way: lines.WayOf("river")},
+
+	// New ones come to the end, because the lock for the traffic of a line is its number here.
+	{id: "rail-2", kind: sim.Train.On(sim.NurembergVienna), stops: [2]string{"nuremberg-hafen", "vienna-rothneusiedl"}, way: lines.WayOf("rail-2"), hasLuck: true},
+	{id: "air-2", kind: sim.Plane.On(sim.BerlinMunich), stops: [2]string{"berlin-airport", "munich-airport"}, way: lines.WayOf("air-2"), own: []places.Place{
+		{ID: "berlin-airport", City: "berlin", Kind: string(sim.Airport), Name: "Berlin Airport", Lon: 13.51443, Lat: 52.3864},
+		{ID: "munich-airport", City: "munich", Kind: string(sim.Airport), Name: "Munich Airport", Lon: 11.77, Lat: 48.35198},
+	}, alternate: &places.Place{ID: "leipzig-airport", City: "leipzig", Name: "Leipzig Airport", Lon: 12.23045, Lat: 51.41282}, nightStop: "berlin-airport", hasLuck: true},
+	{id: "river-2", kind: sim.Boat.On(sim.LinzBratislava), stops: [2]string{"linz-stadthafen", "bratislava-palenisko"}, way: lines.WayOf("river-2"), hasLuck: true},
+}
+
+// sameKind are the ids of all lines of the same kind, with this one.
+func (l line) sameKind() (ids []string) {
+	for _, x := range allLines {
+		if x.kind.ID == l.kind.ID {
+			ids = append(ids, x.id)
+		}
+	}
+	return ids
+}
+
+// orderLuck is the luck for orders at a stop. A line with its own one gets it from the facts, so no other line notices it.
+func (g *Game) orderLuck(l line, stop string, facts ...int64) *rand.Rand {
+	if !l.hasLuck {
+		return g.luck
+	}
+	return g.lineLuck("orders "+l.id+" "+stop, facts...)
 }
 
 // hasStop reports whether a carrier can stand somewhere.
@@ -183,9 +211,23 @@ func (g *Game) anyLine(id string) (line, error) {
 	return allLines[i], nil
 }
 
+// hasBothEnds reports whether the cities of both stops are in this world, and not behind a closed border.
+func (g *Game) hasBothEnds(l line) bool {
+	for _, stop := range l.stops {
+		city := g.atlas.cityOf(stop)
+		if i := slices.IndexFunc(l.own, func(p places.Place) bool { return p.ID == stop }); i >= 0 && g.atlas[l.own[i].City] != nil {
+			city = l.own[i].City
+		}
+		if city == "" || g.isBehind(city) {
+			return false
+		}
+	}
+	return true
+}
+
 // openLines finds the lines whose two stops are on the map of this world, and lets everything go on
 // that has waited. Steps that are planned already come twice then, and count once.
-func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
+func (g *Game) openLines(ctx context.Context, mode LinesMode, only ...string) error {
 	switch mode {
 	case LinesOff:
 		return nil
@@ -195,21 +237,25 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode) error {
 	}
 	g.isLineTest = mode == LinesTest
 	for _, l := range allLines {
+		if len(only) > 0 && !slices.Contains(only, l.id) {
+			continue
+		}
+		if !g.hasBothEnds(l) {
+			continue
+		}
 		for _, p := range l.own {
-			if t := g.atlas[p.City]; t == nil || slices.ContainsFunc(t.places, func(x Place) bool { return x.ID == p.ID }) {
-				continue // not in this world, or there already
+			if slices.ContainsFunc(g.atlas[p.City].places, func(x Place) bool { return x.ID == p.ID }) {
+				continue // it is there already
 			}
 			if _, err := g.db.Exec(ctx, `INSERT INTO place (id, city_id, kind, name, lon, lat) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING`, p.ID, p.City, p.Kind, p.Name, p.Lon, p.Lat); err != nil {
 				return err
 			}
 			g.atlas[p.City].places = append(g.atlas[p.City].places, Place{ID: p.ID, Name: p.Name, Kind: sim.PlaceKind(p.Kind), Lon: p.Lon, Lat: p.Lat})
 		}
-		if a, b := g.atlas.cityOf(l.stops[0]), g.atlas.cityOf(l.stops[1]); a != "" && b != "" && !g.isBehind(a) && !g.isBehind(b) {
-			if l = l.withPlaces(); g.isLineTest && l.kind.Water != nil {
-				l.kind.Way.Quick = quickTestBoats // like the own boats
-			}
-			g.lines = append(g.lines, l)
+		if l = l.withPlaces(); g.isLineTest && l.kind.Water != nil {
+			l.kind.Way.Quick = quickTestBoats // like the own boats
 		}
+		g.lines = append(g.lines, l)
 	}
 	g.lineNews.Store(g.now().UnixMilli())
 	for _, l := range g.lines {

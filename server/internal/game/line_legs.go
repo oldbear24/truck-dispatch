@@ -498,7 +498,7 @@ func (l line) waitsAt(t carrierTrip, s tripStay) *PartGround {
 		return nil
 	case l.kind.Air != nil:
 		return nil
-	case l.kind.Water != nil && s.Kind == sim.StayOncoming:
+	case l.kind.Water != nil && (s.Kind == sim.StayOncoming || s.Kind == sim.StayLockQueue):
 		kind = "wait"
 	case l.kind.Water != nil && s.Kind == sim.StayBerth && s.Part > 0:
 		kind, at = "anchor", t.to

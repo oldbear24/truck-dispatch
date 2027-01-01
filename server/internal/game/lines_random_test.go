@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
+	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
 )
 
 // Two companies do everything with their trains, planes and boats at random and at the same time, on two
@@ -38,7 +39,12 @@ func TestLinesAtRandom(t *testing.T) {
 }
 
 func linesAtRandom(t *testing.T, seed uint64, rounds int) {
-	w, _ := newRoad(t, 25*time.Minute)
+	cities := testdb.SmallMap
+	if seed%2 == 1 { // with all lines
+		cities = citiesOfAllLines
+	}
+	w := withCompanies(begin(t, cities))
+	w.addStops(25 * time.Minute)
 	ctx := t.Context()
 	open := func(n uint64) *Game {
 		g, err := New(ctx, w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Chances: true, Cities: w.cities, Lines: LinesOn, Luck: rand.New(&locked{src: rand.NewPCG(seed, n)})})
@@ -108,7 +114,8 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 		}
 		switch n := r.IntN(117); {
 		case n >= 112: // wagons
-			l := views[slices.IndexFunc(views, func(v LineView) bool { return v.ID == "rail" })]
+			trains := slices.DeleteFunc(slices.Clone(views), func(v LineView) bool { return v.Kind != "train" })
+			l := trains[r.IntN(len(trains))]
 			x := l.Wagons[r.IntN(len(l.Wagons))]
 			stop := l.Stops[r.IntN(2)].ID
 			if free := x.Here[stop]; free > 0 && r.IntN(4) == 0 {
@@ -239,7 +246,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 			if isFar {
 				loads, price = ids(o, "inFarStore"), o.Hire.Last.Price
 			}
-			if v.ID == "air" && r.IntN(3) == 0 { // from Brno
+			if v.Kind == "plane" && r.IntN(3) == 0 { // from the airport beside the line
 				loads, price = nil, o.Hire.Beside.Price
 				for _, l := range o.Items {
 					if l.State == "inStore" && l.Stop != nil {
@@ -249,7 +256,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 				isFar = true
 			}
 			most := 6
-			if v.ID == "river" {
+			if v.Kind == "boat" {
 				most = 60
 			}
 			if loads = some(r, loads, most); len(loads) > 0 {
@@ -313,10 +320,10 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 					}
 				}
 			}
-			wish := CarrierOrder{Loads: some(r, loads, 20), AtAnchor: v.ID == "river" && r.IntN(2) == 0}
-			if v.ID == "rail" {
+			wish := CarrierOrder{Loads: some(r, loads, 20), AtAnchor: v.Kind == "boat" && r.IntN(2) == 0}
+			if v.Kind == "train" {
 				wish.DepartsAt = &v.Departures[r.IntN(3)]
-			} else if v.ID == "river" {
+			} else if v.Kind == "boat" {
 				if wish.Loads = some(r, loads, 60); r.IntN(2) == 0 {
 					wish.DepartsAt = new(w.clock.now().Add(time.Duration(r.IntN(13*60)) * time.Minute).UnixMilli())
 				}
@@ -422,7 +429,13 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	holes := rand.New(rand.NewPCG(seed, 9))
 	for round := range rounds {
 		if holes.IntN(5) == 0 { // somewhere, a runway is closed, now or soon
-			stop := []string{"prague-airport", "vienna-airport", "brno-airport"}[holes.IntN(3)]
+			var airports []string
+			for _, l := range w.Game.lines {
+				if l.alternate != nil {
+					airports = append(append(airports, l.stops[:]...), l.alternate.ID)
+				}
+			}
+			stop := airports[holes.IntN(len(airports))]
 			list, known := runwaysAt(stop), w.clock.now().Add(time.Duration(holes.IntN(20))*time.Minute)
 			w.exec(`INSERT INTO runway_closure (stop, runway, kind, known_at, starts_at, ends_at) SELECT $1, $2, 'broken', $3, $4, $5
 				WHERE NOT EXISTS (SELECT FROM runway_closure WHERE stop = $1 AND starts_at < $5 AND ends_at > $4)`, stop, list[holes.IntN(len(list))].ID, known, known.Add(w.Game.clock.Real(30*time.Minute)), known.Add(w.Game.clock.Real(3*time.Hour)))
@@ -467,11 +480,11 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 		}
 		w.clock.advance(time.Duration(luck.IntN(60)) * time.Minute)
 		if luck.IntN(4) == 0 { // some have seen much already
-			w.exec(`UPDATE carrier SET meters = meters + 9000000, worn_meters = worn_meters + 9000000, worn_meter_tonnes = worn_meter_tonnes + 9000000::bigint * CASE line WHEN 'air' THEN 2 ELSE 500 END WHERE random() < 0.3`)
+			w.exec(`UPDATE carrier SET meters = meters + 9000000, worn_meters = worn_meters + 9000000, worn_meter_tonnes = worn_meter_tonnes + 9000000::bigint * CASE WHEN line LIKE 'air%' THEN 2 ELSE 500 END WHERE random() < 0.3`)
 		}
 		if luck.IntN(3) == 0 { // and much bad weather
-			w.exec(`UPDATE weather SET kind = $1 WHERE region IN ('bohemia', 'danube') AND random() < 0.5`, []string{"fog", "storm", "fog", "clear", "snow"}[luck.IntN(5)])
-			w.exec(`UPDATE weather SET rain = CASE WHEN random() < 0.6 THEN 0 ELSE random() END WHERE region IN ('bohemia', 'saxony') AND random() < 0.5`)
+			w.exec(`UPDATE weather SET kind = $1 WHERE region IN ('bohemia', 'danube', 'plain', 'bavaria') AND random() < 0.5`, []string{"fog", "storm", "fog", "clear", "snow"}[luck.IntN(5)])
+			w.exec(`UPDATE weather SET rain = CASE WHEN random() < 0.6 THEN 0 ELSE random() END WHERE region IN ('bohemia', 'saxony', 'upperdanube') AND random() < 0.5`)
 		}
 		for _, g := range games {
 			work(g)
@@ -502,7 +515,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	for _, what := range []string{"get rail", "get air", "get river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "set care", "cancel", "used buy", "wagons buy", "wagons sell", "load for a truck", "load for a van",
 		"crew advert", "crew hire", "crew seat", "crew dismiss", "land buy", "land build"} {
 		// The only driver of a van can have learned another job, and then all tries fail.
-		if n := did[what]; n == 0 && rounds >= 40 && (what != "load for a van" || did["("+what+")"] == 0) {
+		if n := did[what] + did[what+"-2"]; n == 0 && rounds >= 40 && (what != "load for a van" || did["("+what+")"] == 0) {
 			t.Errorf("nobody has done this: %s", what)
 		}
 	}
@@ -543,11 +556,11 @@ func (w *world) wantLinesFit(ctx context.Context) {
 		{"trains that are nowhere, or at two places", `SELECT c.id::text FROM carrier c WHERE (c.stop IS NULL AND c.gone_at IS NULL) <> EXISTS (SELECT FROM carrier_trip t WHERE t.carrier_id = c.id AND t.state = 'underway') OR c.gone_at IS NOT NULL AND (c.stop IS NOT NULL OR EXISTS (SELECT FROM carrier_trip t WHERE t.carrier_id = c.id AND t.state IN ('planned', 'underway')) OR EXISTS (SELECT FROM carrier_lease l WHERE l.carrier_id = c.id) OR EXISTS (SELECT FROM crew_member p WHERE p.carrier_id = c.id))`},
 		{"trains that are too heavy or too long", `SELECT t.id::text FROM carrier_trip t JOIN carrier c ON c.id = t.carrier_id JOIN ` + models + ` ON m.id = c.model
 			WHERE t.tonnes > m.tonnes - coalesce(t.fuel_kg, 0) / 1000.0 + 0.0001 OR (SELECT count(*) FROM line_load l WHERE l.trip_id = t.id) > m.loads`},
-		{"loads in Brno that are somewhere else, too", `SELECT l.id::text FROM line_load l WHERE l.stop IS NOT NULL AND (l.stop <> 'brno-airport' OR l.state NOT IN ('stored', 'aboard'))`},
+		{"loads in Brno that are somewhere else, too", `SELECT l.id::text FROM line_load l WHERE l.stop IS NOT NULL AND (l.stop NOT IN ('brno-airport', 'leipzig-airport') OR l.state NOT IN ('stored', 'aboard'))`},
 		{"planes that fly although there was a storm", `SELECT t.id::text FROM carrier_trip t WHERE t.why = 'stormAtStart' AND t.state <> 'cancelled'`},
 		{"planes that wait for the weather too long", `SELECT t.id::text FROM carrier_trip t WHERE t.hold_kind IN ('fog', 'storm') AND t.is_clear AND t.clears_at > t.near_at + t.wait_ms * interval '1 millisecond'`},
 		{"boats at the shallow place for another time than 6 hours", `SELECT t.id::text FROM carrier_trip t WHERE t.hold_kind = 'shallow' AND (t.clears_at <> t.near_at + interval '90 minutes' OR t.state = 'done' AND (NOT t.is_clear OR t.arrives_at < t.clears_at))`},
-		{"boats that have ended somewhere else, or never saw the shallow place", `SELECT t.id::text FROM carrier_trip t WHERE t.from_stop IN ('dresden-alberthafen', 'magdeburg-hansehafen') AND t.state = 'done' AND (t.ends_at IS NOT NULL OR t.near_at IS NULL)`},
+		{"boats that have ended somewhere else, or never saw the shallow place", `SELECT t.id::text FROM carrier_trip t WHERE t.carrier_id IN (SELECT id FROM carrier WHERE line LIKE 'river%') AND t.state = 'done' AND (t.ends_at IS NOT NULL OR t.near_at IS NULL)`},
 		{"loads that have a place on a trip that is over", `SELECT l.id::text FROM line_load l JOIN carrier_trip t ON t.id = l.trip_id WHERE t.state = 'cancelled' OR t.state = 'done' AND t.ends_at IS NOT NULL AND t.ends_at <> t.to_stop`},
 		{"orders with all loads delivered and no end", `SELECT o.id::text FROM line_order o WHERE o.state = 'taken' AND NOT EXISTS (SELECT FROM line_load l WHERE l.order_id = o.id AND l.state <> 'delivered')`},
 		{"orders that were not paid once", `SELECT o.id::text FROM line_order o WHERE coalesce(o.paid, 0) <> (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.line_order = o.id AND m.kind = 'line_order')
@@ -555,12 +568,12 @@ func (w *world) wantLinesFit(ctx context.Context) {
 		{"trains that cost something else", `SELECT c.id::text FROM carrier c WHERE -CASE WHEN EXISTS (SELECT FROM carrier_find f WHERE f.carrier_id = c.id) THEN 0 WHEN EXISTS (SELECT FROM carrier_debt d WHERE d.carrier_id = c.id) THEN c.price / 2 ELSE c.price END
 			- (SELECT coalesce(sum(t.cost), 0) FROM carrier_trip t WHERE t.carrier_id = c.id AND t.state <> 'cancelled')
 			- (SELECT coalesce(sum(w.price), 0) FROM carrier_work w WHERE w.carrier_id = c.id)
-			- (SELECT coalesce(sum(CASE WHEN t.is_worn THEN 1.5 ELSE 1 END * CASE t.choice WHEN 'wait' THEN 40000 WHEN 'hire' THEN 180000 WHEN 'repair' THEN 60000 WHEN 'tug' THEN 200000 WHEN 'back' THEN 90000 WHEN 'brno' THEN 90000 WHEN 'goOn' THEN
+			- (SELECT coalesce(sum(CASE WHEN t.is_worn THEN 1.5 ELSE 1 END * CASE t.choice WHEN 'wait' THEN 40000 WHEN 'hire' THEN 180000 WHEN 'repair' THEN 60000 WHEN 'tug' THEN 200000 WHEN 'back' THEN 90000 WHEN 'brno' THEN 90000 WHEN 'elsewhere' THEN 90000 WHEN 'goOn' THEN
 				(SELECT -sum(e.amount) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.carrier_id = c.id AND m.kind = 'line_emergency' AND m.what = 'goOn' AND m.at = t.goes_on_at AND e.amount IN (-250000, -90000, -375000, -135000)) / CASE WHEN t.is_worn THEN 1.5 ELSE 1 END ELSE 0 END
 				+ CASE WHEN t.why IN ('fog', 'storm') THEN (SELECT m.land FROM ` + models + ` WHERE m.id = c.model) ELSE 0 END
 				+ CASE WHEN t.hold_kind = 'shallow' THEN (SELECT -e.amount FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.carrier_id = c.id AND m.what = 'shallow' AND m.at = t.near_at) ELSE 0 END), 0) FROM carrier_trip t WHERE t.carrier_id = c.id)
 			<> (SELECT sum(e.amount) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.carrier_id = c.id AND m.kind NOT IN ('lease', 'deposit', 'sale', 'line_payment'))`},
-		{"tanks that cannot be", `SELECT c.id::text FROM carrier c JOIN ` + models + ` ON m.id = c.model WHERE (c.tank IS NULL) <> (c.line = 'rail') OR c.tank > m.tank`},
+		{"tanks that cannot be", `SELECT c.id::text FROM carrier c JOIN ` + models + ` ON m.id = c.model WHERE (c.tank IS NULL) <> (c.line LIKE 'rail%') OR c.tank > m.tank`},
 		{"planned trips with more fuel bought than there is", `SELECT t.id::text FROM carrier_trip t JOIN carrier c ON c.id = t.carrier_id WHERE t.state = 'planned' AND t.bought > c.tank`},
 		{"parts that got worse by some work", `SELECT x.id::text FROM carrier_work x WHERE x.becomes < x.was OR x.price = 0 AND x.done_by NOT IN ('emergency', 'before')`},
 		{"trips that are over without their way", `SELECT t.id::text FROM carrier_trip t WHERE t.state = 'done' AND (t.meters IS NULL OR t.moved_ms IS NULL OR t.needs IS NULL)`},

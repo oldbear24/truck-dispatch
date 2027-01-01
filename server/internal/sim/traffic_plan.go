@@ -399,6 +399,21 @@ func (w LineWay) PlanRiver(r Run, needs RiverStops, taken Taken) (f Found) {
 			stands(StayLock, s, lockTakes)
 			continue
 		}
+		if s.Gate != 0 {
+			// The chamber is its own from the waiting place on.
+			n, lasts := 0, r.gone(s.Gate)-r.gone(s.Meters)+w.inLock()
+			now, ok := waits(StayLockQueue, s, r.gone(s.Meters), func(now Moment) (found Moment, by *Who, ok bool) {
+				found, n, by, ok = Chamber.free(taken, s.Name, now, now, lasts)
+				return found, by, ok
+			})
+			if !ok {
+				return f
+			}
+			f.Slots = append(f.Slots, Chamber.Slots(s.Name, n, now, lasts)...)
+			s.Meters = s.Gate
+			stands(StayChamber, s, lockTakes)
+			continue
+		}
 		if s.Name == w.Bridge && needs.Bridge {
 			stands(StayBridge, s, bridgeTakes)
 		}

@@ -1055,7 +1055,8 @@
    "kind": "track",
    "stop": "prague-uhrineves",
    "beside": 0.0,
-   "meters": 620
+   "meters": 620,
+   "isFirst": true
   },
   {
    "id": "prague-track-2",
@@ -1063,7 +1064,8 @@
    "kind": "track",
    "stop": "prague-uhrineves",
    "beside": 4.8,
-   "meters": 620
+   "meters": 620,
+   "isFirst": true
   },
   {
    "id": "prague-track-3",
@@ -1071,7 +1073,8 @@
    "kind": "track",
    "stop": "prague-uhrineves",
    "beside": 9.6,
-   "meters": 620
+   "meters": 620,
+   "isFirst": true
   },
   {
    "id": "hamburg-track-1",
@@ -1240,6 +1243,1524 @@
    "at": 274600,
    "beside": 24,
    "meters": 0
+  },
+  {
+   "id": "side-feucht",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Feucht",
+   "from": 19351,
+   "to": 20340,
+   "at": 19846,
+   "meters": 990,
+   "isMain": false
+  },
+  {
+   "id": "side-neumarkt-opf",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Neumarkt",
+   "from": 42900,
+   "to": 44209,
+   "at": 43554,
+   "meters": 1306,
+   "isMain": false
+  },
+  {
+   "id": "side-parsberg",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Parsberg",
+   "from": 70656,
+   "to": 71712,
+   "at": 71184,
+   "meters": 1061,
+   "isMain": false,
+   "hasSnow": true
+  },
+  {
+   "id": "side-regensburg",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Regensburg",
+   "from": 110525,
+   "to": 111862,
+   "at": 111194,
+   "meters": 1339,
+   "isMain": true
+  },
+  {
+   "id": "side-straubing",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Straubing",
+   "from": 148485,
+   "to": 149343,
+   "at": 148914,
+   "meters": 859,
+   "isMain": false
+  },
+  {
+   "id": "side-plattling",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Plattling",
+   "from": 172576,
+   "to": 173537,
+   "at": 173056,
+   "meters": 961,
+   "isMain": true
+  },
+  {
+   "id": "side-vilshofen",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Vilshofen",
+   "from": 203768,
+   "to": 204747,
+   "at": 204258,
+   "meters": 973,
+   "isMain": false
+  },
+  {
+   "id": "side-passau",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Passau",
+   "from": 223486,
+   "to": 224600,
+   "at": 224043,
+   "meters": 1115,
+   "isMain": true
+  },
+  {
+   "id": "side-andorf",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Andorf",
+   "from": 254570,
+   "to": 255566,
+   "at": 255068,
+   "meters": 997,
+   "isMain": false
+  },
+  {
+   "id": "side-neumarkt-kallham",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Neumarkt-Kallham",
+   "from": 276129,
+   "to": 277327,
+   "at": 276728,
+   "meters": 1197,
+   "isMain": false
+  },
+  {
+   "id": "side-wels",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Wels",
+   "from": 310635,
+   "to": 311584,
+   "at": 311110,
+   "meters": 950,
+   "isMain": true
+  },
+  {
+   "id": "side-linz",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Linz",
+   "from": 334933,
+   "to": 335965,
+   "at": 335449,
+   "meters": 1032,
+   "isMain": true
+  },
+  {
+   "id": "side-st-valentin",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "St. Valentin",
+   "from": 354849,
+   "to": 355782,
+   "at": 355316,
+   "meters": 928,
+   "isMain": false
+  },
+  {
+   "id": "side-amstetten",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Amstetten",
+   "from": 391716,
+   "to": 392812,
+   "at": 392264,
+   "meters": 1095,
+   "isMain": true
+  },
+  {
+   "id": "side-prinzersdorf",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Prinzersdorf",
+   "from": 445288,
+   "to": 446428,
+   "at": 445858,
+   "meters": 1141,
+   "isMain": false
+  },
+  {
+   "id": "side-st-poelten",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "St. Pölten",
+   "from": 453070,
+   "to": 454261,
+   "at": 453666,
+   "meters": 1191,
+   "isMain": true
+  },
+  {
+   "id": "side-rekawinkel",
+   "line": "rail-2",
+   "kind": "side",
+   "name": "Rekawinkel",
+   "from": 488950,
+   "to": 489821,
+   "at": 489386,
+   "meters": 871,
+   "isMain": false
+  },
+  {
+   "id": "nuremberg-track-1",
+   "line": "rail-2",
+   "kind": "track",
+   "stop": "nuremberg-hafen",
+   "beside": 0.0,
+   "meters": 620,
+   "isFirst": true
+  },
+  {
+   "id": "nuremberg-track-2",
+   "line": "rail-2",
+   "kind": "track",
+   "stop": "nuremberg-hafen",
+   "beside": 4.8,
+   "meters": 620,
+   "isFirst": true
+  },
+  {
+   "id": "nuremberg-track-3",
+   "line": "rail-2",
+   "kind": "track",
+   "stop": "nuremberg-hafen",
+   "beside": 9.6,
+   "meters": 620,
+   "isFirst": true
+  },
+  {
+   "id": "vienna-track-1",
+   "line": "rail-2",
+   "kind": "track",
+   "stop": "vienna-rothneusiedl",
+   "beside": 0.0,
+   "meters": 620
+  },
+  {
+   "id": "vienna-track-2",
+   "line": "rail-2",
+   "kind": "track",
+   "stop": "vienna-rothneusiedl",
+   "beside": 4.8,
+   "meters": 620
+  },
+  {
+   "id": "vienna-track-3",
+   "line": "rail-2",
+   "kind": "track",
+   "stop": "vienna-rothneusiedl",
+   "beside": 9.6,
+   "meters": 620
+  },
+  {
+   "id": "berlin-1-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "stand": 1,
+   "isFreight": true,
+   "push": 93,
+   "at": 13,
+   "meters": 1421
+  },
+  {
+   "id": "berlin-1-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "stand": 1,
+   "isFreight": true,
+   "at": 840,
+   "meters": 1578
+  },
+  {
+   "id": "berlin-2-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "stand": 2,
+   "isFreight": true,
+   "push": 93,
+   "at": 13,
+   "meters": 1521
+  },
+  {
+   "id": "berlin-2-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "stand": 2,
+   "isFreight": true,
+   "at": 840,
+   "meters": 1686
+  },
+  {
+   "id": "berlin-3-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "stand": 3,
+   "isFreight": true,
+   "push": 94,
+   "at": 13,
+   "meters": 1758
+  },
+  {
+   "id": "berlin-3-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "stand": 3,
+   "isFreight": true,
+   "at": 840,
+   "meters": 1457
+  },
+  {
+   "id": "berlin-4-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "stand": 4,
+   "isFreight": false,
+   "push": 68,
+   "at": 13,
+   "meters": 1419
+  },
+  {
+   "id": "berlin-4-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "stand": 4,
+   "isFreight": false,
+   "at": 840,
+   "meters": 1743
+  },
+  {
+   "id": "berlin-5-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "stand": 5,
+   "isFreight": false,
+   "push": 80,
+   "at": 13,
+   "meters": 1713
+  },
+  {
+   "id": "berlin-5-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "stand": 5,
+   "isFreight": false,
+   "at": 840,
+   "meters": 1154
+  },
+  {
+   "id": "berlin-6-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "stand": 6,
+   "isFreight": false,
+   "push": 69,
+   "at": 13,
+   "meters": 1153
+  },
+  {
+   "id": "berlin-6-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "stand": 6,
+   "isFreight": false,
+   "at": 840,
+   "meters": 1821
+  },
+  {
+   "id": "berlin-7-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "stand": 7,
+   "isFreight": false,
+   "push": 84,
+   "at": 13,
+   "meters": 1287
+  },
+  {
+   "id": "berlin-7-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "stand": 7,
+   "isFreight": false,
+   "at": 840,
+   "meters": 1956
+  },
+  {
+   "id": "berlin-8-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "stand": 8,
+   "isFreight": false,
+   "push": 76,
+   "at": 13,
+   "meters": 1630
+  },
+  {
+   "id": "berlin-8-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "stand": 8,
+   "isFreight": false,
+   "at": 840,
+   "meters": 987
+  },
+  {
+   "id": "berlin-9-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "stand": 9,
+   "isFreight": false,
+   "push": 82,
+   "at": 13,
+   "meters": 1294
+  },
+  {
+   "id": "berlin-9-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "stand": 9,
+   "isFreight": false,
+   "at": 840,
+   "meters": 1961
+  },
+  {
+   "id": "munich-1-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "stand": 1,
+   "isFreight": true,
+   "push": 76,
+   "at": 486775,
+   "meters": 2035
+  },
+  {
+   "id": "munich-1-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "stand": 1,
+   "isFreight": true,
+   "at": 485803,
+   "meters": 1824
+  },
+  {
+   "id": "munich-2-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "stand": 2,
+   "isFreight": true,
+   "push": 75,
+   "at": 486775,
+   "meters": 2121
+  },
+  {
+   "id": "munich-2-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "stand": 2,
+   "isFreight": true,
+   "at": 485803,
+   "meters": 1908
+  },
+  {
+   "id": "munich-3-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "stand": 3,
+   "isFreight": true,
+   "push": 75,
+   "at": 486775,
+   "meters": 1970
+  },
+  {
+   "id": "munich-3-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "stand": 3,
+   "isFreight": true,
+   "at": 485803,
+   "meters": 1756
+  },
+  {
+   "id": "munich-4-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "stand": 4,
+   "isFreight": false,
+   "push": 75,
+   "at": 486775,
+   "meters": 1808
+  },
+  {
+   "id": "munich-4-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "stand": 4,
+   "isFreight": false,
+   "at": 485803,
+   "meters": 1792
+  },
+  {
+   "id": "munich-5-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "stand": 5,
+   "isFreight": false,
+   "push": 56,
+   "at": 486775,
+   "meters": 1174
+  },
+  {
+   "id": "munich-5-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "stand": 5,
+   "isFreight": false,
+   "at": 485803,
+   "meters": 1159
+  },
+  {
+   "id": "munich-6-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "stand": 6,
+   "isFreight": false,
+   "push": 71,
+   "at": 486775,
+   "meters": 1292
+  },
+  {
+   "id": "munich-6-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "stand": 6,
+   "isFreight": false,
+   "at": 485803,
+   "meters": 1276
+  },
+  {
+   "id": "munich-7-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "stand": 7,
+   "isFreight": false,
+   "push": 56,
+   "at": 486821,
+   "meters": 1346
+  },
+  {
+   "id": "munich-7-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "stand": 7,
+   "isFreight": false,
+   "at": 485803,
+   "meters": 1362
+  },
+  {
+   "id": "munich-8-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "stand": 8,
+   "isFreight": false,
+   "push": 56,
+   "at": 486821,
+   "meters": 1229
+  },
+  {
+   "id": "munich-8-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "stand": 8,
+   "isFreight": false,
+   "at": 485803,
+   "meters": 1479
+  },
+  {
+   "id": "munich-9-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "stand": 9,
+   "isFreight": false,
+   "push": 72,
+   "at": 486821,
+   "meters": 1144
+  },
+  {
+   "id": "munich-9-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "stand": 9,
+   "isFreight": false,
+   "at": 485803,
+   "meters": 1599
+  },
+  {
+   "id": "leipzig-1-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "leipzig-airport",
+   "stand": 1,
+   "isFreight": true,
+   "push": 117,
+   "meters": 1339
+  },
+  {
+   "id": "leipzig-1-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "leipzig-airport",
+   "stand": 1,
+   "isFreight": true,
+   "meters": 1339
+  },
+  {
+   "id": "leipzig-2-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "leipzig-airport",
+   "stand": 2,
+   "isFreight": true,
+   "push": 89,
+   "meters": 1277
+  },
+  {
+   "id": "leipzig-2-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "leipzig-airport",
+   "stand": 2,
+   "isFreight": true,
+   "meters": 1276
+  },
+  {
+   "id": "leipzig-3-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "leipzig-airport",
+   "stand": 3,
+   "isFreight": true,
+   "push": 125,
+   "meters": 1666
+  },
+  {
+   "id": "leipzig-3-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "leipzig-airport",
+   "stand": 3,
+   "isFreight": true,
+   "meters": 1666
+  },
+  {
+   "id": "leipzig-4-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "leipzig-airport",
+   "stand": 4,
+   "isFreight": false,
+   "push": 169,
+   "meters": 1511
+  },
+  {
+   "id": "leipzig-4-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "leipzig-airport",
+   "stand": 4,
+   "isFreight": false,
+   "meters": 1510
+  },
+  {
+   "id": "leipzig-5-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "leipzig-airport",
+   "stand": 5,
+   "isFreight": false,
+   "push": 117,
+   "meters": 1149
+  },
+  {
+   "id": "leipzig-5-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "leipzig-airport",
+   "stand": 5,
+   "isFreight": false,
+   "meters": 1149
+  },
+  {
+   "id": "berlin-b-1-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 1,
+   "isFreight": true,
+   "push": 93,
+   "meters": 5916
+  },
+  {
+   "id": "berlin-b-1-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 1,
+   "isFreight": true,
+   "meters": 5249
+  },
+  {
+   "id": "berlin-b-2-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 2,
+   "isFreight": true,
+   "push": 93,
+   "meters": 6024
+  },
+  {
+   "id": "berlin-b-2-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 2,
+   "isFreight": true,
+   "meters": 5357
+  },
+  {
+   "id": "berlin-b-3-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 3,
+   "isFreight": true,
+   "push": 94,
+   "meters": 5795
+  },
+  {
+   "id": "berlin-b-3-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 3,
+   "isFreight": true,
+   "meters": 5128
+  },
+  {
+   "id": "berlin-b-4-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 4,
+   "isFreight": false,
+   "push": 68,
+   "meters": 6158
+  },
+  {
+   "id": "berlin-b-4-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 4,
+   "isFreight": false,
+   "meters": 5490
+  },
+  {
+   "id": "berlin-b-5-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 5,
+   "isFreight": false,
+   "push": 80,
+   "meters": 5493
+  },
+  {
+   "id": "berlin-b-5-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 5,
+   "isFreight": false,
+   "meters": 4825
+  },
+  {
+   "id": "berlin-b-6-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 6,
+   "isFreight": false,
+   "push": 69,
+   "meters": 5892
+  },
+  {
+   "id": "berlin-b-6-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 6,
+   "isFreight": false,
+   "meters": 5224
+  },
+  {
+   "id": "berlin-b-7-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 7,
+   "isFreight": false,
+   "push": 84,
+   "meters": 6025
+  },
+  {
+   "id": "berlin-b-7-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 7,
+   "isFreight": false,
+   "meters": 5359
+  },
+  {
+   "id": "berlin-b-8-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 8,
+   "isFreight": false,
+   "push": 76,
+   "meters": 5340
+  },
+  {
+   "id": "berlin-b-8-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 8,
+   "isFreight": false,
+   "meters": 4658
+  },
+  {
+   "id": "berlin-b-9-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 9,
+   "isFreight": false,
+   "push": 82,
+   "meters": 6032
+  },
+  {
+   "id": "berlin-b-9-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "berlin-airport",
+   "runway": "berlin-b",
+   "stand": 9,
+   "isFreight": false,
+   "meters": 5364
+  },
+  {
+   "id": "munich-b-1-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 1,
+   "isFreight": true,
+   "push": 76,
+   "meters": 3299
+  },
+  {
+   "id": "munich-b-1-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 1,
+   "isFreight": true,
+   "meters": 3150
+  },
+  {
+   "id": "munich-b-2-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 2,
+   "isFreight": true,
+   "push": 75,
+   "meters": 3214
+  },
+  {
+   "id": "munich-b-2-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 2,
+   "isFreight": true,
+   "meters": 3065
+  },
+  {
+   "id": "munich-b-3-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 3,
+   "isFreight": true,
+   "push": 75,
+   "meters": 3373
+  },
+  {
+   "id": "munich-b-3-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 3,
+   "isFreight": true,
+   "meters": 3224
+  },
+  {
+   "id": "munich-b-4-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 4,
+   "isFreight": false,
+   "push": 75,
+   "meters": 3533
+  },
+  {
+   "id": "munich-b-4-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 4,
+   "isFreight": false,
+   "meters": 3385
+  },
+  {
+   "id": "munich-b-5-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 5,
+   "isFreight": false,
+   "push": 56,
+   "meters": 4257
+  },
+  {
+   "id": "munich-b-5-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 5,
+   "isFreight": false,
+   "meters": 4109
+  },
+  {
+   "id": "munich-b-6-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 6,
+   "isFreight": false,
+   "push": 71,
+   "meters": 4375
+  },
+  {
+   "id": "munich-b-6-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 6,
+   "isFreight": false,
+   "meters": 4226
+  },
+  {
+   "id": "munich-b-7-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 7,
+   "isFreight": false,
+   "push": 56,
+   "meters": 4461
+  },
+  {
+   "id": "munich-b-7-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 7,
+   "isFreight": false,
+   "meters": 4312
+  },
+  {
+   "id": "munich-b-8-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 8,
+   "isFreight": false,
+   "push": 56,
+   "meters": 4578
+  },
+  {
+   "id": "munich-b-8-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 8,
+   "isFreight": false,
+   "meters": 4429
+  },
+  {
+   "id": "munich-b-9-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 9,
+   "isFreight": false,
+   "push": 72,
+   "meters": 4698
+  },
+  {
+   "id": "munich-b-9-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "munich-airport",
+   "runway": "munich-b",
+   "stand": 9,
+   "isFreight": false,
+   "meters": 4549
+  },
+  {
+   "id": "berlin-b",
+   "line": "air-2",
+   "kind": "runway",
+   "stop": "berlin-airport",
+   "name": "06R/24L",
+   "isUsual": false,
+   "up": [
+    13.52317,
+    52.35843
+   ],
+   "down": [
+    13.502815,
+    52.353597
+   ],
+   "joins": 20000,
+   "meters": 18334
+  },
+  {
+   "id": "munich-b",
+   "line": "air-2",
+   "kind": "runway",
+   "stop": "munich-airport",
+   "name": "08L/26R",
+   "isUsual": false,
+   "up": [
+    11.76757,
+    48.36276
+   ],
+   "down": [
+    11.783244,
+    48.363963
+   ],
+   "joins": 17500,
+   "meters": 16373
+  },
+  {
+   "id": "berlin-a",
+   "line": "air-2",
+   "kind": "runway",
+   "stop": "berlin-airport",
+   "name": "06L/24R",
+   "isUsual": true,
+   "up": [
+    13.525932,
+    52.377388
+   ],
+   "down": [
+    13.514589,
+    52.374698
+   ],
+   "joins": 0,
+   "meters": 0
+  },
+  {
+   "id": "munich-a",
+   "line": "air-2",
+   "kind": "runway",
+   "stop": "munich-airport",
+   "name": "08R/26L",
+   "isUsual": true,
+   "up": [
+    11.753002,
+    48.340835
+   ],
+   "down": [
+    11.76667,
+    48.341886
+   ],
+   "joins": 0,
+   "meters": 0
+  },
+  {
+   "id": "leipzig-a",
+   "line": "air-2",
+   "kind": "runway",
+   "stop": "leipzig-airport",
+   "name": "08R/26L",
+   "isUsual": true,
+   "up": [
+    12.23045,
+    51.41282
+   ],
+   "down": [
+    12.23045,
+    51.41282
+   ],
+   "joins": 0,
+   "meters": 0
+  },
+  {
+   "id": "leipzig-b",
+   "line": "air-2",
+   "kind": "runway",
+   "stop": "leipzig-airport",
+   "name": "08L/26R",
+   "isUsual": false,
+   "up": [
+    12.241635,
+    51.432445
+   ],
+   "down": [
+    12.241635,
+    51.432445
+   ],
+   "joins": 0,
+   "meters": 0
+  },
+  {
+   "id": "lock-abwinden",
+   "line": "river-2",
+   "kind": "lock",
+   "name": "Abwinden",
+   "at": 10025,
+   "count": 2,
+   "meters": 0
+  },
+  {
+   "id": "wait-abwinden-down",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Abwinden",
+   "at": 9346,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "wait-abwinden-up",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Abwinden",
+   "at": 10703,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "lock-wallsee",
+   "line": "river-2",
+   "kind": "lock",
+   "name": "Wallsee",
+   "at": 33836,
+   "count": 2,
+   "meters": 0
+  },
+  {
+   "id": "wait-wallsee-down",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Wallsee",
+   "at": 33165,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "wait-wallsee-up",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Wallsee",
+   "at": 34507,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "lock-ybbs",
+   "line": "river-2",
+   "kind": "lock",
+   "name": "Ybbs",
+   "at": 68399,
+   "count": 2,
+   "meters": 0
+  },
+  {
+   "id": "wait-ybbs-down",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Ybbs",
+   "at": 67722,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "wait-ybbs-up",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Ybbs",
+   "at": 69076,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "lock-melk",
+   "line": "river-2",
+   "kind": "lock",
+   "name": "Melk",
+   "at": 90614,
+   "count": 2,
+   "meters": 0
+  },
+  {
+   "id": "wait-melk-down",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Melk",
+   "at": 89933,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "wait-melk-up",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Melk",
+   "at": 91295,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "lock-altenwoerth",
+   "line": "river-2",
+   "kind": "lock",
+   "name": "Altenwörth",
+   "at": 148674,
+   "count": 2,
+   "meters": 0
+  },
+  {
+   "id": "wait-altenwoerth-down",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Altenwörth",
+   "at": 147994,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "wait-altenwoerth-up",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Altenwörth",
+   "at": 149355,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "lock-greifenstein",
+   "line": "river-2",
+   "kind": "lock",
+   "name": "Greifenstein",
+   "at": 179195,
+   "count": 2,
+   "meters": 0
+  },
+  {
+   "id": "wait-greifenstein-down",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Greifenstein",
+   "at": 178517,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "wait-greifenstein-up",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Greifenstein",
+   "at": 179874,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "lock-freudenau",
+   "line": "river-2",
+   "kind": "lock",
+   "name": "Freudenau",
+   "at": 207333,
+   "count": 2,
+   "meters": 0
+  },
+  {
+   "id": "wait-freudenau-down",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Freudenau",
+   "at": 206624,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "wait-freudenau-up",
+   "line": "river-2",
+   "kind": "wait",
+   "name": "Freudenau",
+   "at": 208042,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "anchor-linz",
+   "line": "river-2",
+   "kind": "anchor",
+   "stop": "linz-stadthafen",
+   "at": 1700,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "anchor-bratislava",
+   "line": "river-2",
+   "kind": "anchor",
+   "stop": "bratislava-palenisko",
+   "at": 259077,
+   "beside": 30,
+   "meters": 0
+  },
+  {
+   "id": "shallow-petronell",
+   "line": "river-2",
+   "kind": "shallow",
+   "name": "Petronell",
+   "at": 238370,
+   "meters": 0
+  },
+  {
+   "id": "leipzig-b-1-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "leipzig-airport",
+   "runway": "leipzig-b",
+   "stand": 1,
+   "isFreight": true,
+   "push": 117,
+   "meters": 3374
+  },
+  {
+   "id": "leipzig-b-1-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "leipzig-airport",
+   "runway": "leipzig-b",
+   "stand": 1,
+   "isFreight": true,
+   "meters": 3374
+  },
+  {
+   "id": "leipzig-b-2-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "leipzig-airport",
+   "runway": "leipzig-b",
+   "stand": 2,
+   "isFreight": true,
+   "push": 89,
+   "meters": 3445
+  },
+  {
+   "id": "leipzig-b-2-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "leipzig-airport",
+   "runway": "leipzig-b",
+   "stand": 2,
+   "isFreight": true,
+   "meters": 3445
+  },
+  {
+   "id": "leipzig-b-3-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "leipzig-airport",
+   "runway": "leipzig-b",
+   "stand": 3,
+   "isFreight": true,
+   "push": 125,
+   "meters": 3410
+  },
+  {
+   "id": "leipzig-b-3-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "leipzig-airport",
+   "runway": "leipzig-b",
+   "stand": 3,
+   "isFreight": true,
+   "meters": 3410
+  },
+  {
+   "id": "leipzig-b-4-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "leipzig-airport",
+   "runway": "leipzig-b",
+   "stand": 4,
+   "isFreight": false,
+   "push": 169,
+   "meters": 3546
+  },
+  {
+   "id": "leipzig-b-4-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "leipzig-airport",
+   "runway": "leipzig-b",
+   "stand": 4,
+   "isFreight": false,
+   "meters": 3546
+  },
+  {
+   "id": "leipzig-b-5-out",
+   "line": "air-2",
+   "kind": "out",
+   "stop": "leipzig-airport",
+   "runway": "leipzig-b",
+   "stand": 5,
+   "isFreight": false,
+   "push": 117,
+   "meters": 3838
+  },
+  {
+   "id": "leipzig-b-5-in",
+   "line": "air-2",
+   "kind": "in",
+   "stop": "leipzig-airport",
+   "runway": "leipzig-b",
+   "stand": 5,
+   "isFreight": false,
+   "meters": 3838
   }
  ]
 }

@@ -88,12 +88,12 @@ func (w *world) wantCrewFits(ctx context.Context) {
 	for _, x := range []struct{ what, sql string }{
 		{"people on a carrier of another company", `SELECT p.id::text FROM crew_member p JOIN carrier c ON c.id = p.carrier_id WHERE c.company_id <> p.company_id`},
 		{"people in a wrong seat", `SELECT p.id::text FROM crew_member p JOIN carrier c ON c.id = p.carrier_id WHERE (p.seat = 'pupil') <> (p.lessons IS NOT NULL)
-			OR p.seat <> 'pupil' AND (p.role, rtrim(p.seat, '12'), c.line) NOT IN (('engineDriver', 'driver', 'rail'), ('captain', 'captain', 'air'), ('firstOfficer', 'firstOfficer', 'air'), ('skipper', 'skipper', 'river'), ('deckhand', 'deckhand', 'river'))`},
+			OR p.seat <> 'pupil' AND (p.role, rtrim(p.seat, '12'), rtrim(c.line, '-2')) NOT IN (('engineDriver', 'driver', 'rail'), ('captain', 'captain', 'air'), ('firstOfficer', 'firstOfficer', 'air'), ('skipper', 'skipper', 'river'), ('deckhand', 'deckhand', 'river'))`},
 		{"people who are on a trip and not on its carrier", `SELECT p.id::text FROM carrier_trip_crew x JOIN carrier_trip t ON t.id = x.trip_id JOIN crew_member p ON p.id = x.member_id WHERE t.state IN ('planned', 'underway') AND (p.carrier_id IS DISTINCT FROM t.carrier_id OR p.seat <> x.seat)`},
 		{"people who have made another number of trips", `SELECT p.id::text FROM crew_member p WHERE p.trips <> (SELECT count(*) FROM carrier_trip_crew x JOIN carrier_trip t ON t.id = x.trip_id WHERE x.member_id = p.id AND t.state = 'done')`},
 		{"people who drive a truck, too", `SELECT p.id::text FROM crew_member p JOIN driver d ON d.id = p.was_driver WHERE (p.left_at IS NULL) = (d.left_at IS NULL) AND d.can_leave AND NOT EXISTS (SELECT FROM crew_member o WHERE o.was_driver = d.id AND o.id <> p.id)`},
 		{"truck drivers who are on a truck and have left", `SELECT d.id::text FROM driver d JOIN truck k ON k.driver_id = d.id WHERE d.left_at IS NOT NULL`},
-		{"trips without a full crew", `SELECT t.id::text FROM carrier_trip t WHERE (SELECT count(*) FROM carrier_trip_crew x WHERE x.trip_id = t.id AND x.seat <> 'pupil') <> CASE WHEN t.from_stop IN ('dresden-alberthafen', 'magdeburg-hansehafen') AND NOT t.at_anchor THEN 4 ELSE 2 END`},
+		{"trips without a full crew", `SELECT t.id::text FROM carrier_trip t WHERE (SELECT count(*) FROM carrier_trip_crew x WHERE x.trip_id = t.id AND x.seat <> 'pupil') <> CASE WHEN t.carrier_id IN (SELECT id FROM carrier WHERE line LIKE 'river%') AND NOT t.at_anchor THEN 4 ELSE 2 END`},
 		// A trip of a boat costs the same for any length, but its people are paid by the hour. A usual one takes 27
 		// hours, and then they are in its price, for each model. The longest one that exists takes 84 hours, and
 		// costs 38% of its crew, see TestTheLongestTripOfABoat. Until 1 January 2027, this was a half, because

@@ -72,7 +72,9 @@ var (
 	Track  = Space{"track", 15 * time.Minute, 3}
 	Berth  = Space{"berth", 30 * time.Minute, 2}
 	Narrow = Space{"narrow", 2 * time.Minute, 1} // on a river
-	Stand  = Space{"stand", 10 * time.Minute, 3} // of planes of companies
+	// Chamber is one of the two of a lock. The cells are short, so that nobody waits for an empty one.
+	Chamber = Space{"chamber", 5 * time.Minute, 2}
+	Stand   = Space{"stand", 10 * time.Minute, 3} // of planes of companies
 )
 
 // Slot is a cell of a place.
@@ -81,7 +83,7 @@ type Slot struct {
 	Cell  int64
 }
 
-var spaces = []Space{Runway, Start, Track, Berth, Narrow, Stand}
+var spaces = []Space{Runway, Start, Track, Berth, Narrow, Chamber, Stand}
 
 // Space is what the place of a cell is, with its stop and its number there. It is nothing for a name that nobody knows.
 func (s Slot) Space() (space Space, stop string, n int) {
@@ -289,10 +291,8 @@ func (w LineWay) PlanesIn(luck *rand.Rand, airport string, hour int64) (list []O
 // Boats.
 const (
 	downKmh, upKmh = 12, 9
-	boatsFrom      = 5 // o'clock. One boat in most half hours by day, and hardly any at night.
+	boatsFrom      = 5 // o'clock. Between these two hours, it is day for the boats.
 	boatsTo        = 21
-	boatsOften     = 90
-	boatsAtNight   = 5
 	boatCalls      = 8 // one of so many loads or unloads at the same quay as ours
 	othersBerth    = 1
 
@@ -303,9 +303,24 @@ const (
 	// The others never fill a narrow place for so long that nobody else gets through: after this time at most, there is
 	// a gap. A boat that would close it does not sail.
 	narrowBusy, narrowGap = 50 * time.Minute, 10 * time.Minute
+	lockBusy, lockGap     = 60 * time.Minute, 45 * time.Minute // the same for the two chambers of a lock, where one of them is enough
 )
 
 func (w LineWay) narrow() time.Duration { return NarrowTakes / time.Duration(max(w.Quick, 1)) }
+func (w LineWay) inLock() time.Duration { return lockTakes / time.Duration(max(w.Quick, 1)) }
+
+// HasLocks reports whether all boats go through some.
+func (w LineWay) HasLocks() bool { return w.InLocks() > 0 }
+
+// InLocks is how long a boat is in all of them together, without any wait.
+func (w LineWay) InLocks() (sum time.Duration) {
+	for _, s := range w.Spots {
+		if s.Gate != 0 {
+			sum += w.inLock()
+		}
+	}
+	return sum
+}
 
 // River has all other boats of a line. Those against the stream wait for those that come with it, and for
 // each other. So each one depends on those before it, and all of them are worked out in their order from
@@ -377,9 +392,9 @@ func (r *River) day(on, way int) (list []Other) {
 	}
 	kmh *= float64(max(r.way.Quick, 1))
 	for h := range 48 {
-		often := boatsAtNight
+		often := r.way.Boats.Night
 		if h >= 2*boatsFrom && h < 2*boatsTo {
-			often = boatsOften
+			often = r.way.Boats.Day
 		}
 		// Always 20 minutes apart, so those with the stream are never in each other's way.
 		does, late, look, calls := luck.IntN(100) < often, luck.IntN(3), luck.IntN(looks), luck.IntN(boatCalls*boatCalls)
@@ -395,10 +410,18 @@ func (r *River) day(on, way int) (list []Other) {
 			s = s.on(way == 1)
 			now = now.Add(takes(max(s.Meters-at, at-s.Meters), kmh))
 			at = s.Meters
-			enters, _, by, _ := Narrow.free(func(x Slot) *Who { return r.takenT[x] }, s.Name, now, math.MaxInt64/2, r.way.narrow())
+			space, lasts := Narrow, r.way.narrow()
+			if s.Gate != 0 {
+				space, lasts = Chamber, takes(max(s.Gate-at, at-s.Gate), kmh)+r.way.inLock()
+			}
+			enters, n, by, _ := space.free(func(x Slot) *Who { return r.takenT[x] }, s.Name, now, math.MaxInt64/2, lasts)
 			o.Passes = append(o.Passes, Pass{Meters: at, At: now, Leaves: enters, By: by})
 			now = enters
-			o.Slots = append(o.Slots, Narrow.Slots(s.Name, 1, now, r.way.narrow())...)
+			o.Slots = append(o.Slots, space.Slots(s.Name, n, now, lasts)...)
+			if s.Gate != 0 { // it lies in the chamber until that opens on the other side
+				in, out := now.Add(lasts-r.way.inLock()), now.Add(lasts)
+				o.Passes, at, now = append(o.Passes, Pass{Meters: s.Gate, At: in, Leaves: out}), s.Gate, out
+			}
 		}
 		now = now.Add(takes(max(to-at, at-to), kmh))
 		o.Passes = append(o.Passes, Pass{Meters: to, At: now, Leaves: now})
@@ -413,7 +436,7 @@ func (r *River) day(on, way int) (list []Other) {
 		for _, x := range o.Slots {
 			r.takenT[x] = &o.Who
 		}
-		if way == 1 && !r.leavesGaps(o) {
+		if (way == 1 || r.way.HasLocks()) && !r.leavesGaps(o) {
 			for _, x := range o.Slots {
 				delete(r.takenT, x)
 			}
@@ -426,20 +449,26 @@ func (r *River) day(on, way int) (list []Other) {
 
 // leavesGaps reports whether own boats still get through everywhere where a boat has just taken its cells.
 func (r *River) leavesGaps(o Other) bool {
-	gap, most := int64(narrowGap/Narrow.Cell), int64(narrowBusy/Narrow.Cell)
 	for _, s := range r.way.Spots {
-		place, from, to := Narrow.place(s.Name, 1), int64(math.MaxInt64), int64(0)
+		space, gap, most := Narrow, int64(narrowGap/Narrow.Cell), int64(narrowBusy/Narrow.Cell)
+		if s.Gate != 0 {
+			space, gap, most = Chamber, int64(lockGap/Chamber.Cell), int64(lockBusy/Chamber.Cell)
+		}
+		from, to := int64(math.MaxInt64), int64(0)
 		for _, x := range o.Slots {
-			if x.Place == place {
+			if of, name, _ := x.Space(); of == space && name == s.Name {
 				from, to = min(from, x.Cell), max(to, x.Cell)
 			}
 		}
-		free, busy := int64(0), int64(0) // cells in a row, and since the last gap
+		free, busy := make([]int64, space.Count), int64(0) // cells in a row in each of them, and since the last gap in any
 		for c := from - most - gap; c <= to+most+gap; c++ {
-			if busy++; r.takenT[Slot{place, c}] != nil {
-				free = 0
-			} else if free++; free >= gap {
-				busy = 0
+			busy++
+			for n := range free {
+				if r.takenT[Slot{space.place(s.Name, n+1), c}] != nil {
+					free[n] = 0
+				} else if free[n]++; free[n] >= gap {
+					busy = 0
+				}
 			}
 			if busy > most+gap {
 				return false

@@ -1,21 +1,28 @@
 package sim
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/lines"
+)
 
 // Route is what one line has of its own: everything with a name on the map, and the water of its river. What all lines
 // of a kind have in common, such as speeds and prices, is in LineKind. Nothing else here may know a line by its name.
 type Route struct {
-	Spots []WaySpot // real places, in metres from the first stop
+	Pays float64 // what customers pay here, as a share of what all lines of this kind have. 0 is as much.
+
+	Spots []WaySpot // real places, in metres from the first stop: stations, or narrow places and locks
 	Sides []WaySpot // more stations where a train can wait. Nothing else happens there, so that the works stay where they are.
 	Snowy string    // the spot where trains wait until the snow is gone
 
 	Airports  map[string]AirTraffic // both of a line in the air, and the one beside it
 	Elsewhere string                // the id of the choice in an emergency that leads to the airport beside the line
 
-	Lock    WaySpot // on a river, that boats only need when the water is low
-	Bridge  string  // the spot with a low bridge
-	Shorter int64   // metres that a river has lost at its end. Others from there leave later, so they are everywhere else when they always were.
-	Stream  *Stream // the water
+	Lock    WaySpot                  // on a river, that boats only need when the water is low
+	Bridge  string                   // the spot with a low bridge
+	Shorter int64                    // metres that a river has lost at its end. Others from there leave later, so they are everywhere else when they always were.
+	Stream  *Stream                  // the water
+	Boats   struct{ Day, Night int } // how many of 100 half hours have another boat that leaves, at each end
 }
 
 // AirTraffic is how much the others use an airport.
@@ -49,7 +56,7 @@ type Stream struct {
 
 // On returns the rules of a kind on one line.
 func (k LineKind) On(r Route) LineKind {
-	k.Way.Route = r
+	k.Way.Route, k.Orders.Share = r, r.Pays
 	if k.Water != nil && r.Stream != nil {
 		w := *k.Water
 		w.Stream = *r.Stream
@@ -89,6 +96,62 @@ var DresdenMagdeburg = Route{
 	Lock:    WaySpot{Name: "Magdeburg", Meters: 273_978},
 	Bridge:  "Torgau",
 	Shorter: 287_468 - 275_561,
+	Boats:   struct{ Day, Night int }{90, 5},
 	Stream: &Stream{Regions: []string{"bohemia", "saxony"}, Usual: [4]float64{190, 125, 145, 175}, Dry: 40, OfRain: 140, OfSnow: 150, LeastCm: 122, MostCm: 420,
 		LowCm: 180, HighCm: 300, LockCm: 170, BridgeCm: 320, FloodCm: 390, Shallow: "Coswig", ShallowMeters: 181_000},
 }
+
+// fromMap adds what the map knows about a line: its stations and side tracks, its locks, and the shallow place.
+func (r Route) fromMap(line string) Route {
+	if r.Stream != nil {
+		s := *r.Stream
+		r.Stream = &s
+	}
+	for _, p := range lines.Places() {
+		if p.Line != line {
+			continue
+		}
+		switch spot := (WaySpot{Name: p.Name, Meters: p.At}); p.Kind {
+		case "side":
+			if p.IsMain {
+				r.Spots = append(r.Spots, spot)
+			} else {
+				r.Sides = append(r.Sides, spot)
+			}
+			if p.HasSnow {
+				r.Snowy = p.Name
+			}
+		case "lock":
+			spot.Gate = p.At
+			r.Spots = append(r.Spots, spot)
+		case "shallow":
+			r.Stream.Shallow, r.Stream.ShallowMeters = p.Name, float64(p.At)
+		}
+	}
+	inOrder := func(a, b WaySpot) int { return int(a.Meters - b.Meters) }
+	slices.SortFunc(r.Spots, inOrder)
+	slices.SortFunc(r.Sides, inOrder)
+	return r
+}
+
+// NurembergVienna is the way of the trains over Regensburg, Passau and Linz. It is shorter, so each trip brings less.
+var NurembergVienna = Route{Pays: 1.045}.fromMap("rail-2")
+
+// BerlinMunich is the way of the planes, with Leipzig beside it. At night, more planes land there than by day.
+var BerlinMunich = Route{
+	Airports: map[string]AirTraffic{
+		"berlin-airport":  {Movements{7, 20, 1}, Movements{4, 4, 1}},
+		"munich-airport":  {Movements{9, 22, 1}, Movements{4, 3, 1}},
+		"leipzig-airport": {Movements{2, 4, 9}, Movements{2, 2, 4}},
+	},
+	Elsewhere: "elsewhere",
+	Pays:      1.2, // it is a longer flight, with more fuel and fewer loads
+}.fromMap("air-2")
+
+// LinzBratislava is the way of the boats on the Danube, through seven locks. They take time, but the water is always deep
+// enough: on average as on the Elbe, and hardly ever much more or less.
+var LinzBratislava = Route{
+	Boats: struct{ Day, Night int }{40, 10},
+	Stream: &Stream{Regions: []string{"upperdanube", "bavaria", "alps"}, Usual: [4]float64{215, 200, 195, 205}, Dry: 15, OfRain: 60, OfSnow: 70, LeastCm: 175, MostCm: 420,
+		LowCm: 190, HighCm: 300, BridgeCm: 1_000, FloodCm: 390},
+}.fromMap("river-2")

@@ -770,7 +770,11 @@ func (w *world) hasLines(first, then LinesMode) {
 			must(w.t, pgx.BeginFunc(ctx, w.db, func(tx pgx.Tx) error { _, err := w.bringLineOffers(ctx, tx, lineOffersPayload{l.id, stop}); return err }))
 		}
 	}
-	if n := w.count(`SELECT count(*) FROM line_order`); n != 2*(sim.Train.Orders.Open+sim.Plane.Orders.Open+sim.Boat.Orders.Open) || w.count(`SELECT count(*) FROM place WHERE kind = 'airport'`) != 2 {
+	want := 0
+	for _, l := range w.Game.lines {
+		want += 2 * l.kind.Orders.Open
+	}
+	if n := w.count(`SELECT count(*) FROM line_order`); n != want || w.count(`SELECT count(*) FROM place WHERE kind = 'airport'`) != 2 {
 		w.t.Errorf("there are only %d orders", n)
 	}
 	router := w.router

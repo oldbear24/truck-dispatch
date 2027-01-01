@@ -41,6 +41,8 @@ type WaySpot struct {
 
 	// Stands is where somebody waits who goes along the line, and who comes back. Without it, that is the place itself.
 	Stands [2]int64
+
+	Gate int64 // where the chambers of a lock are, 0 for all other places
 }
 
 // on returns the same place as it is for one of the two directions.
@@ -78,7 +80,10 @@ const (
 	StayIce      = "ice"
 	StayOncoming = "oncoming"
 	StayBridge   = "bridge"
-	StayLock     = "lock"
+	StayLock     = "lock" // only while the water is low
+
+	StayLockQueue = "lockQueue" // before a lock that all boats need, until a chamber is free
+	StayChamber   = "chamber"   // in it
 )
 
 // Mode returns one of them by its id. Without one, it is the usual.
@@ -114,7 +119,7 @@ const (
 	iceTakes    = 20 * time.Minute
 	icePrice    = 180 * Euro
 	bridgeTakes = 2 * time.Hour
-	lockTakes   = 30 * time.Minute
+	lockTakes   = 30 * time.Minute // for both kinds of locks
 
 	worksOneOf = 4 // days
 )
@@ -134,8 +139,10 @@ func (w LineWay) RailStays(works *Stay, sky Sky) (list []Stay) {
 	if works != nil {
 		list = append(list, *works)
 	}
-	if i := slices.IndexFunc(w.Spots, func(s WaySpot) bool { return s.Name == w.Snowy }); sky == Snow && i >= 0 {
-		list = append(list, Stay{Kind: StaySnow, Spot: w.Spots[i], Takes: snowTakes})
+	if all := slices.Concat(w.Spots, w.Sides); sky == Snow {
+		if i := slices.IndexFunc(all, func(s WaySpot) bool { return s.Name == w.Snowy }); i >= 0 {
+			list = append(list, Stay{Kind: StaySnow, Spot: all[i], Takes: snowTakes})
+		}
 	}
 	return inOrder(list)
 }

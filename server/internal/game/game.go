@@ -120,6 +120,9 @@ type Config struct {
 
 	// Lines lets companies have trains. No released world has them yet.
 	Lines LinesMode
+
+	// OnlyLines are the only ones that open. Without them, all do whose stops are on the map. Only tests use it.
+	OnlyLines []string
 }
 
 func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Game, error) {
@@ -203,7 +206,7 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if err := g.sendFirstLetters(ctx); err != nil {
 		return nil, fmt.Errorf("send letters: %w", err)
 	}
-	if err := g.openLines(ctx, cfg.Lines); err != nil {
+	if err := g.openLines(ctx, cfg.Lines, cfg.OnlyLines...); err != nil {
 		return nil, fmt.Errorf("open the lines: %w", err)
 	}
 	return g, nil

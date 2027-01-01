@@ -30,7 +30,8 @@ func TestDealerOfTrainsPlanesAndBoats(t *testing.T) {
 			t.Errorf("offer = %+v", o)
 		}
 	}
-	if got := strings.Join(list, " "); got != "rail_0 rail_1 rail_2 air_0 air_1 air_2 river_0 river_1 river_2" || w.offerOf("rail_0").Lease != nil || w.offerOf("rail_1").Lease == nil {
+	// The boats are there twice, for the Elbe and for the Danube. The cities of the other new lines are not in this world.
+	if got := strings.Join(list, " "); got != "rail_0 rail_1 rail_2 air_0 air_1 air_2 river_0 river_1 river_2 river_0 river_1 river_2" || w.offerOf("rail_0").Lease != nil || w.offerOf("rail_1").Lease == nil {
 		t.Errorf("the dealer has %s", got)
 	}
 	small := w.offerOf("air_0")

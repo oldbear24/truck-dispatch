@@ -45,8 +45,15 @@ func newAir(t *testing.T, mode LinesMode) *world {
 // vanRoads stores all roads for vans between the airports and the customers near them.
 func (w *world) vanRoads() {
 	w.t.Helper()
-	l, err := w.line("air")
-	w.ok(err)
+	for _, l := range w.Game.lines {
+		if l.kind.Vehicle.ID == sim.Van.ID {
+			w.vanRoadsOf(l)
+		}
+	}
+}
+
+func (w *world) vanRoadsOf(l line) {
+	w.t.Helper()
 	for _, stop := range l.stops {
 		for _, p := range w.customersNear(l, stop) {
 			for _, x := range [][2]string{{p.ID, stop}, {stop, p.ID}} {

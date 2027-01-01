@@ -91,8 +91,9 @@ func (g *Game) bringShedOrders(ctx context.Context, tx pgx.Tx, p lineShedPayload
 	if !isCooled {
 		l.kind.Orders.Goods = slices.DeleteFunc(slices.Clone(l.kind.Orders.Goods), func(c sim.Cargo) bool { return c.Trailer == sim.Reefer })
 	}
+	luck := g.orderLuck(l, x.stop, now.UnixMilli(), companyID)
 	for ; open < most; open++ {
-		o, from, to, ok := g.inventLineOrder(l, x.stop, first, last, false)
+		o, from, to, ok := g.inventLineOrder(luck, l, x.stop, first, last, false)
 		if !ok {
 			next = now.Add(retryDelay) // the roads are not known yet
 			break

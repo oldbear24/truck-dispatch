@@ -190,6 +190,8 @@ type LineOrders struct {
 	PerTonne  Money
 	PerLineKm Money // for each load
 	PerRoadKm Money // the same on the road
+
+	Share float64 // of all that, on a line where customers pay more or less. 0 is all of it.
 }
 
 // LineOrder is an offer of a customer.
@@ -226,6 +228,9 @@ func (o LineOrders) New(rng *rand.Rand, c Cargo, lineMeters, roadMeters int64, i
 	n.OpenFor = o.Waits[0] + time.Duration(rng.Float64()*float64(o.Waits[1]-o.Waits[0]))
 	const step = 10 * Euro
 	each := float64(o.PerLoad) + float64(o.PerTonne)*n.Tonnes + float64(o.PerLineKm)*float64(lineMeters)/1000 + float64(o.PerRoadKm)*float64(roadMeters)/1000
+	if o.Share != 0 {
+		each *= o.Share
+	}
 	n.Pay = Money(math.Round(each*(0.9+0.2*rng.Float64())/float64(step))) * step * Money(n.Loads)
 	return n
 }

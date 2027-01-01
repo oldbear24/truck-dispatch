@@ -84,7 +84,7 @@ func TestABoatKeepsTheWayOfItsPlan(t *testing.T) {
 					w.real()
 					w.luck = luckIs(false, 0.5)
 					v := w.river()
-					x, today := v.Carriers[0].Trip, lines.River()
+					x, today := v.Carriers[0].Trip, lines.WayOf("river")
 					if v.Meters != 275_561 || v.Water.KeelCm != 20 || v.Water.Today.MostTonnes != 660 || x.ArrivesAt != old.arrives.UnixMilli() || x.Tonnes != p.Tonnes || x.Cost != p.Cost {
 						t.Fatalf("after the update, %d m and %+v, its trip %+v", v.Meters, v.Water.Today, x)
 					}

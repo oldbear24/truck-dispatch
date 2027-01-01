@@ -33,7 +33,7 @@ func (g *Game) tripTimes(l line, water *LineWater) map[string]TripTimes {
 		case k.Air != nil:
 			return k.Air.Flight(float64(l.way.Meters))
 		case k.Water != nil:
-			return time.Duration(km / k.Water.Speed(water.Today.Cm, !isBack) * float64(time.Hour))
+			return time.Duration(km/k.Water.Speed(water.Today.Cm, !isBack)*float64(time.Hour)) + k.Way.InLocks()
 		}
 		return time.Duration(km / m.Speed(m.MaxTonnes) * float64(time.Hour))
 	}
