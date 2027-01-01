@@ -109,7 +109,7 @@ var Train = LineKind{
 	ID:     "train",
 	Models: trainModels,
 	Every:  6 * time.Hour, Closes: time.Hour, Unload: time.Hour,
-	PerKm: 85, PerLoadKm: 22,
+	PerKm: 30, PerLoadKm: 25,
 	Vehicle: Truck, Look: trainLook, Machine: trainMachine, Way: trainWay,
 	Orders: LineOrders{Goods: Cargoes, Open: 6, NewAfter: 2 * time.Hour, Within: 130, DueIn: 48 * time.Hour, Waits: [2]time.Duration{12 * time.Hour, 24 * time.Hour},
 		Loads: [2]int{2, 8}, EasyLoads: 4, EasyTonnes: 18, Step: 1, PerLoad: 159 * Euro, PerLineKm: 58, PerRoadKm: 150},

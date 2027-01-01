@@ -224,6 +224,9 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 			l.clicks++
 		}
 		paid := sim.Payment(o.Pay, from+takes-o.due)
+		if l.kind.Air != nil {
+			paid = paid * 91 / 100 // fog, storms and nights in Brno, which only the real game has. Measured with TestAYearOnTheLines.
+		}
 		if l.kind.Usual().IsOld {
 			paid += sim.OldBonus(paid, 1, 1)
 		}

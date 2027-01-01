@@ -224,13 +224,14 @@ func TestWindAndNightOfAPlane(t *testing.T) {
 		{"from Vienna at 23:30", back, at(23, 30), fee}, {"from Vienna at 22:55", back, at(22, 55), 0}, {"from Vienna at 5:55", back, at(5, 55), fee}, {"from Vienna at 6:05", back, at(6, 5), 0},
 	} {
 		p := quote(tc.id, CarrierOrder{DepartsAt: &tc.when})
-		if p.Why != nil || p.Way.NightFee != tc.want || p.Cost != 1_300*sim.Euro+p.Energy.Price+tc.want || p.Way.option("usual").Cost != p.Cost {
-			t.Errorf("%s: a fee of %d in %d, %v", tc.name, p.Way.NightFee, p.Cost, p.Why)
+		// Now and then, others have taken all places at that moment, and then it says when the next one is.
+		if p.Why != nil && p.NextAt == nil || p.Way.NightFee != tc.want || p.Cost != sim.Plane.PerTrip+p.Energy.Price+tc.want || p.Way.option("usual").Cost != p.Cost {
+			t.Errorf("%s: a fee of %d in %d, %s", tc.name, p.Way.NightFee, p.Cost, asJSON(p.Why))
 		}
 	}
 	w.exec(`UPDATE weather SET kind = 'frost', temperature = -5, late_kind = 'frost', late_temperature = -5`)
 	p := quote(back, CarrierOrder{})
-	if p.Why != nil || p.Way.Stays[0].Kind != sim.StayIce || p.Way.Stays[0].Price != 180*sim.Euro || p.Cost != 1_480*sim.Euro+p.Energy.Price+p.Way.NightFee {
+	if p.Why != nil || p.Way.Stays[0].Kind != sim.StayIce || p.Way.Stays[0].Price != 180*sim.Euro || p.Cost != sim.Plane.PerTrip+180*sim.Euro+p.Energy.Price+p.Way.NightFee {
 		t.Errorf("in the frost = %+v for %d, %v", p.Way.Stays, p.Cost, p.Why)
 	}
 	p = quote(there, CarrierOrder{})
@@ -260,6 +261,7 @@ func TestBendsAndBridges(t *testing.T) {
 	has := func(p CarrierPlan, kind string) bool {
 		return slices.ContainsFunc(p.Way.Stays, func(s StayView) bool { return s.Kind == kind })
 	}
+	w.exec(`UPDATE carrier SET tank = 3000`) // enough for all three, so that none of them has to buy anything
 	p := quote(order)
 	slow, fast := p.Way.option("slow"), p.Way.option("fast")
 	if p.Why != nil || !has(p, sim.StayOncoming) || has(p, sim.StayBridge) || slow.Energy >= p.Energy.Needs || fast.Energy <= p.Energy.Needs || slow.ArrivesAt <= p.ArrivesAt || fast.ArrivesAt >= p.ArrivesAt || slow.Burns >= fast.Burns || slow.Cost != fast.Cost {

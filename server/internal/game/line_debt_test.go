@@ -103,8 +103,9 @@ func TestNobodyLosesAnythingByLatePayments(t *testing.T) {
 	if d := w.owes(id); d.Missed != 1 || d.Waits || d.Open != h.Payment || d.Left != 32 {
 		t.Fatalf("one late payment = %+v", d)
 	}
+	w.exec(`UPDATE weather SET kind = 'clear', early_kind = 'clear', late_kind = 'clear'`)
 	if p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{}); err != nil || p.Why == nil || *p.Why != ErrTooExpensive.Error() {
-		t.Errorf("with one late payment: %+v, %v", p.Why, err)
+		t.Errorf("with one late payment: %s, %v", asJSON(p.Why), err)
 	}
 	for range 15 {
 		w.waitUntil(w.owes(id).NextAt)

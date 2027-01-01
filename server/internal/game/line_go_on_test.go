@@ -93,7 +93,7 @@ func TestVansGoOnByThemselves(t *testing.T) {
 	w := newAir(t, LinesOn)
 	ctx := t.Context()
 	id, o, p := w.onItsWay(new(true))
-	if !p.GoOn.IsOn || p.GoOn.Loads != 2 || p.GoOn.Price != 2*o.Hire.Last.Price || p.Cost != 1_300*sim.Euro+p.Energy.Price || !w.air().Carriers[0].GoOn || !w.flight().GoOn {
+	if !p.GoOn.IsOn || p.GoOn.Loads != 2 || p.GoOn.Price != 2*o.Hire.Last.Price || p.Cost != sim.Plane.PerTrip+p.Energy.Price || !w.air().Carriers[0].GoOn || !w.flight().GoOn {
 		t.Fatalf("plan = %+v, cost %d", p.GoOn, p.Cost)
 	}
 	cash := w.cash()
@@ -245,7 +245,7 @@ func TestWhatATripLeaves(t *testing.T) {
 	if empty := quote(); empty.Cost <= p.Cost || empty.Result.Earns != p.Result.Earns {
 		t.Errorf("with an empty tank, it leaves %d and not %d", empty.Result.Earns, p.Result.Earns)
 	}
-	w.exec(`UPDATE line_order SET pay = 200000 WHERE id = $1`, o.ID) // 1,000 for each of two
+	w.exec(`UPDATE line_order SET pay = 100000 WHERE id = $1`, o.ID) // 500 for each of two
 	if r := quote().Result; r.Earns >= 0 || r.MoreLoads == nil || *r.MoreLoads < 1 || *r.MoreLoads > 2 {
 		t.Errorf("with less pay = %+v", r)
 	}

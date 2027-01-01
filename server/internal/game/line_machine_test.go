@@ -38,7 +38,7 @@ func TestTankOfAPlane(t *testing.T) {
 	w.ok(err)
 	e := p.Energy
 	per100 := w.air().Energy.Prices[0].Per100
-	if e.Amount != 900 || e.Buys != 310 || e.Per100 != per100 || per100 < 100*sim.Euro || per100 > 140*sim.Euro || e.Price != sim.Plane.Machine.Energy.Costs(310, per100) || p.Cost != 1_300*sim.Euro+e.Price || e.Left != 900-p.Fuel.WayKg {
+	if e.Amount != 900 || e.Buys != 310 || e.Per100 != per100 || per100 < 35*sim.Euro || per100 > 49*sim.Euro || e.Price != sim.Plane.Machine.Energy.Costs(310, per100) || p.Cost != sim.Plane.PerTrip+e.Price || e.Left != 900-p.Fuel.WayKg {
 		t.Fatalf("the energy = %+v, cost %d", e, p.Cost)
 	}
 	_, err = w.PlanCarrierTrip(ctx, w.ours, id, order, p.Cost, key(1))

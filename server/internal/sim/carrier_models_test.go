@@ -132,3 +132,33 @@ func TestModelsAreWhatTheyShouldBe(t *testing.T) {
 		t.Errorf("to the usual condition: %d, %d, %d", m.ToKept(p, 85), m.ToKept(p, 50), m.ToKept(p, 0))
 	}
 }
+
+// Nobody is punished for a trip that is nearly empty: with a fifth of the loads that fit, it costs a few
+// hundred euros at most, and a train or a plane with half of them leaves something. Before 1 January 2027, a
+// large part of a trip cost the same with any load, and with the lower pay, a train needed ten of twenty.
+func TestNearlyEmptyTripsCostLittle(t *testing.T) {
+	for _, tc := range []struct {
+		kind   LineKind
+		meters int64
+		tonnes float64
+		each   Money // as in TestEveryModelHasItsUse
+	}{
+		{Train, 694_523, 16, 333 * Euro}, {Plane, 291_047, 0.65, 656 * Euro}, {Boat, 287_468, 25, 120 * Euro},
+	} {
+		for _, m := range tc.kind.Models {
+			k := tc.kind.With(m.ID)
+			leaves := func(loads int) Money {
+				left, _, _ := tripOf(k, tc.meters, loads, tc.tonnes, tc.each, 250)
+				return left
+			}
+			fifth, least := leaves((m.MaxLoads+2)/5), 1 // so many loads leave something
+			for leaves(least) < 0 && least < m.MaxLoads {
+				least++
+			}
+			t.Logf("%-8s EUR %5d empty, and %5d with %2d of %3d loads. From %d on, it loses nothing", m.ID, leaves(0)/Euro, fifth/Euro, (m.MaxLoads+2)/5, m.MaxLoads, least)
+			if fifth < -700*Euro || least*2 > m.MaxLoads+1 { // two of three is half of them, too
+				t.Errorf("%s: a nearly empty trip costs %d, and it needs %d loads", m.ID, -fifth/Euro, least)
+			}
+		}
+	}
+}

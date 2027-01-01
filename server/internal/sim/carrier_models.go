@@ -16,9 +16,9 @@ type modelShares struct {
 var usualShares = modelShares{1, 1, 1}
 
 var trainModels = []CarrierModel{
-	{ID: "rail_0", Name: "Rail 0", Price: 60_000 * Euro, MaxLoads: 10, MaxTonnes: 340, Empty: 18, Fast: 70, Slow: 45, shares: modelShares{0.8, 0.55, 0.5}},
+	{ID: "rail_0", Name: "Rail 0", Price: 60_000 * Euro, MaxLoads: 10, MaxTonnes: 340, Empty: 18, Fast: 70, Slow: 45, shares: modelShares{0.8, 0.8, 0.5}},
 	{ID: "rail_1", Name: "Rail 1", Price: 120_000 * Euro, Terms: &Lease{27_500 * Euro, 1_500 * Euro, 7}, MaxLoads: 20, MaxTonnes: 720, Empty: 18, Fast: 90, Slow: 60, shares: usualShares},
-	{ID: "rail_2", Name: "Rail 2", Price: 230_000 * Euro, Terms: &Lease{53_000 * Euro, 2_700 * Euro, 7}, MaxLoads: 32, MaxTonnes: 1_150, Empty: 18, Fast: 85, Slow: 65, shares: modelShares{1.15, 1.1, 1.3}},
+	{ID: "rail_2", Name: "Rail 2", Price: 230_000 * Euro, Terms: &Lease{53_000 * Euro, 2_700 * Euro, 7}, MaxLoads: 32, MaxTonnes: 1_150, Empty: 18, Fast: 85, Slow: 65, shares: modelShares{1.15, 0.95, 1.3}},
 }
 
 var planeModels = []CarrierModel{
@@ -30,7 +30,7 @@ var planeModels = []CarrierModel{
 }
 
 var boatModels = []CarrierModel{
-	{ID: "river_0", Name: "River 0", Price: 70_000 * Euro, MaxLoads: 24, MaxTonnes: 560, Fast: 12, Slow: 7, shares: modelShares{0.85, 0.4, 0.4},
+	{ID: "river_0", Name: "River 0", Price: 70_000 * Euro, MaxLoads: 24, MaxTonnes: 560, Fast: 12, Slow: 7, shares: modelShares{1, 0.4, 0.4},
 		emptyCm: 30, tonnesPerCm: 5, kmh: 9.5, tank: 3_000, newTank: 1_000},
 	{ID: "river_1", Name: "River 1", Price: 150_000 * Euro, Terms: &Lease{35_000 * Euro, 1_900 * Euro, 7}, MaxLoads: 60, MaxTonnes: 1_350, Fast: 13, Slow: 8, shares: usualShares},
 	{ID: "river_2", Name: "River 2", Price: 290_000 * Euro, Terms: &Lease{67_000 * Euro, 3_400 * Euro, 7}, MaxLoads: 110, MaxTonnes: 2_700, Fast: 13, Slow: 8, shares: modelShares{1.25, 1.55, 1.5},
