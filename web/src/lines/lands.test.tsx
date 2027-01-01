@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { formatAddress, parseAddress } from '../address';
 import type { LevelTerms } from '../api';
-import { lineName } from '../panels/Bank';
+import { lineName, whatText } from '../panels/Bank';
 import { BooksPart } from '../yards/Books';
 import { newsOf, remember } from '../yards/useYardNews';
 import { newsText, offersFor } from '../yards/words';
@@ -45,6 +45,7 @@ describe('the land of a line', () => {
     expect(landFacts(line(), 'works', terms({ partsPercentOff: 35, percentLess: 70, carriers: 2, saves: 99_000 }), 7)).toEqual(['New parts cost 35% less here', 'The work takes 70% less time', 'Room for 2 trains at once', 'Saves you about €990 every 7 game days']);
     expect(landFacts(line(), 'store', terms({ loads: 2, percentMore: 3, isCooled: 1 }), 7)).toEqual(['2 more orders that only you see', 'They pay 3% more than usual', 'Also for cooled goods']);
     expect(landFacts(line(), 'tank', terms({ size: 20_000, percentOff: 4 }), 7)).toEqual(['Room for 20,000 kWh, for 4% less than on that day at the terminal']);
+    expect(landFacts(line(), 'tank', terms({ percentOff: 4 }), 7)).toEqual(['Current for 4% less than on that day at the terminal']);
     expect(landFacts(line({ vehicle: 'van' }), 'office', terms({ trucksPercentOff: 2 }), 7)).toEqual(['Hired vans cost 2% less here']);
     expect([landFacts(line(), 'office', terms({}), 7), landFacts(line(), 'new', terms({ earns: 100 }), 7)]).toEqual([[], ['Brings about €1 every 7 game days']]);
   });
@@ -104,9 +105,9 @@ describe('the own crane on a trip', () => {
 
 it('tells the news of a land as that of a yard', () => {
   const before = grownOf(ownOf(land()));
-  const now = grownOf(ownOf(land({ size: 'medium', places: [place('crane', 'crane'), place('works')] })));
+  const now = grownOf(ownOf(land({ size: 'medium', places: [place('crane', 'crane'), place('works', 'works')] })));
   const news = newsOf([now], remember([before], {}, []));
-  expect(news.map(newsText)).toEqual(['Your land at East terminal is larger now', 'The gantry crane is ready']);
+  expect(news.map(newsText)).toEqual(['Your land at East terminal is larger now', 'The gantry crane is ready', 'The locomotive works are ready']);
   expect(news[1]).toMatchObject({ yard: 'land-3', place: 'East terminal' });
 });
 
@@ -116,6 +117,7 @@ it('is on one bill with the yards, and has names in the bank', () => {
   const name = (kind: 'land' | 'building' | 'decoration', amount: number) => lineName({ kind, amount, land: 'East terminal' });
   expect([name('land', -1), name('land', 1), name('building', -1), name('building', 1), name('decoration', -1)]).toEqual(['Land for your trains, planes and boats', 'Money back for land', 'Building on your land', 'Money back for a building', 'Decoration of your land']);
   expect(lineName({ kind: 'land', amount: 1 })).toBe('Money back for a yard');
+  expect([whatText({ kind: 'building', what: 'Crane, level 1', land: 'East terminal', line: 'rail' }), whatText({ kind: 'building', what: 'Energy store, level 2', land: 'Prague Airport', line: 'air' }), whatText({ kind: 'building', what: 'Workshop, level 2' }), whatText({ kind: 'land', what: 'Small land', land: 'East terminal', line: 'rail' })]).toEqual(['Gantry crane, level 1', 'Fuel farm, level 2', 'Workshop, level 2', 'Small land']);
   // The server also says for which line it is.
   expect(lineName({ kind: 'building', amount: -1, land: 'East terminal', line: 'rail' })).toBe('Building on your land');
 });

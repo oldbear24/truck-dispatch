@@ -37,7 +37,7 @@ export function landFacts(line: Pick<Line, 'kind' | 'energy' | 'vehicle'>, kind:
     crane: [does.percentLess && `Loading and unloading take ${does.percentLess}% less time`, `A ${ownPlace[k]} only for you, so no wait for a free one`],
     works: [does.partsPercentOff && `New parts cost ${does.partsPercentOff}% less here`, does.percentLess && `The work takes ${does.percentLess}% less time`, (does.carriers ?? 0) > 1 && `Room for ${does.carriers} ${kindOf[k].low}s at once`],
     store: [does.loads && plural(does.loads, 'more order that only you see', 'more orders that only you see'), does.percentMore && `They pay ${does.percentMore}% more than usual`, does.isCooled && 'Also for cooled goods'],
-    tank: [does.size && `Room for ${energyAmount(does.size, line.energy?.unit ?? (k === 'train' ? 'kWh' : 'l'))}${does.percentOff ? `, for ${does.percentOff}% less than on that day at the ${kindOf[k].stop}` : ''}`],
+    tank: [does.size ? `Room for ${energyAmount(does.size, line.energy?.unit ?? (k === 'train' ? 'kWh' : 'l'))}${does.percentOff ? `, for ${does.percentOff}% less than on that day at the ${kindOf[k].stop}` : ''}` : does.percentOff && `${k === 'train' ? 'Current' : 'Fuel'} for ${does.percentOff}% less than on that day at the ${kindOf[k].stop}`],
     office: [does.trucksPercentOff && `Hired ${line.vehicle ?? 'truck'}s cost ${does.trucksPercentOff}% less here`],
   };
   return [...(isKnown(kind) ? lines[kind] : []), does.saves && `Saves you about ${money(does.saves)} every ${billDays} game days`, does.earns && `Brings about ${money(does.earns)} every ${billDays} game days`].filter((l): l is string => !!l);

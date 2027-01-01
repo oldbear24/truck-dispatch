@@ -66,6 +66,7 @@ import { TripLine } from './Trips';
 import type { Lines } from '../lines/api';
 import { CarrierRow } from '../lines/CarrierRow';
 import { doingOf } from '../lines/doing';
+import { areLinesComing } from '../lines/useLines';
 import { dressedLand, LandCard } from '../lines/LandCard';
 import { LandView } from '../lines/LandView';
 import { LandPlot } from '../lines/LandPlot';
@@ -149,7 +150,8 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const lands = useMemo(() => ownLands(cards.lines?.lines), [cards.lines]);
   const own = visit === undefined ? lands.find((o) => o.stop.id === last.current.stop) ?? null : null;
   // The yard takes long to build, so nobody builds it only until the lines are there.
-  const isComing = visit === undefined && last.current.stop !== undefined && !cards.lines;
+  // Without a balance, the live connection has not said anything yet. A world without lines never gets any.
+  const isComing = visit === undefined && last.current.stop !== undefined && !cards.lines && (balance === null || areLinesComing());
   const openSpot = (!isDecor && own?.land.places.find((p) => p.place === last.current.spot)) || null;
   const [trySpot, setTrySpot] = useState<{ kind: string; level: BuildingLevel; site: null } | null>(null);
   const city = visited?.city ?? own?.stop.city ?? yard?.city ?? homeCity;

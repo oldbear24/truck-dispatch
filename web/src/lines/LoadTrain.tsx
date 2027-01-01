@@ -52,12 +52,14 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
   const [tries, setTries] = useState(0);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
+  // With an own crane, it is loaded sooner, so there is more time to plan.
+  const closesMs = carrier.closesMs ?? line.closesMs;
   const stop = line.stops.find((s) => s.id === carrier.stop);
   const goal = line.stops.find((s) => s.id !== carrier.stop);
-  const open = line.departures.filter((d) => d - line.closesMs > now).slice(0, shown);
-  const departsAt = at !== null && at - line.closesMs > now ? at : open[0];
+  const open = line.departures.filter((d) => d - closesMs > now).slice(0, shown);
+  const departsAt = at !== null && at - closesMs > now ? at : open[0];
   const piles = stop ? pilesAt(line, stop.id) : [];
-  const closesAt = (departsAt ?? now) - line.closesMs;
+  const closesAt = (departsAt ?? now) - closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
   const way = { ...(mode && { mode }), ...(goOn !== null && { goOn }) };
   const { quote, error, isBusy } = useQuote(carrier.id, departsAt === undefined ? null : { loads, departsAt, ...way }, line, tries);
@@ -80,7 +82,7 @@ export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Prop
         <p className="hint">{names.city(stop.city)}, {stop.name} to {names.city(goal.city)}, {goal.name}. {kilometres(line.meters)}</p>
       </header>
 
-      <Departures isSteam={isSteam(carrier.model)} line={line} hourAt={hourAt} open={open} chosen={departsAt} closesMs={line.closesMs} piles={piles} now={now} onChoose={setAt} />
+      <Departures isSteam={isSteam(carrier.model)} line={line} hourAt={hourAt} open={open} chosen={departsAt} closesMs={closesMs} piles={piles} now={now} onChoose={setAt} />
 
       <BusyHours line={line} from={stop.id} to={goal.id} leavesAt={departsAt} comesAt={quote?.comesAt} hasTraffic={hasTraffic(quote)} now={now} />
 

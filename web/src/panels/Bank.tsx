@@ -1,3 +1,4 @@
+import { landBuilding } from '../lines/landWords';
 import { useRef } from 'react';
 import { type Transaction, getFinance } from '../api';
 import { useNames } from '../cities';
@@ -13,7 +14,7 @@ import { Trouble } from './Trouble';
 export const kindName: Record<Transaction['kind'], string> = {
   capital: 'Start capital', freight: 'Paid freight', trip_costs: 'Trip costs', correction: 'Correction by an admin',
   vehicle: 'Vehicle bought', sale: 'Vehicle sold', lease: 'Lease payment', deposit: 'Lease deposit', decoration: 'Parts and paint', advert: 'Job advert', school: 'Lessons for a new job',
-  dispatcher: 'Wage of the dispatcher', cancel_fee: 'Fee for a cancelled load', land: 'Land for a yard', building: 'Building in the yard', yard: 'Bill of your yards',
+  dispatcher: 'Wage of the dispatcher', cancel_fee: 'Fee for a cancelled load', land: 'Land for a yard', building: 'Building in the yard', yard: 'Bill for your buildings',
   service_job: 'Work of your service truck', plate: 'Own number plate', penalty: 'Penalty for a load that you gave up', repair: 'New parts', inspection: 'Mechanic for a used vehicle', barn: 'Old truck from a barn',
   // Without knowing whether it is about a train or a plane, see lineKinds.
   carrier: 'Train or plane bought', wagons: 'Wagons for your trains', line_payment: 'Payment for your train or plane', line_trip: 'Trip of your train or plane', line_trip_back: 'Trip cancelled', line_emergency: 'Something happened on the way', hired_truck: 'Hired trucks or vans', line_order: 'Order for your train or plane', line_fee: 'Order given back',
@@ -39,8 +40,13 @@ const helpName: Record<string, string> = {
 const lineOf = ({ line, kind, what }: Pick<Transaction, 'kind' | 'line' | 'what'>): keyof typeof lineKinds | undefined =>
   line ?? (kind === 'line_emergency' && what ? (what === 'wait' || what === 'hire' ? 'rail' : what === 'repair' || what === 'tug' || what === 'shallow' ? 'river' : 'air') : kind === 'carrier' && what ? (what.startsWith('Air') ? 'air' : what.startsWith('River') ? 'river' : 'rail') : undefined);
 
+const lineKind = { rail: 'train', air: 'plane', river: 'boat' } as const;
+const landWords: Record<string, string> = { Crane: 'crane', Works: 'works', 'Goods shed': 'store', 'Energy store': 'tank', Office: 'office' };
 /** More about a line, in words. An order comes as "10 x building_material", and lessons as "Jana: engineDriver". */
-export function whatText({ kind, what }: Pick<Transaction, 'kind' | 'what'>): string | null | undefined {
+export function whatText({ kind, what, land, line }: Pick<Transaction, 'kind' | 'what' | 'land' | 'line'>): string | null | undefined {
+  // The server has one word for a crane, and the page has another one for each kind of line.
+  const built = land && line ? /^(.+), level (\d)$/.exec(what ?? '') : null;
+  if (built && landWords[built[1]!]) return `${landBuilding(lineKind[line!], landWords[built[1]!]!)}, level ${built[2]}`;
   if (kind === 'line_emergency') return helpName[what ?? ''] ?? what;
   const pupil = kind === 'school' ? /^(.+): (\w+)$/.exec(what ?? '') : null;
   if (pupil) return `${pupil[1]}, ${pupil[2]! in roleName ? lowRole(pupil[2] as Role) : pupil[2]}`;

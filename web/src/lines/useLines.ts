@@ -38,6 +38,9 @@ export function linesChanged(number: number | null): void {
   else void reloadLines();
 }
 
+/** False where the server has no lines, and until the live connection has said that it has some. */
+export const areLinesComing = (): boolean => news !== null && known === null;
+
 /** Another player on this device must not see them. */
 export function forgetLines(): void {
   asked++;

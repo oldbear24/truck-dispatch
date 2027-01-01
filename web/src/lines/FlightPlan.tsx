@@ -54,6 +54,8 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const [tries, setTries] = useState(0);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
+  // With an own crane, it is loaded sooner, so there is more time to plan.
+  const closesMs = carrier.closesMs ?? line.closesMs;
   /** After bad weather or a fire, it stands at the other airport, and can fly to both stops from there. */
   const isAlternate = carrier.stop !== null && carrier.stop === line.alternate?.id;
   const [to, setTo] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const first = isAlternate ? line.stops.toSorted((a, b) => countBy(strandedAt(line, carrier.stop!, b.id), 0) - countBy(strandedAt(line, carrier.stop!, a.id), 0))[0] : undefined;
   const goal = isAlternate ? line.stops.find((s) => s.id === to) ?? first : line.stops.find((s) => s.id !== carrier.stop);
   const piles = !stop || !goal ? [] : isAlternate ? strandedAt(line, stop.id, goal.id) : pilesAt(line, stop.id);
-  const closesAt = at === null ? Infinity : at - line.closesMs;
+  const closesAt = at === null ? Infinity : at - closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
   const wish = { loads, departsAt: at, fuelKg, ...(mode && { mode }), ...(goOn !== null && { goOn }), ...(isAlternate && goal && { to: goal.id }) };
   const { quote, error, isBusy } = useQuote<FlightQuote>(carrier.id, goal ? wish : null, line, tries);
