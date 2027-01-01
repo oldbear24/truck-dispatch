@@ -103,6 +103,17 @@ const OwnLoadPercent = 3
 // Levels returns all levels of a building, beginning with 1.
 func (k LandKind) Levels() []LandLevel { return landBuildings[k] }
 
+// trainFilling is what a usual train needs for one trip, because it has no tank.
+const trainFilling = 10_000 // kWh
+
+// Filling is what goes into the usual carrier of a line, as the measure for an energy store.
+func (k LineKind) Filling() int {
+	if k.Machine.Energy.Tank == 0 {
+		return trainFilling
+	}
+	return k.Machine.Energy.Tank
+}
+
 // Sooner is how long loading or unloading takes with a crane of this level.
 func Sooner(usual time.Duration, crane int) time.Duration {
 	return usual * time.Duration(100-Crane.Level(crane).Quicker) / 100

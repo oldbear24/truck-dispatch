@@ -537,3 +537,113 @@ func TestOwnWorks(t *testing.T) {
 	}
 	w.wantBooksInOrder()
 }
+
+// An energy store buys on a cheap day, costs nothing until a trip takes from it, and gets that back with a plan that
+// is cancelled.
+func TestEnergyStore(t *testing.T) {
+	w := newRiver(t, LinesOn)
+	ctx := t.Context()
+	w.gift(w.ours, 1_000_000*sim.Euro)
+	w.luck = luckIs(false, 0.5)
+	id := w.buysBoat(dresden)
+	w.hasBuilt("river", dresden, sim.EnergyStore, 1)
+	land := func() LandView { t.Helper(); return w.river().Lands[0] }
+	quote := func() CarrierPlan {
+		t.Helper()
+		p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{})
+		w.ok(err)
+		return p
+	}
+	v, usual := land(), quote()
+	size := int64(sim.Boat.Machine.Energy.Tank)
+	if v.Tank == nil || v.Tank.Amount != 0 || v.Tank.Size != size || v.Tank.Room != size || v.Tank.Ordered != nil || v.Tank.Offer.Price != (usual.Energy.Per100*96+50)/100 || placeOn(v, "1").Does["size"] != size {
+		t.Fatalf("the store = %+v, and a trip pays %d for 100", v.Tank, usual.Energy.Per100)
+	}
+	offer := v.Tank.Offer.Price
+	for _, tc := range []struct {
+		name   string
+		amount int64
+		price  sim.Money
+		want   string
+	}{{"too little", 99, offer, "100 or more"}, {"too much", size + 1, offer, "there is room for"}, {"another price", 1_000, offer + 1, ErrOtherPrice.Error()}} {
+		if err := w.OrderEnergy(ctx, w.ours, v.ID, tc.amount, tc.price, key(20)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+	cash := w.cash()
+	for range 2 {
+		w.ok(w.OrderEnergy(ctx, w.ours, v.ID, 400, offer, key(21)))
+	}
+	if x := land().Tank; w.cash() != cash || x.Ordered == nil || x.Ordered.Amount != 400 || x.Ordered.Price != offer || x.Room != size-400 {
+		t.Fatalf("after an order for %d: %+v", cash-w.cash(), x)
+	}
+	if err := w.OrderEnergy(ctx, w.ours, v.ID, 400, offer, key(22)); !errors.Is(err, errEnergyComes) {
+		t.Errorf("two orders at once: %v", err)
+	}
+	w.waitUntil(land().Tank.Ordered.ArrivesAt)
+	if x := land().Tank; x.Ordered != nil || x.Amount != 400 || x.Price != offer {
+		t.Fatalf("after it has come: %+v", x)
+	}
+
+	// The trip takes all of it, and buys the rest.
+	w.exec(`UPDATE carrier SET tank = 0 WHERE id = $1`, id)
+	p := quote()
+	e := sim.Boat.Machine.Energy
+	if p.Energy.Own != 400 || p.Energy.OwnPer100 != offer || p.Energy.Buys <= 400 || p.Energy.Price != e.Costs(400, offer)+e.Costs(p.Energy.Buys-400, p.Energy.Per100) {
+		t.Fatalf("energy = %+v", p.Energy)
+	}
+	cash = w.cash()
+	departs := w.clock.now().Add(6 * time.Hour).UnixMilli()
+	order := CarrierOrder{DepartsAt: &departs}
+	p, err := w.QuoteCarrier(ctx, w.ours, id, order)
+	w.ok(err)
+	_, err = w.PlanCarrierTrip(ctx, w.ours, id, order, p.Cost, key(23))
+	w.ok(err)
+	if x := land().Tank; w.cash() != cash-p.Cost || x.Amount != 0 || x.Price != 0 || w.count(`SELECT tank_value::int FROM line_land`) != 0 {
+		t.Errorf("after the plan for %d of %d: %+v", cash-w.cash(), p.Cost, x)
+	}
+	w.ok(w.CancelCarrierTrip(ctx, w.ours, id, key(24)))
+	if x := land().Tank; w.cash() != cash || x.Amount != 400 || x.Price != offer || w.count(`SELECT tank FROM carrier`) != 0 {
+		t.Errorf("after the end of the plan: %+v, and %d in the bank, want %d", x, w.cash(), cash)
+	}
+
+	// What is dearer than today's price stays where it is, and a store that sleeps gives nothing.
+	w.exec(`UPDATE line_land SET tank_value = 400 * 100000`)
+	if p := quote(); p.Energy.Own != 0 {
+		t.Errorf("it takes what is too dear: %+v", p.Energy)
+	}
+	w.exec(`UPDATE line_land SET tank_value = 400 * 100`)
+	w.exec(`INSERT INTO yard_books (company_id, counted_at, next_at, active_at, is_asleep) VALUES ($1, $2, $2, $2, true)`, w.ours, w.clock.now())
+	if p := quote(); p.Energy.Own != 0 {
+		t.Errorf("a store that sleeps gives something: %+v", p.Energy)
+	}
+	if err := w.OrderEnergy(ctx, w.ours, v.ID, 400, land().Tank.Offer.Price, key(25)); !errors.Is(err, errNoStore) {
+		t.Errorf("a store that sleeps orders something: %v", err)
+	}
+	w.exec(`DELETE FROM yard_books`)
+	_, err = w.TearDownOnLand(ctx, w.ours, v.ID, "1", key(26))
+	w.ok(err)
+	if x := land(); x.Tank != nil || w.count(`SELECT (tank + tank_value)::int FROM line_land`) != 0 {
+		t.Errorf("without the store: %+v", x.Tank)
+	}
+	w.wantBooksInOrder()
+}
+
+// Current has a price for each hour, so a store buys it in the night.
+func TestCurrentInTheNight(t *testing.T) {
+	w := newLines(t)
+	l, err := w.line("rail")
+	w.ok(err)
+	level := sim.EnergyStore.Level(1)
+	at := func(hour int) (sim.Money, time.Duration) {
+		now := w.Game.clock.Game(w.clock.now()).UTC()
+		w.clock.advance(w.Game.clock.Real(time.Duration((hour-now.Hour()+24)%24) * time.Hour))
+		price, until := w.energyOffer(l, uhrineves, level)
+		return price, w.gameTime(until.Sub(w.clock.now())).Round(time.Minute)
+	}
+	night, lasts := at(23)
+	morning, _ := at(7)
+	if night*125/80 < morning-1 || night*125/80 > morning+1 || lasts < 6*time.Hour || lasts > 7*time.Hour {
+		t.Errorf("in the night %d for %v more, and in the morning %d", night, lasts, morning)
+	}
+}

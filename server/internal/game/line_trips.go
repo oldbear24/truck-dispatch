@@ -210,10 +210,11 @@ type CarrierPlan struct {
 
 	OwnCrane *OwnCrane `json:"ownCrane"` // null if there is none on this trip
 
-	cranes [2]int     // the levels of the own ones at both ends, 0 for none
-	taken  sim.Taken  // what others have
-	slots  []sim.Slot // what this trip needs
-	stand  int        // where a plane stands now
+	cranes [2]int      // the levels of the own ones at both ends, 0 for none
+	store  energyStore // the own one at the start, empty for none
+	taken  sim.Taken   // what others have
+	slots  []sim.Slot  // what this trip needs
+	stand  int         // where a plane stands now
 	isFull bool
 	Bonus  sim.Money `json:"bonus"` // what customers pay more for these loads, because an old one brings them
 
@@ -310,6 +311,11 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	kind.Closes = sim.Sooner(kind.Closes, p.cranes[0])
 	p.line.kind.Closes, p.unload = kind.Closes, sim.Sooner(p.unload, p.cranes[1]).Truncate(time.Millisecond)
 	p.OwnCrane = ownCrane(p.cranes)
+	if s, isAwake, err := g.storeAt(ctx, q, companyID, p.line, p.from); err != nil {
+		return p, err
+	} else if isAwake {
+		p.store = s
+	}
 
 	// When it leaves. Loads that still come can have their place already.
 	now := g.now()
@@ -620,7 +626,7 @@ func (p CarrierPlan) result(kind sim.LineKind, pays sim.Money, tonnes []float64)
 	}
 	e, meters := p.Energy, p.line.way.Meters
 	r := &TripResult{Wear: sim.Money(float64(kind.Machine.PerKm)*float64(meters)/1000) / sim.Euro * sim.Euro}
-	r.Earns = pays + p.Bonus - p.GoOn.Price - r.Wear - (p.Cost - e.Price + kind.Machine.Energy.Costs(e.Needs, e.Per100))
+	r.Earns = pays + p.Bonus - p.GoOn.Price - r.Wear - (p.Cost - e.Price + e.costs(kind.Machine.Energy, e.Needs))
 	if r.Earns >= 0 {
 		return r
 	}
@@ -691,6 +697,9 @@ func (g *Game) PlanCarrierTrip(ctx context.Context, companyID, carrierID int64, 
 		if err := keepSlots(ctx, tx, p.line, id, p.from, p.slots); err != nil {
 			return 0, err
 		}
+		if err := g.takeEnergy(ctx, tx, companyID, id, p); err != nil {
+			return 0, err
+		}
 		if err := takeWagons(ctx, tx, companyID, p.line, p.from, id, p.Wagons); err != nil {
 			return 0, err
 		}
@@ -752,6 +761,9 @@ func (g *Game) endPlan(ctx context.Context, tx pgx.Tx, t carrierTrip, at time.Ti
 		return err
 	}
 	if err := leaveWagons(ctx, tx, t.id, t.from); err != nil {
+		return err
+	}
+	if err := g.returnEnergy(ctx, tx, t); err != nil {
 		return err
 	}
 	return bookAll(ctx, tx, t.companyID, at, "line_trip_back", about{carrier: &t.carrierID}, nil, entry{"lines", t.cost - t.energyCost}, entry{"fuel", t.energyCost})

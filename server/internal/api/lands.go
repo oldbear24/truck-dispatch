@@ -19,6 +19,7 @@ func (s *server) addLands(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/line-lands/{id}/stop", s.signedIn(s.stopOnLand))
 	mux.HandleFunc("POST /api/line-lands/{id}/tear-down", s.signedIn(s.tearDownOnLand))
 	mux.HandleFunc("POST /api/line-lands/{id}/look", s.signedIn(s.dressLand))
+	mux.HandleFunc("POST /api/line-lands/{id}/tank", s.signedIn(s.orderEnergy))
 }
 
 func (s *server) landCatalogue(w http.ResponseWriter, r *http.Request, _ account.Me) {
@@ -106,5 +107,16 @@ func (s *server) dressLand(w http.ResponseWriter, r *http.Request, me account.Me
 	}
 	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
 		reply(w, r, struct{}{}, s.game.DressLand(r.Context(), me.Company.ID, id, in.Look, in.Price, in.Key))
+	}
+}
+
+func (s *server) orderEnergy(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Amount int64     `json:"amount"`
+		Price  sim.Money `json:"price"` // of 100 units, that the player has seen
+		Key    string    `json:"key"`
+	}
+	if id, ok := pathID(w, r, "id"); ok && read(w, r, &in) && validKey(w, in.Key) {
+		reply(w, r, struct{}{}, s.game.OrderEnergy(r.Context(), me.Company.ID, id, in.Amount, in.Price, in.Key))
 	}
 }

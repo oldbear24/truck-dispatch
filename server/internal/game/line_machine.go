@@ -192,6 +192,9 @@ type EnergyPlan struct {
 	Per100 sim.Money `json:"per100"`
 	Price  sim.Money `json:"price"` // a part of the cost of the trip
 	Left   int       `json:"left"`  // in the tank after a quiet trip
+
+	Own       int       `json:"own"`       // of those that it buys, from the own store at the stop
+	OwnPer100 sim.Money `json:"ownPer100"` // 0 without any
 }
 
 // EffectsView is what worn parts do to a trip, in percent.
@@ -228,6 +231,7 @@ func (g *Game) planEnergy(p *CarrierPlan, c carrier, needs, least int, most int,
 		}
 	}
 	x.Price = e.Costs(x.Buys, x.Per100)
+	x.fromStore(e, p.store)
 	p.Cost += x.Price
 }
 

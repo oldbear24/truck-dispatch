@@ -377,6 +377,12 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			onLine, err = g.stepOnLine(ctx, tx, p)
+		case lineEnergy:
+			var p lineEnergyPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.fillStore(ctx, tx, p)
 		case lineLandReady:
 			var p lineLandPayload
 			if err := json.Unmarshal(payload, &p); err != nil {
