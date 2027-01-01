@@ -31,6 +31,8 @@ export function useLive(options: Options) {
   const [troubles, setTroubles] = useState<Trouble[]>(none);
   /** What drivers have warned of on the radio. */
   const [radio, setRadio] = useState<Heard[]>(none);
+  /** Changes when another player has said something on the CB radio near by. Null with a server that has no CB radio. */
+  const [cb, setCb] = useState<number | null>(null);
   /** Changes with the stops that are closed. Null with a server that closes none. */
   const [closures, setClosures] = useState<number | null>(null);
   /** Of the own company. Null with a server that has no trailers. */
@@ -53,6 +55,7 @@ export function useLive(options: Options) {
     setTroubles((old) => (isSame(old, m.troubles ?? none) ? old : m.troubles ?? none));
     setRadio((old) => (isSame(old, m.radio ?? none) ? old : m.radio ?? none));
     setClosures(m.closures ?? null);
+    setCb(m.cb ?? null);
     setTrailers((old) => (isSame(old, m.trailers ?? null) ? old : m.trailers ?? null));
     setYards((old) => (isSame(old, m.yards ?? null) ? old : m.yards ?? null));
     setYardMap(m.yardMap ?? null);
@@ -78,5 +81,5 @@ export function useLive(options: Options) {
   const drop = useCallback((id: number) => setTrucks((old) => old.filter((t) => t.id !== id)), []);
   /** The same for a trailer. */
   const dropTrailer = useCallback((id: number) => setTrailers((old) => old?.filter((t) => t.id !== id) ?? null), []);
-  return { trucks, fleet, drop, trailers, dropTrailer, yards, yardMap, serviceTrucks, calls, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick };
+  return { trucks, fleet, drop, trailers, dropTrailer, yards, yardMap, serviceTrucks, calls, balance, unreadLetters, troubles, radio, cb, closures, messageCount, isOnline, now, tick };
 }
