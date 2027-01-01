@@ -156,14 +156,18 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 	}
 	// At 7:00, 12:30, 17:00, 20:00 and 22:30.
 	looks := []time.Duration{330 * time.Minute, 270 * time.Minute, 180 * time.Minute, 150 * time.Minute, 510 * time.Minute}
+	if every, err := time.ParseDuration(os.Getenv("LINE_EVERY")); err == nil { // somebody who never sleeps
+		looks = []time.Duration{every}
+	}
 	w.clock.advance(time.Duration(31-w.clock.now().UTC().Hour()) % 24 * time.Hour)
 	w.events()
-	steps := int(sim.GameYear/(sim.DefaultSpeed*24*time.Hour)) * len(looks)
+	steps, played := int(sim.GameYear/(sim.DefaultSpeed*24*time.Hour))*len(looks), time.Duration(0)
 	if n, _ := strconv.Atoi(os.Getenv("LINE_LOOKS")); n > 0 { // only the beginning of the year, to try something
 		steps = n
 	}
 	for step := range steps {
 		look := looks[step%len(looks)]
+		played += look
 		date := sim.DateOf(w.Game.clock.Day(w.clock.now()))
 		s := of[date.Season]
 		list, err := w.Lines(ctx, w.ours)
@@ -414,7 +418,7 @@ func yearOnTheLines(t *testing.T, seed uint64) {
 			t.Errorf("only %d trips in %s", x.trips, s)
 		}
 	}
-	days := float64(sim.GameYear) / float64(sim.DefaultSpeed*24*time.Hour)
+	days := played.Hours() / 24
 	for _, id := range []string{"rail", "air", "river"} {
 		rows, err := w.db.Query(ctx, `SELECT m.kind || ' ' || (sum(e.amount) / 100)::bigint AS text, sum(e.amount)::bigint FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' LEFT JOIN carrier c ON c.id = m.carrier_id LEFT JOIN line_order o ON o.id = m.line_order
 			WHERE m.company_id = $1 AND coalesce(c.line, o.line) = $2 AND m.kind <> 'carrier' GROUP BY m.kind ORDER BY m.kind`, w.ours, id)
