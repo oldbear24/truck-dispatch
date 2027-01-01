@@ -8,7 +8,7 @@ import { PlanePicture } from './PlanePicture';
 import { countBy, pilesAt, strandedAt } from './store';
 import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
-import { isOpenQuestion, kindOf, stopName } from './words';
+import { endedText, isOpenQuestion, kindOf, stopName } from './words';
 
 /** One train: where it is, what it carries, and the next thing to do with it. */
 export function CarrierCard({ line, carrier, paint, now }: { line: Line; carrier: Carrier; paint: string; now: number }) {
@@ -43,7 +43,7 @@ export function CarrierCard({ line, carrier, paint, now }: { line: Line; carrier
       <div className="carrier-head">
         <div>
           <h3>{name} {carrier.number}</h3>
-          {!trip && <p>Stands at {stopName(line, carrier.stop)}. {store}{more}.{isBusyUntil && ` It is being repaired until ${clock(isBusyUntil)}.`}</p>}
+          {!trip && <p>Stands at {stopName(line, carrier.stop)}. {carrier.last?.why && `${endedText(carrier.last, line)} `}{store}{more}.{isBusyUntil && ` It is being repaired until ${clock(isBusyUntil)}.`}</p>}
           {trip && !isAway && <p>Leaves {stopName(line, trip.from)} at <b>{clock(trip.departsAt)}</b>, in {duration(trip.departsAt - now)}, with {load}. It is at {stopName(line, trip.to)} at {clock(trip.arrivesAt)}.{coming > 0 && ` ${coming} of the loads ${coming === 1 ? 'is' : 'are'} still on ${coming === 1 ? 'its' : 'their'} way to the ${low}.`}</p>}
           {trip && isUnloading && <p>Is at {stopName(line, goal)} and is being unloaded. You can load it again from <b>{clock(trip.arrivesAt)}</b>.</p>}
           {trip && isAway && !isUnloading && (trip.hold

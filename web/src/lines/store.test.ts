@@ -88,14 +88,16 @@ describe('the news of the trains', () => {
 
   it('tell where a plane has landed, and why it did not take off', () => {
     const plane = (c: Partial<Carrier>) => line(c).map((l) => ({ ...l, kind: 'plane' as const, alternate: { id: 'c', place: 'c', city: 'c', name: 'Elsewhere', at: [0, 0] as [number, number] } }));
-    const flying = { ...trip(), departsAt: 100 };
+    const flying = trip();
     const planned = { ...flying, state: 'planned' as const };
-    const say = (before: Partial<Carrier>, after: Partial<Carrier>, at = 200) => lineNews(plane(before), plane(after), at).map((n) => `${n.title}: ${n.detail}`);
-    expect(say({ trip: flying }, { stop: 'c' })).toEqual(['Plane 1 has landed at Elsewhere: 2 loads are in the store there now.']);
-    expect(say({ trip: flying }, { stop: 'b' })).toEqual(['Plane 1 has arrived: 2 loads are in the store at There now.']);
-    expect(say({ trip: planned }, { stop: 'a' })).toEqual(['Plane 1 could not take off: There is a thunderstorm at Here. You got all your money back, and 2 loads are in the store again.']);
-    // The player has cancelled it.
-    expect(say({ trip: planned }, { stop: 'a' }, 50)).toEqual([]);
+    const last = (endsAt: string, why: NonNullable<Carrier['last']>['why']) => ({ stop: endsAt, last: { from: 'a', to: 'b', endsAt, why, at: 5 } });
+    const say = (before: Partial<Carrier>, after: Partial<Carrier>) => lineNews(plane(before), plane(after)).map((n) => `${n.title}: ${n.detail}`);
+    expect(say({ trip: flying }, last('c', 'fog'))).toEqual(['Plane 1 has landed at Elsewhere: It could not land at There because of the fog. 2 loads are in the store there now.']);
+    expect(say({ trip: flying }, last('a', 'engineFire'))).toEqual(['Plane 1 has landed at Here: One of its engines was on fire on the way. 2 loads are in the store there now.']);
+    expect(say({ trip: flying }, last('b', null))).toEqual(['Plane 1 has arrived: 2 loads are in the store at There now.']);
+    expect(say({ trip: planned }, last('a', 'stormAtStart'))).toEqual(['Plane 1 could not take off: There is a thunderstorm at Here. You got all your money back, and 2 loads are in the store again.']);
+    // The player has cancelled it, and what stands there is about the trip before.
+    expect(say({ trip: planned, last: last('a', 'fog').last }, last('a', 'fog'))).toEqual([]);
     expect(say({ trip: flying }, { trip: { ...flying, hold: { kind: 'fog', since: 1, until: 2 } } })[0]).toMatch(/^Plane 1 waits over its goal: There is fog at There\./);
   });
 

@@ -21,7 +21,7 @@ export function Broken({ line, carrier, emergency, now }: { line: Line; carrier:
         {emergency.choices.map((c) => (
           <button key={c.id} type="button" aria-disabled={isBusy} onClick={() => { if (!isBusy) void choose(c.id, c.price); }}>
             <b>{choiceText(c, line)}</b>
-            <span>{isFire(emergency) ? 'It lands' : 'It goes on'} in {duration(c.lasts)}</span>
+            <span>{!isFire(emergency) ? `It goes on in ${duration(c.lasts)}` : c.arrivesAt ? `It is there at ${clock(c.arrivesAt)}` : c.id === 'goOn' ? 'It flies slower' : 'It is repaired there'}</span>
             <strong>{c.price ? money(c.price) : 'Free'}</strong>
           </button>
         ))}

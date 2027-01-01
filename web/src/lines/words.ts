@@ -2,7 +2,7 @@ import { clock, money, plural } from '../format';
 import { cargoName } from '../freight';
 import type { Text } from '../happenings';
 import { listText } from '../names';
-import type { Carrier, Emergency, Line, LineLoad, LineOrder } from './api';
+import type { Carrier, Emergency, LastTrip, Line, LineLoad, LineOrder } from './api';
 
 interface Kind { /** One of them. */ name: string; low: string; /** What one buys. */ model: string; /** What carries one load. */ slot: string; stop: string }
 export const kindOf: Record<Line['kind'], Kind> = {
@@ -66,8 +66,19 @@ export const questions = (lines: readonly Line[]): { line: Line; carrier: Carrie
 
 export const stopName = ({ stops, alternate }: Pick<Line, 'stops' | 'alternate'>, id: string | null): string => [...stops, alternate].find((s) => s?.id === id)?.name ?? 'an unknown place';
 
+/** Why the trip before did not end at its goal. Empty if it did. */
+export function endedText({ why, to }: LastTrip, line: Pick<Line, 'stops' | 'alternate'>): string {
+  switch (why) {
+    case 'fog': return `It could not land at ${stopName(line, to)} because of the fog.`;
+    case 'storm': return `It could not land at ${stopName(line, to)} because of a thunderstorm.`;
+    case 'engineFire': return 'One of its engines was on fire on the way.';
+    case 'stormAtStart': return 'A thunderstorm kept it on the ground, and you got all your money back.';
+    default: return '';
+  }
+}
+
 /** What has happened since the page asked the last time. */
-export function lineNews(before: readonly Line[], now: readonly Line[], time = Date.now()): Text[] {
+export function lineNews(before: readonly Line[], now: readonly Line[]): Text[] {
   const news: Text[] = [];
   for (const line of now) {
     const old = before.find((l) => l.id === line.id);
@@ -89,10 +100,10 @@ export function lineNews(before: readonly Line[], now: readonly Line[], time = D
         const place = stopName(line, c.stop);
         if (c.stop === was.trip.to) {
           news.push({ truck, title: `${name} has arrived`, detail: n ? `${loads} in the store at ${place} now.` : `It stands at ${place} now.`, links });
-        } else if (line.kind === 'plane' && (was.trip.state === 'underway' || c.stop !== was.trip.from)) {
-          news.push({ truck, title: `${name} has landed at ${place}`, detail: n ? `${loads} in the store there now.` : 'It stands there now.', isBad: true, links });
-        } else if (time >= was.trip.departsAt && line.kind === 'plane') {
-          news.push({ truck, title: `${name} could not take off`, detail: `There is a thunderstorm at ${place}. You got all your money back${n ? `, and ${loads} in the store again` : ''}.`, isBad: true, links });
+        } else if (c.last && c.last.at !== was.last?.at) {
+          news.push(c.last.why === 'stormAtStart'
+            ? { truck, title: `${name} could not take off`, detail: `There is a thunderstorm at ${place}. You got all your money back${n ? `, and ${loads} in the store again` : ''}.`, isBad: true, links }
+            : { truck, title: `${name} has landed at ${place}`, detail: `${endedText(c.last, line)} ${n ? `${loads} in the store there now.` : ''}`.trim(), isBad: true, links });
         }
       }
     }

@@ -24,7 +24,9 @@ export interface Line {
 }
 export interface LineStop { id: string; place: string; city: string; name: string; at: LngLat }
 export interface CarrierModel { id: string; name: string; price: number; maxLoads: number; maxTonnes: number; emptyTonnes: number; fastKmh: number; slowKmh: number; /** Only for a plane. `emptyTonnes` above is 0 then. */ air?: { emptyTonnes: number; tankKg: number; kgPerMinute: number } | null }
-export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null }
+export interface Carrier { id: number; number: number; model: string; /** Null on the way. */ stop: string | null; trip: CarrierTrip | null; /** It is being repaired until then. */ busyUntil?: number | null; /** How the trip before has ended. */ last?: LastTrip | null }
+/** `why` is null if it came to its goal. With a storm at the start it never left. */
+export interface LastTrip { from: string; to: string; endsAt: string; why: 'fog' | 'storm' | 'engineFire' | 'stormAtStart' | null; at: number }
 export interface CarrierTrip {
   id: number;
   from: string;
@@ -60,7 +62,7 @@ export interface Emergency {
   at: number;
   decideUntil: number;
   meters: number;
-  choices: { id: string; price: number; lasts: number; /** Where the plane lands then. */ endsAt?: string }[];
+  choices: { id: string; price: number; lasts: number; /** Where the plane lands then. */ endsAt?: string; /** And when. Missing on a server that does not say it. */ arrivesAt?: number }[];
   safe: string;
   chosen: string | null;
   goesOnAt: number | null;
