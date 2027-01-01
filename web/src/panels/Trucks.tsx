@@ -102,6 +102,7 @@ interface Props {
   onNew: (vehicle: { id: number; name: string }, model: Offered, how: How) => void;
   /** Somebody has sold the company a used one. Its page says what comes next. */
   onUsed: (vehicle: { id: number; name: string }) => void;
+  onUsedCarrier: ComponentProps<typeof Ads>['onBoughtCarrier'];
   onGone: (truck: Truck, how: 'sold' | 'returned', amount: number) => void;
   onDressed: (truck: Truck, name: string, price: number) => void;
   onDriver: (truck: Truck, driver: Driver | null) => void;
@@ -120,7 +121,7 @@ export function Trucks(props: Props) {
     return <Dealer chosen={address.model} isPhone={isPhone} fleet={fleet} balance={balance} crew={crew} speed={speed} market={market} homeCity={homeCity} onNewCarrier={props.onNewCarrier} onNewTrailer={onNewTrailer} onNew={(vehicle, model, how) => { setNewest(vehicle.id); onNew(vehicle, model, how); }} />;
   }
   if (address.isUsed) {
-    return <Ads chosen={address.ad} balance={balance} speed={speed} now={props.now} taken={fleet.map((t) => t.name)} onBought={(vehicle) => { setNewest(vehicle.id); setBought(vehicle.id); props.onUsed(vehicle); }} />;
+    return <Ads chosen={address.ad} line={address.line} onBoughtCarrier={props.onUsedCarrier} balance={balance} speed={speed} now={props.now} taken={fleet.map((t) => t.name)} onBought={(vehicle) => { setNewest(vehicle.id); setBought(vehicle.id); props.onUsed(vehicle); }} />;
   }
   const dressed = address.isLook && fleet.find((t) => t.id === address.truck);
   if (dressed) {

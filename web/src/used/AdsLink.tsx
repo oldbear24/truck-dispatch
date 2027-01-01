@@ -1,11 +1,11 @@
 import { money, plural } from '../format';
 import { Link } from '../Link';
-import type { Ad } from './api';
+import type { AnyAd } from './api';
 import './used.css';
 import { newspaper } from './words';
 
 /** The way from the dealer to the ads. It looks like the newspaper that lies on the counter. */
-export function AdsLink({ ads }: { ads: readonly Pick<Ad, 'price'>[] }) {
+export function AdsLink({ ads }: { ads: readonly Pick<AnyAd, 'price'>[] }) {
   return (
     <Link to={{ panel: 'trucks', isUsed: true }} className="to-ads" data-choice="used">
       <b>{newspaper}</b>

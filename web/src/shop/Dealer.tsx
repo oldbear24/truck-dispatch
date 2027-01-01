@@ -19,7 +19,7 @@ import { Trouble } from '../panels/Trouble';
 import { TrailerDeal, TrailerModels } from '../trailers/TrailerDeal';
 import { trailerName } from '../trailers/words';
 import { TruckSign } from '../TruckSign';
-import { getAds } from '../used/api';
+import { getAds, getCarrierAds } from '../used/api';
 import { AdsLink } from '../used/AdsLink';
 import { typeName, vehicleTypes } from '../vehicles';
 import { Bill, missing } from './Bill';
@@ -54,6 +54,7 @@ export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, h
   const all = (data?.models ?? []).toSorted((a, b) => vehicleTypes.indexOf(a.type) - vehicleTypes.indexOf(b.type) || a.price - b.price);
   // Trains, planes and boats stand in the same list. An older server sells none here.
   const lines = useLines();
+  const { data: usedCarriers } = useLoaded(async () => (lines ? getCarrierAds() : []), lines !== null);
   const { data: carriers } = useLoaded(async () => (lines ? getCarrierDealer() : null), lines !== null, true);
   const carrier = carriers?.models.find((m) => m.id === chosen);
   // They come a little later than the trucks. Until then nobody may see a truck in their place, and buy the wrong one.
@@ -65,7 +66,7 @@ export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, h
       <button type="button" className="quiet way-back" onClick={() => leave({ panel: 'trucks' })}><Icon name="back" />Your vehicles</button>
       <h2>Get another vehicle</h2>
       {balance !== null && <p className="hint">You have {money(balance)} in the bank.</p>}
-      {used && <AdsLink ads={used} />}
+      {used && <AdsLink ads={[...used, ...usedCarriers ?? []]} />}
       {error && <Trouble what="The dealer" isOld={data !== null} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Opening the gate of the dealer…</p>}
       {vehicleTypes.filter((type) => all.some((m) => m.type === type)).map((type) => (

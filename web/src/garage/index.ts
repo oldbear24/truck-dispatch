@@ -9,6 +9,7 @@ export * from './catalogue/trailers';
 export * from './catalogue/vehicles';
 export { blanketPicture, carrierPicture, usedPicture, vehiclePicture, type PictureOptions } from './view/picture';
 export { UsedPicture } from './view/UsedPicture';
+export { UsedCarrierPicture } from './carriers/UsedCarrierPicture';
 export { VehiclePicture } from './view/VehiclePicture';
 export { type Aim, start as firstLookAt } from './view/camera';
 export { type ChosenPart, VehicleView } from './view/VehicleView';

@@ -51,11 +51,12 @@ export function CarrierCare({ line, carrier, company, balance }: Props) {
           {error && <Trouble what="The condition" isOld={care !== null} error={error} onRetry={reload} />}
           {!care && !error && <p className="hint" role="status">Somebody looks at all the parts…</p>}
           {care && (chosen
-            ? <PartSheet key={chosen.part} line={line} chosen={chosen} quality={work.items.find((i) => i.part === chosen.part)?.quality ?? null} onBack={() => setPart(null)} onPut={(q) => { put(chosen.part, q); setPart(null); }} />
+            ? <PartSheet key={chosen.part} defect={care.defect?.part === chosen.part ? care.defect.words : null} line={line} chosen={chosen} quality={work.items.find((i) => i.part === chosen.part)?.quality ?? null} onBack={() => setPart(null)} onPut={(q) => { put(chosen.part, q); setPart(null); }} />
             : (
               <>
                 <Rule line={line} carrier={carrier} care={care} onDone={reload} />
                 <Now line={line} care={care} />
+                {care.defect && <p className="notice"><b>{partOf(line.kind, care.defect.part).name}: {care.defect.words}</b> The first repair is a big one, but only once. It costs {money(care.defect.price)}.</p>}
                 <section>
                   <h3>The parts</h3>
                   <ul className="part-lines">
@@ -104,7 +105,7 @@ function PartLine({ line, care: { part, percent, kmLeft, quality }, isListed, on
 }
 
 /** One part: what it is for, how long it lasts, and what a new one costs. */
-function PartSheet({ line, chosen, quality: listed, onBack, onPut }: { line: Line; chosen: CarrierPart; quality: LineQuality | null; onBack: () => void; onPut: (quality: LineQuality | null) => void }) {
+function PartSheet({ line, defect, chosen, quality: listed, onBack, onPut }: { line: Line; /** What the seller has not said about it. */ defect: string | null; chosen: CarrierPart; quality: LineQuality | null; onBack: () => void; onPut: (quality: LineQuality | null) => void }) {
   const [quality, setQuality] = useState<LineQuality>(listed ?? 'original');
   const state = stateOf(chosen.percent);
   const { name, does, below } = partOf(line.kind, chosen.part);
@@ -114,6 +115,7 @@ function PartSheet({ line, chosen, quality: listed, onBack, onPut }: { line: Lin
       <header><StateMark state={state} /><h2>{name}</h2><b>{stateName[state]}</b></header>
       <WearBar percent={chosen.percent} />
       <p><b>{Math.round(chosen.percent)}%. {leftText(chosen.percent, chosen.kmLeft)}{state !== 'worn' && ' until it matters'}.</b></p>
+      {defect && <p className="notice"><b>{defect}</b> The seller has not told you. The first repair is a big one, but only once.</p>}
       {chosen.quality === 'cheap' && <p>The one in it is a cheap part.</p>}
       <p>{does} {state === 'worn' ? 'Now it means' : 'Too worn, it means'} that {below}, and an emergency comes more easily.</p>
       {chosen.percent >= 100 ? <p className="hint">This one is new.</p> : (

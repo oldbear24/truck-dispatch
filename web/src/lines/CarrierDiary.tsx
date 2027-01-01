@@ -2,7 +2,7 @@ import '../care/care.css';
 import '../diary/diary.css';
 import { useNames } from '../cities';
 import { said } from '../diary/words';
-import { money, past } from '../format';
+import { kilometres, money, past, plural } from '../format';
 import { useLoaded } from '../hooks/useLoaded';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
@@ -33,7 +33,7 @@ export function CarrierDiary({ line, carrier, company }: { line: Line; carrier: 
       {!data && !error && <p className="hint" role="status">Looking for the diary…</p>}
       {data && (
         <>
-          <p>With you since {said(data.since)}.</p>
+          <p>With you since {said(data.since)}.{data.before && ` Before you, it had ${kilometres(data.before.meters)} in ${plural(data.before.years, 'year')}. Together, that is ${kilometres(data.before.meters + data.meters)}.`}</p>
           <div className="carrier-top">
             <CarrierShow look={firstLook(line, carrier, company, { cityName: names.city, isToday: true })} />
             <CarrierNumbers line={line} life={data} />
@@ -48,21 +48,24 @@ export function CarrierDiary({ line, carrier, company }: { line: Line; carrier: 
   );
 }
 
-const by: Record<LineCare['book'][number]['by'], string> = { you: 'You decided it', rule: 'By your rule', emergency: 'After an emergency' };
+const by: Record<LineCare['book'][number]['by'], string> = { you: 'You decided it', rule: 'By your rule', emergency: 'After an emergency', before: 'Before you' };
 
 /** Each repair, check and washing, the newest first. */
 export function CarrierBook({ line, carrier }: { line: Line; carrier: Carrier }) {
   const name = nameOf(line.kind, carrier);
   const { data, error, reload } = useLoaded(() => getLineCare(carrier.id), `${carrier.id} ${carrier.trip?.id} ${JSON.stringify(carrier.parts)}`);
+  // How each part was when it was bought is not a repair.
+  const pages = data?.book.filter((e) => e.by !== 'before') ?? [];
   return (
     <div className="carrier-page care">
       <Link to={{ panel: 'trucks', line: line.id, carrier: carrier.id, isCare: true }} className="quiet with-icon"><Icon name="back" />Care for {name}</Link>
       <h2>The service book of {name}</h2>
       {error && <Trouble what="The service book" isOld={data !== null} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Looking for the service book…</p>}
-      {data?.book.length === 0 && <p>No stamp yet. The first repair is the first page.</p>}
+      {data && pages.length === 0 && <p>No stamp yet. The first repair is the first page.</p>}
+      {data && pages.length < data.book.length && <p className="hint">{name} had another life before you. Nobody has written down what was done then.</p>}
       <ol>
-        {data?.book.map((e) => (
+        {pages.map((e) => (
           <li key={`${e.at}-${e.what}`} className="book-page">
             <b>{workName(line.kind, e.what)}{e.quality === 'cheap' && ' (cheap)'}</b><b>{money(e.price)}</b>
             <small>{[e.stop && stopName(line, e.stop), e.was !== null && `the old one had ${Math.round(e.was)}%`, by[e.by]].filter(Boolean).join(', ')}.</small>

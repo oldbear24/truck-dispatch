@@ -180,6 +180,8 @@ export interface LineLifeTrip { id: number; from: string; to: string; endsAt: st
 /** Everything that a train, a plane or a boat has done. */
 export interface LineLife {
   since: number;
+  /** What a used one had done before. */
+  before?: { meters: number; years: number } | null;
   boughtFor: number;
   trips: number;
   meters: number;
@@ -213,6 +215,8 @@ export interface LineCare {
   below: number;
   upTo: number;
   parts: CarrierPart[];
+  /** What the seller of a used one has not said, until that is repaired once. */
+  defect?: { part: string; price: number; words: string } | null;
   effects: Effects;
   /** Of an emergency on the next trip, of 100. */
   chance: number;
@@ -221,7 +225,7 @@ export interface LineCare {
   wash: { price: number; lasts: number };
   canNow: boolean;
   why: string | null;
-  book: { at: number; what: string; was: number | null; quality: LineQuality | null; price: number; by: 'you' | 'rule' | 'emergency'; stop: string | null }[];
+  book: { at: number; what: string; was: number | null; quality: LineQuality | null; price: number; by: 'you' | 'rule' | 'emergency' | /** How it was when the company bought it used. */ 'before'; stop: string | null }[];
 }
 export const getLineCare = (carrier: number) => request<LineCare>(`/api/carriers/${carrier}/care`);
 export const setLineCare = (carrier: number, rule: Pick<LineCare, 'way' | 'below' | 'upTo'>, key: string) => request<unknown>(`/api/carriers/${carrier}/care`, { key, ...rule });
