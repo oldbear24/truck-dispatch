@@ -2,6 +2,8 @@ import '../styles.css';
 import { AmbientLight, Box3, Color, DirectionalLight, HemisphereLight, Mesh, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer } from 'three';
 import { createCarrier, createWagon } from '../garage/carriers/build';
 import { extrasOf } from '../garage/carriers/extras';
+import { Builder } from '../yard/models/kit';
+import { addLoader, addWorks, type LandKind, standIn } from '../yard/models/works';
 import { wagonKinds, wagonPaint } from '../garage/carriers/wagons';
 import { type CarrierKind, plainLook } from '../garage/carriers/look';
 
@@ -22,6 +24,23 @@ if (wagons) {
   model.group.clear();
   const loads = ['#b5452c', '#2b2f33', '#2f6f9f', '#ef8a2c', '#3f8f5a', '#c9402f'];
   wagonKinds.forEach((k, i) => { const { group } = createWagon({ kind: k, paint: wagonPaint[k], load: wagons === 'full' ? loads[i]! : null, number: '31 54 456 1 204-7' }); group.position.set(i % 2 ? 8.1 : -8.1, 0, (Math.floor(i / 2) - 1) * 6); model.group.add(group); });
+}
+// ?works=train shows the three levels of the own workshop and of what loads, with a carrier inside.
+const works = query.get('works') as LandKind | null;
+if (works) {
+  model.group.clear();
+  ([1, 2, 3] as const).forEach((level, i) => {
+    const b = new Builder();
+    b.place([(i - 1) * 74 - 18, 0, 0], {}, () => addWorks(b, works, level));
+    b.place([(i - 1) * 74 + 16, 0, 0], {}, () => addLoader(b, works, level));
+    const own = createCarrier(plainLook[works]);
+    const { x, z, turn } = standIn[works];
+    own.group.position.set((i - 1) * 74 - 18 + x, works === 'boat' ? -1.6 : 0.1, z);
+    own.group.rotation.y = (turn * Math.PI) / 180;
+    own.setLamps(0.1);
+    if (works !== 'boat' || i === 2) model.group.add(own.group);
+    model.group.add(b.build());
+  });
 }
 scene.add(model.group, new HemisphereLight('#dcebf5', '#8a8f80', 1.5), new AmbientLight('#ffffff', 0.35));
 const sun = new DirectionalLight('#fff3dd', 2.6);
