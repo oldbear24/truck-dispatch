@@ -67,6 +67,29 @@ func (r Run) most() time.Duration {
 	return (r.Moves + r.Unload) * LongestWait / 100
 }
 
+// Somebody who stood still on his way has lost his places, so others can keep him waiting once more. That is the
+// most, as the tests measure it. A train has a limit of its own, because others can pass it on the second track.
+const (
+	trackAgain = 30 * time.Minute // until there is a track at the terminal
+	boatAgain  = 4 * time.Hour
+	planeAgain = time.Hour
+)
+
+// WaitsAgain is how much later a trip comes at most because of others, after something has happened on its way.
+func (k LineKind) WaitsAgain(moves, unload time.Duration, m WayMode) time.Duration {
+	switch {
+	case !k.Way.HasOthers:
+		return 0
+	case k.Air != nil:
+		return planeAgain
+	case k.Water != nil:
+		return boatAgain
+	case m.Passes == 0:
+		return trackAgain
+	}
+	return (moves+unload)*LongestWait/100 + trackAgain
+}
+
 // gone is how long it has moved when it comes to a place.
 func (r Run) gone(meters int64) time.Duration {
 	return time.Duration(float64(r.Moves) * (r.Part(meters) - r.Behind) / max(1-r.Behind, 1e-9))
@@ -182,8 +205,8 @@ func (w LineWay) PlanRail(r Run, trains []Other, m WayMode, fixed []Stay, taken 
 				polite.Passes = min(m.Passes, 1)
 			}
 			until, who, kind := polite.waits(trains, r, s, spots[i+2], now)
-			if who == nil {
-				break
+			if who == nil || r.IsUnderway && f.waited+until.Sub(now) > (r.Moves+r.Unload)*LongestWait/100 {
+				break // or it has waited for long enough, and all others pass it on the second track
 			}
 			f.wait(kind, s, now, until, who)
 			now = until

@@ -290,7 +290,7 @@ func (g *Game) addWaterRisks(r river, p *CarrierPlan) {
 	shallow := Risk{Kind: lowWater, Chance: r.below(first, needs)}
 	if needs > least {
 		shallow.Chance = max(shallow.Chance, 1)
-		shallow.CostsAtMost, shallow.LateAtMost = r.rules.Lighten(p.Tonnes, least), (g.clock.Real(r.rules.SecondBoat) + g.oneNight(p.atAnchor)).Milliseconds()
+		shallow.CostsAtMost, shallow.LateAtMost = r.rules.Lighten(p.Tonnes, least), g.later(p, g.clock.Real(r.rules.SecondBoat)).Milliseconds()
 	}
 	stays := Risk{Kind: "lowWaterAtStart", Chance: r.below(leaves, needs)}
 	if stays.Chance > 0 {

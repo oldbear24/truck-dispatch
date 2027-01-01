@@ -144,10 +144,10 @@ func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []
 		waits := time.Duration(math.Round(float64(p.wait) * g.clock.Speed))
 		r := Risk{Kind: string(sky), Chance: sim.SkyChance(sky, w.Goal.Kind, w.Goal.ahead, w.Goal.season), Lands: new(sim.Lands(sky, waits))}
 		if *r.Lands == 100 {
-			r.LateAtMost = g.clock.Real(sim.LongestClosed(sky)).Milliseconds()
+			r.LateAtMost = g.later(p, g.clock.Real(sim.LongestClosed(sky))).Milliseconds()
 		} else {
 			r.CostsAtMost = a.LandElsewhere + vans
-			r.LateAtMost = (p.wait + hop(p.to) + later).Milliseconds()
+			r.LateAtMost = g.later(p, p.wait+hop(p.to)+later).Milliseconds()
 		}
 		p.Risks = append(p.Risks, r)
 	}
@@ -168,7 +168,7 @@ func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []
 		default:
 			late += time.Duration(float64(p.drive) * max(c.Slow-1, 0))
 		}
-		fire.CostsAtMost, fire.LateAtMost = max(fire.CostsAtMost, costs), max(fire.LateAtMost, late.Milliseconds())
+		fire.CostsAtMost, fire.LateAtMost = max(fire.CostsAtMost, costs), max(fire.LateAtMost, g.later(p, late).Milliseconds())
 	}
 	p.Risks = append(p.Risks, fire)
 	return nil
