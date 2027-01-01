@@ -903,10 +903,16 @@ func (g *Game) arriveAtStop(ctx context.Context, tx pgx.Tx, companyID, truckID, 
 	if _, err := tx.Exec(ctx, `UPDATE trip SET state = $2 WHERE id = $1`, tripID, paused); err != nil {
 		return err
 	}
-	// What waits on the rest of the road stays there, and nobody learns of it.
-	_, err := tx.Exec(ctx, `UPDATE game_event SET run_at = $3 WHERE done_at IS NULL AND kind = ANY ($1) AND (payload->>'tripId')::bigint = $2`, []string{breakDown, weighTruck}, tripID, arrived.AddDate(100, 0, 0))
+	// What waits on the rest of the road stays there, and nobody learns of it. One that happens right now
+	// on another server is left alone, as in moveSecrets: whoever handles it waits for this trip.
+	_, err := tx.Exec(ctx, `UPDATE game_event SET run_at = $3 WHERE id IN (SELECT id FROM game_event WHERE done_at IS NULL AND kind = ANY ($1) AND (payload->>'tripId')::bigint = $2 FOR UPDATE SKIP LOCKED)`,
+		[]string{breakDown, weighTruck}, tripID, afterTheWait(arrived))
 	return err
 }
+
+// afterTheWait is when something on the road happens to a trip that waits. When it goes on, that gets its
+// real time again, see moveSecrets.
+func afterTheWait(now time.Time) time.Time { return now.AddDate(100, 0, 0) }
 
 type waitsLongPayload struct {
 	TruckID int64 `json:"truckId"`
@@ -1119,7 +1125,7 @@ func (g *Game) meetNew(ctx context.Context, tx pgx.Tx, tripID int64, p plan) err
 	if p.turn != nil {
 		return nil // it leaves this road, see turn
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM game_event WHERE done_at IS NULL AND kind = $1 AND (payload->>'tripId')::bigint = $2`, weighTruck, tripID); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM game_event WHERE id IN (SELECT id FROM game_event WHERE done_at IS NULL AND kind = $1 AND (payload->>'tripId')::bigint = $2 FOR UPDATE SKIP LOCKED)`, weighTruck, tripID); err != nil {
 		return err
 	}
 	return g.meetChecks(ctx, tx, tripID, p)
