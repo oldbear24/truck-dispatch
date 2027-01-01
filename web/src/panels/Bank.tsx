@@ -32,7 +32,7 @@ const lineKinds: Record<'rail' | 'air' | 'river', Partial<Record<Transaction['ki
 /** What happened on the way. The server only has a word for it. */
 const helpName: Record<string, string> = {
   wait: 'Repaired on the way', hire: 'Another locomotive',
-  back: 'Engine fire, it flew back', brno: 'Engine fire, it landed in Brno', goOn: 'Engine fire, it went on', fog: 'It landed in Brno because of fog', storm: 'It landed in Brno because of a thunderstorm',
+  back: 'Engine fire, it flew back', brno: 'Engine fire, it landed in Brno', goOn: 'Engine fire, it went on', fog: 'It could not land at its goal because of fog', storm: 'It could not land at its goal because of a thunderstorm',
   repair: 'Repaired at anchor', tug: 'A tug', shallow: 'A second boat in low water',
 };
 /** Train or plane? An older server does not say it, but sometimes one can see it. */

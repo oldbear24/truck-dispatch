@@ -116,6 +116,8 @@ it('is on one bill with the yards, and has names in the bank', () => {
   const name = (kind: 'land' | 'building' | 'decoration', amount: number) => lineName({ kind, amount, land: 'East terminal' });
   expect([name('land', -1), name('land', 1), name('building', -1), name('building', 1), name('decoration', -1)]).toEqual(['Land for your trains, planes and boats', 'Money back for land', 'Building on your land', 'Money back for a building', 'Decoration of your land']);
   expect(lineName({ kind: 'land', amount: 1 })).toBe('Money back for a yard');
+  // The server also says for which line it is.
+  expect(lineName({ kind: 'building', amount: -1, land: 'East terminal', line: 'rail' })).toBe('Building on your land');
 });
 
 describe('the picture of a land', () => {

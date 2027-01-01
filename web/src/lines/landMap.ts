@@ -43,14 +43,17 @@ export function landsOnMap(lines: readonly Line[], lands: readonly PublicLand[],
   });
 }
 
-/** All land at the lines, for the 3D map. It changes only when something looks different. */
-export function useLandsOnMap(lines: readonly Line[], company: Colours, isShown: boolean, now: number, placeOf: (place: string) => LngLat | undefined): readonly LandOnMap[] {
+/**
+ * All land at the lines, for the 3D map. It changes only when something looks different.
+ * @param version Of the map of all yards, from the live connection. Another number means that somebody has changed something, also on a land.
+ */
+export function useLandsOnMap(lines: readonly Line[], company: Colours, isShown: boolean, now: number, placeOf: (place: string) => LngLat | undefined, version: number | null): readonly LandOnMap[] {
   const hasLands = lines.some((l) => l.lands !== undefined);
   // An airport has its ways on the ground in a file of its own.
   const [hasGround, setHasGround] = useState(false);
   useEffect(() => { if (hasLands && isShown) loadGround().then(() => setHasGround(true), () => {}); }, [hasLands, isShown]);
   const own = JSON.stringify(ownLands(lines).map(({ land }) => [land.id, land.size, land.places.map((p) => [p.kind, p.level, p.site?.level])]));
-  const { data } = useLoaded(async () => (hasLands && isShown ? await getLandMap() : null), `${hasLands && isShown} ${own}`, true);
+  const { data } = useLoaded(async () => (hasLands && isShown ? await getLandMap() : null), `${hasLands && isShown} ${own} ${version}`, true);
   const all = everyLand(lines, data ?? [], company, now);
   const looks = JSON.stringify(all);
   return useMemo(() => landsOnMap(lines, all, placeOf), [looks, hasGround, lines.length]);
