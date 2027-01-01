@@ -1,7 +1,6 @@
 package game
 
 import (
-	"cmp"
 	"slices"
 	"time"
 
@@ -49,14 +48,31 @@ func (l line) end(t carrierTrip, e sim.LineEnd) string {
 }
 
 // choices are those that make sense on a trip: for one that comes from the airport beside the line, to
-// land there is the same as to turn back.
+// land there is the same as to turn back. Where the trip is when something happens decides some prices.
 func (l line) choices(t carrierTrip) (list []sim.LineChoice) {
 	for _, c := range l.kind.Emergency.Choices {
 		if c.Ends != sim.AtAlternate || l.alternate != nil && t.from != l.alternate.ID {
 			list = append(list, c)
 		}
 	}
+	if t.asked != nil {
+		if i := l.nearest(t, list); list[i].Nearest > 0 {
+			list[i].Price = list[i].Nearest
+		}
+	}
 	return list
+}
+
+// nearest is the choice that leads to the nearest place to land.
+func (l line) nearest(t carrierTrip, list []sim.LineChoice) (best int) {
+	at, _, _ := l.place(t, t.struck())
+	far := func(c sim.LineChoice) float64 { return straight(at, l.position(l.end(t, c.Ends))) }
+	for i, c := range list {
+		if far(c) < far(list[best]) {
+			best = i
+		}
+	}
+	return best
 }
 
 // place is where a carrier is after some part of its way, from 0 to 1. The metres count from the first
@@ -93,9 +109,8 @@ func (l line) safe(t carrierTrip) sim.LineChoice {
 	if c, ok := e.Choice(e.Safe); ok {
 		return c
 	}
-	at, _, _ := l.place(t, t.struck())
-	far := func(c sim.LineChoice) float64 { return straight(at, l.position(l.end(t, c.Ends))) }
-	return slices.MinFunc(l.choices(t), func(a, b sim.LineChoice) int { return cmp.Compare(far(a), far(b)) })
+	list := l.choices(t)
+	return list[l.nearest(t, list)]
 }
 
 // asksFor is how long a question waits for an answer, in real time.

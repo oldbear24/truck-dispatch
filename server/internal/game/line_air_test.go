@@ -353,7 +353,8 @@ func TestAnEngineFire(t *testing.T) {
 		{"on with one engine", "goOn", 0.5, "vienna-airport", 2_500 * sim.Euro},
 		{"nobody answers soon after the start", "", 0, "prague-airport", 900 * sim.Euro},
 		{"nobody answers near Brno", "", 0.8, "brno-airport", 900 * sim.Euro},
-		{"nobody answers near Vienna", "", 0.999, "vienna-airport", 2_500 * sim.Euro},
+		{"nobody answers near Vienna", "", 0.999, "vienna-airport", 900 * sim.Euro},
+		{"on to Vienna, which is the nearest", "goOn", 0.999, "vienna-airport", 900 * sim.Euro},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newAir(t, LinesTest)
@@ -374,6 +375,9 @@ func TestAnEngineFire(t *testing.T) {
 			cash := w.cash()
 			if tc.choice != "" {
 				i := slices.IndexFunc(e.Choices, func(c ChoiceView) bool { return c.ID == tc.choice })
+				if err := w.ChooseForCarrier(ctx, w.ours, id, tc.choice, tc.price+1, key(60)); !errors.Is(err, ErrOtherPrice) {
+					t.Errorf("for another price: %v", err)
+				}
 				if e.Choices[i].EndsAt != tc.ends || e.Choices[i].Price != tc.price {
 					t.Errorf("choice = %+v", e.Choices[i])
 				}
