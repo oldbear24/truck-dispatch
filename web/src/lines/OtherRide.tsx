@@ -45,7 +45,7 @@ export function OtherRide({ map, other, quick, now, tick, next, onNext, onClose 
       facts={{ ...facts, way: `${does}${arrivesAt ? `, there at ${clock(arrivesAt)}` : ''}` }} fastest={fastest[line.kind]}>
       {isOver && (
         <section className="ride-over" role="status">
-          <p><b>That was the ride.</b> {name} has reached the end of its way here.</p>
+          <p><b>That was the ride.</b> It has reached the end of its way here.</p>
           <div className="buttons">
             {next && <button ref={button} type="button" className="action" onClick={() => onNext(next)}>Ride with the next {kindOf[line.kind].low}</button>}
             <button ref={next ? undefined : button} type="button" className="plain" onClick={onClose}>Back to the map</button>

@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { useNames } from '../cities';
 import { clock } from '../format';
 import { Icon } from '../Icon';
@@ -72,7 +73,7 @@ export function RiverPanel({ line, river, error, onRetry, boat, needsCm, as, cro
             {locks.length > 0 && (
               <section>
                 <h3>Locks</h3>
-                <dl className="load">{locks.map((l) => <div key={l.name} className="pair"><dt>{l.name}</dt><dd>{lockText(l)}</dd></div>)}</dl>
+                <dl className="load">{locks.map((l) => <Fragment key={l.name}><dt>{l.name}</dt><dd>{lockText(l)}</dd></Fragment>)}</dl>
               </section>
             )}
           </>

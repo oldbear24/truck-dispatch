@@ -37,6 +37,6 @@ export function riverText(day: RiverDay, river: Pick<RiverMap, 'shallow' | 'lock
   const more = lock ? ` The river is so low that boats go through the lock in ${lock.name}.` : '';
   if (depth === 'deep') return `The water is deep enough for it, also near ${name}.${more}`;
   if (depth === 'just') return `It should just get past ${name}. If there is less water than people expect, it lies too deep there.${more}`;
-  return `${day.sure === 'later' ? `It will probably lie too deep near ${name}. More rain can still change that.` : `It lies too deep near ${name}.`} Take fewer loads, or wait for more water.${more}`;
+  return `${day.sure !== 'now' ? `It will probably lie too deep near ${name}. More rain can still change that.` : `It lies too deep near ${name}.`} Take fewer loads, or wait for more water.${more}`;
 }
 export const lockText = ({ takesMs, waitMs }: Pick<RiverLock, 'takesMs' | 'waitMs'>): string => `${duration(takesMs)} in the lock${waitMs >= 30_000 ? `, and usually ${duration(waitMs)} of waiting before it` : ''}`;

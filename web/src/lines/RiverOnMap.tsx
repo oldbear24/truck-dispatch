@@ -22,7 +22,7 @@ export function RiverOnMap({ map, line, river, day, needsCm }: { map: MapLibre; 
   return (
     <>
       {river.locks.filter((l) => l.isAlways || today.isLockNeeded).map((l) => (
-        <Pin key={l.name} map={map} at={placeAt(way, l.meters)} layer={4}><span className="lock-pin" title={`${l.name}: ${lockText(l)}`}>{l.name}</span></Pin>
+        <Pin key={l.name} map={map} at={placeAt(way, l.meters)} layer={4}><span className="lock-pin is-lock" title={`${l.name}: ${lockText(l)}`}><i aria-hidden="true" /><span>{l.name}</span></span></Pin>
       ))}
       <Pin map={map} at={placeAt(way, river.shallow.meters)} layer={5}><span className={`lock-pin is-${depth}`}>{river.shallow.name}<small>{today.isFlood ? 'Flood' : `${today.cm} cm, ${depthName[depth].toLowerCase()}`}</small></span></Pin>
     </>

@@ -38,6 +38,7 @@ describe('the map of the water', () => {
     expect(riverText(day(200, 180, { sure: 'later' }), r, 190)).toMatch(/^It should just get past Petronell\./);
     expect(riverText(day(200, 200), r, 210)).toMatch(/^It lies too deep near Petronell\. Take fewer loads/);
     expect(riverText(day(200, 180, { sure: 'later' }), r, 210)).toMatch(/^It will probably lie too deep near Petronell\. More rain/);
+    expect(riverText(day(200, 180, { sure: 'tomorrow' }), r, 210)).toContain('probably');
     expect(riverText(day(120, 120, { isLockNeeded: true }), r, 100)).toContain('go through the lock in Magdeburg');
     // In a flood, nobody goes, whatever the depth is.
     expect([riverText(day(900, 900, { isFlood: true }), r, 100), dayDepth(day(900, 900, { isFlood: true }), r, 100)]).toEqual(['There is a flood. All boats stay where they are on this day.', 'shallow']);
