@@ -1,10 +1,10 @@
 import { Box3, Mesh, MeshBasicMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { natureOf } from '../yard/outside';
-import { footprints, lookOf, type SpotKind } from './footprints';
+import { footprints, isBerth, lookOf, type SpotKind } from './footprints';
 import { baysOf, createSpot, fromRoad, Spots } from './spots';
 
-const kinds = Object.keys(footprints).filter((kind): kind is SpotKind => !kind.startsWith('yard-'));
+const kinds = Object.keys(footprints).filter((kind): kind is SpotKind => !kind.startsWith('yard-') && !isBerth(kind));
 
 describe.each(kinds)('the model of %s', (kind) => {
   const [mesh] = createSpot(kind, natureOf('summer')).children as [Mesh];

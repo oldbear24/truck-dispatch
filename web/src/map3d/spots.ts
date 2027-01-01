@@ -4,13 +4,13 @@ import { Builder } from '../yard/models/kit';
 import { door, forklift, lampPost, matt, pallet, pane, rollerDoor, roofUnit, solarRoof, tree, wallLamp } from '../yard/models/props';
 import { type Nature, natureOf, type Season } from '../yard/outside';
 import { turningAt, wayIn } from './docking';
-import { type Footprint, footprints, type SpotKind } from './footprints';
+import { type Footprint, footprints, isBerth, type SpotKind } from './footprints';
 import type { Site } from './yards';
 
 // Places to load and stops on the map in 3D. Quick models from the parts of the yard. The front looks along Z, to the street.
 
 const paint = '#f4f6f7';
-const boxes = ['#c9402f', '#2f6fb0', '#3f8f5a', '#e08a2c', '#d9dde0', '#7a4b8c'] as const;
+export const boxes = ['#c9402f', '#2f6fb0', '#3f8f5a', '#e08a2c', '#d9dde0', '#7a4b8c'] as const;
 const walls: Partial<Record<SpotKind, readonly [wall: string, edge: string]>> = {
   port: ['#d5dce1', '#2f6fb0'], rail: ['#d9d4c8', '#c9402f'], industrial: ['#cfc6b8', '#5b6873'], warehouse: ['#e8ecef', '#e08a2c'], market: ['#f0e8d8', '#3f8f5a'], customer: ['#f0e8d8', '#7a4b8c'],
 };
@@ -25,7 +25,7 @@ function lines(b: Builder, from: number, z: number, count: number, wide: number,
 }
 
 /** A parked truck of somebody. From above, one sees little more than its colours. */
-function lorry(b: Builder, x: number, z: number, turn: number, colour: string, load: string): void {
+export function lorry(b: Builder, x: number, z: number, turn: number, colour: string, load: string): void {
   b.place([x, 0, z], { y: turn }, () => {
     b.block([2.5, 2.7, 9.8], [0, 1.15, -2.2], load, { gloss: 0.35 }, 0.06);
     b.block([2.4, 2.8, 2.1], [0, 0.55, 4.5], colour, { gloss: 0.5 }, 0.12);
@@ -35,8 +35,8 @@ function lorry(b: Builder, x: number, z: number, turn: number, colour: string, l
   });
 }
 
-function container(b: Builder, x: number, y: number, z: number, colour: string, long = 12): void {
-  b.block([2.4, 2.55, long], [x, y, z], colour, { gloss: 0.3 }, 0.05);
+export function container(b: Builder, x: number, y: number, z: number, colour: string, long = 12, isAcross = false): void {
+  b.block(isAcross ? [long, 2.55, 2.4] : [2.4, 2.55, long], [x, y, z], colour, { gloss: 0.3 }, 0.05);
 }
 
 /** A crane on rails that carries containers across. */
@@ -207,7 +207,7 @@ export class Spots {
   constructor(private season: Season | undefined, private ground: Material) {}
 
   add(sites: readonly Site[]): void {
-    for (const site of sites) if (!site.kind.startsWith('yard-')) this.sites.set(site.id, { ...site, kind: site.kind as SpotKind });
+    for (const site of sites) if (!site.kind.startsWith('yard-') && !isBerth(site.kind)) this.sites.set(site.id, { ...site, kind: site.kind as SpotKind });
   }
 
   /** Which place each vehicle has. It keeps it until it leaves. */

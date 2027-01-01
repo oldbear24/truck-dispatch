@@ -7,6 +7,8 @@ import { Icon } from '../Icon';
 import { isCalm } from '../motion';
 import { isSpot, lookOf } from '../map3d/footprints';
 import { allStops } from './stopList';
+import { getLines } from '../lines/api';
+import { berthsOf } from '../lines/berths';
 import { type Air, type SpotOnLand, type YardOnLand, chooseLand, landOf, setLand, wantsLand } from './land';
 import { isNear } from './near';
 import { type LngLat, addRoads, drawnOn, styleFor } from './style';
@@ -148,8 +150,9 @@ function useLand(map: MapLibre | null, cities: City[], airAt: Props['airAt'], ya
 
 /** What gets a model on the land: places to load, and stops. Without the stops, the places are still there. */
 async function spotsOf(cities: readonly City[]): Promise<SpotOnLand[]> {
+  const lines = (await getLines().catch(() => null))?.lines ?? [];
   const all: { id: string; kind: PlaceKind | StopKind; lon: number; lat: number }[] = [...cities.flatMap((c) => c.places), ...(await allStops().catch(() => [])).map((s) => ({ ...s, kind: lookOf(s) }))];
-  return all.flatMap(({ id, kind, lon, lat }) => (isSpot(kind) ? [{ id, kind, at: [lon, lat] }] : []));
+  return [...all.flatMap(({ id, kind, lon, lat }): SpotOnLand[] => (isSpot(kind) ? [{ id, kind, at: [lon, lat] }] : [])), ...berthsOf(lines)];
 }
 const noYards: readonly YardOnLand[] = [];
 const centreOf = (map: MapLibre): LngLat => { const { lng, lat } = map.getCenter(); return [lng, lat]; };

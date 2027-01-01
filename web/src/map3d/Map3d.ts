@@ -22,6 +22,7 @@ import type { Place } from './tile';
 import { Traffic } from './traffic';
 import { OwnTrains } from './ownTrains';
 import { Trains } from './trains';
+import { Berths } from './berths';
 import { Spots } from './spots';
 import { yardId, Yards } from './yards';
 import type { Answer, Spot, Order } from './worker';
@@ -92,6 +93,7 @@ export class Map3d {
   private falls = { rain: 0, snowfall: 0 };
   private drift = { sum: new Vector3(), last: new Vector3() };
   private spots: Spots;
+  private berths: Berths;
   private fleet = new Fleet();
   private routes = new Routes();
   private vehicles: readonly OnLand[] = [];
@@ -121,6 +123,7 @@ export class Map3d {
     const concrete = new MeshLambertMaterial({ color: '#9b9a92' });
     this.yards = new Yards(season, concrete);
     this.spots = new Spots(season, concrete);
+    this.berths = new Berths(season, concrete);
     this.showers = new Showers(matchMedia('(pointer: coarse)').matches);
     this.yards.list = yards;
     this.shapes = { fir: createShape('fir', false, false), leafy: createShape('leafy', false, natureOf(season).isBare) };
@@ -158,7 +161,7 @@ export class Map3d {
     this.lines = new OwnTrains(this.skins.vehicles);
     this.planes = new Planes(this.skins.vehicles, this.isSmall ? 1 : 3, this.isSmall ? 1 : 2);
     this.moving.add(this.trains.group, this.lines.group, ...this.traffic.under, this.traffic.cars, this.traffic.trucks, this.traffic.own);
-    this.scene.add(this.showers.group, this.yards.group, this.spots.group, this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
+    this.scene.add(this.showers.group, this.yards.group, this.spots.group, this.berths.group, this.planes.group, this.fleet.group, this.routes.group, this.farLand, this.land, this.moving, this.plain, this.sun, this.sun.target, this.soft);
     this.scene.fog = new Fog('#ffffff', 1, 2);
     this.shine(12, { season });
     this.loop = this.loop.bind(this);
@@ -254,6 +257,8 @@ export class Map3d {
     this.yards.step(camera.position, base, lamps.value);
     this.spots.group.visible = this.land.visible;
     if (this.spots.step(camera.position, base)) this.isShadowOld = true;
+    this.berths.group.visible = this.land.visible;
+    if (this.berths.step(camera.position, base, performance.now() / 1000)) this.isShadowOld = true;
     const hasMoved = Math.hypot(middle.x - this.laid.x, middle.z - this.laid.z) > 1400;
     if ((this.areRoutesOld || hasMoved) && now - this.laid.at > 350) {
       this.areRoutesOld = false;
@@ -324,7 +329,7 @@ export class Map3d {
     this.look(zoom);
     this.traffic.own.visible = this.hasGuest;
     this.traffic.step(seconds, this.middle, Math.min(2600, this.reach), this.heightAt, this.base, (gate) => this.trains.isClosed(gate));
-    if (this.moving.visible) this.trains.own = this.lines.show(this.ownTrains, { toLand: this.toLand, heightAt: this.heightAt, deckAt: (x, z) => this.trains.deckAt(x, z), base: this.base, middle: this.middle, high: this.camera.position.y - (this.level ?? 0), lamps: lamps.value });
+    if (this.moving.visible) this.trains.own = this.lines.show(this.ownTrains, { toLand: this.toLand, heightAt: this.heightAt, deckAt: (x, z) => this.trains.deckAt(x, z), base: this.base, middle: this.middle, high: this.camera.position.y - (this.level ?? 0), lamps: lamps.value, berthAt: (id) => this.berths.siteOf(id) });
     if (this.moving.visible) this.trains.step(seconds, this.traffic.quick, this.middle, Math.min(3800, this.reach), this.heightAt, this.base, this.vehicles.flatMap((v) => { const at = v.at(0); return at ? [this.toLand(at)] : []; }));
     this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean);
     this.showGame(now, seconds);
@@ -613,6 +618,7 @@ export class Map3d {
 const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) * frame.size, z: y.z + (answer.y - frame.top) * frame.size }));
       this.yards.add(sites);
       this.spots.add(sites);
+      this.berths.add(sites);
       if (sites.length) yardsPlaced(this.map);
       return this.name(answer);
     }

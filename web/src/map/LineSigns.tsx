@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { Icon } from '../Icon';
 import type { Carrier, Line } from '../lines/api';
 import { signText, wagonsOf, whereIs } from '../lines/carrier';
+import { berthId } from '../lines/berths';
 import { flightOf } from '../lines/flight';
 import { type Colours, firstLook } from '../lines/look';
 import { placeAt, type Way, wayOf } from '../lines/way';
@@ -48,7 +49,7 @@ export function LineSigns({ map, isShown, lines, company, now, tick, onSelect }:
   useEffect(() => {
     if (!isShown) return;
     const onLand = used.flatMap((line) => (line.kind === 'plane' ? [] : line.carriers.map((c): TrainOnLand => ({
-      id: c.id, kind: line.kind, way: ways.get(line.id)!, head: (later) => whereIs(c, line, now() + later).meters, isBack: whereIs(c, line, now()).isBack, look: looks.get(`${line.id} ${c.id}`)!, loads: wagonsOf(c, line),
+      id: c.id, kind: line.kind, way: ways.get(line.id)!, head: (later) => whereIs(c, line, now() + later).meters, isBack: whereIs(c, line, now()).isBack, look: looks.get(`${line.id} ${c.id}`)!, loads: wagonsOf(c, line), berths: [berthId(line.id, false), berthId(line.id, true)],
     }))));
     let frame = requestAnimationFrame(function move() {
       frame = requestAnimationFrame(move);

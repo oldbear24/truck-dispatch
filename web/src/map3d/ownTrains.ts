@@ -1,5 +1,5 @@
 import { BoxGeometry, type BufferGeometry, Color, DynamicDrawUsage, Euler, Group, InstancedMesh, type Material, Matrix4, MeshBasicMaterial, Quaternion, Shape, ShapeGeometry, Vector2, Vector3 } from 'three';
-import { carsAt, cornerAt, engineLong, wagonLong, type Way } from '../lines/way';
+import { carsAt, cornerAt, engineLong, trainLong, wagonLong, type Way } from '../lines/way';
 import type { TrainOnLand } from '../map/land';
 import { cruise, heightAt as flightAt, leanOf, noseAt } from '../lines/flight';
 import { buildWagon, createCarrier } from '../garage/carriers/build';
@@ -7,6 +7,7 @@ import type { CarrierLook } from '../garage/carriers/look';
 import { wagonPaint } from '../garage/carriers/wagons';
 import type { Model } from '../garage/models/model';
 import { join } from '../ride/scene/shapes';
+import { headStart, metersTo, Mooring, type Quay } from './mooring';
 
 // The own trains, boats and planes of the game on their lines, with the models that their pages show. Wagons and containers are simpler, because there are many.
 
@@ -38,6 +39,8 @@ export interface Rails {
   /** How high the camera is over the land. A plane always flies well below it, or nobody would see it. */
   high: number;
   lamps: number;
+  /** Where the edge of a quay is, when the land has found one. */
+  berthAt: (id: string) => Quay | null;
 }
 
 export class OwnTrains {
@@ -48,6 +51,9 @@ export class OwnTrains {
   /** One model for each carrier near by. It is made again when it looks different. */
   private models = new Map<string, { key: string; model: Model; isUsed: boolean }>();
   private isBusy = false;
+  private moorings = new Map<string, Mooring>();
+  /** How far the cranes are from each stop, in metres along the line. */
+  private cranes = new Map<string, number>();
 
   private modelOf(id: string, look: CarrierLook, isFlying: boolean): Model | null {
     const key = JSON.stringify([look, isFlying]);
@@ -86,7 +92,7 @@ export class OwnTrains {
   }
 
   /** Puts them on their rails, and says where they are, so that barriers close and no other train drives there. The first spots are ahead of a train that moves. */
-  show(trains: readonly TrainOnLand[], { toLand, heightAt, deckAt, base, middle, high, lamps }: Rails): { x: number; z: number }[] {
+  show(trains: readonly TrainOnLand[], { toLand, heightAt, deckAt, base, middle, high, lamps, berthAt }: Rails): { x: number; z: number }[] {
     const counts = { flat: 0, load: 0 };
     this.isBusy = false;
     for (const own of this.models.values()) own.isUsed = false;
@@ -98,8 +104,9 @@ export class OwnTrains {
       model.setLamps(lamps);
     };
     let shades = 0;
+    const rows = new Map<string, number>();
     const spots: { x: number; z: number }[] = [];
-    for (const { id, kind, way, head, isBack, look, loads } of trains) {
+    for (const { id, kind, way, head, isBack, look, loads, berths } of trains) {
       let corners = this.ways.get(way);
       if (!corners) this.ways.set(way, corners = way.points.map(toLand));
       const on = corners;
@@ -123,7 +130,24 @@ export class OwnTrains {
         const reach = kind === 'boat' ? 60 : 250;
         const turn = dirAt(now, reach);
         if (kind === 'boat') {
-          const place = new Matrix4().compose(new Vector3(here.x - base.x, ground + 0.6, here.z - base.z), new Quaternion().setFromEuler(new Euler(0, turn, 0)), new Vector3(1, 1, 1));
+          // Near a stop, it comes to the quay there. The bow points to where it goes, or to where it goes next.
+          let pose = { ...here, turn };
+          for (const [end, id2] of (berths ?? []).entries()) {
+            const quay = berthAt(id2);
+            const gone = end ? way.meters - now : now;
+            if (!quay || gone > 1500) continue;
+            const key = `${id2} ${quay.x} ${quay.z}`;
+            let mooring = this.moorings.get(key);
+            if (!mooring) this.moorings.set(key, mooring = new Mooring(end ? (m) => at(way.meters - m) : at, way.meters, quay));
+            if (!mooring.isNear(gone)) continue;
+            const row = gone < 1 ? (rows.get(id2) ?? 0) : 0;
+            if (gone < 1) rows.set(id2, row + 1);
+            const at1 = mooring.poseOf(gone, row);
+            // It comes in with its bow ahead, and turns round when it leaves.
+            const isLeaving = gone < 1 || (end === 1) === isBack;
+            pose = { x: at1.x, z: at1.z, turn: at1.turn + (isLeaving ? 0 : Math.PI) };
+          }
+          const place = new Matrix4().compose(new Vector3(pose.x - base.x, ground + 0.6, pose.z - base.z), new Quaternion().setFromEuler(new Euler(0, pose.turn, 0)), new Vector3(1, 1, 1));
           stand(`boat ${id}`, { ...look, loads }, false, place);
         } else {
           const bend = dirAt(Math.min(way.meters, now + (isBack ? -400 : 400)), reach) - turn;
@@ -135,12 +159,27 @@ export class OwnTrains {
         }
         continue;
       }
-      const cars = carsAt(way, now, loads.length, isBack);
+      // It stops below the cranes of its terminal, which are not always beside its stop.
+      const long = trainLong(loads.length);
+      const frontAt = (head: number): number => {
+        let front = isBack ? Math.min(head, way.meters - long) : Math.max(head, long);
+        for (const [end, id2] of (berths ?? []).entries()) {
+          const gone = end ? way.meters - head : head;
+          const site = gone < 2500 ? berthAt(id2) : null;
+          if (!site) continue;
+          const key = `${id2} ${site.x} ${site.z}`;
+          let cranes = this.cranes.get(key);
+          if (cranes === undefined) this.cranes.set(key, cranes = metersTo(end ? (m) => at(way.meters - m) : at, way.meters, site));
+          front += (end ? -1 : 1) * headStart(cranes, long, gone);
+        }
+        return front;
+      };
+      const cars = carsAt(way, frontAt(now), loads.length, isBack);
       const first = at(cars[0]!);
       if (Math.hypot(first.x - middle.x, first.z - middle.z) > seenFrom) continue;
       const ahead = isBack ? -1 : 1;
       // As far as it comes in the next six seconds
-      const soon = Math.min(900, Math.abs(head(6000) - now));
+      const soon = Math.min(900, Math.abs(frontAt(head(6000)) - frontAt(now)));
       for (let far = 25; far < soon + 25 && soon > 1; far += 25) spots.push(at(cars[0]! + ahead * (engineLong / 2 + far)));
       const placeOn = (meters: number, half: number): Matrix4 | null => {
         const [a, b] = [at(meters + ahead * half), at(meters - ahead * half)];

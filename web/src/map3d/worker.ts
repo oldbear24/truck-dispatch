@@ -9,11 +9,12 @@ import type { Lot } from './town';
 import { createFar, type Far } from './far';
 import { type Block, TileMaker } from './make';
 import type { GateAt, Track } from './trains';
+import type { Points } from '../ride/tiles';
 import type { Site } from './yards';
 import { decode, type Place, type Tile, type WayKind } from './tile';
 
 /** A place of the game that needs ground. */
-export interface Spot { id: string; kind: FootKind; at: readonly [lon: number, lat: number] }
+export interface Spot { id: string; kind: FootKind; at: readonly [lon: number, lat: number]; along?: readonly (readonly [lon: number, lat: number])[] }
 export type Order = { do: 'far'; key: string; x: number; y: number; pixels: number } | { do: 'begin'; map: string; heights: string; size: number; isByCard: boolean; season: Season } | { do: 'spots'; spots: readonly Spot[] } | { do: 'block'; key: string; x: number; y: number; column: number; row: number; pixels: number; isNear: boolean } | { do: 'paint'; key: string; x: number; y: number; column: number; row: number; pixels: number };
 export interface Lane { kind: WayKind; points: Float32Array; decks: Float32Array | null; isOneWay: boolean; gates: { id: string; from: number; to: number }[] }
 export type Answer = { did: 'far'; key: string; x: number; y: number; far: Far; pixels: number; places: Place[] } | { did: 'block'; key: string; block: Block; picture: ImageBitmap; pixels: number; isNear: boolean; ms: number; paintMs: number } | { did: 'paint'; key: string; picture: ImageBitmap; pixels: number } | { did: 'tile'; x: number; y: number; places: Place[]; lanes: Lane[]; tracks: Track[]; gates: GateAt[]; sites: Site[] } | { did: 'nothing'; key: string };
@@ -57,9 +58,9 @@ function makerOf(x: number, y: number): Promise<TileMaker | null> {
       const tile = await tileOf(x, y);
       if (!tile) return null;
       await spotsAreThere;
-      const own = spots.flatMap(({ id, kind, at }): Lot[] => {
+      const own = spots.flatMap(({ id, kind, at, along }): Lot[] => {
         const [tx, ty] = placeInTiles(at);
-        return Math.floor(tx) === x && Math.floor(ty) === y ? [{ id, kind, x: (tx - x) * size, z: (ty - y) * size }] : [];
+        return Math.floor(tx) === x && Math.floor(ty) === y ? [{ id, kind, x: (tx - x) * size, z: (ty - y) * size, ...(along && { along: along.flatMap((p) => { const [a, b] = placeInTiles(p); return [(a - x) * size, (b - y) * size]; }) as Points }) }] : [];
       });
       const made = new TileMaker(tile, x, y, relief!, own);
       page.postMessage({ did: 'tile', x, y, places: made.places, lanes: made.lanes(), tracks: made.tracks(), gates: made.gates(), sites: made.sites() });

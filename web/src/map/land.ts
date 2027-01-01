@@ -4,7 +4,7 @@ import type { Vehicle } from '../garage/catalogue/vehicles';
 import { read, write } from '../storage';
 import type { CarrierLook } from '../garage/carriers/look';
 import type { Way } from '../lines/way';
-import type { SpotKind } from '../map3d/footprints';
+import type { BerthKind, SpotKind } from '../map3d/footprints';
 import type { Dress } from '../yard/models/yard';
 import type { Outside } from '../yard/outside';
 import type { YardSize } from '../yard/plan';
@@ -40,6 +40,8 @@ export interface TrainOnLand {
   look: CarrierLook;
   /** A colour for each wagon, or for each container. */
   loads: readonly string[];
+  /** Its terminals or quays at the first and at the last stop, as in `SpotOnLand.id`. */
+  berths?: readonly [first: string, last: string];
 }
 /** A yard at its real place. */
 export interface YardOnLand {
@@ -53,7 +55,7 @@ export interface YardOnLand {
   vehicles: readonly number[];
 }
 /** A place to load or a stop that gets a model of its own. */
-export interface SpotOnLand { id: string; kind: SpotKind; at: LngLat }
+export interface SpotOnLand { id: string; kind: SpotKind | BerthKind; at: LngLat; /** The line from here on, for a terminal or a quay. */ along?: readonly LngLat[] }
 /** The hour of the game, the season and the weather at a place. */
 export interface Air { hour: number; outside: Outside }
 export interface Land {
