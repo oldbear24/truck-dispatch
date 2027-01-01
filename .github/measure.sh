@@ -11,11 +11,13 @@ if [[ $1 == lines-* || $1 == crews-* ]]; then # the random test of the trains, F
   grep -q "^--- PASS" ../result.txt
   exit
 fi
-if [[ $1 == company-* || $1 == year-* ]]; then # what trains, planes and boats do to a whole company (company-WORLDS), and a whole year in the real game (year-1)
+if [[ $1 == company-* || $1 == year-* || $1 == when-* ]]; then # what trains, planes and boats do to a whole company (company-WORLDS), and a whole year in the real game (year-1)
   git checkout -q origin/first-lines-next -- server; git log -1 --oneline origin/first-lines-next
   cd server
   if [[ $1 == year-* ]]; then
     LINE_YEAR=1 go test -timeout 300m ./internal/game -run 'TestAYearOnTheLines$' -v 2>&1 | grep -v " INFO \|=== " | tee ../result.txt || true
+  elif [[ $1 == when-* ]]; then # when to buy a train
+    LINE_COMPANY=${1#*-} go test -timeout 300m ./internal/sim -run 'TestWhenToBuyATrain$' -v 2>&1 | grep -v "=== " | tee ../result.txt || true
   else
     LINE_COMPANY=${1#*-} go test -timeout 300m ./internal/sim -run 'TestCompaniesWithTrainsPlanesAndBoats$' -v 2>&1 | grep -v "=== " | tee ../result.txt || true
   fi
