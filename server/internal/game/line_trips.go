@@ -513,6 +513,11 @@ func (g *Game) stepOnLine(ctx context.Context, tx pgx.Tx, p lineStepPayload) (in
 	if err := tx.QueryRow(ctx, `SELECT c.company_id FROM carrier_trip t JOIN carrier c ON c.id = t.carrier_id WHERE t.id = $1`, p.TripID).Scan(&companyID); err != nil {
 		return 0, fmt.Errorf("trip %d of a carrier: %w", p.TripID, err)
 	}
+	if p.What == stepArrives { // a rule can spend money then, and nobody may count on the same money
+		if err := lockFleet(ctx, tx, companyID); err != nil {
+			return 0, err
+		}
+	}
 	if err := lockLines(ctx, tx, companyID); err != nil {
 		return 0, err
 	}

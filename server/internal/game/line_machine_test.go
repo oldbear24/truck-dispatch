@@ -287,3 +287,31 @@ func TestMachinesFromBefore(t *testing.T) {
 		t.Errorf("it cannot go on: %v, %v", p.Why, err)
 	}
 }
+
+// The rule and a purchase of the player at the same moment never count on the same money.
+func TestARuleAndAPurchaseAtTheSameTime(t *testing.T) {
+	w := newLines(t)
+	ctx := t.Context()
+	w.again(LinesOn)
+	w.luck = luckIs(false, 0.5)
+	id, _, departs := w.plannedTrain()
+	w.exec(`UPDATE carrier SET meters = 200000000, worn_meters = 200000000, worn_meter_tonnes = 200000000::bigint * 450 WHERE id = $1`, id)
+	w.waitUntil(departs)
+	w.gift(w.ours, 10_000*sim.Euro-w.cash())
+	look := w.rail(w.ours).Carriers[0].Look
+	look.Main = "#010203"
+	look.Extras = []string{"lamps-long", "horn-deep"}
+	w.clock.advance(time.UnixMilli(w.rail(w.ours).Carriers[0].Trip.ArrivesAt).Sub(w.clock.now()))
+	done := make(chan error)
+	go func() { _, err := w.ProcessDue(ctx); done <- err }()
+	paint := w.SetCarrierLook(ctx, w.ours, id, nil, look, 2_650*sim.Euro, key(1))
+	w.ok(<-done)
+	w.events()
+	if paint != nil && !errors.Is(paint, ErrTooExpensive) {
+		t.Error(paint)
+	}
+	if w.cash() < 0 || len(w.careOf(id).Book) == 0 {
+		t.Errorf("%d are left, and the rule has done %d things", w.cash(), len(w.careOf(id).Book))
+	}
+	w.wantBooksInOrder()
+}
