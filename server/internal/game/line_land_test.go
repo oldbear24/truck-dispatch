@@ -579,7 +579,7 @@ func TestEnergyStore(t *testing.T) {
 	if x := land().Tank; w.cash() != cash || x.Ordered == nil || x.Ordered.Amount != 400 || x.Ordered.Price != offer || x.Room != size-400 {
 		t.Fatalf("after an order for %d: %+v", cash-w.cash(), x)
 	}
-	if err := w.OrderEnergy(ctx, w.ours, v.ID, 400, offer, key(22)); !errors.Is(err, errEnergyComes) {
+	if err := w.OrderEnergy(ctx, w.ours, v.ID, 400, offer, key(22)); !errors.Is(err, ErrEnergyComes) {
 		t.Errorf("two orders at once: %v", err)
 	}
 	w.waitUntil(land().Tank.Ordered.ArrivesAt)
@@ -619,7 +619,7 @@ func TestEnergyStore(t *testing.T) {
 	if p := quote(); p.Energy.Own != 0 {
 		t.Errorf("a store that sleeps gives something: %+v", p.Energy)
 	}
-	if err := w.OrderEnergy(ctx, w.ours, v.ID, 400, land().Tank.Offer.Price, key(25)); !errors.Is(err, errNoStore) {
+	if err := w.OrderEnergy(ctx, w.ours, v.ID, 400, land().Tank.Offer.Price, key(25)); !errors.Is(err, ErrNoStore) {
 		t.Errorf("a store that sleeps orders something: %v", err)
 	}
 	w.exec(`DELETE FROM yard_books`)
