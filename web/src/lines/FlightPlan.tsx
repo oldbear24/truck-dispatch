@@ -10,6 +10,7 @@ import { type Carrier, type FlightQuote, type Line, type Outlook, planTrip } fro
 import { paintOf } from './carrier';
 import { landsOf, outlookText, riskTexts, troubleAtGoal, waitChoices } from './flightWords';
 import './load.css';
+import { EnergyPart } from './EnergyPart';
 import { Piles } from './Piles';
 import { PlanePicture } from './PlanePicture';
 import { type Choice, chosenLoads, countBy, countOf, fill, pilesAt, strandedAt } from './store';
@@ -50,7 +51,7 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const wish = { loads, departsAt: at, fuelKg, ...(isAlternate && goal && { to: goal.id }) };
   const { quote, error, isBusy } = useQuote<FlightQuote>(carrier.id, goal ? wish : null, line);
   // Fuel that the weather does not ask for is only dear. The price of it is the difference to the same flight with the least fuel.
-  const isTooMuch = quote !== null && !troubleAtGoal(quote) && quote.fuel.kg > quote.fuel.leastKg;
+  const isTooMuch = quote !== null && !quote.energy && !troubleAtGoal(quote) && quote.fuel.kg > quote.fuel.leastKg;
   const thrifty = useQuote<FlightQuote>(carrier.id, goal && isTooMuch ? { ...wish, fuelKg: null } : null, line);
   const wasted = isTooMuch && thrifty.quote && !thrifty.isBusy && !isBusy ? quote.cost - thrifty.quote.cost : 0;
   if (!stop || !goal || !model?.air) return null;
@@ -128,6 +129,8 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
 
       <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice}
         onFill={() => setChoice(fill(piles, { maxLoads: model.maxLoads, maxTonnes: (lifts - kg) / 1000, emptyTonnes: 0 }, closesAt))} />
+
+      <EnergyPart line={line} energy={quote?.energy} effects={quote?.effects} />
 
       <footer className="train-bill">
         <dl>

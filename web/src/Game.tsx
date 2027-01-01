@@ -56,6 +56,7 @@ import { panelName } from './text';
 import { LinesPanel } from './lines/LinesPanel';
 import { forgetLines, linesChanged, useLines } from './lines/useLines';
 import { kindOf, lineNews, linesName, questions } from './lines/words';
+import { hourOf } from './yard/light';
 import { coloursOfCompany } from './panels/landYards';
 import { Trailers } from './trailers/trailers';
 import { callsToAnswer } from './service/service';
@@ -155,6 +156,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const absence = useAway();
   const time = gameTime(world, tick);
   const almanac = useAlmanac(world, time);
+  const hourAt = useCallback((at: number) => hourOf(gameTime(world, at)), [world]);
   const gameTimeAt = useCallback((at: number) => gameTime(world, at), [world]);
 
   const onDone = (order: Order, truck: Truck, isNext: boolean) => {
@@ -223,7 +225,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
     trips: address.film !== undefined
       ? <FilmScreen key={address.film} season={address.film} world={world} company={me.company} isPhone={isPhone} />
       : <Trips messages={mail.list} fleet={fleet} chosen={address.trip} isRecords={address.isRecords === true} isPhone={isPhone} balance={balance} speed={world.speed} />,
-    ...(lines && { lines: <LinesPanel address={address} lines={lines} company={{ ...coloursOfCompany(fleet), name: fleet[0]?.companyName ?? me.company.name }} fleet={driving} balance={balance} now={tick} /> }),
+    ...(lines && { lines: <LinesPanel address={address} lines={lines} company={{ ...coloursOfCompany(fleet), name: fleet[0]?.companyName ?? me.company.name }} fleet={driving} balance={balance} now={tick} hourAt={hourAt} /> }),
     bank: <Bank balance={balance} />,
     notebook: <Notebook notebook={notebook} chosen={address.city} isFuel={address.isFuel === true} isCards={address.isCards === true} card={address.card} isRoads={address.isRoads === true} isBadges={address.isBadges === true} isAlbum={address.isAlbum === true} greatRoads={world.greatRoads} isPhone={isPhone} cities={world.cities} market={market} fleet={driving} />,
     ...(me.admin && { admin: <Admin address={address} me={me} world={world} now={tick} /> }),

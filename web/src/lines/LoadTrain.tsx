@@ -7,6 +7,8 @@ import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { type Carrier, type Line, planTrip } from './api';
 import './load.css';
+import { hourText } from './careWords';
+import { EnergyPart } from './EnergyPart';
 import { Piles } from './Piles';
 import { type Choice, chosenLoads, countBy, countOf, fill, type Pile, pilesAt } from './store';
 import { TrainPicture } from './TrainPicture';
@@ -22,11 +24,12 @@ interface Props {
   /** The colour of the company. */
   paint: string;
   now: number;
+  hourAt: (at: number) => number;
   onPlanned: () => void;
 }
 
 /** The player chooses what goes on the train and when it leaves. All numbers come from the server. */
-export function LoadTrain({ line, carrier, paint, now, onPlanned }: Props) {
+export function LoadTrain({ line, carrier, paint, now, hourAt, onPlanned }: Props) {
   const names = useNames();
   const [at, setAt] = useState<number | null>(null);
   const [choice, setChoice] = useState<Choice>(new Map());
@@ -57,7 +60,7 @@ export function LoadTrain({ line, carrier, paint, now, onPlanned }: Props) {
         <p className="hint">{names.city(stop.city)}, {stop.name} to {names.city(goal.city)}, {goal.name}. {kilometres(line.meters)}</p>
       </header>
 
-      <Departures open={open} chosen={departsAt} closesMs={line.closesMs} piles={piles} now={now} onChoose={setAt} />
+      <Departures line={line} hourAt={hourAt} open={open} chosen={departsAt} closesMs={line.closesMs} piles={piles} now={now} onChoose={setAt} />
 
       <div className="train-stand">
         <TrainPicture paint={paint} loads={loads.map((id) => ({ cargo: orderOf.get(id)!.cargo, isComing: isComing(id) }))} wagons={model.maxLoads} onTakeOff={(i) => { const pile = piles.find((p) => p.order.id === orderOf.get(loads[i]!)!.id)!; setChoice(new Map(choice).set(pile.order.id, countOf(pile, choice, closesAt) - 1)); }} />
@@ -71,6 +74,8 @@ export function LoadTrain({ line, carrier, paint, now, onPlanned }: Props) {
       </div>
 
       <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice} onFill={() => setChoice(fill(piles, model, closesAt))} />
+
+      <EnergyPart line={line} energy={quote?.energy} effects={quote?.effects} />
 
       <footer className="train-bill">
         <dl>
@@ -93,19 +98,23 @@ export function LoadTrain({ line, carrier, paint, now, onPlanned }: Props) {
 }
 
 /** The next trains that one can still catch. Whoever waits for a later one can take more along. */
-function Departures({ open, chosen, closesMs, piles, now, onChoose }: { open: readonly number[]; chosen: number | undefined; closesMs: number; piles: readonly Pile[]; now: number; onChoose: (at: number) => void }) {
+function Departures({ line, hourAt, open, chosen, closesMs, piles, now, onChoose }: { line: Line; hourAt: (at: number) => number; open: readonly number[]; chosen: number | undefined; closesMs: number; piles: readonly Pile[]; now: number; onChoose: (at: number) => void }) {
   const name = useId();
   return (
     <fieldset className="departures">
       <legend>When does it leave?</legend>
-      {open.map((d) => (
+      {open.map((d) => {
+        const price = hourText(line, hourAt(d));
+        return (
         <label key={d}>
           <input type="radio" name={name} className="sr-only" checked={d === chosen} onChange={() => onChoose(d)} />
           <b>{clock(d)}</b>
           <span>Plan it within {duration(d - closesMs - now)}</span>
           <span className="by-then"><Icon name="warehouse" />{plural(countBy(piles, d - closesMs), 'load')} here by then</span>
+          {price && <span className={price.percent < 100 ? 'is-cheap' : price.percent > 100 ? 'is-dear' : undefined}>{price.text}</span>}
         </label>
-      ))}
+        );
+      })}
     </fieldset>
   );
 }

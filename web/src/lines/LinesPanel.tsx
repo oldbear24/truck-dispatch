@@ -11,6 +11,7 @@ import { BoatPlan } from './BoatPlan';
 import { Broken } from './Broken';
 import { BuyCarrier } from './BuyCarrier';
 import { CarrierCard } from './CarrierCard';
+import { CarrierCare } from './CarrierCare';
 import { CarrierPage } from './CarrierPage';
 import { CarrierStudio } from './CarrierStudio';
 import { FirstTrip } from './FirstTrip';
@@ -23,10 +24,10 @@ import { rowsOf } from './store';
 import { reloadLines } from './useLines';
 import { kindOf, linesName, nameOf, questions, stateText } from './words';
 
-interface Props { address: Address; lines: Lines; company: Colours; fleet: Truck[]; balance: number | null; now: number }
+interface Props { address: Address; lines: Lines; company: Colours; fleet: Truck[]; balance: number | null; now: number; /** The hour of the game day at a moment, from 0 to 24. */ hourAt: (at: number) => number }
 
 /** The own trains, later also planes and boats: what the company does between two stops. */
-export function LinesPanel({ address, lines, company, fleet, balance, now }: Props) {
+export function LinesPanel({ address, lines, company, fleet, balance, now, hourAt }: Props) {
   const line = lines.lines.find((l) => l.id === address.line) ?? lines.lines[0];
   const chosen = line?.carriers.find((c) => c.id === address.carrier);
   // Only a train that stands at a stop can be loaded. Otherwise, its own page says what it does.
@@ -37,6 +38,7 @@ export function LinesPanel({ address, lines, company, fleet, balance, now }: Pro
   if (line && chosen && dress && address.isLook) {
     return <CarrierStudio key={chosen.id} line={line} carrier={chosen} dress={dress} company={company} balance={balance} onDone={() => { void reloadLines(); leave({ panel: 'lines', line: line.id, carrier: chosen.id }); }} />;
   }
+  if (line && chosen?.parts && address.isCare) return <CarrierCare key={chosen.id} line={line} carrier={chosen} company={company} balance={balance} />;
   return (
     <section className="panel lines-panel" aria-label={linesName(lines.lines)} data-panel="lines" tabIndex={-1}>
       <div className="lines-page">
@@ -47,7 +49,7 @@ export function LinesPanel({ address, lines, company, fleet, balance, now }: Pro
             {line.kind === 'plane'
               ? <FlightPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />
               : line.kind === 'boat' ? <BoatPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />
-              : <LoadTrain key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={onPlanned} />}
+              : <LoadTrain key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} hourAt={hourAt} onPlanned={onPlanned} />}
           </div>
         )}
         {line && !carrier && chosen && <CarrierPage key={chosen.id} line={line} carrier={chosen} company={company} balance={balance} now={now} />}
@@ -57,7 +59,7 @@ export function LinesPanel({ address, lines, company, fleet, balance, now }: Pro
   );
 }
 
-function LinePage({ lines, line, company, fleet, balance, now }: { lines: readonly Line[]; line: Line } & Omit<Props, 'address' | 'lines'>) {
+function LinePage({ lines, line, company, fleet, balance, now }: { lines: readonly Line[]; line: Line } & Omit<Props, 'address' | 'lines' | 'hourAt'>) {
   const names = useNames();
   const [isBuying, setBuying] = useState(false);
   const { name, low, model } = kindOf[line.kind];

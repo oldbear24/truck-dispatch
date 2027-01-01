@@ -8,6 +8,7 @@ import { go } from '../navigation';
 import { type Carrier, getLineLife, type Line } from './api';
 import { paintOf, wagonsOf } from './carrier';
 import { CarrierCard } from './CarrierCard';
+import { CareShort } from './CareShort';
 import { CarrierDiary, CarrierNumbers, LatestTrips } from './CarrierLife';
 import { CarrierShow } from './CarrierShow';
 import { type Colours, firstLook, paintOfCarrier } from './look';
@@ -43,6 +44,7 @@ export function CarrierPage({ line, carrier, company, balance, now }: { line: Li
         <CarrierShow look={firstLook(line, carrier, company, { loads: wagonsOf(carrier, line), cityName: names.city })} />
       </div>
       <div className="carrier-facts">
+        <CareShort line={line} carrier={carrier} />
         {hasBook && <CarrierNumbers line={line} life={life} />}
         {hasBook && <CarrierDiary line={line} life={life} />}
         {life.data && <LatestTrips line={line} trips={life.data.latest} />}

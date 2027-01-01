@@ -8,6 +8,7 @@ import { Icon } from '../Icon';
 import { type BoatQuote, type Carrier, type Line, type LineWater, planTrip } from './api';
 import { BoatPicture } from './BoatPicture';
 import './load.css';
+import { EnergyPart } from './EnergyPart';
 import { Piles } from './Piles';
 import { type Choice, chosenLoads, countBy, fill, type Pile, pilesAt } from './store';
 import { useQuote } from './useQuote';
@@ -28,6 +29,8 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const [choice, setChoice] = useState<Choice>(new Map());
   /** Counted from today. */
   const [day, setDay] = useState(0);
+  /** In litres. Null for the least. */
+  const [fuel, setFuel] = useState<number | null>(null);
   const { run, isBusy: isSending, failure } = useDecision(`line-trip-${carrier.id}`);
   const model = line.models.find((m) => m.id === carrier.model);
   const stop = line.stops.find((s) => s.id === carrier.stop);
@@ -40,7 +43,7 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const piles = stop ? pilesAt(line, stop.id) : [];
   const closesAt = departsAt === null ? Infinity : departsAt - line.closesMs;
   const loads = chosenLoads(piles, choice, closesAt);
-  const wish = { loads, departsAt };
+  const wish = { loads, departsAt, ...(line.energy && { fuel }) };
   const { quote, error, isBusy } = useQuote<BoatQuote>(carrier.id, goal ? wish : null, line);
   if (!stop || !goal || !model?.water || !water) return null;
 
@@ -87,6 +90,8 @@ export function BoatPlan({ line, carrier, paint, now, onPlanned }: Props) {
       </div>
 
       <Piles stop={stop} piles={piles} closesAt={closesAt} choice={choice} free={model.maxLoads - loads.length} late={quote?.late ?? []} kind={line.kind} onChange={setChoice} onFill={() => fillTo(start.mostTonnes)} />
+
+      <EnergyPart line={line} energy={quote?.energy} effects={quote?.effects} fuel={fuel} onFuel={setFuel} />
 
       <footer className="train-bill">
         <dl>
