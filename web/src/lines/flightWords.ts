@@ -25,7 +25,7 @@ export function riskTexts(quote: Pick<FlightQuote, 'risks' | 'fuel'>, { start, g
   const texts: { text: string; isBad: boolean }[] = [];
   const atStart = risks.find((r) => r.kind === 'stormAtStart');
   if (atStart?.chance) {
-    texts.push({ isBad: true, text: `${atStart.chance === 100 ? `There is a thunderstorm in ${start} then, so it cannot take off.` : `In ${atStart.chance} of 100 cases, a thunderstorm in ${start} keeps it on the ground.`} The trip is cancelled then, and you get all your money back.` });
+    texts.push({ isBad: atStart.chance >= 50, text: `${atStart.chance === 100 ? `There is a thunderstorm in ${start} then, so it cannot take off.` : `In ${atStart.chance} of 100 cases, a thunderstorm in ${start} keeps it on the ground.`} The trip is cancelled then, and you get all your money back.` });
   }
   const trouble = troubleAtGoal(quote);
   const waits = fuel.waitsMs >= 60_000 ? `With this fuel, it can wait ${duration(fuel.waitsMs)} over ${goal}.` : `With this fuel, it cannot wait over ${goal}.`;
@@ -43,7 +43,8 @@ export function riskTexts(quote: Pick<FlightQuote, 'risks' | 'fuel'>, { start, g
   }
   const fire = risks.find((r) => r.kind === 'engineFire');
   if (fire?.chance) texts.push({ isBad: false, text: `On ${fire.chance} of 100 flights, an engine catches fire. Nobody gets hurt, and you choose what it does. That costs up to ${money(fire.costsAtMost)}.` });
-  return texts;
+  // What is likely and bad stands first, and a small chance does not shout.
+  return [...texts.filter((t) => t.isBad), ...texts.filter((t) => !t.isBad)];
 }
 
 const nice = [1, 2, 5, 10, 15, 20, 30, 60];

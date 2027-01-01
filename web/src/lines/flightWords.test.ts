@@ -34,6 +34,11 @@ describe('what a flight plan says', () => {
     ]);
   });
 
+  it('does not shout about a small chance', () => {
+    const all = riskTexts(quote(0, risk('stormAtStart', 1), risk('fog', 100, 0)), cities);
+    expect(all.map((t) => [t.isBad, t.text.slice(0, 20)])).toEqual([[true, 'With this fuel, it c'], [false, 'In 1 of 100 cases, a']]);
+  });
+
   it('offers times to wait that the tank allows, at each speed of the game', () => {
     const at = (kgPerMinute: number) => waitChoices({ leastKg: 590, kgPerMinute }, 1600);
     expect([at(20), at(5), at(120)]).toEqual([[15, 30, 45], [60, 120, 180], [2, 4, 6]]);
