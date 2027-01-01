@@ -233,7 +233,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
     <section ref={panel} className={isShown ? 'panel home' : 'panel home is-resting'} aria-label="Home" data-panel="home" tabIndex={-1}>
       {/* Only one of them is there, because both have the same lamps, the same weather and the same workers. */}
       {isComing ? <div className="yard" style={{ background: ground(lightFor(hourOf(gameTime), outside)) }} /> : room && flat && inFlat ? (
-        <FlatView look={isDecor ? flatDraft ?? flat.look : flat.look} memories={inFlat} room={room} free={freeFlat} isPaused={!isShown} marks={marks} openSlot={isDecor && isHomeSlot(slot) ? slot : null}
+        <FlatView look={isDecor ? flatDraft ?? flat.look : flat.look} memories={inFlat} room={room} gameTime={gameTime} outside={outside} free={freeFlat} isPaused={!isShown} marks={marks} openSlot={isDecor && isHomeSlot(slot) ? slot : null}
           {...(isDecor && { onSelectSlot: (s: HomeSlot) => go({ ...flatHome(roomOf(s, room)), isDecor: true, slot: s }) })} />
       ) : own ? (
         <LandView key={own.land.id} kind={own.line.kind} size={own.land.size} gameTime={gameTime} outside={outside} free={free} company={company} isPaused={!isShown} openSpot={openSpot?.place ?? null} spots={spots} standing={atLand} look={(isDecor ? landDraft : own.land.look) ?? undefined} openSlot={isDecor && slot && slot in decorSlots ? (slot as DecorSlot) : null}

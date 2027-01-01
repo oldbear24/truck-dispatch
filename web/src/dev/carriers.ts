@@ -40,6 +40,18 @@ if (query.has('cars')) {
   model.group.clear();
   carModels.forEach((id, i) => { const own = createCar({ model: id, main: carPaint[id][0], second: carPaint[id][1], plate: inventedPlate('CZ', i + 3) }); own.group.position.set((i - 1) * 4.6, 0, 0); own.group.rotation.y = (-32 * Math.PI) / 180; own.setLamps(0.1); model.group.add(own.group); });
 }
+// ?flat=22.5 shows the page's own view of the flat at that hour, with the signs for the memories.
+const hour = query.get('flat');
+if (hour) {
+  const [{ createElement: h }, { createRoot }, { FlatView }] = await Promise.all([import('react'), import('react-dom/client'), import('../home/FlatView')]);
+  await import('../styles.css');
+  const look: HomeLook = { floor: 'floor-boards', 'walls-living': 'walls-yellow', 'walls-bedroom': 'walls-blue', lamp: 'lamp-shade', kitchen: 'kitchen-simple', table: 'table-round', sofa: 'sofa-two', music: 'music-stove', desk: 'desk-wood', 'rug-living': 'rug-stripes', 'picture-living': 'picture-postcards', 'plant-living': 'plant-fig', bed: 'bed-wide', wardrobe: 'wardrobe-wood', shelf: 'shelf-board', 'rug-bedroom': 'rug-round', curtains: 'curtains-plain', basket: 'basket-plain' };
+  const host = document.body.appendChild(document.createElement('div'));
+  host.style.cssText = 'position:fixed;inset:0;z-index:9';
+  const marks = ([['shelf', 'Small models'], ['picture-living', 'Postcards'], ['desk', 'Letters']] as const).map(([slot, text]) => ({ slot, text, onOpen: () => {} }));
+  const memories = { letters: 4, postcards: 7, models: [{ kind: 'truck', main: '#c9402f' }, { kind: 'plane', main: '#5fa23f' }] } as const;
+  createRoot(host).render(h(FlatView, { look, memories, marks, room: query.get('room') === 'bedroom' ? 'bedroom' : 'living', gameTime: Number(hour) * 3_600_000, free: { left: 0, top: 0, right: innerWidth, bottom: innerWidth < 720 ? 300 : innerHeight } }));
+}
 // ?home=first shows the empty flat of the player, and ?home=nice or ?home=best the same with furniture.
 const home = query.get('home');
 if (home) {

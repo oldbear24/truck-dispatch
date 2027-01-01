@@ -7,6 +7,9 @@ import { useGlide } from '../yard/useGlide';
 import { useTurn } from '../yard/YardView';
 import '../yard/yard.css';
 import type { HomeLook, HomeSlot, Memories } from './decor/catalogue';
+import type { Outside } from '../yard/outside';
+import { hourOf } from '../yard/light';
+import { daylightAt } from './daylight';
 import { type Box, frameForRoom, frameForThing, homeRules, roomName, roomOf } from './rooms';
 import type { Boxes, FlatScene } from './scene/FlatScene';
 import './home.css';
@@ -17,6 +20,9 @@ interface Props {
   look: HomeLook;
   memories: Memories;
   room: FlatRoom;
+  /** For the light behind the windows. */
+  gameTime: number;
+  outside?: Outside;
   /** The part of the picture that nothing covers. */
   free?: Free;
   isPaused?: boolean;
@@ -28,8 +34,8 @@ interface Props {
 
 /** Half the width of the longest mark with some air, in pixels. */
 const markRoom = 64;
-/** The tabs are above it. */
-const markHigh = 60;
+/** The tabs are in the upper right corner, two rows on a PC and one on a phone. A mark is never below them. */
+const highOf = (x: number, { left, right }: { left: number; right: number }, width: number) => (x + markRoom < right - 210 && x - markRoom > left ? 60 : width < 720 ? 92 : 134);
 const key = 'truck-dispatch-home-3d';
 const keyOf = (slot: HomeSlot, room: FlatRoom) => `${slot} ${room}`;
 
@@ -44,7 +50,7 @@ type Shown = 'nothing' | '3d' | 'still';
 type Kit = typeof import('./scene/FlatScene');
 
 /** The own flat, open at the front as a doll's house. It takes the place of the yard while it is open, with the same camera and the same buttons. */
-export function FlatView({ look, memories, room, free, isPaused = false, onSelectSlot, openSlot = null, marks = [] }: Props) {
+export function FlatView({ look, memories, room, gameTime, outside, free, isPaused = false, onSelectSlot, openSlot = null, marks = [] }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const still = useRef<HTMLCanvasElement>(null);
@@ -57,6 +63,9 @@ export function FlatView({ look, memories, room, free, isPaused = false, onSelec
   const [kit, setKit] = useState<Kit | null>(null);
   const [isReady, setIsReady] = useState(false);
   const scene = useRef<FlatScene | null>(null);
+
+  const light = daylightAt(hourOf(gameTime), outside);
+  const lit = useMemo(() => light, [light.sky.join(), light.day]);
 
   // A parent may pass new objects with the same things every time.
   const seen = JSON.stringify([look, memories]);
@@ -93,9 +102,9 @@ export function FlatView({ look, memories, room, free, isPaused = false, onSelec
   const goal = useMemo(() => base && turned(base, turn), [base, turn]);
   const frame = useGlide(goal, `${room} ${openSlot}`, level !== 'still');
 
-  const shape = useMemo(() => (kit && level === 'still' ? kit.shapeOf(...things) : null), [kit, level, things]);
+  const shape = useMemo(() => (kit && level === 'still' ? kit.shapeOf(...things, lit) : null), [kit, level, things, lit]);
   useEffect(() => () => shape?.dispose(), [shape]);
-  useLayoutEffect(() => { if (isReady) scene.current?.furnish(...things); }, [isReady, things]);
+  useLayoutEffect(() => { if (isReady) scene.current?.furnish(...things, lit); }, [isReady, things, lit]);
 
   const wasMeasured = useRef(recallLevel(Date.now(), key) !== null);
   useEffect(() => {
@@ -112,11 +121,11 @@ export function FlatView({ look, memories, room, free, isPaused = false, onSelec
   useLayoutEffect(() => {
     if (!frame || !size || isPaused) return;
     const next = requestAnimationFrame(() => {
-      if (shape && still.current) kit!.paintShape(still.current, shape, frame, size);
+      if (shape && still.current) kit!.paintShape(still.current, shape, frame, size, lit.day);
       else scene.current?.draw(frame, size);
     });
     return () => cancelAnimationFrame(next);
-  }, [frame, size, isPaused, isReady, things, shape, kit]);
+  }, [frame, size, isPaused, isReady, things, lit, shape, kit]);
 
   const shown: Shown = shape ? 'still' : isReady ? '3d' : 'nothing';
   const taken = homeRules.fill(look, homeRules.names);
@@ -136,7 +145,7 @@ export function FlatView({ look, memories, room, free, isPaused = false, onSelec
       })}
       {!onSelectSlot && marks.filter((m) => isHere(m.slot)).map(({ slot, text, onOpen }) => {
         const at = spotOf(slot, true);
-        return at && <button key={text} type="button" className="flat-mark" style={{ left: Math.max(left + markRoom, Math.min(at[0], right - markRoom)), top: Math.max(top + markHigh, at[1]) }} onClick={onOpen}>{text}</button>;
+        return at && <button key={text} type="button" className="flat-mark" style={{ left: Math.max(left + markRoom, Math.min(at[0], right - markRoom)), top: Math.max(top + highOf(at[0], { left, right }, size!.width), at[1]) }} onClick={onOpen}>{text}</button>;
       })}
     </div>
   );

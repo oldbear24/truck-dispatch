@@ -1,8 +1,9 @@
-import type { Group } from 'three';
+import { Color, type Group } from 'three';
 import { Builder, type Point, type Vec } from '../../yard/models/kit';
 import { matt } from '../../yard/models/props';
 import { flat } from '../size';
 import { firstLook, type HomeLook, type HomeSlot, type Memories, type ThingId } from '../decor/catalogue';
+import { type Sky, usualSky } from '../daylight';
 
 // The small flat of the player: a living room with a kitchen corner, and a bedroom. It is open at the front and above, as a doll's house is.
 // X goes from left to right, the front is at 0 along Z, and the rooms lie behind it. All in metres.
@@ -32,7 +33,7 @@ function addFloor(b: Builder, id: ThingId): void {
 }
 
 /** A wall along X with an opening for a window. */
-function addBackWall(b: Builder, [from, to]: Point, [a, c]: readonly [number, number], id: ThingId): void {
+function addBackWall(b: Builder, [from, to]: Point, [a, c]: readonly [number, number], id: ThingId, sky: Sky): void {
   const [paint, t, z] = [wallPaint[id] ?? cream, flat.wall, back - flat.wall / 2];
   const piece = (x0: number, x1: number, y0: number, y1: number) => b.box([x1 - x0, y1 - y0, t], [(x0 + x1) / 2, y0, z], paint, matt);
   piece(from, a, 0, flat.high); piece(c, to, 0, flat.high); piece(a, c, 0, windows.low); piece(a, c, windows.high, flat.high);
@@ -40,7 +41,8 @@ function addBackWall(b: Builder, [from, to]: Point, [a, c]: readonly [number, nu
   b.box([to - from, 0.09, 0.02], [(from + to) / 2, 0, back + 0.01], '#f6f1e6', silk);
   // The window, with the light of the day behind it
   const [w, h, x] = [c - a, windows.high - windows.low, (a + c) / 2];
-  b.box([w, h, 0.02], [x, windows.low, z - 0.03], '#bfe0f2', glow('#d5ecf8', 0.55));
+  const [low, high] = sky.map((c) => new Color(c)) as [Color, Color];
+  for (let i = 0; i < 6; i++) { const colour = `#${low.clone().lerp(high, i / 5).getHexString()}`; b.box([w, h / 6, 0.02], [x, windows.low + (h * i) / 6, z - 0.03], colour, glow(colour, 0.55)); }
   for (const [sx, sy, px, py] of [[w + 0.1, 0.07, x, windows.low - 0.04], [w + 0.1, 0.07, x, windows.high - 0.03], [0.07, h, a, windows.low], [0.07, h, c, windows.low], [0.05, h, x, windows.low], [w, 0.04, x, windows.low + h * 0.68]] as const) b.box([sx, sy, 0.1], [px, py, back + 0.0], '#fbf8f0', silk);
 }
 
@@ -55,10 +57,10 @@ function addFixtures(b: Builder): void {
   b.place([flat.living + flat.wall + 0.05, 0, -1.56], { y: -4 }, () => { b.block([0.04, 2.0, 0.92], [0, 0.02, -0.46], '#e6dcc6', silk, 0.01); for (const y of [0.25, 1.15]) b.block([0.055, 0.68, 0.6], [0, y, -0.46], '#d8ccb2', silk, 0.02); b.rod(0.025, 0.14, [0, 1.02, -0.82], 'x', '#c9a24a', shiny, 8); });
 }
 
-function addWalls(b: Builder, living: ThingId, bedroom: ThingId): void {
+function addWalls(b: Builder, living: ThingId, bedroom: ThingId, sky: Sky): void {
   const [inner, t] = [flat.living + flat.wall / 2, flat.wall];
-  addBackWall(b, [-t, inner], windows.living, living);
-  addBackWall(b, [inner, right + t], windows.bedroom, bedroom);
+  addBackWall(b, [-t, inner], windows.living, living, sky);
+  addBackWall(b, [inner, right + t], windows.bedroom, bedroom, sky);
   b.box([t, flat.high, flat.deep], [-t / 2, 0, back / 2], wallPaint[living] ?? cream, matt);
   // Only low at the right, so that one sees the bedroom
   b.box([t, 1.0, flat.deep], [right + t / 2, 0, back / 2], wallPaint[bedroom] ?? cream, matt); b.box([t + 0.04, 0.04, flat.deep], [right + t / 2, 1.0, back / 2], '#fbf8f0', silk);
@@ -189,11 +191,11 @@ export function createPart(slot: HomeSlot | 'fixtures', id?: ThingId, memories: 
 }
 
 /** The whole flat with everything in it. What moves, such as the dog, is not in here. */
-export function createFlat(look: HomeLook, memories: Memories): Group {
+export function createFlat(look: HomeLook, memories: Memories, sky: Sky = usualSky): Group {
   const b = new Builder();
   const all: HomeLook = { ...firstLook, ...look };
   addFloor(b, all.floor!);
-  addWalls(b, all['walls-living']!, all['walls-bedroom']!);
+  addWalls(b, all['walls-living']!, all['walls-bedroom']!, sky);
   addFixtures(b);
   for (const [slot, id] of Object.entries(all) as [HomeSlot, ThingId][]) addThing(b, slot, id, memories);
   // Without a desk, the letters lie on the table.
