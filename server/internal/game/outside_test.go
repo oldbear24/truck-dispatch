@@ -305,3 +305,46 @@ func TestANewWorldHasWeatherAtOnce(t *testing.T) {
 		t.Errorf("outside = %+v before the event of the new day has run", o)
 	}
 }
+
+// The winds of a day follow from two numbers that are the same for everybody on the whole map. They are another thing
+// than the weather, so they say nothing about it.
+func TestLuckOfTheWind(t *testing.T) {
+	w := newWorld(t)
+	see := func(g *Game) []sim.AirLuck {
+		t.Helper()
+		o, err := g.Outside(t.Context(), w.ours)
+		must(t, err)
+		if len(o.AirLuck) != 1+forecastDays {
+			t.Fatalf("luck for %d days", len(o.AirLuck))
+		}
+		return o.AirLuck
+	}
+	today := see(w.Game)
+	w.exec(`UPDATE weather SET kind = 'storm', early_kind = 'storm', late_kind = 'storm'`)
+	other, err := New(t.Context(), w.db, w.router, Config{Now: w.clock.now, Cities: w.cities})
+	must(t, err)
+	if again := see(other); !slices.Equal(again, today) {
+		t.Errorf("another server, and another weather: %v, want %v", again, today)
+	}
+	w.clock.advance(w.Game.clock.Real(24 * time.Hour))
+	w.events()
+	if tomorrow := see(w.Game); !slices.Equal(tomorrow[:forecastDays], today[1:]) {
+		t.Errorf("a day later: %v, and it was %v", tomorrow, today)
+	}
+	// They are anywhere between 0 and 1, and each day has its own.
+	var sum [2]float64
+	seen := map[sim.AirLuck]bool{}
+	const days = 2_000
+	for day := range days {
+		l := w.airLuck(day)
+		for i := range l {
+			if sum[i] += l[i]; l[i] < 0 || l[i] >= 1 {
+				t.Fatalf("day %d has %v", day, l)
+			}
+		}
+		seen[l] = true
+	}
+	if a, b := sum[0]/days, sum[1]/days; a < 0.47 || a > 0.53 || b < 0.47 || b > 0.53 || len(seen) < days-3 {
+		t.Errorf("on average %v and %v, and %d different days", a, b, len(seen))
+	}
+}
