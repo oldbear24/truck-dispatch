@@ -60,3 +60,18 @@ it('vehicles at one stop lie on each other from far away, and take little room',
   expect([0, 1, 2, 3, 9].map((row) => shiftOf(row, false))).toEqual([0, 5, 10, 15, 15]);
   expect([0, 1, 9].map((row) => shiftOf(row, true))).toEqual([0, 38, 342]);
 });
+
+describe('trains, planes and boats at one stop', () => {
+  const boat = (id: number, cityId: string | null) => ({ id, companyId: 0, cityId, placeId: null, name: `B${id}` });
+  it('share a sign from far away, and stand side by side from near by, as the vehicles of a city', () => {
+    const fleet = [boat(1, 'hansehafen'), boat(2, 'hansehafen'), boat(3, null), boat(4, 'linz')];
+    const all = standsOf(fleet, 0, 'all');
+    expect([all.get(1)?.group?.map((b) => b.id), all.has(2), all.has(3), all.get(4)]).toEqual([[1, 2], false, false, { row: 0 }]);
+    expect([...standsOf(fleet, 0, 'region')].map(([id, { row }]) => [id, row])).toEqual([[1, 0], [2, 1], [4, 0]]);
+    // The one that the player looks at keeps its sign, and the other one is single then.
+    expect([...standsOf(fleet, 0, 'all', 2)]).toEqual([[2, { row: 0 }], [1, { row: 1 }], [4, { row: 0 }]]);
+  });
+  it('have a sign that says what they are', () => {
+    expect(groupText([boat(1, 'a'), boat(2, 'a')], true, 'boats')).toBe('2 of your boats: B1, B2');
+  });
+});

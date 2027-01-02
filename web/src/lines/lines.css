@@ -11,6 +11,8 @@
   box-shadow: 0 1px 5px rgb(0 0 0 / 50%);
   cursor: pointer;
 }
+/* Several at one stop, with their number at the corner as at the vehicles of a city. */
+.carrier-pin.is-group { position: relative; padding-right: 5px; }
 .carrier-pin svg { width: 20px; height: 20px; }
 .carrier-pin.is-trouble { outline: 3px solid var(--trouble, #ff6b52); }
 

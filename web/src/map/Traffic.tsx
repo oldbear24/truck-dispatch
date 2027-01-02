@@ -1,6 +1,6 @@
 import '../stop/stop.css';
 import { type LngLatLike, type Map as MapLibre, type Marker, Popup } from 'maplibre-gl';
-import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { City, Place, RoutePoint, Segment, Trip, Truck } from '../api';
 import { Icon } from '../Icon';
@@ -16,8 +16,8 @@ import { TruckSign } from '../TruckSign';
 import { typeName } from '../vehicles';
 import { type View, middle } from './MapView';
 import { landOf, type OnLand } from './land';
-import { isNear } from './near';
-import { groupText, type Level, levelAt, shiftOf, standsOf } from './rows';
+import { isNear, lookInto, useLevel } from './near';
+import { groupText, shiftOf, standsOf } from './rows';
 import { stayOf } from './spotOf';
 import { Pin } from './Pin';
 import { type LngLat, drawRoads } from './style';
@@ -71,18 +71,6 @@ function rowAt(stop: string, resting: Map<string, number>, isNear: boolean): [x:
 
 /** One that stands in a city, and is only counted in the sign of another one there. */
 const isInside = ({ id, cityId, trip, at }: Truck, stands: ReturnType<typeof standsOf>): boolean => cityId !== null && !trip && !at && !stands.has(id);
-
-/** Changes only when the map comes near or goes far away, and not with each step between. */
-function useLevel(map: MapLibre): Level {
-  const [level, setLevel] = useState(() => levelAt(map.getZoom()));
-  useEffect(() => {
-    const look = () => setLevel(levelAt(map.getZoom()));
-    look();
-    map.on('zoom', look);
-    return () => { map.off('zoom', look); };
-  }, [map]);
-  return level;
-}
 
 /** What a model of a vehicle depends on. */
 const lookOf = ({ model, look, name, trailer, plate, trip }: Truck, stage: number) => JSON.stringify([model, look, name, trailer, plate, trip?.id, stage]);
@@ -216,7 +204,7 @@ export function Traffic(props: Props) {
           <Pin key={t.id} map={map} at={[0, 0]} layer={group && isMine ? 6 : level !== 'near' && (stuck || t.id === selected) ? 7 : isMine ? 4 : 2} onReady={(m) => { if (m) pins.current.set(t.id, m); else pins.current.delete(t.id); }}>
             {group ? (
               // From near by, everybody in it has a sign of their own again.
-              <button type="button" className="truck-pin" aria-label={groupText(group, isMine)} title={groupText(group, isMine)} onClick={() => lookInto(map, cities.get(t.cityId!))}>
+              <button type="button" className="truck-pin" aria-label={groupText(group, isMine)} title={groupText(group, isMine)} onClick={() => { const city = cities.get(t.cityId!); if (city) lookInto(map, [city.lon, city.lat]); }}>
                 <TruckSign number={null} type={group.every((g) => g.type === 'van') ? 'van' : 'truck'} isForeign={!isMine} />
                 <b className="how-many">{group.length}</b>
               </button>
@@ -232,11 +220,6 @@ export function Traffic(props: Props) {
       {createPortal(props.card, card)}
     </>
   );
-}
-
-/** Goes so near to a city that one sees its places, and everybody who stands there. */
-function lookInto(map: MapLibre, city: City | undefined): void {
-  if (city) map.easeTo({ center: [city.lon, city.lat], zoom: 9.4, duration: 700, animate: !isCalm() });
 }
 
 /** Moves the map a little when a card has opened beyond the free part, because all of its buttons have to be in reach. */
