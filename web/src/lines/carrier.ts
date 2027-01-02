@@ -1,6 +1,6 @@
 import type { WagonKind } from '../garage';
 import type { Carrier, Line, LineOrder } from './api';
-import { metersAt } from './way';
+import { metersAt, type Way, wayOf } from './way';
 
 /** Where a carrier is, in metres from the first stop, and whether it looks to the first stop. */
 export function whereIs({ stop, trip }: Pick<Carrier, 'stop' | 'trip'>, { stops, meters }: Pick<Line, 'stops' | 'meters'>, now: number): { meters: number; isBack: boolean; isMoving: boolean } {
@@ -11,6 +11,24 @@ export function whereIs({ stop, trip }: Pick<Carrier, 'stop' | 'trip'>, { stops,
   }
   const part = trip.parts.findLast((p) => p.startsAt <= now);
   return { meters: metersAt(trip.parts, now), isBack: isSecond(trip.from), isMoving: !!part && now < part.endsAt && part.fromMeters !== part.toMeters };
+}
+
+const sheltered = new WeakMap<Line, Line>();
+/** A ship can go behind the islands, and then the metres of its trip count along that way. For everybody else, this is the line itself. */
+export function lineFor(line: Line, isSheltered: boolean | undefined): Line {
+  if (!isSheltered || !line.sea) return line;
+  let other = sheltered.get(line);
+  if (!other) { const { points, meters } = line.sea.sheltered; sheltered.set(line, other = { ...line, points, meters }); }
+  return other;
+}
+/** The same for the trip that it has now. */
+export const lineOf = (line: Line, { trip }: Pick<Carrier, 'trip'>): Line => lineFor(line, trip?.way === 'sheltered');
+const ways = new WeakMap<Line, Way>();
+/** The way of a line, made only once. */
+export function wayOfLine(line: Line): Way {
+  let way = ways.get(line);
+  if (!way) ways.set(line, way = wayOf(line.points, line.meters));
+  return way;
 }
 
 /** Every kind of freight has its own colour of container. */

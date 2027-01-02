@@ -20,8 +20,8 @@ export function findOther(address: string | undefined, lines: readonly Line[], a
   return line && movement && { line, movement };
 }
 
-const names: Readonly<Record<string, string>> = { passenger: 'Passenger train', freight: 'Freight train', airliner: 'Passenger plane', barge: 'Barge' };
-const kinds = { train: 'Train', plane: 'Plane', boat: 'Boat' } as const;
+const names: Readonly<Record<string, string>> = { passenger: 'Passenger train', freight: 'Freight train', airliner: 'Passenger plane', barge: 'Barge', freighter: 'Freighter' };
+const kinds = { train: 'Train', plane: 'Plane', boat: 'Boat', ship: 'Ship' } as const;
 /** What it is: "Freight train", or "Train of Novák Trans" for a player. */
 export const otherName = ({ kind, model, isPlayer, company }: Pick<Movement, 'kind' | 'model' | 'isPlayer' | 'company'>): string =>
   (isPlayer ? `${kinds[kind]} of ${company || 'another company'}` : names[model] ?? kinds[kind]);

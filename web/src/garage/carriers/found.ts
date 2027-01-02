@@ -7,16 +7,18 @@ import type { CarrierKind, CarrierLook } from './look';
 // A great find: a steam locomotive, an old plane or a steam tug from a shed, and how far its restoration has come.
 
 /** The steps of each kind, in the order in which one usually does them. They can be done in any. */
+/** There is no great find for the sea. */
+export type FindKind = Exclude<CarrierKind, 'ship'>;
 export const findSteps = {
   train: ['boiler', 'wheels', 'cab', 'paint', 'whistle'],
   plane: ['engines', 'wings', 'cockpit', 'paint', 'tyres'],
   boat: ['hull', 'engine', 'bridge', 'paint', 'ropes'],
-} as const satisfies Record<CarrierKind, readonly string[]>;
+} as const satisfies Record<FindKind, readonly string[]>;
 export const oldModel = { train: 'rail_old', plane: 'air_old', boat: 'river_old' } as const;
 
 /** With all steps, it is like any other. */
 export const isStepDone = ({ find }: Pick<CarrierLook, 'find'>, step: string): boolean => !find || find.done.includes(step);
-const isFinished = ({ kind, find }: Pick<CarrierLook, 'kind' | 'find'>): boolean => !find || (!find.isCovered && findSteps[kind].every((s) => find.done.includes(s)));
+const isFinished = ({ kind, find }: Pick<CarrierLook, 'kind' | 'find'>): boolean => !find || kind === 'ship' || (!find.isCovered && findSteps[kind].every((s) => find.done.includes(s)));
 
 /** What gets better with each step, in the words of the material of the trucks. */
 const shows: Record<string, readonly CarePart[]> = {
@@ -25,13 +27,13 @@ const shows: Record<string, readonly CarePart[]> = {
   hull: ['body'], engine: ['engine', 'gearbox', 'cooling'], bridge: [], ropes: ['oil', 'suspension'],
 };
 /** The colour that time has left. */
-const faded: Record<CarrierKind, { main: string; second: string }> = { train: { main: '#5c4a3d', second: '#6d4a3a' }, plane: { main: '#9a9f98', second: '#7f8a88' }, boat: { main: '#5a4a40', second: '#704c3c' } };
+const faded: Record<FindKind, { main: string; second: string }> = { train: { main: '#5c4a3d', second: '#6d4a3a' }, plane: { main: '#9a9f98', second: '#7f8a88' }, boat: { main: '#5a4a40', second: '#704c3c' } };
 /** The ground before the paint. */
 const ground = { main: '#a4a89f', second: '#878b84' };
 
 /** How its steps make it look. Everything else stays as it is. */
 export function asFoundCarrier(look: CarrierLook): CarrierLook {
-  if (isFinished(look)) return look;
+  if (isFinished(look) || look.kind === 'ship') return look;
   const isPainted = isStepDone(look, 'paint');
   const isClean = isStepDone(look, { train: 'boiler', plane: 'wings', boat: 'hull' }[look.kind]);
   return { ...look, scheme: isPainted ? look.scheme : 'plain', extras: [], ...(!isPainted && (isClean ? ground : faded[look.kind])), dirt: isPainted ? 0.08 : isClean ? 0.3 : 0.85 };
@@ -39,6 +41,7 @@ export function asFoundCarrier(look: CarrierLook): CarrierLook {
 /** The wear of each part, for the material. */
 export function foundWear(look: CarrierLook): Vehicle['condition'] {
   const wear: Partial<Record<CarePart, number>> = {};
+  if (look.kind === 'ship') return wear;
   for (const step of findSteps[look.kind]) for (const part of shows[step] ?? []) wear[part] = isStepDone(look, step) ? 100 : 7;
   return wear;
 }
@@ -54,7 +57,7 @@ const cloth: Look = { gloss: 0.04, dirt: 0.7 };
 /** How high the cloth is, its shoulders, half of its width on top and at the shoulders, and where it ends. */
 type Station = readonly [x: number, high: number, shoulder: number, top: number, wide: number, hem: number];
 /** One already guesses what it is, by the chimney or by the wings. */
-const outlines: Record<CarrierKind, readonly Station[]> = {
+const outlines: Record<FindKind, readonly Station[]> = {
   train: [
     [-9.3, 3.25, 2.9, 1.2, 1.62, 1.05], [-8.4, 3.75, 3.45, 1.1, 1.65, 0.95], [-2.4, 3.9, 3.5, 1.1, 1.65, 0.95], [-1.6, 4.5, 3.98, 0.95, 1.7, 0.95], [1.1, 4.5, 3.98, 0.95, 1.7, 0.95], [1.7, 4.42, 3.4, 0.62, 1.55, 0.95],
     [6.2, 4.42, 3.5, 0.62, 1.55, 0.95], [6.7, 4.5, 3.98, 0.75, 1.5, 0.95], [7.1, 4.82, 4.0, 0.7, 1.5, 0.95], [7.9, 4.82, 4.0, 0.7, 1.5, 0.95], [8.6, 4.3, 3.9, 0.7, 1.5, 1.0], [9.3, 2.3, 1.8, 0.8, 1.45, 1.1],
@@ -69,6 +72,7 @@ const outlines: Record<CarrierKind, readonly Station[]> = {
 
 /** A large cloth over the middle of it, with a rope around. What sticks out is for everybody to guess. */
 export function addCover(b: Kit, kind: CarrierKind): void {
+  if (kind === 'ship') return;
   const line = outlines[kind];
   const [from, to] = [line[0]![0], line.at(-1)![0]];
   const at = (x: number): Station => {

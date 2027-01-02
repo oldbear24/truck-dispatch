@@ -18,6 +18,10 @@ export interface Outside {
   kind?: WeatherKind;
   /** How far north it is, in degrees. It only matters where the sun does not rise or set on some days. */
   lat?: number;
+  /** What people expect of the next day. Thin clouds come before the rain. */
+  next?: WeatherKind;
+  /** The two numbers of the day for the wind, from the server. */
+  airLuck?: readonly [number, number];
 }
 
 export interface Weather { snow: number; snowfall: number; rain: number; fog: number }

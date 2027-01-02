@@ -15,16 +15,17 @@ const names: Record<Kind, Record<LandKind, string>> = {
   train: { crane: 'Gantry crane', works: 'Locomotive works', store: 'Goods shed', tank: 'Transformer house', office: 'Office' },
   plane: { crane: 'Loading ramp', works: 'Hangar', store: 'Cargo hall', tank: 'Fuel farm', office: 'Office' },
   boat: { crane: 'Quay crane', works: 'Slipway', store: 'Port warehouse', tank: 'Diesel tank', office: 'Office' },
+  ship: { crane: 'Quay crane', works: 'Dock', store: 'Port warehouse', tank: 'Diesel tank', office: 'Office' },
 };
 const icons: Record<LandKind, IconName> = { crane: 'crane', works: 'workshop', store: 'warehouse', tank: 'fuel', office: 'office' };
 const isKnown = (kind: string): kind is LandKind => (landKinds as readonly string[]).includes(kind);
 export const landBuilding = (line: Kind, kind: string): string => (isKnown(kind) ? names[line][kind] : 'Building');
 
 /** What a carrier has for itself under the own crane. */
-export const ownPlace: Record<Kind, string> = { train: 'track', plane: 'stand', boat: 'berth' };
+export const ownPlace: Record<Kind, string> = { train: 'track', plane: 'stand', boat: 'berth', ship: 'berth' };
 const purposes: Record<LandKind, (kind: Kind) => string> = {
   // A boat loads as quickly as at the port, and the crane lives from what others pay for it.
-  crane: (k) => `Your ${kindOf[k].low}s have a ${ownPlace[k]} of their own here${k === 'boat' ? '' : ', and load and unload quicker'}. So they never wait for a free one. While they are away, others use the crane and pay for it.`,
+  crane: (k) => `Your ${kindOf[k].low}s have a ${ownPlace[k]} of their own here${k === 'boat' || k === 'ship' ? '' : ', and load and unload quicker'}. So they never wait for a free one. While they are away, others use the crane and pay for it.`,
   works: (k) => `Your ${kindOf[k].low}s get their new parts here, for less money and in less time.`,
   store: () => 'Customers pay rent, and you get orders that nobody else sees.',
   tank: (k) => (k === 'train' ? 'Your trains take their current from here, for the average price of the day. So the dear hours cost no more than the others.' : `You buy fuel on a cheap day, and your ${kindOf[k].low}s use it later.`),

@@ -3,7 +3,7 @@ import { useLoaded } from '../hooks/useLoaded';
 import type { LandOnMap } from '../map/land';
 import type { LngLat } from '../map/style';
 import type { LandDress } from '../yard/models/lineLand';
-import { type LandPlaceView, landPlans, type LandPlaces } from '../yard/landPlan';
+import { landKindOf, type LandPlaceView, landPlans, type LandPlaces } from '../yard/landPlan';
 import { stepAt } from '../yard/plots';
 import type { Line } from './api';
 import { wayBeside } from './berths';
@@ -40,7 +40,7 @@ export function landsOnMap(lines: readonly Line[], lands: readonly PublicLand[],
     const { id, size, places, name, colours, look = {} } = land;
     const near = placeOf(line.stops.find((s) => s.id === land.stop)!.place);
     const company: LandDress = { name, colours, look };
-    return [{ id: String(id), kind: line.kind, size, along, ...(near && { near }), key: JSON.stringify([size, places, company]), make: () => ({ places: placesOf(land), company }) }];
+    return [{ id: String(id), kind: landKindOf(line.kind), size, along, ...(near && { near }), key: JSON.stringify([size, places, company]), make: () => ({ places: placesOf(land), company }) }];
   });
 }
 

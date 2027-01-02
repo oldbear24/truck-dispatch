@@ -27,7 +27,7 @@ const lineOf = (ad: CarrierAd, lines: Lines | null): Line | undefined => lines?.
 export const modelName = (ad: AnyAd, lines: Lines | null): string => (isCarrierAd(ad) ? lineOf(ad, lines)?.models.find((m) => m.id === ad.model)?.name ?? `Used ${ad.type}` : modelOf(ad.model).name);
 /** The stop where a carrier stands. Undefined for a truck, which is only in a city. */
 export const standsAt = (ad: AnyAd, lines: Lines | null): string | undefined => { const line = isCarrierAd(ad) ? lineOf(ad, lines) : undefined; return line && stopName(line, (ad as CarrierAd).stop); };
-export const hasGone = (ad: AnyAd): string => (ad.type === 'plane' ? 'Has flown' : ad.type === 'boat' ? 'Has sailed' : 'Has driven');
+export const hasGone = (ad: AnyAd): string => (ad.type === 'plane' ? 'Has flown' : ad.type === 'boat' || ad.type === 'ship' ? 'Has sailed' : 'Has driven');
 /** What only a mechanic can say something about. The body is seen from outside. */
 export const hiddenParts = (ad: AnyAd): string[] => (isCarrierAd(ad) ? Object.entries(partNames(ad.type)).filter(([id]) => id !== 'hull').map(([, name]) => name)
   : (({ kind, axles }) => carePartsOf(kind, axles).filter((part) => part !== 'body').map((part) => careParts[part]))(modelOf(ad.model)));

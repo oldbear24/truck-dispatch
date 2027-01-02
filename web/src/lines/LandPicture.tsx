@@ -4,13 +4,13 @@ import type { Weather } from '../yard/outside';
 import type { BuildingKind, BuildingLevel, PlotView, SiteStep } from '../yard/plots';
 import { placing, shade, snowy } from '../yard/Still';
 import { Sign, Site, stillPlot, StillPlots } from '../yard/StillPlots';
-import type { Line } from './api';
+import type { LandKind } from '../yard/landPlan';
 
 /** A place as one sees it, with how far its building site is. */
 export interface SpotView { place: string; kind: string | null; level: 0 | BuildingLevel; site: { level: BuildingLevel; step: SiteStep } | null }
 export interface Standing { id: number; main: string; second: string; isInside: boolean }
 interface Props {
-  kind: Line['kind'];
+  kind: LandKind;
   spots: readonly SpotView[];
   openSpot: string | null;
   standing: readonly Standing[];
@@ -27,7 +27,7 @@ const front = 6;
 const edge = 7.8;
 const at = { works: { x: -8.6, half: 8.2, high: 6.4 }, crane: { x: 9.2, half: 7.4, high: 5.8 } } as const;
 /** Where the wheels or the water are below the edge, and how large a carrier is drawn. */
-const stands: Record<Line['kind'], { below: number; size: number; step: number }> = { train: { below: 2.1, size: 0.82, step: 14 }, plane: { below: 4.6, size: 1.05, step: 19 }, boat: { below: 2.6, size: 1, step: 30 } };
+const stands: Record<LandKind, { below: number; size: number; step: number }> = { train: { below: 2.1, size: 0.82, step: 14 }, plane: { below: 4.6, size: 1.05, step: 19 }, boat: { below: 2.6, size: 1, step: 30 } };
 type FrontKind = keyof typeof at;
 const isFront = (place: string): place is FrontKind => place in at;
 /** What stands on a plot looks like its brother in a yard. */
@@ -36,7 +36,7 @@ const viewOf = ({ kind, level, site }: SpotView): PlotView => ({ kind: kind ? al
 type Lit = (colour: string) => string;
 
 /** Everything in the drawing that depends on the size of the window. */
-function measures(kind: Line['kind'], spots: readonly SpotView[], area: Free) {
+function measures(kind: LandKind, spots: readonly SpotView[], area: Free) {
   const plots = spots.filter((s) => !isFront(s.place));
   const { scale, x, y } = placing(area);
   const stand = stands[kind];
@@ -45,14 +45,14 @@ function measures(kind: Line['kind'], spots: readonly SpotView[], area: Free) {
 }
 const boxed = (px: number, py: number, half: number, high: number): Outline => ({ outline: [[px - half, py - high], [px + half, py - high], [px + half, py], [px - half, py]], name: [px, py - high] });
 /** Where a place is in the drawing. */
-export function stillSpot(kind: Line['kind'], spots: readonly SpotView[], spot: SpotView, area: Free): Outline {
+export function stillSpot(kind: LandKind, spots: readonly SpotView[], spot: SpotView, area: Free): Outline {
   const { plots, scale, x, y } = measures(kind, spots, area);
   if (!isFront(spot.place)) return stillPlot(scale, x, y, plots.indexOf(spot), viewOf(spot));
   const { x: cx, half, high } = at[spot.place];
   return boxed(x + cx * scale, y + front * scale, half * scale, (spot.kind ? high : 3) * scale);
 }
 /** The same for a carrier, counted among those outside. Null if something covers it. */
-export function stillCarrier(kind: Line['kind'], i: number, area: Free): Outline | null {
+export function stillCarrier(kind: LandKind, i: number, area: Free): Outline | null {
   const { scale, x, y, stand, carrierX } = measures(kind, [], area);
   const [px, half] = [x + carrierX(i) * scale, (kind === 'boat' ? 13 : 7.5) * stand.size * scale];
   return px + half < area.left ? null : boxed(px, y + (edge + stand.below) * scale, half, (kind === 'plane' ? 5 : 3.6) * stand.size * scale);
@@ -92,7 +92,7 @@ export function LandPicture({ kind, spots, openSpot, standing, colours, light, w
 }
 
 /** What one sees far behind the land: stacks of containers, or the terminal of the airport with its tower. */
-function Behind({ kind, lit, open, lamp }: { kind: Line['kind']; lit: Lit; open: Lit; lamp: number }) {
+function Behind({ kind, lit, open, lamp }: { kind: LandKind; lit: Lit; open: Lit; lamp: number }) {
   const glow = (c: string) => `color-mix(in srgb, #ffb45a ${Math.round(lamp * 70)}%, ${lit(c)})`;
   if (kind === 'plane') {
     return (
@@ -116,7 +116,7 @@ function Behind({ kind, lit, open, lamp }: { kind: Line['kind']; lit: Lit; open:
 }
 
 /** What keeps energy: a house with transformers for the current of trains, and round tanks for planes and boats. */
-function Tank({ kind, level, lit, open, colour }: { kind: Line['kind']; level: number; lit: Lit; open: Lit; colour: string }) {
+function Tank({ kind, level, lit, open, colour }: { kind: LandKind; level: number; lit: Lit; open: Lit; colour: string }) {
   if (kind === 'train') {
     return (
       <>
@@ -150,7 +150,7 @@ function Tank({ kind, level, lit, open, colour }: { kind: Line['kind']; level: n
 }
 
 /** Where the carriers come to: rails, an apron, or a quay with its water. */
-function Way({ kind, lit, open, horizon }: { kind: Line['kind']; lit: Lit; open: Lit; horizon: string }) {
+function Way({ kind, lit, open, horizon }: { kind: LandKind; lit: Lit; open: Lit; horizon: string }) {
   if (kind === 'boat') {
     return (
       <>
@@ -180,7 +180,7 @@ function Way({ kind, lit, open, horizon }: { kind: Line['kind']; lit: Lit; open:
 }
 
 /** A locomotive, a plane or a boat from the side, in its own colours. */
-function Body({ kind, main, second, lit }: { kind: Line['kind']; main: string; second: string; lit: Lit }) {
+function Body({ kind, main, second, lit }: { kind: LandKind; main: string; second: string; lit: Lit }) {
   const dark = lit('#223445');
   if (kind === 'train') {
     return (
@@ -217,7 +217,7 @@ function Body({ kind, main, second, lit }: { kind: Line['kind']; main: string; s
 }
 
 /** One hall for each level, with its gate open while somebody is inside. */
-function Works({ kind, level, isBusy, lit, open, lamp, colour }: { kind: Line['kind']; level: BuildingLevel; isBusy: boolean; lit: Lit; open: Lit; lamp: number; colour: string }) {
+function Works({ kind, level, isBusy, lit, open, lamp, colour }: { kind: LandKind; level: BuildingLevel; isBusy: boolean; lit: Lit; open: Lit; lamp: number; colour: string }) {
   const [half, high] = [5.2 + level, 4.1 + level * 0.5];
   const glow = (c: string) => `color-mix(in srgb, #ffb45a ${Math.round(lamp * 75)}%, ${lit(c)})`;
   const teeth = level + 2;
@@ -237,7 +237,7 @@ function Works({ kind, level, isBusy, lit, open, lamp, colour }: { kind: Line['k
 }
 
 /** What loads: a gantry over the track, a lifter for the door of a plane, or a crane with its arm over the water. */
-function Crane({ kind, level, lit, colour }: { kind: Line['kind']; level: BuildingLevel; lit: Lit; colour: string }) {
+function Crane({ kind, level, lit, colour }: { kind: LandKind; level: BuildingLevel; lit: Lit; colour: string }) {
   const steel = lit('#ffc22e');
   if (kind === 'plane') {
     return Array.from({ length: level }, (_, i) => (

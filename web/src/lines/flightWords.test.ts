@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ClosedRunway, FlightQuote, Risk } from './api';
-import { closedText, flyBackText, landsOf, riskTexts, troubleAtGoal, waitChoices } from './flightWords';
+import { atGoal, closedText, flyBackText, landsOf, needsToWait, riskTexts, troubleAtGoal, waitChoices } from './flightWords';
 
 // What the tests say about the time of day holds only on this day: on every other one, the page writes the weekday, too.
 vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
@@ -26,6 +26,18 @@ describe('what a flight plan says', () => {
   it('tells that more fuel is not needed in good weather', () => {
     expect(texts(0)).toEqual(['The weather lets it land in Vienna at once.']);
     expect(texts(15)).toEqual(['The weather lets it land in Vienna at once. It does not need more fuel than the least.']);
+  });
+
+  it('tells what can be on the only runway, in good weather, too', () => {
+    const [snow, broken] = [risk('snow', 15, 60), risk('broken', 1, 0)];
+    expect(texts(20, snow, broken)).toEqual([
+      'With this fuel, it can wait 20 min over Vienna.',
+      'In 15 of 100 cases, they clear snow from the only runway. Then it lands there in 60 of 100 flights, otherwise in Brno, which costs up to €1,400 more.',
+      'In 1 of 100 cases, a broken plane stands on the only runway. Then it cannot land there and goes to Brno, which costs up to €1,400 more.',
+    ]);
+    expect(texts(20, risk('snow', 0, 0), broken)[0]).toBe('The weather lets it land in Vienna at once. It hardly ever needs more fuel than the least.');
+    expect([quote(0, snow), quote(0, broken), quote(0, risk('fog', 5, 0)), quote(0)].map(needsToWait)).toEqual([true, false, true, false]);
+    expect(landsOf(...atGoal(quote(0, risk('fog', 10, 0), snow, broken)))).toBe(83);
   });
 
   it('tells of a storm at the start first, and of the fire last', () => {

@@ -33,7 +33,7 @@ export const [answersIn, staysFor, silence] = [3000, 6500, 5000] as const;
 
 const names: Record<Exclude<Voice, 'crew'>, string> = { tower: 'Tower', box: 'Signal box', lock: 'Lock', port: 'Port', skipper: 'Another skipper' };
 /** What the crew says itself is heard by these. */
-const hearsCrew = { plane: 'Tower', train: 'Signal box', boat: 'Port' } as const;
+const hearsCrew = { plane: 'Tower', train: 'Signal box', boat: 'Port', ship: 'Port' } as const;
 const trains: Record<string, string> = { passenger: 'A passenger train', freight: 'A freight train' };
 /** Always the same number for the same words, from 0 up. */
 export const luckOf = (seed: string): number => { let n = 2166136261; for (const c of seed) n = Math.imul(n ^ c.charCodeAt(0), 16777619); return n >>> 0; };
@@ -84,6 +84,15 @@ function callsOf({ kind, parts, start, goal, from, to, line, hasFreight = true, 
       else if (moves && before?.stay) say('goOn');
       return;
     }
+    if (kind === 'ship') {
+      if (why === 'oncoming') say('shipFirst', { who: p.stay?.by?.kind === 'ferry' ? 'the ferry' : p.stay?.by?.isPlayer ? 'a ship of another company' : 'another ship' });
+      else if (why === 'berth' || why === 'seaStorm' || why === 'icebreaker' || why === 'behindBreaker') say(why);
+      else if (why === 'pilot' && before?.phase === 'loading') say('shipSail', {}, true);
+      else if (why === 'pilot' && before) say('shipIn', { place: goal });
+      else if (moves && before?.phase === 'loading') say('shipSail', {}, true);
+      else if (moves && before?.phase === 'pilot') say('openSea');
+      return;
+    }
     if (why === 'oncoming') say('bend');
     else if (why === 'bridge' || why === 'lockQueue' || why === 'chamber' || why === 'lock' || why === 'berth') say(why);
     else if (why === 'shallow') say('shallow');
@@ -94,8 +103,9 @@ function callsOf({ kind, parts, start, goal, from, to, line, hasFreight = true, 
     else if (moves && before?.stay?.kind === 'oncoming') say('bendFree');
     else if (moves && (before?.stay?.kind === 'chamber' || before?.stay?.kind === 'lock')) say('chamberOut');
   });
-  if (hold && (hold.kind === 'fog' || hold.kind === 'storm')) calls.push({ at: hold.since, topic: hold.kind, with: { place: goal ?? start }, isUrgent: true });
-  if (emergency && (emergency.kind === 'engineFire' || emergency.kind === 'locomotive' || emergency.kind === 'engineTrouble')) calls.push({ at: emergency.at, topic: emergency.kind, isUrgent: true });
+  const waits = hold && { fog: 'fog', storm: 'storm', snow: 'plough', broken: 'broken' }[hold.kind] as Topic | undefined;
+  if (waits) calls.push({ at: hold.since, topic: waits, with: { place: goal ?? start }, isUrgent: true });
+  if (emergency && (emergency.kind === 'engineFire' || emergency.kind === 'locomotive' || emergency.kind === 'engineTrouble' || emergency.kind === 'shipEngine' || emergency.kind === 'looseLoad' || emergency.kind === 'illPerson')) calls.push({ at: emergency.at, topic: emergency.kind, isUrgent: true });
   return calls.sort((a, b) => a.at - b.at);
 }
 

@@ -8,7 +8,7 @@ import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
 import { type Carrier, type FlightQuote, type Line, type Outlook, planTrip } from './api';
 import { paintOf } from './carrier';
-import { flyBackText, landsOf, outlookText, riskTexts, troubleAtGoal, waitChoices } from './flightWords';
+import { atGoal, flyBackText, landsOf, needsToWait, outlookText, riskTexts, runwayRisks, troubleAtGoal, waitChoices } from './flightWords';
 import './load.css';
 import { CrewPart } from './CrewPart';
 import { EnergyPart } from './EnergyPart';
@@ -70,7 +70,7 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const wish = { loads, departsAt: at, fuelKg, ...(mode && { mode }), ...(goOn !== null && { goOn }), ...(isAlternate && goal && { to: goal.id }) };
   const { quote, error, isBusy } = useQuote<FlightQuote>(carrier.id, goal ? wish : null, line, tries);
   // Fuel that the weather does not ask for is only dear. The price of it is the difference to the same flight with the least fuel.
-  const isTooMuch = quote !== null && !quote.energy && !troubleAtGoal(quote) && quote.fuel.kg > quote.fuel.leastKg;
+  const isTooMuch = quote !== null && !quote.energy && !needsToWait(quote) && quote.fuel.kg > quote.fuel.leastKg;
   const thrifty = useQuote<FlightQuote>(carrier.id, goal && isTooMuch ? { ...wish, fuelKg: null } : null, line);
   const wasted = isTooMuch && thrifty.quote && !thrifty.isBusy && !isBusy ? quote.cost - thrifty.quote.cost : 0;
   if (!stop || !goal || !model?.air) return null;
@@ -97,7 +97,7 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
   const cities = { start: names.city(stop.city), goal: names.city(goal.city), other: otherStop ? names.city(otherStop.city) : 'another city' };
   const back = quote && flyBackText(quote, line.alternate?.id, cities, line.alternate ? names.city(line.alternate.city) : '');
   const trouble = quote && troubleAtGoal(quote);
-  const lands = trouble ? landsOf(trouble) : 100;
+  const lands = quote ? landsOf(...atGoal(quote)) : 100;
   return (
     <section className="load-train flight-plan" aria-label={`Flight plan for ${lowName(line.kind, carrier)}`} aria-busy={isBusy}>
       <header>
@@ -144,13 +144,13 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
               <Weather city={cities.start} when="at the take-off" outlook={quote.weather.start} />
               <Weather city={cities.goal} when="at the landing" outlook={quote.weather.goal} isBad={trouble !== null && trouble.chance >= 50} />
             </div>
-            {trouble && (
+            {quote && needsToWait(quote) && (
               <div className="lands" role="img" aria-label={`It lands in ${cities.goal} in ${lands} of 100 flights`}>
                 <div><i style={{ width: `${lands}%` }} /></div>
                 <span><b>{lands}</b> of 100 land in {cities.goal}</span><span><b>{100 - lands}</b> in {cities.other}</span>
               </div>
             )}
-            <div aria-live="polite">{back && <p>{back}</p>}{wasted > 0 && <p className="is-bad">You pay {money(wasted)} for fuel that it does not need.</p>}{riskTexts(quote, cities).map((r) => <p key={r.text} className={r.isBad ? 'is-bad' : undefined}>{r.text}</p>)}</div>
+            <div aria-live="polite">{back && <p>{back}</p>}{wasted > 0 && <p className="is-bad">You pay {money(wasted)} for fuel that it {runwayRisks(quote).length ? 'hardly ever needs' : 'does not need'}.</p>}{riskTexts(quote, cities).map((r) => <p key={r.text} className={r.isBad ? 'is-bad' : undefined}>{r.text}</p>)}</div>
           </div>
         )}
       </div>

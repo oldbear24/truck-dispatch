@@ -24,6 +24,9 @@ export interface OfferedCarrier extends Pick<Offered, 'price' | 'valueAfterYear'
   tank: number | null;
   /** The water that a boat needs without a load. Null for the others. */
   leastCm: number | null;
+  /** Waves of this height are a storm for a ship, in metres. And so much ice it breaks alone. Missing or null for the others. */
+  mostWaves?: number | null;
+  iceCm?: number | null;
   /** Where one can get it. */
   stops: string[];
   /** As it comes from the factory. */
@@ -31,6 +34,8 @@ export interface OfferedCarrier extends Pick<Offered, 'price' | 'valueAfterYear'
   /** Both are missing on an older server. */
   half?: HalfNow | null;
   advice?: Advice | null;
+  /** It does not fit to this line: about how many loads go along on a full trip, and how many percent each of them costs more than with the best one there. Missing on an older server. */
+  dear?: { loads: number; more: number } | null;
 }
 
 /** Null where the server sells none. */

@@ -53,7 +53,7 @@ export function restText(kind: Line['kind'], rest: number, inTime: InTime, dueAt
   const other = rest === 1 ? 'The other one' : `The other ${rest}`;
   if (isTooMuch) return { isBad: true, text: `${other} ${rest === 1 ? 'needs' : 'need'} more than two trips.` };
   if (inTime === false) return { isBad: true, text: `${other} would be too late with the next trip.` };
-  if (kind === 'boat') return { isBad: false, text: `${other} can go with the next trip${inTime && dueAt !== null ? `, in time until ${clock(dueAt)}` : ''}.` };
+  if (kind === 'boat' || kind === 'ship') return { isBad: false, text: `${other} can go with the next trip${inTime && dueAt !== null ? `, in time until ${clock(dueAt)}` : ''}.` };
   return inTime ? { isBad: false, text: `${other} ${rest === 1 ? 'needs' : 'need'} a second trip.` } : { isBad: true, text: `${other} ${rest === 1 ? 'needs' : 'need'} a second trip, and that is mostly too late.` };
 }
 /** Before one takes an order of which not everything fits. */

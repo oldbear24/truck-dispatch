@@ -1,3 +1,4 @@
+import { metres } from './seaWords';
 import { exactMoney, money, plural, roundChange } from '../format';
 import { amount as exact } from '../shop/Bill';
 import type { Text } from '../happenings';
@@ -26,13 +27,16 @@ const goodFor: Partial<Record<CarrierModelId, string>> = {
   river_0: 'For low water and small orders: it still goes when the others have to wait.',
   river_1: 'For most days: half full, it earns well already.',
   river_2: 'For very many loads and much water. In a dry summer, it is half empty.',
+  sea_0: 'Small, old and brave. It needs only three people, and the sea has to be kind.',
+  sea_1: 'For one good trip in a real day. It leaves when you go to bed, and it is there when you come home.',
+  sea_2: 'For very many loads. It hardly feels the waves, and no other vehicle costs so much.',
 };
 export const aboutCarrier = ({ id, type }: Pick<OfferedCarrier, 'id' | 'type'>): string => goodFor[id as CarrierModelId] ?? `A ${kindOf[type].low} that this page does not know yet.`;
 
 const speedOf = ({ slowKmh, fastKmh }: Pick<OfferedCarrier, 'slowKmh' | 'fastKmh'>) => (slowKmh === fastKmh ? `${fastKmh} km/h` : `${slowKmh} to ${fastKmh} km/h`);
 const tonnes = (t: number) => `${t.toLocaleString('en-GB')} t`;
 
-/** The numbers of a model, in the same order for all three kinds. */
+/** The numbers of a model, in the same order for all kinds. */
 export function numbersOf(m: OfferedCarrier): { name: string; text: string }[] {
   const { unit, amount } = m.energyPer100Km;
   return [
@@ -43,6 +47,8 @@ export function numbersOf(m: OfferedCarrier): { name: string; text: string }[] {
     { name: 'Upkeep', text: `${exactMoney(m.upkeepPerKm * 1000)} for 1,000 km` },
     ...(m.tank === null ? [] : [{ name: 'Tank', text: energyAmount(m.tank, unit) }]),
     ...(m.leastCm === null ? [] : [{ name: 'Water it needs', text: `${m.leastCm} cm without a load` }]),
+    ...(m.mostWaves == null ? [] : [{ name: 'Waves', text: `It likes them below ${metres(m.mostWaves)}` }]),
+    ...(m.iceCm == null ? [] : [{ name: 'Ice', text: `Up to ${m.iceCm} cm without the icebreaker` }]),
   ];
 }
 
@@ -97,6 +103,10 @@ export function adviceText({ trucks, weeks, better, betterWeeks }: Advice, low: 
   const then = betterWeeks === null ? '' : ` Then you are usually ahead after ${plural(betterWeeks, 'week')}${weeks === null ? '' : `, and not after ${weeks}`}.`;
   return better === 'trucks' ? `You have ${plural(trucks, 'vehicle')}. A few more trucks first, and then this ${low}, is usually the better way.${then}` : `With ${plural(trucks, 'vehicle')}, ${wayOf[better]} is the better way.${then}`;
 }
+
+/** Before somebody buys one that is made for shorter ways. */
+export const dearText = ({ loads, more }: NonNullable<OfferedCarrier['dear']>, low: string): string =>
+  `On this line, a full ${low} of this kind takes only about ${plural(loads, 'load')}. Each of them costs about ${more}% more than with the best ${low} there.`;
 
 const apartFrom = (id: number) => -1000 - id; // away from the numbers of the trucks, as in lineNews
 export function newCarrierText(line: Line, id: number, name: string, stop: string, model: OfferedCarrier, how: CarrierHow): Text {

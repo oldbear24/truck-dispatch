@@ -6,7 +6,7 @@ import { type CarrierKind, carrierParts, heldOn, inkAt, inkOn, onDeck, plainLook
 import { wornAs } from './worn';
 
 const kinds = Object.keys(plainLook) as CarrierKind[];
-const sizes = { train: [18.5, 19.5, 6.5, 3.4], plane: [19.5, 21, 8, 28], boat: [80, 84, 11, 11] } as const;
+const sizes = { train: [18.5, 19.5, 6.5, 3.4], plane: [19.5, 21, 8, 28], boat: [80, 84, 11, 11], ship: [116, 122, 20, 18] } as const;
 
 describe.each(kinds)('the model of a %s', (kind) => {
   const [full, small] = [buildCarrier(plainLook[kind]), buildCarrier(plainLook[kind], true)];
@@ -19,7 +19,7 @@ describe.each(kinds)('the model of a %s', (kind) => {
     expect(x[1] - x[0]).toBeLessThan(to);
     expect(y[1]).toBeLessThan(high);
     expect(z[1] - z[0]).toBeLessThan(wide);
-    if (kind === 'boat') expect(y[0]).toBeLessThan(0);
+    if (kind === 'boat' || kind === 'ship') expect(y[0]).toBeLessThan(0);
     else expect(Math.abs(y[0])).toBeLessThan(0.15);
   });
 
@@ -48,7 +48,7 @@ describe.each(kinds)('the model of a %s', (kind) => {
         const [a, b, c] = [0, 1, 2].map((k) => p.slice(index[i + k]! * 3, index[i + k]! * 3 + 3)) as [number[], number[], number[]];
         volume += (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) + a[1]! * (b[2]! * c[0]! - b[0]! * c[2]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6;
       }
-      expect(volume).toBeGreaterThan({ train: 100, plane: 60, boat: 500 }[kind]);
+      expect(volume).toBeGreaterThan({ train: 100, plane: 60, boat: 500, ship: 4000 }[kind]);
     }
   });
 
@@ -61,6 +61,7 @@ const others = [
   { kind: 'train', model: 'rail_old', long: [18.3, 19.6], volume: 55 }, { kind: 'plane', model: 'air_old', long: [17.5, 20], volume: 40 }, { kind: 'boat', model: 'river_old', long: [23.5, 26], volume: 120 },
   { kind: 'train', model: 'rail_0', long: [16, 17.5], volume: 80 }, { kind: 'train', model: 'rail_2', long: [18.9, 19.6], volume: 110 },
   { kind: 'plane', model: 'air_0', long: [11.5, 13], volume: 12 }, { kind: 'plane', model: 'air_2', long: [32, 35], volume: 200 },
+  { kind: 'ship', model: 'sea_0', long: [77, 81], volume: 1500 }, { kind: 'ship', model: 'sea_1', long: [116, 122], volume: 4000 }, { kind: 'ship', model: 'sea_2', long: [147, 153], volume: 9000 },
   { kind: 'boat', model: 'river_0', long: [37, 41], volume: 120 }, { kind: 'boat', model: 'river_2', long: [108, 113], volume: 1000 },
 ] as const;
 describe.each(others)('the model $model', ({ kind, model, long, volume: least }) => {
@@ -71,7 +72,7 @@ describe.each(others)('the model $model', ({ kind, model, long, volume: least })
     const [x, y] = [ends(0), ends(1)];
     expect(x[1] - x[0]).toBeGreaterThan(long[0]);
     expect(x[1] - x[0]).toBeLessThan(long[1]);
-    if (kind === 'boat') expect(y[0]).toBeLessThan(0);
+    if (kind === 'boat' || kind === 'ship') expect(y[0]).toBeLessThan(0);
     else expect(Math.abs(y[0])).toBeLessThan(0.15);
     expect(full.body.index.length / 3).toBeLessThan(28_000);
     expect(small.body.index.length / 3).toBeLessThan(7000);
@@ -116,7 +117,7 @@ describe('a carrier', () => {
     expect(top(24)).toBeCloseTo(top(13));
   });
   it('shows every extra that one can buy, and nothing for an unknown one', () => {
-    const names = { train: ['lamps-long', 'horn-deep', 'sign-front', 'flags'], plane: ['nose-stripe', 'lights-bright', 'sign-nose', 'flag-tail'], boat: ['flag-stern', 'lamps-deck', 'horn-deep', 'sign-bow', 'flowers'] };
+    const names = { train: ['lamps-long', 'horn-deep', 'sign-front', 'flags'], plane: ['nose-stripe', 'lights-bright', 'sign-nose', 'flag-tail'], boat: ['flag-stern', 'lamps-deck', 'horn-deep', 'sign-bow', 'flowers'], ship: ['flag-stern', 'lamps-deck', 'horn-deep', 'sign-bow', 'flowers'] };
     for (const kind of kinds) {
       expect(extrasOf(kind).toSorted()).toEqual(names[kind].toSorted());
       const plain = buildCarrier(plainLook[kind]);

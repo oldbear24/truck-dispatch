@@ -19,6 +19,8 @@ export const talks = {
   circle: { voice: 'tower', says: ['{me}, the runway is not free yet. Please fly a circle.', '{me}, one circle more, please. Somebody is still on the runway.'], answer: ['One circle, {me}.', 'We turn round and look at the town.'] },
   fog: { voice: 'tower', says: ['{me}, there is fog at {place}. Please wait up there.', '{me}, we cannot see the runway from here. Please fly circles until the fog goes.'], answer: ['We wait above the fog, {me}.', 'Understood. We stay up here.'] },
   storm: { voice: 'tower', says: ['{me}, there is a thunderstorm at {place}. Stay away from it and wait, please.', '{me}, nobody lands now because of the thunderstorm. Please wait.'], answer: ['We stay away from it, {me}.', 'We see the lightning. We wait.'] },
+  plough: { voice: 'tower', says: ['{me}, we clear the snow from the runway, and it is the only one. Please wait up there.', '{me}, the snow plough is still on our runway. Please fly circles until it is done.'], answer: ['We wait for the plough, {me}.', 'Understood. We see it from up here.'] },
+  broken: { voice: 'tower', says: ['{me}, a broken plane stands on our only runway. Please wait up there.', '{me}, the runway is not free. We pull a broken plane away. Please wait.'], answer: ['We wait, {me}. Good luck down there.', 'Understood. We fly circles.'] },
   land: { voice: 'tower', says: ['{me}, runway {runway} is free. You can land.', '{me}, you are free to land on runway {runway}.', '{me}, come in, please. The runway is free.'], answer: ['Free to land, {me}.', 'Runway {runway}, {me}.'] },
   landOther: { voice: 'tower', says: ['{me}, please land on runway {runway}. The other one is closed.', '{me}, runway {runway} for you. The usual one is closed.'], answer: ['Runway {runway}, {me}.', 'The other runway, understood.'] },
   landFirst: { voice: 'tower', says: ['{me}, come straight in. Everybody else waits for you.', '{me}, you land first. The fire brigade is at the runway.'], answer: ['Thank you, {me}. We come straight in.', 'We are on our way down, {me}.'] },
@@ -50,6 +52,17 @@ export const talks = {
   night: { voice: 'crew', says: ['The anchor is down. Good night.', 'That is enough for today. Good night, river.', 'The anchor holds, and the light is on. Good night.'] },
   morning: { voice: 'crew', says: ['Good morning. The anchor is up.', 'The night is over, and the coffee is hot. On we go.'] },
   boatIn: { voice: 'port', says: ['{me}, welcome to {place}. Your place at the quay is free.', '{me}, you are there. Please make fast below the crane.'], answer: ['Thank you, {me}. We make fast.', 'Ropes are on, {me}.'] },
+  // Ships
+  shipSail: { voice: 'port', says: ['{me}, you can leave. Good wind and a quiet sea!', '{me}, ropes off. The pilot is on board.', '{me}, the way out is free for you.'], answer: ['Ropes off, {me}. Goodbye.', 'Thank you. {me} leaves.'] },
+  openSea: { voice: 'crew', says: ['The pilot has left us. Now there is only water.', 'This is {me}. We are on the open sea, and the coffee stands still on the table.'] },
+  shipFirst: { voice: 'port', says: ['{me}, {who} comes through first. Please wait near {place}.', '{me}, please wait near {place}. It is too narrow for both of you.'], answer: ['We wait, {me}.', 'Of course. {me} waits outside.'] },
+  seaStorm: { voice: 'crew', says: ['This is {me}. We keep the bow in the wind and wait for a better day.', '{me} here. It is a bit wet outside, and everybody is well.'] },
+  icebreaker: { voice: 'crew', says: ['This is {me}. The ice is too thick for us. We wait for the icebreaker.', '{me} here. White as far as one can see. We wait for the icebreaker.'] },
+  behindBreaker: { voice: 'port', says: ['{me}, this is the icebreaker. Please follow me, and not too near.', '{me}, icebreaker here. Stay in my track, please.'], answer: ['We follow you, {me}.', 'In your track, {me}. Thank you.'] },
+  shipIn: { voice: 'port', says: ['{me}, welcome to {place}. Your place at the quay is free.', '{me}, good day. The pilot is on the way to you.'], answer: ['Thank you, {me}.', 'We are happy to see land, {me}.'] },
+  shipEngine: { voice: 'crew', says: ['This is {me}. Our engine has stopped. We drift a little.', '{me} here. The engine makes a pause, and our engineer does not.'], answer: ['{me}, understood. Tell us if you need a tug.', '{me}, we hear you. Is everybody well?'] },
+  looseLoad: { voice: 'crew', says: ['This is {me}. Some of our containers have come loose.', '{me} here. Something moves on deck that should not.'], answer: ['{me}, understood. Be careful out there.'] },
+  illPerson: { voice: 'crew', says: ['This is {me}. Somebody on board is ill and needs a doctor.', '{me} here. We need a doctor for one of us.'], answer: ['{me}, we hear you. Help is ready.', '{me}, understood. Tell us what you want to do.'] },
   engineTrouble: { voice: 'crew', says: ['This is {me}. Our engine has stopped, and the anchor is down.', '{me} here. We have trouble with the engine.'], answer: ['{me}, understood. Tell us when you can go on.', '{me}, we hear you. Is everybody well?'] },
 } satisfies Record<string, Talk>;
 export type Topic = keyof typeof talks;

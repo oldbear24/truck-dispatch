@@ -1,6 +1,7 @@
 import type { LandOnMap, SpotOnLand, YardOnLand } from '../map/land';
 import type { Line } from '../lines/api';
 import { berthsOf, wayBeside } from '../lines/berths';
+import { landKindOf } from '../yard/landPlan';
 import { loadGround } from '../lines/ground';
 import type { LngLat } from '../map/style';
 import type { YardSize } from '../yard/plan';
@@ -50,6 +51,6 @@ export async function sampleLands(size: YardSize | null): Promise<readonly LandO
   const built = (kind: 'crane' | 'works' | 'store' | 'office' | 'tank') => ({ kind, level, site: null });
   return lines.flatMap((line) => line.stops.flatMap(({ id }): LandOnMap[] => {
     const along = wayBeside(line, id);
-    return along ? [{ id: `land ${id}`, kind: line.kind, size, along, ...(places[id] && { near: places[id] }), key: size, make: () => ({ company: { name: 'Novák Trans', colours: ['#5fa23f', '#f3e6c3'] }, places: { crane: built('crane'), works: built('works'), plots: (['store', 'tank', 'office', 'store', 'store', 'office', 'tank', 'store', 'office', 'tank'] as const).map(built) } }) }] : [];
+    return along ? [{ id: `land ${id}`, kind: landKindOf(line.kind), size, along, ...(places[id] && { near: places[id] }), key: size, make: () => ({ company: { name: 'Novák Trans', colours: ['#5fa23f', '#f3e6c3'] }, places: { crane: built('crane'), works: built('works'), plots: (['store', 'tank', 'office', 'store', 'store', 'office', 'tank', 'store', 'office', 'tank'] as const).map(built) } }) }] : [];
   }));
 }

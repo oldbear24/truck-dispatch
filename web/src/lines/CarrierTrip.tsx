@@ -4,17 +4,19 @@ import { cargoName } from '../freight';
 import { useDecision } from '../hooks/useDecision';
 import { cancelTrip, type Carrier, type Line } from './api';
 import { BoatPicture } from './BoatPicture';
-import { paintOf, wagonFor, whereIs } from './carrier';
+import { paintOf, wagonFor, whereIs, lineOf } from './carrier';
 import './load.css';
 import type { Paint } from './look';
 import { PlanePicture } from './PlanePicture';
+import { weatherAt } from './seaWords';
+import { ShipPicture } from './ShipPicture';
 import { goesOnAt, hasCome, isInAir, partNow } from './phase';
 import { TrainPicture } from './TrainPicture';
 import { reloadLines } from './useLines';
 import { CraneNote } from './CraneNote';
 import { WagonPart } from './WagonPart';
 import { needs } from './waterWords';
-import { bringerOf, isOpenQuestion, kindOf, stopName } from './words';
+import { blockedBy, bringerOf, isOpenQuestion, isWeather, kindOf, stopName } from './words';
 
 /** Only what is not as usual: it waits, it goes somewhere else, or something is still missing. Undefined on a quiet trip. */
 export function tripText(line: Line, carrier: Carrier, now: number): string | undefined {
@@ -29,7 +31,7 @@ export function tripText(line: Line, carrier: Carrier, now: number): string | un
   const goal = trip.endsAt ?? trip.to;
   if (hasCome(trip.parts, now)) return `It is at ${stopName(line, goal)} and is being unloaded. You can load it again from ${clock(trip.arrivesAt)}.`;
   if (trip.hold?.kind === 'shallow') return `It lies near ${line.water?.shallow.name}, because the water is too low for it. A second boat takes over what is too much. It goes on at ${clock(trip.hold.until)}.`;
-  if (trip.hold) return `It circles over ${stopName(line, trip.to)}, because there is ${trip.hold.kind === 'fog' ? 'fog' : 'a thunderstorm'}. Its fuel for waiting lasts until ${clock(trip.hold.until)}. If the weather is not better by then, it ${trip.elsewhere === trip.from ? 'flies back to' : 'lands at'} ${trip.elsewhere ? stopName(line, trip.elsewhere) : line.alternate?.name ?? 'another airport'}.`;
+  if (trip.hold) return `It circles over ${stopName(line, trip.to)}, because ${blockedBy(trip.hold.kind)}. Its fuel for waiting lasts until ${clock(trip.hold.until)}. If ${isWeather(trip.hold.kind) ? 'the weather is not better' : 'the runway is not free'} by then, it ${trip.elsewhere === trip.from ? 'flies back to' : 'lands at'} ${trip.elsewhere ? stopName(line, trip.elsewhere) : line.alternate?.name ?? 'another airport'}.`;
   const repairedAt = trip.emergency?.goesOnAt ?? 0;
   const part = partNow(trip.parts, now);
   const until = goesOnAt(trip.parts, now);
@@ -64,7 +66,7 @@ export function CarrierTripPart({ line, carrier, paint, now }: { line: Line; car
     <section className="running" aria-label={isPlanned ? 'Its next trip' : 'Its trip'}>
       <div className="sign">
         <h3>{stopName(line, goal)}</h3>
-        <p className="distance">{kilometres(line.meters)}</p>
+        <p className="distance">{kilometres(lineOf(line, carrier).meters)}</p>
         <p className="detail">from {stopName(line, trip.from)}, {trip.loads.length ? `with ${plural(trip.loads.length, 'load')}` : 'without a load'}</p>
       </div>
       {!isPlanned && <span className="progress" role="img" aria-label={`${Math.round(share * 100)} percent of the time`}><i style={{ transform: `scaleX(${share})` }} /></span>}
@@ -72,6 +74,7 @@ export function CarrierTripPart({ line, carrier, paint, now }: { line: Line; car
       <div className="carrier-drawing">
         {line.kind === 'train' && <TrainPicture paint={paint} loads={wagons} wagons={model?.maxLoads ?? 0} />}
         {line.water && model?.water && <BoatPicture paint={paint} loads={wagons} places={model.maxLoads} needsCm={needs(trip.tonnes, model.water)} levelCm={line.water.today.cm} />}
+        {line.kind === 'ship' && <ShipPicture paint={paint} loads={wagons} places={model?.maxLoads ?? 0} waves={(line.sea && weatherAt(line.sea, whereIs(carrier, lineOf(line, carrier), now).meters, now, trip.way === 'sheltered')?.waves) || 0} />}
         {line.kind === 'plane' && <PlanePicture paint={paint} loads={wagons} places={model?.maxLoads ?? 0} tank={(trip.fuelKg ?? 0) / (model?.air?.tankKg ?? 1)} isFlying={!isPlanned && isInAir(trip.parts, now)} />}
       </div>
       <dl className="load">

@@ -8,7 +8,7 @@ import { useLoaded } from '../hooks/useLoaded';
 import type { Market } from '../hooks/useMarket';
 import type { Crew } from '../hooks/usePeople';
 import { Icon } from '../Icon';
-import { CarrierDeal, CarrierModels } from '../lines/CarrierDeal';
+import { CarrierDeal, CarrierModels, ClosedLines } from '../lines/CarrierDeal';
 import { type CarrierHow, getCarrierDealer, type OfferedCarrier } from '../lines/dealerApi';
 import { useLines } from '../lines/useLines';
 import { useWagon, WagonDeal, WagonModels } from '../lines/WagonDeal';
@@ -87,6 +87,7 @@ export function Dealer({ chosen, isPhone, fleet, balance, crew, speed, market, h
       ))}
       <CarModels chosen={chosen} balance={balance} />
       {carriers && <CarrierModels models={carriers.models} chosen={chosen} balance={balance} />}
+      <ClosedLines lines={lines?.closedLines} />
       <WagonModels chosen={chosen} balance={balance} />
       {!!data?.trailers?.length && <TrailerModels all={data.trailers} chosen={chosen} fleet={fleet} balance={balance} />}
     </>

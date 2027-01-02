@@ -1,13 +1,15 @@
+import { Fragment } from 'react';
 import { clock, duration } from '../format';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { leave } from '../navigation';
 import type { Line } from './api';
+import { lineFor } from './carrier';
 import { leftText, onLine, type Other, otherFacts, otherIn, otherName, otherWay, wayText } from './others';
 import type { Movement } from './traffic';
 import './ride.css';
 import { useNames } from '../cities';
-import { kindOf, laneOf } from './words';
+import { byKind, kindOf, kindsText, laneOf } from './words';
 
 interface Props {
   /** The lines whose traffic is known. */
@@ -27,7 +29,7 @@ export function OthersPanel({ lines, traffic, other, isGone, quick, now }: Props
     <aside className="beside details car-drive others-panel" aria-label={other ? otherName(other.movement) : 'Others on the lines'} tabIndex={-1}>
       <header>
         <p>{other ? wayText(otherWay(other.movement, other.line)) : 'On the lines now'}</p>
-        <h2>{other ? otherName(other.movement) : 'Trains, planes and boats of others'}</h2>
+        <h2>{other ? otherName(other.movement) : `${kindsText(lines)} of others`}</h2>
         <button type="button" className="quiet" title="Close (Escape)" onClick={() => leave({ panel: 'map' })}><Icon name="close" /><span className="sr-only">Close</span></button>
       </header>
       <div className="scroll">
@@ -35,7 +37,12 @@ export function OthersPanel({ lines, traffic, other, isGone, quick, now }: Props
           <>
             {isGone && <p className="hint" role="status">This one has arrived, or is not on its way yet. Choose another one.</p>}
             <p className="hint">Tap a grey point on the map, or choose here. You can ride along with all of them.</p>
-            {lines.map((line) => <OnLine key={line.id} isOpen={lines.length === 1} line={line} all={onLine(traffic.get(line.id), now)} quick={quick} now={now} />)}
+            {byKind(lines).map(({ kind, lines: own, hasMore }) => (
+              <Fragment key={kind}>
+                {hasMore && <h3 className="fleet-kind">{kindOf[kind].name}s</h3>}
+                {own.map((line) => <OnLine key={line.id} isOpen={lines.length === 1} line={line} hasLane={hasMore} all={onLine(traffic.get(line.id), now)} quick={quick} now={now} />)}
+              </Fragment>
+            ))}
           </>
         )}
       </div>
@@ -45,7 +52,7 @@ export function OthersPanel({ lines, traffic, other, isGone, quick, now }: Props
 
 function About({ line, movement, quick, now }: Other & { quick: number; now: number }) {
   const { does, arrivesAt } = otherFacts(movement, line, now, quick, null);
-  const left = leftText(movement, line, now);
+  const left = leftText(movement, lineFor(line, movement.isSheltered), now);
   return (
     <>
       <p>{does}.</p>
@@ -61,12 +68,12 @@ function About({ line, movement, quick, now }: Other & { quick: number; now: num
   );
 }
 
-function OnLine({ line, all, quick, now, isOpen }: { line: Line; all: readonly Movement[]; quick: number; now: number; isOpen: boolean }) {
+function OnLine({ line, all, quick, now, isOpen, hasLane }: { line: Line; /** Its heading says the kind, so this one only says the line. */ hasLane: boolean; all: readonly Movement[]; quick: number; now: number; isOpen: boolean }) {
   const names = useNames();
   const { icon, name } = kindOf[line.kind];
   return (
     <details open={isOpen}>
-      <summary><Icon name={icon} /><b>{name}s</b> {laneOf(line, names)} <small>{all.length}</small></summary>
+      <summary><Icon name={icon} /><b>{hasLane ? laneOf(line, names) : `${name}s`}</b> <small>{all.length}</small></summary>
       {all.length === 0 ? <p className="hint">Nobody else is there now.</p> : (
         <ul>
           {all.map((m) => {

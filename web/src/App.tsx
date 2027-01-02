@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { knowFerries } from './ferry/ferries';
+import { knowFerries, knowHome } from './ferry/ferries';
 import { type Me, type Place, type World, getMe, getWorld } from './api';
 import { Cities, isNotOpen, Places, withCities } from './cities';
 import { Entrance } from './Entrance';
@@ -34,6 +34,7 @@ export function App() {
   }, [isWaiting]);
 
   const cities = useMemo(() => new Map(world?.cities.map((c) => [c.id, c])), [world]);
+  knowHome(me ? cities.get(me.company.homeCity) : undefined);
   const places = useMemo(() => new Map(world && [...world.cities.flatMap((c) => c.places), ...(world.specialPlaces ?? []).map((p): Place => ({ ...p, kind: 'special' }))].map((p) => [p.id, p] as const)), [world]);
   if (world) {
     return (

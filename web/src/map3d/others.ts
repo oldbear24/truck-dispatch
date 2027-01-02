@@ -58,7 +58,7 @@ const most: Record<Shape, number> = { jet: 24, tail: 24, loco: 12, coach: 64, wa
 /** The colours of companies that are not in the game. */
 const paints = ['#2f6fb0', '#c9402f', '#3f8f5a', '#e08a2c', '#1f3f73', '#7a4b8c', '#2a9aa0', '#d8b23a'] as const;
 export const paintOf = (look: number): string => paints[Math.abs(Math.floor(look)) % paints.length]!;
-const modelOf: Readonly<Record<string, string>> = { passenger: 'rail_1', freight: 'rail_2', airliner: 'air_2', barge: 'river_1' };
+const modelOf: Readonly<Record<string, string>> = { passenger: 'rail_1', freight: 'rail_2', airliner: 'air_2', barge: 'river_1', freighter: 'sea_1' };
 /** Somebody who rides along with one of others sees it from near by, so it gets a whole model then. A carrier of a player has its own. */
 export function lookOfOther(kind: CarrierKind, model: string, look: number): CarrierLook {
   const paint = paintOf(look);

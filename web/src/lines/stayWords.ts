@@ -27,6 +27,13 @@ const texts: Record<Kind, { title: string; of: Record<string, { name: string; wh
       fast: { name: 'Fast', what: 'Sooner there, with much more diesel.' },
     },
   },
+  ship: {
+    title: 'How fast it goes', of: {
+      slow: { name: 'Slow', what: 'Needs less diesel. Good if you come back only tomorrow.' },
+      usual: { name: 'Usual', what: 'Neither slow nor in a hurry.' },
+      fast: { name: 'Fast', what: 'Sooner there, with much more diesel.' },
+    },
+  },
 };
 export const modeTitle = (kind: Kind): string => texts[kind].title;
 export const modeText = (kind: Kind, id: string): { name: string; what: string } => texts[kind].of[id] ?? { name: id, what: '' };
@@ -53,6 +60,7 @@ export interface Stay { kind: string; where: string; /** Whom it waits for. */ b
 const trainName: Record<string, string> = { passenger: 'passenger train', freight: 'freight train' };
 /** Such as "a passenger train" or "a slower freight train". Who it is, is only known to a server with the traffic of others. */
 const trainOf = (by: Stay['by'], usual: string, how = ''): string => (by?.isPlayer ? `a ${how}train of another company` : by && trainName[by.kind] ? `a ${how}${trainName[by.kind]}` : usual);
+const onSea: Record<string, string> = { ferry: 'the ferry', freighter: 'a freighter', ship: 'another ship' };
 /** Why it stands still: for the plan, and while it happens. */
 const stayText: Record<string, (stay: Stay) => string> = {
   track: ({ where }) => `Waits for a free track at ${where}`,
@@ -64,7 +72,9 @@ const stayText: Record<string, (stay: Stay) => string> = {
   queue: ({ before, by }) => (by?.landsFirst ? 'Waits, because a plane with an engine fire lands first' : before === undefined ? 'Waits in the queue for the take-off' : before === 0 ? 'Waits until the runway is free' : `Waits until ${before === 1 ? 'another plane has' : `${before} other planes have`} taken off`),
   holding: ({ where, by }) => (by?.landsFirst ? 'Flies in circles, because a plane with an engine fire lands first' : `Flies in circles before ${where} until the runway is free`),
   ice: () => 'Ice is washed off the wings',
-  oncoming: ({ where, by }) => `Lets ${by?.isPlayer ? 'a boat of another company' : 'another boat'} pass in the narrow bend near ${where}`,
+  oncoming: ({ where, by }) => (by && onSea[by.kind] ? `Lets ${by.isPlayer ? 'a ship of another company' : onSea[by.kind]} go first in the narrow water near ${where}` : `Lets ${by?.isPlayer ? 'a boat of another company' : 'another boat'} pass in the narrow bend near ${where}`),
+  seaStorm: ({ where }) => `Waits for the end of the storm, near ${where}`,
+  icebreaker: () => 'Waits for the icebreaker',
   bridge: ({ where }) => `Takes in water, so that it fits below the bridge near ${where}`,
   berth: ({ where }) => `Waits for a free crane at ${where}`,
   lockQueue: ({ where }) => `Waits for a free chamber before the lock in ${where}`,

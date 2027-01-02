@@ -1,5 +1,7 @@
+import type { TrailerKind } from '../api';
 import { clock, duration, money } from '../format';
 import type { LngLat } from '../map/style';
+import { kindText } from '../trailers/words';
 import { endsOf, type FerryTrip, type LegSea } from './ferries';
 
 /** "the ferry to Helsinki" */
@@ -46,8 +48,12 @@ export function missedText(f: FerryTrip, income: number, profit: number, hasLoad
   return `If it misses this ferry, the next one leaves at ${clock(f.missed.leavesAt)}. Then it arrives at ${clock(f.missed.arrivesAt)}${cost ? `, and ${cost}` : hasLoad ? ', and the load is still in time' : ''}.`;
 }
 /** For a trip that should have been on an earlier one. */
-export const plannedText = ({ planned }: Pick<FerryTrip, 'planned'>, isOver = false): string | null =>
-  (planned === null || planned === undefined ? null : isOver ? `It missed the ferry at ${clock(planned)}, and took the next one.` : `It misses the ferry at ${clock(planned)}, and takes the next one.`);
+export const plannedText = ({ planned }: Pick<FerryTrip, 'planned'>, isOnBoard = false): string | null =>
+  (planned === null || planned === undefined ? null : isOnBoard ? `It missed the ferry at ${clock(planned)}, and took the next one.` : `It misses the ferry at ${clock(planned)}, and takes the next one.`);
+
+/** For a special trailer, there is about one load over the sea at a time on each side, and somebody else can be quicker. So whoever goes away with one may wait for the way home. */
+export const trailerWarning = (kind: TrailerKind | null | undefined): string | null =>
+  (!kind || kind === 'curtain' ? null : `Only few loads come back over the sea for a ${kindText(kind)}, and the next one can be in another city. It may have to wait, or come home empty and pay the ferry again.`);
 
 /** Beside the button that sends a vehicle, and only if the danger is real. */
 export function ferryWarnings({ ferries, income, profit }: { ferries?: FerryTrip[] | null; income: number; profit: number }): string[] {
