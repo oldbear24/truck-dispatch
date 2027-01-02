@@ -5,6 +5,8 @@ import type { BuildingLevel, PlotView, SiteStep } from './plots';
 // the boat is, and its middle is 0. The front is 0 along Z, and the land lies behind it.
 
 export type LandKind = 'train' | 'plane' | 'boat';
+/** Nobody can buy land beside the quay of a ship yet. Until it has a look of its own, it is that of a boat. */
+export const landKindOf = (kind: LandKind | 'ship'): LandKind => (kind === 'ship' ? 'boat' : kind);
 export type FrontKind = 'crane' | 'works';
 export type PlotKind = 'store' | 'office' | 'tank';
 export interface LandPlaceView { kind: FrontKind | PlotKind | null; /** 0 when nothing is finished yet. */ level: 0 | BuildingLevel; site: { level: BuildingLevel; step: SiteStep } | null }

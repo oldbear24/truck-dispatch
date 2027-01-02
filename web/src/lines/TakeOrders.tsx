@@ -139,7 +139,7 @@ function RoomText({ line, room, orders, others, isFilled, now }: { line: Line; r
   const waits = places - room.loads;
   // What waits already and does not fit now takes room in the next trip, too.
   const { parts, free } = splitOf(orders, room, { loads: places + Math.min(0, room.loads), tonnes: room.most + Math.min(0, room.tonnes) });
-  const more = line.kind === 'boat' && isFilled && orders.length < mostAtOnce && parts.every((p) => p.rest === 0) ? oneMore(others, free, line.trips, now) : undefined;
+  const more = (line.kind === 'boat' || line.kind === 'ship') && isFilled && orders.length < mostAtOnce && parts.every((p) => p.rest === 0) ? oneMore(others, free, line.trips, now) : undefined;
   return (
     <div className="room" aria-live="polite">
       <p className="hint">{name} has {places} places{line.kind === 'boat' && ` and room for ${Math.max(0, Math.floor(room.tonnes)).toLocaleString('en-GB')} t today`}{waits > 0 && `, and ${plural(waits, 'load')} of your orders ${waits === 1 ? 'needs one' : 'need them'} already`}.</p>

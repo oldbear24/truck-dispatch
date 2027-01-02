@@ -34,6 +34,8 @@ interface Props {
   /** The same once a second. */
   tick: number;
   onClose: () => void;
+  /** The open sea, while a ship is there. Then nobody needs the land, and the map rests. */
+  sea?: ((isInside: boolean, onReady: () => void) => ReactNode) | null;
   /** Over the land, such as how a ride ends. */
   children?: ReactNode;
 }
@@ -41,16 +43,27 @@ interface Props {
 const clamp = (v: number, [low, high]: readonly [number, number]) => Math.max(low, Math.min(high, v));
 /** The map stays near it, because its land comes from there. In milliseconds. */
 const follows = 1500;
+/** So long it takes to get dark between the land and the sea. */
+const fades = 420;
 /** And at most so long one waits for the last piece of land. */
 const mostPatience = 7000;
 
 /** Goes along beside a train, plane or boat, in the land of the 3D map. One turns around it with the mouse or a finger, and zooms with the wheel. Who rides says what is ridden, see CarrierRide and OtherRide. */
-export function RideView({ map, id, kind, model, name, spotAt, facts, fastest, isDeep = false, radio, now, tick, onClose, children }: Props) {
+export function RideView({ map, id, kind, model, name, spotAt, facts, fastest, isDeep = false, radio, now, tick, onClose, sea = null, children }: Props) {
   const [hasRadio, toggleRadio] = useRadio();
   const [seat, setSeat] = useState<Seat>(() => firstSeat(id, kind, model));
   /** How much of the land is there. At 1 it stays so, because what is still missing later comes by itself. */
   const [ready, setReady] = useState(0);
-  const isThere = ready >= 1;
+  /** Whether the sea is shown now. It changes behind a short dark moment, so that nothing jumps. */
+  const isSea = sea !== null;
+  const [isAfloat, setAfloat] = useState(isSea);
+  const [isSeaThere, setSeaThere] = useState(false);
+  const isThere = isAfloat ? isSeaThere : ready >= 1;
+  useEffect(() => {
+    if (isSea === isAfloat) return;
+    const timer = window.setTimeout(() => { setSeaThere(false); setReady(0); setAfloat(isSea); }, fades);
+    return () => window.clearTimeout(timer);
+  }, [isSea, isAfloat]);
   const [isLost, setLost] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const isInside = seat.place === 'inside';
@@ -64,9 +77,14 @@ export function RideView({ map, id, kind, model, name, spotAt, facts, fastest, i
     map.getContainer().classList.add('is-ridden');
     return () => map.getContainer().classList.remove('is-ridden');
   }, [map]);
+  // Nobody sees the map below the sea, so it does not draw either.
+  useEffect(() => {
+    map.getContainer().classList.toggle('is-below-sea', isAfloat);
+    return () => map.getContainer().classList.remove('is-below-sea');
+  }, [map, isAfloat]);
   // The map goes there first. Its land comes, and then one sees the seat.
   useEffect(() => {
-    if (isLost) return;
+    if (isLost || isAfloat) return;
     const go = () => map.jumpTo({ center: place(), zoom: 16.5 });
     go();
     const timer = window.setInterval(go, follows);
@@ -90,9 +108,10 @@ export function RideView({ map, id, kind, model, name, spotAt, facts, fastest, i
       window.clearInterval(look);
       landOf(map)?.sit(null);
     };
-  }, [map, place, isLost]);
+  }, [map, place, isLost, isAfloat]);
   // The land can come later than this page, when the map was flat before.
-  useEffect(() => { landOf(map)?.sit(seat); }, [map, seat, tick]);
+  useEffect(() => { if (!isAfloat) landOf(map)?.sit(seat); }, [map, seat, tick, isAfloat]);
+  const onSea = useCallback(() => { setSeaThere(true); box.current?.querySelector<HTMLElement>('.sea-view')?.focus({ preventScroll: true }); }, []);
 
   const turn = (left: number, up: number) => setSeat((s) => ({
     ...s, turn: s.place === 'inside' ? clamp(s.turn + left, [-limits.inside.turn, limits.inside.turn]) : (s.turn + left) % 360,
@@ -113,12 +132,13 @@ export function RideView({ map, id, kind, model, name, spotAt, facts, fastest, i
   };
   useEffect(() => {
     const el = box.current!;
-    const onWheel = (e: WheelEvent) => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0012)); };
+    const onWheel = (e: WheelEvent) => { if ((e.target as Element).closest('.sea-view')) return; e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0012)); };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
   const onKey = (e: KeyboardEvent) => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // At sea, its own picture knows the arrow keys.
+    if (e.altKey || e.ctrlKey || e.metaKey || (isAfloat && e.key !== 'Escape')) return;
     const moves: Record<string, () => void> = {
       ArrowLeft: () => turn(isInside ? 6 : -8, 0), ArrowRight: () => turn(isInside ? -6 : 8, 0), ArrowUp: () => turn(0, 4), ArrowDown: () => turn(0, -4),
       '+': () => zoom(1.15), '-': () => zoom(1 / 1.15), Home: () => setSeat((s) => ({ ...s, turn: 0, tilt: 0, zoom: 1 })), Escape: onClose,
@@ -150,9 +170,11 @@ export function RideView({ map, id, kind, model, name, spotAt, facts, fastest, i
   useEffect(() => { if (hasSound) sound.current?.set(mixOf(kind, model, share, isInside, facts.high !== null)); }, [hasSound, share, isInside, facts.high !== null, tick]);
   return (
     <div ref={box} className="carrier-ride" role="group" tabIndex={0} aria-label={`Ride along with ${name}. The arrow keys turn the view, plus and minus zoom, Home begins again, and Escape leaves.`} onKeyDown={onKey}
-      onPointerDown={(e) => { if ((e.target as Element).closest('button')) return; if (hasSound) wake(); held.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); e.currentTarget.setPointerCapture(e.pointerId); }}
+      onPointerDown={(e) => { if ((e.target as Element).closest('button')) return; if (hasSound) wake(); if (isAfloat) return; held.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); e.currentTarget.setPointerCapture(e.pointerId); }}
       onPointerMove={onMove} onPointerUp={drop} onPointerCancel={drop} onDoubleClick={() => setSeat((s) => ({ ...s, turn: 0, tilt: 0, zoom: 1 }))}>
-      {!isThere && (isLost
+      {isAfloat && sea?.(isInside, onSea)}
+      <div className={`ride-veil${isSea !== isAfloat || (isAfloat && !isSeaThere) ? ' is-dark' : ''}`} aria-hidden="true" />
+      {!isThere && !isAfloat && (isLost
         ? <div className="carrier-ride-wait" role="alert"><p>{lostText}</p><button type="button" className="action" onClick={() => { renewLand(map); setLost(false); }}>Try again</button></div>
         : <div className="carrier-ride-wait" role="status"><p>Preparing the ride</p><progress value={ready} aria-hidden="true" /></div>)}
       {isThere && hasRadio && radio && <RideRadio on={radio} now={tick} />}

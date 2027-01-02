@@ -27,7 +27,7 @@ interface More {
  */
 export function firstLook({ kind, stops }: Pick<Line, 'kind'> & Partial<Pick<Line, 'stops'>>, carrier: Pick<Carrier, 'number'> & Partial<Pick<Carrier, 'model' | 'name' | 'sign' | 'home' | 'look' | 'parts' | 'dirt'>>, company: Colours, { dress = dressOf(carrier), loads, wagons, cityName, isToday = false }: More = {}): CarrierLook {
   const plain = plainLook[kind];
-  const usual = kind === 'plane' || kind === 'boat' ? { main: plain.main, second: company.main } : { main: company.main, second: company.second };
+  const usual = kind === 'plane' || kind === 'boat' || kind === 'ship' ? { main: plain.main, second: company.main } : { main: company.main, second: company.second };
   const home = stops?.find((s) => s.id === carrier.home)?.city;
   return {
     ...plain, ...(dress ? { main: dress.look.main, second: dress.look.second, scheme: dress.look.scheme, extras: dress.look.extras } : usual),

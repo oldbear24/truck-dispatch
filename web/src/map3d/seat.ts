@@ -23,11 +23,13 @@ const eyes: Record<string, readonly [x: number, y: number, z: number]> = {
   rail_old: [-0.2, 3.2, 0.95], air_old: [6.3, 3.6, -0.4], river_old: [2.5, 4.2, 0],
   rail_0: [6.35, 3.12, 0.55], rail_1: [7.35, 3.16, 0.5], rail_2: [7.4, 3.26, 0.45],
   air_0: [2.75, 2.35, -0.3], air_1: [7.3, 3.1, -0.42], air_2: [13.2, 3.75, -0.5],
-  river_0: [-14.3, 3.05, 0], river_1: [-30.4, 5.36, 0.2], river_2: [-43.7, 6.2, 0],
+  river_0: [-14.3, 3.05, 0], river_1: [-30.4, 5.36, 0.2], river_2: [-43.7, 6.2, 0], sea_0: [-22.9, 10.9, 0.5], sea_1: [-43.3, 21.05, 0.3], sea_2: [47.6, 23.1, 0.4],
 };
+/** Where the eyes of whoever steers are in a model. */
+export const eyesIn = (model: string): readonly [x: number, y: number, z: number] | undefined => eyes[model];
 /** How far away one stands outside, how high over the middle one looks, and from where at first. */
 const outside: Record<CarrierKind, { far: number; up: number; turn: number; tilt: number }> = {
-  train: { far: 46, up: 3, turn: 28, tilt: 13 }, plane: { far: 48, up: 3, turn: 24, tilt: 12 }, boat: { far: 92, up: 4, turn: 30, tilt: 16 },
+  train: { far: 46, up: 3, turn: 28, tilt: 13 }, plane: { far: 48, up: 3, turn: 24, tilt: 12 }, boat: { far: 92, up: 4, turn: 30, tilt: 16 }, ship: { far: 170, up: 8, turn: 30, tilt: 14 },
 };
 export const limits = { inside: { turn: 150, tilt: [-35, 45] }, outside: { tilt: [-4, 80], zoom: [0.35, 4] } } as const;
 
@@ -47,7 +49,7 @@ export function viewFrom(seat: Seat, place: Matrix4, lift: number, groundAt: (x:
     const eye = new Vector3(x, y + lift, z).applyMatrix4(place);
     const right = new Vector3().crossVectors(ahead, up);
     // Who steers looks a little down at the way, and from a boat still a little more.
-    const towards = turned(turned(ahead.clone(), right, seat.tilt - (seat.kind === 'boat' ? 5 : 3)), up, seat.turn);
+    const towards = turned(turned(ahead.clone(), right, seat.tilt - (seat.kind === 'boat' || seat.kind === 'ship' ? 5 : 3)), up, seat.turn);
     return { eye, towards, fov: 58, near: 0.35 };
   }
   const { far, up: over, turn, tilt } = outside[seat.kind];

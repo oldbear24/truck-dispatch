@@ -20,6 +20,8 @@ export interface Movement {
   isPlayer: boolean;
   /** The name of the company, only of a player. Missing on an older server, like the next one. */
   company?: string | null;
+  /** A ship of a company behind the islands. Its metres count along that way, see `lineFor`. */
+  isSheltered?: boolean;
   /** When it is at its goal. `parts` only tells the next hours. */
   arrivesAt?: number;
   parts: readonly LinePart[];

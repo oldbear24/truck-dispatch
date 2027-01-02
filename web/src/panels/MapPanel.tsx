@@ -6,7 +6,9 @@ import { RiverOnMap } from '../lines/RiverOnMap';
 import { RiverPanel } from '../lines/RiverPanel';
 import { useRiver } from '../lines/useRiver';
 import { eachOnce, isThere, spotOfOther, useTraffic } from '../lines/traffic';
-import { placeAt, wayOf } from '../lines/way';
+import { lineFor, wayOfLine } from '../lines/carrier';
+import { kindsText } from '../lines/words';
+import { placeAt } from '../lines/way';
 import { LandSigns } from '../map/LandSigns';
 import type { Line } from '../lines/api';
 import { useLandsOnMap } from '../lines/landMap';
@@ -15,7 +17,7 @@ import { useLines } from '../lines/useLines';
 import { coloursOfCompany, yardsOnLand } from './landYards';
 import { hourOf } from '../yard/light';
 import { northOf } from '../yard/north';
-import { weatherAt } from '../ride/company';
+import { expectedAt, weatherAt } from '../ride/company';
 import { type ComponentProps, type CSSProperties, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Address } from '../address';
 import { CityWeather } from '../almanac/AlmanacCards';
@@ -23,7 +25,7 @@ import { disasterIn } from '../almanac/almanac';
 import type { Almanac, City, Closure, Driver, GreatRoad, Heard, Trouble, Truck, Yard, YardOnMap } from '../api';
 import { CbRadio } from '../cb/CbRadio';
 import { Cities, Places } from '../cities';
-import { canFetchIn, rowsOf, trucksOnMap, visibleCities } from '../fleet';
+import { canFetchIn, trucksOnMap, visibleCities } from '../fleet';
 import { plural } from '../format';
 import { useFuel } from '../fuel/fuel';
 import { CityFuel } from '../fuel/Prices';
@@ -51,6 +53,7 @@ import { type Camera, MapView, type View } from '../map/MapView';
 import { useNear } from '../map/near';
 import { PlaceSigns } from '../map/PlaceSigns';
 import { RadioSigns } from '../map/RadioSigns';
+import type { Air } from '../map/land';
 import type { LngLat } from '../map/style';
 import { Traffic, standOf } from '../map/Traffic';
 import { ServiceSigns } from '../map/ServiceSigns';
@@ -75,6 +78,7 @@ import { FerrySigns } from '../ferry/FerrySigns';
 import { shipId } from '../ferry/ships';
 import { shipsOnLand } from '../ferry/onLand';
 import { HomeSign } from '../home/HomeSign';
+import { standsOf } from '../map/rows';
 import { placesAround } from '../map/start';
 import { useHome } from '../home/useHome';
 import { type Wish, useFreeSites, useYardMap } from '../yards/sites';
@@ -252,7 +256,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const isOtherKnown = other !== undefined;
   useEffect(() => {
     if (!camera || !other || address.isRide) return;
-    const { way, meters } = spotOfOther(other.movement, wayOf(other.line.points, other.line.meters), now());
+    const { way, meters } = spotOfOther(other.movement, wayOfLine(lineFor(other.line, other.movement.isSheltered)), now());
     camera.reveal([placeAt(way, meters)]);
   }, [camera, address.other, isOtherKnown]);
   const hasHelpRoad = helper !== undefined && roads.has(helper.job!.routeId);
@@ -274,7 +278,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
     seen.current = truck.id;
     const isShort = truck.trip !== null && isLocal(truck.trip);
     const isNear = isShort || camera.isNear();
-    const parked = standOf(truck, rowsOf(onMap, companyId, isNear).get(truck.id) ?? 0, isNear, byId, places);
+    const parked = standOf(truck, standsOf(onMap, companyId, isNear ? 'near' : 'region', truck.id).get(truck.id)?.row ?? 0, isNear, byId, places);
     // The card hangs below the truck, so on a small screen the truck stands a little higher than the middle.
     const up = Math.max(0, cardHeight - (size?.height ?? 0) / 2);
     if (onRoad) camera.goTo(onRoad, [0, up], isShort);
@@ -329,18 +333,19 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const [held, hold] = useHeld(market.byCity);
   const start = useMemo(() => placesAround(cities, [homeCity, ...(yards ?? []).map((y) => y.city)]), [cities, homeCity, (yards ?? []).map((y) => y.city).join()]);
 
+  const airAt = (place: LngLat): Air => ({ hour: hourOf(gameTimeAt(now())), day: Math.floor(gameTimeAt(now()) / 86_400_000), outside: { season, ...weatherAt(almanac, cities, place), ...northOf(place[1]), next: expectedAt(almanac, cities, place), ...(almanac?.airLuck?.[0] && { airLuck: almanac.airLuck[0] }) } });
   return (
     <section ref={panel} className={isShown ? 'panel map-panel' : 'panel map-panel is-resting'} aria-label="Map" data-panel="map" tabIndex={-1}
       style={{ '--free-left': `${free.left}px`, '--free-bottom': `${(size?.height ?? 0) - free.bottom}px` } as CSSProperties}>
       {size && (
-        <MapView ref={setCamera} cities={cities} free={free} airAt={(place) => ({ hour: hourOf(gameTimeAt(now())), outside: { season, ...weatherAt(almanac, cities, place), ...northOf(place[1]) } })} yards={onLand} lands={landsThere} needsLand={ownRide !== undefined || otherRide !== undefined} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
+        <MapView ref={setCamera} cities={cities} free={free} airAt={airAt} yards={onLand} lands={landsThere} needsLand={ownRide !== undefined || otherRide !== undefined} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
           start={start} tools={(<>
             <button type="button" className="tool map-switch" aria-label="My roads" aria-pressed={hasDriven}
               title={`My roads: ${hasDriven ? 'shown' : 'hidden'}`} onClick={() => showDriven(!hasDriven)}><Icon name="roads" /></button>
             {hasFuel && <button type="button" className="tool map-switch" aria-label="Fuel prices" aria-pressed={hasPrices}
               title={`Fuel prices from near by: ${hasPrices ? 'shown' : 'hidden'}`} onClick={() => showPrices(!hasPrices)}><Icon name={hasPrices ? 'fuel' : 'noFuel'} /></button>}
             {busy.length > 0 && <button type="button" className="tool map-switch" aria-label="Others on the lines" aria-pressed={wantsOther}
-              title="Trains, planes and boats of others" onClick={() => (wantsOther ? leave({ panel: 'map' }) : go({ panel: 'map', isOthers: true }))}><Icon name="rail" /></button>}
+              title={`${kindsText(busy)} of others`} onClick={() => (wantsOther ? leave({ panel: 'map' }) : go({ panel: 'map', isOthers: true }))}><Icon name="rail" /></button>}
             <button type="button" className="tool map-switch" aria-label="Vehicles of other companies" aria-pressed={hasRivals}
               title={`Vehicles of other companies: ${hasRivals ? 'shown' : 'hidden'}`} onClick={toggleRivals}><Icon name={hasRivals ? 'trucks' : 'noRivals'} /></button>
           </>)}>
@@ -362,16 +367,16 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
               <RadioSigns map={map} list={warnings} selected={heard} now={tick} onSelect={(id) => (id === address.radio ? leave() : go({ panel: 'map', radio: id }))} onClose={() => leave()} />
               <ServiceSigns map={map} isShown={isShown && !isRide} service={service} companyId={companyId} everybody={trucks} roads={roads} call={call} truck={helper} speed={speed} now={now} tick={tick}
                 onCall={(id) => (id === address.call ? leave() : go({ panel: 'map', call: id }))} onTruck={(id) => (id === address.service ? leave() : go({ panel: 'map', service: id }))} onClose={() => leave()} />
-              {lineOfRide && ownRide && <CarrierRide key={ownRide.id} map={map} line={lineOfRide} carrier={ownRide} quick={speed} now={now} tick={tick} onClose={() => go({ panel: 'trucks', line: lineOfRide.id, carrier: ownRide.id })} />}
+              {lineOfRide && ownRide && <CarrierRide key={ownRide.id} airAt={airAt} company={company} map={map} line={lineOfRide} carrier={ownRide} quick={speed} now={now} tick={tick} onClose={() => go({ panel: 'trucks', line: lineOfRide.id, carrier: ownRide.id })} />}
               {ownCar?.car && !isRide && <CarOnMap map={map} camera={camera} car={ownCar.car} isShown={isShown} isChoosing={isDriving} to={carGoal} quote={carWay.quote} sights={sightsToSee.data ?? null} now={now} tick={tick} isFollowing={isWithCar && isDriving} free={free}
                 onOpen={() => go({ panel: 'map', isCar: true })} onPick={([lon, lat]) => go({ panel: 'map', isCar: true, to: inAddress({ lon, lat }) })} />}
               <FerrySigns map={map} isShown={isShown && !isRide} fleet={fleet} selected={isShown ? address.ship : undefined} speed={speed} gameTimeAt={gameTimeAt} now={now} tick={tick}
                 onSelect={(id) => (id === address.ship ? leave() : go({ panel: 'map', ship: id }))} onClose={() => leave()} />
               {lines && !isRide && !wish && <LandSigns map={map} lines={lines.lines} company={company} />}
               {riverLine && water.river && water.needsCm !== null && <RiverOnMap map={map} line={riverLine} river={water.river} day={water.day} needsCm={water.needsCm} />}
-              {otherRide && <OtherRide key={address.other} map={map} other={otherRide} quick={speed} now={now} tick={tick} next={nextOther(busy.flatMap((line) => (traffic.get(line.id) ?? []).map((movement) => ({ line, movement }))), tick, otherRide)}
+              {otherRide && <OtherRide key={address.other} airAt={airAt} map={map} other={otherRide} quick={speed} now={now} tick={tick} next={nextOther(busy.flatMap((line) => (traffic.get(line.id) ?? []).map((movement) => ({ line, movement }))), tick, otherRide)}
                 onNext={({ line, movement }) => go({ panel: 'map', other: otherIn(line.id, movement.id), isRide: true })} onClose={() => go({ panel: 'map', ...(isOtherHere ? { other: address.other } : { isOthers: true }) })} />}
-              {lines && <LineSigns map={map} isShown={isShown && !isRide} lines={lines.lines} company={company} now={now} tick={tick} ships={() => shipsOnLand(gameTimeAt, now())} traffic={traffic} other={isOtherHere || otherRide ? other : undefined} onOther={wish || isDriving ? undefined : (line, id) => go({ panel: 'map', other: otherIn(line, id) })} onSelect={(line, carrier) => go({ panel: 'trucks', line, carrier })} />}
+              {lines && <LineSigns map={map} isShown={isShown && !isRide} selected={address.carrier} lines={lines.lines} company={company} now={now} tick={tick} ships={() => shipsOnLand(gameTimeAt, now())} traffic={traffic} other={isOtherHere || otherRide ? other : undefined} onOther={wish || isDriving ? undefined : (line, id) => go({ panel: 'map', other: otherIn(line, id) })} onSelect={(line, carrier) => go({ panel: 'trucks', line, carrier })} />}
               <Traffic map={map} isShown={isShown && !isRide} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? helpRoad} selected={truck?.id ?? null}
                 isFollowing={followed !== null && followed === truck?.id} free={free} now={now} tick={tick} onSelect={select}
                 card={truck && !isRide && (

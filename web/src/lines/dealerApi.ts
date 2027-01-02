@@ -24,6 +24,9 @@ export interface OfferedCarrier extends Pick<Offered, 'price' | 'valueAfterYear'
   tank: number | null;
   /** The water that a boat needs without a load. Null for the others. */
   leastCm: number | null;
+  /** Waves of this height are a storm for a ship, in metres. And so much ice it breaks alone. Missing or null for the others. */
+  mostWaves?: number | null;
+  iceCm?: number | null;
   /** Where one can get it. */
   stops: string[];
   /** As it comes from the factory. */

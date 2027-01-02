@@ -26,17 +26,21 @@ const scenes: Record<CarrierKind, readonly Scene[]> = {
     { sky: ['#6fa5d6', '#dfe9ea'], far: '#86a08d', trees: '#4f6b48', ground: '#7c9a55', light: ['#ffe3ab', 0.09] },
     { sky: ['#c2a98f', '#f0d6ac'], far: '#9b8d84', trees: '#5d5c49', ground: '#8f8f57', light: ['#ffbd7a', 0.16] },
   ],
+  ship: [
+    { sky: ['#93aec2', '#dfe4e4'], far: '#7d98a8', trees: '#6b8a99', ground: '#4f7488', light: ['#d6e2e6', 0.1] },
+  ],
   boat: [
     { sky: ['#93aec2', '#e3e3da'], far: '#8b9c93', trees: '#4f664b', ground: '#64808a', light: ['#d6e2e6', 0.1] },
     { sky: ['#7fabd0', '#f0e3c5'], far: '#8fa08f', trees: '#566c49', ground: '#5c7f92', light: ['#ffe0aa', 0.1] },
   ],
 };
 
+const isAfloat = (kind: CarrierKind): boolean => kind === 'boat' || kind === 'ship';
 /** How the seller holds the phone. The same ad always has the same photo. */
 function lookFor(kind: CarrierKind, ad: number): Look {
   const random = randomOf(ad * 3 + 11);
   const side = random() < 0.5 ? -1 : 1;
-  return { around: side * (kind === 'boat' ? 34 + random() * 14 : 32 + random() * 16), above: 4.5 + random() * 3, zoom: kind === 'boat' ? 1.18 : 1.02 };
+  return { around: side * (isAfloat(kind) ? 34 + random() * 14 : 32 + random() * 16), above: 4.5 + random() * 3, zoom: isAfloat(kind) ? 1.18 : 1.02 };
 }
 
 export function paintCarrierPhoto(canvas: HTMLCanvasElement, stage: Stage | null, seller: CarrierLook, ad: number, size: Size): void {
@@ -74,7 +78,7 @@ export function paintCarrierPhoto(canvas: HTMLCanvasElement, stage: Stage | null
   pen.translate(-small.width / 2, -small.height / 2);
   paintLand(pen, carrier.kind, scene, look, box, small, randomOf(ad + 5));
   pen.drawImage(sheet, 0, 0);
-  if (carrier.kind === 'boat') paintWater(pen, scene, look, box, small, randomOf(ad + 9));
+  if (isAfloat(carrier.kind)) paintWater(pen, scene, look, box, small, randomOf(ad + 9));
   pen.restore();
   Object.assign(canvas, size);
   const out = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -138,7 +142,7 @@ function paintLand(pen: Pen, kind: CarrierKind, scene: Scene, look: Look, box: B
     for (let x = -34; x <= 34; x += 8.5) strip(x, x + 0.12, -26, 26, '#8f8c80', 0.12);
     for (let z = -26; z <= 26; z += 8.7) strip(-34, 34, z, z + 0.12, '#8f8c80');
   }
-  if (kind !== 'boat') {
+  if (!isAfloat(kind)) {
     // Dry grass
     for (let i = 0; i < 260; i++) {
       const y = horizon + 6 + random() ** 1.5 * (height - horizon);

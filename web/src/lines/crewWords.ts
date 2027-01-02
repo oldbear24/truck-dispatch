@@ -3,13 +3,14 @@ import type { Line } from './api';
 import type { Crew, CrewQuote, Member, Role, Seat } from './crewApi';
 import { nameOf } from './words';
 
-export const roleName: Record<Role, string> = { engineDriver: 'Engine driver', captain: 'Captain', firstOfficer: 'First officer', skipper: 'Skipper', deckhand: 'Deckhand' };
+export const roleName: Record<Role, string> = { engineDriver: 'Engine driver', captain: 'Captain', firstOfficer: 'First officer', skipper: 'Skipper', deckhand: 'Deckhand', master: 'Captain of a ship', mate: 'First mate', shipEngineer: 'Ship engineer', sailor: 'Sailor' };
 export const lowRole = (role: Role): string => roleName[role].toLowerCase();
 export const withArticle = (role: Role): string => `${role === 'engineDriver' ? 'an' : 'a'} ${lowRole(role)}`;
 
 export const seatName: Record<Seat | 'pupil', string> = {
   driver1: 'First half of the way', driver2: 'Second half of the way', captain: 'Captain', firstOfficer: 'First officer',
-  skipper: 'Skipper', deckhand: 'Deckhand', skipper2: 'Skipper of the second crew', deckhand2: 'Deckhand of the second crew', pupil: 'Learns beside the others',
+  skipper: 'Skipper', deckhand: 'Deckhand', skipper2: 'Skipper of the second crew', deckhand2: 'Deckhand of the second crew',
+  master: 'Captain', mate: 'First mate', shipEngineer: 'Engineer', sailor: 'First sailor', sailor2: 'Second sailor', pupil: 'Learns beside the others',
 };
 
 /** What somebody does now. */
@@ -49,11 +50,11 @@ export const nightText = (isAtAnchor: boolean, atAnchorMs: number): string =>
 
 /** Small headings in the list of all people. Pilots stand together, and so does the crew of a boat. */
 export const groupsOf: readonly { name: string; roles: readonly Role[] }[] = [
-  { name: 'Engine drivers', roles: ['engineDriver'] }, { name: 'Pilots', roles: ['captain', 'firstOfficer'] }, { name: 'Boat crew', roles: ['skipper', 'deckhand'] },
+  { name: 'Engine drivers', roles: ['engineDriver'] }, { name: 'Pilots', roles: ['captain', 'firstOfficer'] }, { name: 'Boat crew', roles: ['skipper', 'deckhand'] }, { name: 'Ship crew', roles: ['master', 'mate', 'shipEngineer', 'sailor'] },
 ];
 /** Where somebody of this job sits. */
-const seatsOf: Record<Role, readonly Seat[]> = { engineDriver: ['driver1', 'driver2'], captain: ['captain'], firstOfficer: ['firstOfficer'], skipper: ['skipper', 'skipper2'], deckhand: ['deckhand', 'deckhand2'] };
-const kindOfRole: Record<Role, Line['kind']> = { engineDriver: 'train', captain: 'plane', firstOfficer: 'plane', skipper: 'boat', deckhand: 'boat' };
+const seatsOf: Record<Role, readonly Seat[]> = { engineDriver: ['driver1', 'driver2'], captain: ['captain'], firstOfficer: ['firstOfficer'], skipper: ['skipper', 'skipper2'], deckhand: ['deckhand', 'deckhand2'], master: ['master'], mate: ['mate'], shipEngineer: ['shipEngineer'], sailor: ['sailor', 'sailor2'] };
+const kindOfRole: Record<Role, Line['kind']> = { engineDriver: 'train', captain: 'plane', firstOfficer: 'plane', skipper: 'boat', deckhand: 'boat', master: 'ship', mate: 'ship', shipEngineer: 'ship', sailor: 'ship' };
 /** The lines on which somebody of this job can work, those with own ones first. */
 export const linesOfRole = (lines: readonly Line[], role: Role): Line[] =>
   lines.filter((l) => l.kind === kindOfRole[role]).sort((a, b) => Number(b.carriers.length > 0) - Number(a.carriers.length > 0));
@@ -74,6 +75,10 @@ export const advertText: Record<Role, string> = {
   firstOfficer: 'The seat on the right, and one day the one on the left. Wages by the hour, always on time.',
   skipper: 'A river, a boat, and nobody in a hurry. Wages by the hour, always on time.',
   deckhand: 'Fresh air, strong ropes, and soup at noon. Wages by the hour, always on time.',
+  master: 'A real ship, the Baltic Sea, and a chair that turns. Wages by the hour, always on time.',
+  mate: 'The night watch, the stars, and the best coffee on board. Wages by the hour, always on time.',
+  shipEngineer: 'It is warm down there, and one always knows where one is needed. Wages by the hour, always on time.',
+  sailor: 'Salt on the face, paint on the hands, and a bed that rocks. Wages by the hour, always on time.',
 };
 
 /** What the crews have said, and nobody has read yet. */

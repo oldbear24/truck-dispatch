@@ -47,7 +47,7 @@ export interface Help {
 }
 export type HelpKind = keyof Help;
 export interface Memory { id: string; at: number }
-export type ModelKind = 'truck' | 'van' | 'train' | 'plane' | 'boat' | 'car';
+export type ModelKind = 'truck' | 'van' | 'train' | 'plane' | 'boat' | 'ship' | 'car';
 export interface ModelMemory { kind: ModelKind; model: string; at: number }
 export interface HomeMemories { letters: Memory[]; postcards: Memory[]; sights: Memory[]; badges: Memory[]; models: ModelMemory[] }
 export interface OwnHome {

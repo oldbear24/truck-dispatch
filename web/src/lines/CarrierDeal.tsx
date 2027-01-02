@@ -10,19 +10,30 @@ import { Link } from '../Link';
 import { Bill, missing } from '../shop/Bill';
 import { longestName, nextName } from '../shop/vehicle';
 import { Ways } from '../shop/Ways';
-import type { Lines } from './api';
+import type { ClosedLine, Lines } from './api';
 import { CarrierShow } from './CarrierShow';
 import { type CarrierHow, getCarrier, type OfferedCarrier } from './dealerApi';
 import { aboutCarrier, adviceText, besideOwn, byModel, carrierFacts, dueFor, halfRule, halfText, halfTitle, numbersOf } from './dealerWords';
 import './lines.css';
-import { kindOf, laneOf, nameOf } from './words';
+import { closedText, kindOf, laneOf, nameOf } from './words';
 
 /** A new one, as it comes from the factory. */
 const lookOf = ({ type, id, usual }: OfferedCarrier): CarrierLook => ({ ...plainLook[type], model: modelIn(type, id), main: usual.main, second: usual.second, scheme: usual.scheme, extras: usual.extras, name: '', company: '', registration: '' });
 
-/** The trains, planes and boats in the list of the dealer, below the trucks and as they stand there. */
+/** Lines where nothing goes yet, because a country is closed. They say so, and nobody can buy anything there. */
+export function ClosedLines({ lines }: { lines: readonly ClosedLine[] | undefined }) {
+  const names = useNames();
+  return lines?.map((l) => (
+    <section key={l.id} className="models closed-line" aria-label={`${kindOf[l.kind]?.name ?? 'Line'}s`}>
+      <h3>{kindOf[l.kind]?.name ?? 'Line'}s</h3>
+      <p className="hint">{closedText(l, names)}</p>
+    </section>
+  ));
+}
+
+/** The trains, planes, boats and ships in the list of the dealer, below the trucks and as they stand there. */
 export function CarrierModels({ models, chosen, balance }: { models: readonly OfferedCarrier[]; chosen: string | undefined; balance: number | null }) {
-  return (['train', 'plane', 'boat'] as const).filter((kind) => models.some((m) => m.type === kind)).map((kind) => (
+  return (Object.keys(kindOf) as (keyof typeof kindOf)[]).filter((kind) => models.some((m) => m.type === kind)).map((kind) => (
     <section key={kind} className="models" aria-label={`${kindOf[kind].name}s`}>
       <h3>{kindOf[kind].name}s</h3>
       <ul>

@@ -43,6 +43,20 @@ export const knowFerries = (list: readonly Ferry[] | undefined): void => { known
 export const ferries = (): readonly Ferry[] => known;
 export const ferryOf = (id: string | undefined): Ferry | undefined => known.find((f) => f.id === id);
 
+/** The home of the company, which is on one side of each ferry. */
+let home: { country: string; lon: number; lat: number } | null = null;
+export const knowHome = (city: typeof home | undefined): void => { home = city ?? null; };
+/** Whether a crossing goes home. Where the home is not clearly on one side, it is not. */
+export function goesHome({ ferry, from }: Pick<LegSea, 'ferry' | 'from'>, countryOf: (city: string) => string | undefined): boolean {
+  const ports = ferryOf(ferry)?.ports;
+  if (!ports || !home) return false;
+  const [start, goal] = [ports[from], ports[from === 0 ? 1 : 0]];
+  const [there, here] = [countryOf(goal.city) === home.country, countryOf(start.city) === home.country];
+  if (there !== here) return there;
+  const far = (p: FerryPort) => metresBetween([p.lon, p.lat], [home!.lon, home!.lat]);
+  return far(goal) < 0.7 * far(start);
+}
+
 /** From where to where it goes, in the words of its name. A ferry that this page does not know has none. */
 export function endsOf({ ferry, from }: Pick<LegSea, 'ferry' | 'from'>): { from: string; to: string } | null {
   const both = ferryOf(ferry)?.name.split(' – ');

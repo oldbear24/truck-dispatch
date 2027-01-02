@@ -3,7 +3,7 @@ import type { Effects, EnergyQuote, Line, LineCare, LineEnergy, LineQuote } from
 import { exactMoney, money } from '../format';
 
 /** What the parts are called and what they do, in the words of the trucks: short, and with a smile where there is room for it. */
-const parts: Record<CarrierKind, Record<string, { name: string; low: string; does: string; below: string }>> = {
+const parts: Record<Exclude<CarrierKind, 'ship'>, Record<string, { name: string; low: string; does: string; below: string }>> = {
   train: {
     motors: { name: 'Motors', low: 'motors', does: 'Four of them move the whole train.', below: 'it is slower' },
     transformer: { name: 'Transformer', low: 'transformer', does: 'It makes the current of the wire fit the motors. One hears it humming.', below: 'it needs more current' },
@@ -30,6 +30,12 @@ const parts: Record<CarrierKind, Record<string, { name: string; low: string; doe
     hull: { name: 'Hull below the water', low: 'hull', does: 'Mussels and weeds like it very much.', below: 'it needs more diesel' },
   },
 };
+/** A ship has the same parts as a boat, only much larger ones. */
+const partsOfShip: typeof parts.boat = {
+  ...parts.boat,
+  rudder: { ...parts.boat.rudder!, does: 'As high as a house. The ship answers a little later.' },
+  hull: { ...parts.boat.hull!, does: 'Salt water, barnacles, and a lot of red paint.' },
+};
 /** A steam locomotive has the same parts for the server, but other things are in their places. */
 const steam: typeof parts.train = {
   motors: { name: 'Cylinders', low: 'cylinders', does: 'The steam pushes, and the rods turn the wheels.', below: 'it is slower' },
@@ -39,7 +45,7 @@ const steam: typeof parts.train = {
   collector: { name: 'Chimney', low: 'chimney', does: 'The smoke has to get out, or the fire gets lazy.', below: 'it needs more coal' },
 };
 export const isSteam = (model: string | undefined): boolean => model === 'rail_old';
-const partsOf = (kind: CarrierKind, model?: string) => (isSteam(model) ? { ...parts.train, ...steam } : parts[kind]);
+const partsOf = (kind: CarrierKind, model?: string) => (isSteam(model) ? { ...parts.train, ...steam } : kind === 'ship' ? partsOfShip : parts[kind]);
 export const partOf = (kind: CarrierKind, part: string, model?: string) => partsOf(kind, model)[part] ?? { name: part, low: part, does: '', below: '' };
 /** For the model, in the order in which one goes through them. */
 export const partNames = (kind: CarrierKind, model?: string): Record<string, string> => Object.fromEntries(Object.entries(partsOf(kind, model)).map(([id, p]) => [id, p.name]));

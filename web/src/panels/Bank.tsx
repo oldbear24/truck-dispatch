@@ -30,11 +30,13 @@ const lineKinds: Record<LineKind, Partial<Record<Transaction['kind'], string>>> 
   train: { carrier: 'Locomotive', line_payment: 'Payment for the train', line_trip: 'Train trip', line_trip_back: 'Train trip cancelled', line_emergency: 'Repair or help for the train', hired_truck: 'Hired trucks', line_order: 'Train order', line_fee: 'Train order given back' },
   plane: { carrier: 'Plane', line_payment: 'Payment for the plane', line_trip: 'Flight', line_trip_back: 'Flight cancelled', line_emergency: 'Emergency of the plane', hired_truck: 'Hired vans', line_order: 'Express order', line_fee: 'Express order given back' },
   boat: { carrier: 'Boat', line_payment: 'Payment for the boat', line_trip: 'Boat trip', line_trip_back: 'Boat trip cancelled', line_emergency: 'Help for the boat', hired_truck: 'Hired trucks', line_order: 'Boat order', line_fee: 'Boat order given back' },
+  ship: { carrier: 'Ship', line_payment: 'Payment for the ship', line_trip: 'Ship trip', line_trip_back: 'Ship trip cancelled', line_emergency: 'Help for the ship', hired_truck: 'Hired trucks', line_order: 'Ship order', line_fee: 'Ship order given back' },
 };
 /** What happened on the way. The server only has a word for it. */
 const helpName: Record<string, string> = {
   wait: 'Repaired on the way', hire: 'Another locomotive',
   back: 'Engine fire, it flew back', brno: 'Engine fire, it landed in Brno', elsewhere: 'Engine fire, it landed at another airport', goOn: 'Engine fire, it went on', fog: 'It could not land at its goal because of fog', storm: 'It could not land at its goal because of a thunderstorm',
+  secure: 'Containers tied down', slowly: 'Went on slowly', helicopter: 'A helicopter for somebody ill', port: 'To a port with somebody ill',
   repair: 'Repaired at anchor', tug: 'A tug', shallow: 'A second boat in low water',
 };
 /** Train or plane? An older server does not say it, but sometimes one can see it. */
@@ -48,7 +50,7 @@ export function whatText({ kind, what, land, line }: Pick<Transaction, 'kind' | 
   const beside = land && line ? kindOfLine(line) : undefined;
   const built = beside && /^(.+), level (\d)$/.exec(what ?? '');
   if (built && landWords[built[1]!]) return `${landBuilding(beside, landWords[built[1]!]!)}, level ${built[2]}`;
-  if (kind === 'line_emergency') return helpName[what ?? ''] ?? what;
+  if (kind === 'line_emergency') return what === 'repair' && line && kindOfLine(line) === 'ship' ? 'Repaired at sea' : helpName[what ?? ''] ?? what;
   const pupil = kind === 'school' ? /^(.+): (\w+)$/.exec(what ?? '') : null;
   if (pupil) return `${pupil[1]}, ${pupil[2]! in roleName ? lowRole(pupil[2] as Role) : pupil[2]}`;
   const order = kind === 'line_order' || kind === 'line_fee' ? /^(\d+) x (\w+)$/.exec(what ?? '') : null;

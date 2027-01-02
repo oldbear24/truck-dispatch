@@ -17,7 +17,7 @@ export function Broken({ line, carrier, emergency, now }: { line: Line; carrier:
   return (
     <section className="broken" aria-label="A decision">
       <h3 role="alert"><Icon name="warning" />{emergencyTitle(line.kind, carrier, emergency)}</h3>
-      <p>{isFire(emergency) ? 'Nobody is hurt, and it still flies with the other engine.' : `It stands on its way, ${kilometres(emergency.meters)} from ${line.stops[0].name}.`}{emergency.part && ` ${partOf(line.kind, emergency.part, carrier.model).name}: that is what has failed.`} All loads are safe. What shall it do?</p>
+      <p>{isFire(emergency) ? 'Nobody is hurt, and it still flies with the other engine.' : emergency.kind === 'illPerson' ? 'It is nothing that a doctor cannot help with, but there is none on board.' : emergency.kind === 'looseLoad' ? 'Nobody is hurt. Nothing has gone over board yet.' : `It stands on its way, ${kilometres(emergency.meters)} from ${line.stops[0].name}.`}{emergency.part && ` ${partOf(line.kind, emergency.part, carrier.model).name}: that is what has failed.`} All loads are safe. What shall it do?</p>
       <div className="help-ways">
         {emergency.choices.map((c) => (
           <button key={c.id} type="button" aria-disabled={isBusy} onClick={() => { if (!isBusy) void choose(c.id, c.price); }}>

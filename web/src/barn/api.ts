@@ -1,5 +1,6 @@
 // Old trucks from barns, as in barn.go. Example data for them are in `dev/fakeUsed.ts`.
 import { request, Unknown } from '../api';
+import type { FindKind } from '../garage/carriers/found';
 import type { Line } from '../lines/api';
 import type { Barn, RestoreStep } from '../garage/catalogue/barn';
 import type { VehicleId } from '../garage/catalogue/vehicles';
@@ -38,7 +39,7 @@ export interface Find {
 
 /** The same for a train, a plane or a boat, as in carrier_finds.go. It is restored at a stop, so nobody needs a yard. */
 export interface CarrierFind extends Omit<Find, 'yard' | 'shape' | 'known' | 'barn' | 'steps' | 'work' | 'truckId'> {
-  type: Line['kind'];
+  type: FindKind;
   line: Line['id'];
   /** Where it goes, and stays until it drives. */
   stop: string;

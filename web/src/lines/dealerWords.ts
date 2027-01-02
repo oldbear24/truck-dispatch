@@ -1,3 +1,4 @@
+import { metres } from './seaWords';
 import { exactMoney, money, plural, roundChange } from '../format';
 import { amount as exact } from '../shop/Bill';
 import type { Text } from '../happenings';
@@ -26,13 +27,16 @@ const goodFor: Partial<Record<CarrierModelId, string>> = {
   river_0: 'For low water and small orders: it still goes when the others have to wait.',
   river_1: 'For most days: half full, it earns well already.',
   river_2: 'For very many loads and much water. In a dry summer, it is half empty.',
+  sea_0: 'Small, old and brave. It needs only three people, and the sea has to be kind.',
+  sea_1: 'For one good trip in a real day. It leaves when you go to bed, and it is there when you come home.',
+  sea_2: 'For very many loads. It hardly feels the waves, and no other vehicle costs so much.',
 };
 export const aboutCarrier = ({ id, type }: Pick<OfferedCarrier, 'id' | 'type'>): string => goodFor[id as CarrierModelId] ?? `A ${kindOf[type].low} that this page does not know yet.`;
 
 const speedOf = ({ slowKmh, fastKmh }: Pick<OfferedCarrier, 'slowKmh' | 'fastKmh'>) => (slowKmh === fastKmh ? `${fastKmh} km/h` : `${slowKmh} to ${fastKmh} km/h`);
 const tonnes = (t: number) => `${t.toLocaleString('en-GB')} t`;
 
-/** The numbers of a model, in the same order for all three kinds. */
+/** The numbers of a model, in the same order for all kinds. */
 export function numbersOf(m: OfferedCarrier): { name: string; text: string }[] {
   const { unit, amount } = m.energyPer100Km;
   return [
@@ -43,6 +47,8 @@ export function numbersOf(m: OfferedCarrier): { name: string; text: string }[] {
     { name: 'Upkeep', text: `${exactMoney(m.upkeepPerKm * 1000)} for 1,000 km` },
     ...(m.tank === null ? [] : [{ name: 'Tank', text: energyAmount(m.tank, unit) }]),
     ...(m.leastCm === null ? [] : [{ name: 'Water it needs', text: `${m.leastCm} cm without a load` }]),
+    ...(m.mostWaves == null ? [] : [{ name: 'Waves', text: `It likes them below ${metres(m.mostWaves)}` }]),
+    ...(m.iceCm == null ? [] : [{ name: 'Ice', text: `Up to ${m.iceCm} cm without the icebreaker` }]),
   ];
 }
 

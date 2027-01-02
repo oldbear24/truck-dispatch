@@ -4,13 +4,14 @@ import type { Text } from '../happenings';
 import type { IconName } from '../Icon';
 import { listText } from '../names';
 import { isStranded } from './store';
-import type { Carrier, Emergency, LastTrip, Line, LineLoad, LineOrder } from './api';
+import type { Carrier, ClosedLine, Emergency, LastTrip, Line, LineLoad, LineOrder } from './api';
 
 interface Kind { /** One of them. */ name: string; low: string; /** What one buys. */ model: string; /** What carries one load. */ slot: string; stop: string; icon: IconName }
 export const kindOf: Record<Line['kind'], Kind> = {
   train: { name: 'Train', low: 'train', model: 'train', slot: 'wagon', stop: 'terminal', icon: 'rail' },
   plane: { name: 'Plane', low: 'plane', model: 'plane', slot: 'place', stop: 'airport', icon: 'plane' },
   boat: { name: 'Boat', low: 'boat', model: 'boat', slot: 'place', stop: 'port', icon: 'port' },
+  ship: { name: 'Ship', low: 'ship', model: 'ship', slot: 'place', stop: 'port', icon: 'ferry' },
 };
 
 /** The stages of a load on its way, in their order. */
@@ -25,6 +26,16 @@ export const stages: readonly { state: LineLoad['state']; name: string }[] = [
 ];
 /** A line by its two cities, such as "Prague to Hamburg". */
 export const laneOf = ({ stops }: Pick<Line, 'stops'>, names: { city: (id: string) => string }): string => `${names.city(stops[0].city)} to ${names.city(stops[1].city)}`;
+/** The lines with one heading for each kind, in the order in which they are. Where a kind has more than one line, each name says which one it is. */
+export function byKind<T extends Pick<Line, 'kind'>>(lines: readonly T[]): { kind: Line['kind']; lines: T[]; hasMore: boolean }[] {
+  return [...new Set(lines.map((l) => l.kind))].map((kind) => { const all = lines.filter((l) => l.kind === kind); return { kind, lines: all, hasMore: all.length > 1 }; });
+}
+/** What goes on these lines, such as "Trains, planes and boats". A world without ships never hears of them. */
+export const kindsText = (lines: readonly Pick<Line, 'kind'>[]): string => listText(byKind(lines).map(({ kind }, i) => `${i ? kindOf[kind].low : kindOf[kind].name}s`));
+const countryOf: Record<string, string> = { finland: 'Finland' };
+/** For a line on which nothing goes yet. The city behind the border has no name on an old page, so it has its own. */
+export const closedText = ({ kind, stops, opensWith }: ClosedLine, names: { city: (id: string) => string }): string =>
+  `Your first ${kindOf[kind]?.low ?? 'vehicle'} can go from ${names.city(stops[0].city)} to ${names.city(stops[1].city)} as soon as ${countryOf[opensWith] ?? 'the country there'} is open.`;
 /** Its own name, or "Train 1". */
 export const nameOf = (kind: Line['kind'], { name, number }: Pick<Carrier, 'name' | 'number'>): string => name ?? `${kindOf[kind].name} ${number}`;
 /** The same in the middle of a sentence. */
@@ -47,7 +58,7 @@ export function lastAt({ items }: Pick<LineOrder, 'items'>, state: 'toStop' | 't
 export const goodsOf = ({ cargo, loads, tonnes }: Pick<LineOrder, 'cargo' | 'loads' | 'tonnes'>) => `${cargoName(cargo)}, ${plural(loads, 'load')} of ${tonnes} t`;
 
 /** What the player can choose after something has happened, and what that means. */
-export function choiceText({ id, endsAt }: Emergency['choices'][number], line: Pick<Line, 'stops' | 'alternate'>): string {
+export function choiceText({ id, endsAt }: Emergency['choices'][number], line: Pick<Line, 'stops' | 'alternate'> & Partial<Pick<Line, 'kind'>>): string {
   switch (id) {
     case 'wait': return 'Wait for the repair';
     case 'hire': return 'Hire another locomotive';
@@ -55,13 +66,17 @@ export function choiceText({ id, endsAt }: Emergency['choices'][number], line: P
     case 'elsewhere':
     case 'brno': return `Land at ${stopName(line, endsAt ?? line.alternate?.id ?? null)}`;
     case 'goOn': return 'Go on with one engine';
-    case 'repair': return 'Anchor and repair it';
+    case 'repair': return line.kind === 'ship' ? 'Repair it at sea' : 'Anchor and repair it';
     case 'tug': return 'Call a tug';
+    case 'secure': return 'Turn into the wind and tie them down';
+    case 'slowly': return 'Go on slowly';
+    case 'helicopter': return 'Call the helicopter';
+    case 'port': return 'Go to the nearest port';
     default: return id;
   }
 }
 export const isFire = ({ kind }: Pick<Emergency, 'kind'>): boolean => kind === 'engineFire';
-export const emergencyTitle = (kind: Line['kind'], carrier: Pick<Carrier, 'name' | 'number'>, e: Pick<Emergency, 'kind'>): string => (isFire(e) ? `An engine of ${lowName(kind, carrier)} is on fire` : `${nameOf(kind, carrier)} has broken down`);
+export const emergencyTitle = (kind: Line['kind'], carrier: Pick<Carrier, 'name' | 'number'>, e: Pick<Emergency, 'kind'>): string => (isFire(e) ? `An engine of ${lowName(kind, carrier)} is on fire` : e.kind === 'looseLoad' ? `Containers on ${lowName(kind, carrier)} have come loose` : e.kind === 'illPerson' ? `Somebody on ${lowName(kind, carrier)} is ill` : `${nameOf(kind, carrier)} has broken down`);
 export const isOpenQuestion = (e: Emergency | null | undefined): e is Emergency => !!e && e.chosen === null;
 /** All vehicles that wait for an answer of the player. */
 export const questions = (lines: readonly Line[]): { line: Line; carrier: Carrier; emergency: Emergency }[] =>
