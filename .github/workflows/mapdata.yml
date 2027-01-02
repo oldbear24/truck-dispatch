@@ -8,6 +8,8 @@ on:
         required: true
       what:
         required: true
+      at_once:
+        default: "6"
 
 permissions:
   contents: read
@@ -19,7 +21,7 @@ jobs:
     timeout-minutes: 330
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: ${{ fromJSON(inputs.at_once) }}
       matrix:
         what: ${{ fromJSON(inputs.what) }}
     env:
