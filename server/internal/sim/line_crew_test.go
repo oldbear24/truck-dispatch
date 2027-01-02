@@ -58,7 +58,7 @@ func TestCrewRulesFitTogether(t *testing.T) {
 				took = time.Duration(float64(meters) / 1000 / own.Water.Kmh * float64(time.Hour))
 			}
 			var crew Money
-			for _, s := range c.Seats {
+			for _, s := range own.Crew().Seats {
 				r, _ := CrewRoleByID(s.Role)
 				crew += r.Hired(c.Hours(s, took, false))
 			}

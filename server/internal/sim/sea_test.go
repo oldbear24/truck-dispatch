@@ -34,7 +34,7 @@ func seaway(isBack, isBehind bool, storm string, on func(day int) []SeaNow) Voya
 	if isBehind {
 		way = lines.WayOf("sea-1-behind")
 	}
-	return Voyage{Meters: way.Meters, IsBack: isBack, IsBehind: isBehind, At: func(m int64) [2]float64 { return way.At(float64(m)) }, Kmh: 24, Rules: *Ship.Sea, Waters: LuebeckHelsinki.Waters, Storm: storm, On: on}
+	return Voyage{Meters: way.Meters, IsBack: isBack, IsBehind: isBehind, Course: CoursesOf(way.Meters, func(m int64) [2]float64 { return way.At(float64(m)) }), Kmh: 24, Rules: *Ship.Sea, Waters: LuebeckHelsinki.Waters, Storm: storm, On: on}
 }
 
 func sameSea(kmh, from float64) func(int) []SeaNow {
@@ -145,6 +145,66 @@ func TestPaces(t *testing.T) {
 		if got := s.Pace.Rest(float64(moved) / float64(s.Moves)); math.Abs(got.WayAt(0.5)-rest.Pace.WayAt(0.5)) > 0.01 {
 			t.Fatalf("half of the rest is at %f and %f", got.WayAt(0.5), rest.Pace.WayAt(0.5))
 		}
+	}
+}
+
+func TestIceComesAndGoes(t *testing.T) {
+	gulf := Climate{Warmth: -3, Swing: 1, Wind: 1.3}
+	rng := rand.New(rand.NewPCG(3, 4))
+	const years = 40
+	var some, much, most int
+	w, list := gulf.Typical(DateOf(0)), []float64{}
+	for day := range years * len(Seasons) * DaysInSeason {
+		d := DateOf(day)
+		w = gulf.Next(rng, d, w, false)
+		list = append(list, float64(w.Temperature))
+		cm := IceAfter(list[max(0, len(list)-IceRemembers-1):])
+		if d.Season == Summer && cm > 0 {
+			t.Fatalf("%.0f cm of ice on %+v", cm, d)
+		}
+		if next := IceAfter(append([]float64{}, list...)); next > WorstIce(IceAfter(list[:len(list)-1]), gulf, d)+1 {
+			t.Errorf("%.1f cm on %+v is more than the worst", next, d)
+		}
+		some, much, most = some+btoi(cm >= thinIce), much+btoi(cm >= Ship.Sea.MostIce), most+btoi(cm >= 32)
+	}
+	t.Logf("in a year, %.1f days have ice, a usual ship needs the icebreaker on %.1f and a large one on %.1f", float64(some)/years, float64(much)/years, float64(most)/years)
+	if some < 15*years || some > 35*years || much < 6*years || much > 20*years || most < years || most > 10*years {
+		t.Error("that is too much or too little")
+	}
+}
+
+func btoi(is bool) int {
+	if is {
+		return 1
+	}
+	return 0
+}
+
+func TestAWayThroughTheIce(t *testing.T) {
+	ice := func(cm float64) func(int) []SeaNow {
+		return func(day int) []SeaNow {
+			list := sameSea(30, 250)(day)
+			list[2].Ice = cm
+			return list
+		}
+	}
+	free, thin, thick := seaway(false, false, StormBehind, ice(0)).Sail(), seaway(false, false, StormBehind, ice(8)).Sail(), seaway(false, false, StormBehind, ice(25)).Sail()
+	if len(thin.Stands) != 0 || thin.Convoy || thin.Ice != 8 || thin.Takes() < free.Takes()+time.Hour || thin.Takes() > free.Takes()+4*time.Hour {
+		t.Errorf("thin ice: %s and without %s: %+v", thin.Takes(), free.Takes(), thin)
+	}
+	if !thick.Convoy || len(thick.Stands) > 1 || thick.Takes() < free.Takes()+4*time.Hour || thick.Takes() > free.Takes()+14*time.Hour {
+		t.Errorf("behind the icebreaker: %s and without %s: %+v", thick.Takes(), free.Takes(), thick)
+	}
+	for _, s := range thick.Stands {
+		if s.Kind != StayIcebreaker || s.Takes > 6*time.Hour {
+			t.Errorf("it waits %+v", s)
+		}
+	}
+	// Somebody who is behind it already does not wait once more.
+	v := seaway(false, false, StormBehind, ice(25))
+	v.Behind, v.InConvoy = 1_050_000, true
+	if s := v.Sail(); len(s.Stands) != 0 {
+		t.Errorf("it waits again: %+v", s.Stands)
 	}
 }
 

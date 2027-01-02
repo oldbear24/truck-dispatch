@@ -171,6 +171,9 @@ func (l line) on(t carrierTrip) line {
 	if t.way != nil && *t.way == shelteredWay {
 		l = l.behindIslands()
 	}
+	if t.trouble != nil {
+		l.kind.Emergency = l.kind.EmergencyOf(*t.trouble)
+	}
 	if t.wayMeters != 0 {
 		l.way = l.way.Before(t.wayMeters)
 	}

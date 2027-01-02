@@ -137,7 +137,7 @@ func (r Run) Part(meters int64) float64 {
 func (r Run) inOrder(spots []WaySpot) []WaySpot {
 	list := make([]WaySpot, 0, len(spots))
 	for _, s := range spots {
-		if s = s.on(r.IsBack); !r.IsUnderway || r.Part(s.Meters) > r.Behind || s.Name == StaySeaStorm && r.Part(s.Meters) > r.Behind-1e-9 {
+		if s = s.on(r.IsBack); !r.IsUnderway || r.Part(s.Meters) > r.Behind || (s.Name == StaySeaStorm || s.Name == StayIcebreaker) && r.Part(s.Meters) > r.Behind-1e-9 {
 			list = append(list, s)
 		}
 	}
@@ -403,13 +403,13 @@ func (w LineWay) PlanRiver(r Run, needs RiverStops, taken Taken) (f Found) {
 	if len(needs.Storms) > 0 {
 		spots = slices.Clone(spots)
 		for _, s := range needs.Storms {
-			spots = append(spots, WaySpot{Name: StaySeaStorm, Meters: s.Meters})
+			spots = append(spots, WaySpot{Name: s.Kind, Meters: s.Meters})
 		}
 		slices.SortStableFunc(spots, func(a, b WaySpot) int { return int(a.Meters - b.Meters) })
 	}
 	for _, s := range r.inOrder(spots) {
-		if i := slices.IndexFunc(needs.Storms, func(x SeaStand) bool { return s.Name == StaySeaStorm && x.Meters == s.Meters }); i >= 0 {
-			stands(StaySeaStorm, s, needs.Storms[i].Takes*time.Duration(max(w.Quick, 1)))
+		if i := slices.IndexFunc(needs.Storms, func(x SeaStand) bool { return s.Name == x.Kind && x.Meters == s.Meters }); i >= 0 {
+			stands(s.Name, s, needs.Storms[i].Takes*time.Duration(max(w.Quick, 1)))
 			continue
 		}
 		if s.Name == w.Lock.Name && s.Name != "" {

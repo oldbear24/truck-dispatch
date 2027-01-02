@@ -33,6 +33,8 @@ type CarrierModel struct {
 	tonnesPerCm   float64
 	kmh           float64
 	tank, newTank int
+	waves, ice    float64  // of a ship: metres that are a storm for it, and cm that it cannot break
+	without       []string // seats that it does not have
 }
 
 // LineKind is what all lines of a kind have in common.
@@ -57,7 +59,8 @@ type LineKind struct {
 	Sea   *SeaRules   // nil away from the open sea
 
 	Emergency LineEmergency
-	Repair    time.Duration // after one, before it can leave again
+	Others    []LineEmergency // that have nothing to do with the machine. A trip has one of all of them at most.
+	Repair    time.Duration   // after one, before it can leave again
 
 	Look    LookRules
 	Machine Machine
@@ -96,6 +99,14 @@ const (
 	AtStart     LineEnd = "start"
 	AtAlternate LineEnd = "alternate" // the place beside the line where one can land in between
 )
+
+// EmergencyOf returns the one of a kind, which is the usual one for an empty text.
+func (k LineKind) EmergencyOf(kind string) LineEmergency {
+	if i := slices.IndexFunc(k.Others, func(e LineEmergency) bool { return e.Kind == kind }); i >= 0 {
+		return k.Others[i]
+	}
+	return k.Emergency
+}
 
 // Choice returns one of them by its id.
 func (e LineEmergency) Choice(id string) (LineChoice, bool) {

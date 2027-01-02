@@ -121,7 +121,19 @@ var fromTheLine = map[string][]string{
 		"The engine has stopped, out here on the sea. It is {very quiet|so quiet that I hear the gulls}. We are all well. A tug, or do we repair it?",
 		"No engine, and water on all sides. {The engineer talks to it in a friendly voice|The engineer has asked for more light and less advice}. What do we do?",
 	},
+	"looseLoad": {
+		"A container has come loose in the waves. It {knocks on all the others|wants to see the sea}. Nobody is hurt. Do we turn into the wind and tie it down, or go on slowly?",
+		"One of our containers {dances|has started to walk}. We hold on to it, and it holds on to nothing. What do we do?",
+	},
+	"illPerson": {
+		"Somebody of us is ill and needs a doctor. {He still makes jokes, so it cannot be too bad|We have put her to bed with a lot of tea}. A helicopter, or the next port?",
+		"One of us has a bad stomach, and it was not the soup. {The captain holds his hand|The ship's cat keeps watch}. A helicopter, or do we go to the next port?",
+	},
 	// Weather and water
+	"icebreaker": {
+		"Ice, as far as one can see. We wait for the icebreaker, {the strongest ship that I know|and it is never late}. Then we follow it like ducklings.",
+		"The sea is white here. {Somebody has built a snowman on deck|It cracks and sings all around us}. The icebreaker comes and takes us along.",
+	},
 	"seaStorm": {
 		"Nobody has told us about this storm! We stand with the bow into the wind and wait until midnight. {The soup stays in the pot|Everything that can roll, rolls}.",
 		"The sea has become very high. {My coffee has left without me|Even the gulls walk}. We hold the bow into the wind and go on when it gets better.",

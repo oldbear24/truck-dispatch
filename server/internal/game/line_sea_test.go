@@ -113,14 +113,14 @@ func (w *world) crosses(each func(x *CarrierTripView)) (last CarrierTripView) {
 func TestTheWholeLoopOfAShip(t *testing.T) {
 	w := newSea(t, LinesOn)
 	v := w.ship()
-	if v.Kind != "ship" || v.Water != nil || v.Sea == nil || v.Models[0].Sea == nil || v.Models[0].Sea.MostWaves != 2.8 || len(v.Offers) != 2*sim.Ship.Orders.Open || len(v.Sea.Next) != 2 || len(v.Sea.Today.Waters) != 3 || v.Lands != nil || v.Sea.Sheltered.Waters[2].To != v.Sea.Sheltered.Meters || v.Sea.Waters[2].To != v.Meters || v.Sea.Sheltered.Meters <= v.Meters {
+	if v.Kind != "ship" || v.Water != nil || v.Sea == nil || len(v.Models) != 3 || v.Models[1].Sea == nil || v.Models[1].Sea.MostWaves != 2.8 || v.Models[1].Sea.IceCm != 20 || len(v.Offers) != 2*sim.Ship.Orders.Open || len(v.Sea.Next) != 2 || len(v.Sea.Today.Waters) != 3 || v.Lands != nil || v.Sea.Sheltered.Waters[2].To != v.Sea.Sheltered.Meters || v.Sea.Waters[2].To != v.Meters || v.Sea.Sheltered.Meters <= v.Meters {
 		t.Fatalf("line = %+v, sea %+v", v, v.Sea)
 	}
 	id := w.buysShip(skandinavienkai, 1)
 	o := w.shipLoads(skandinavienkai, 2)
 	p := w.takesOff(id, CarrierOrder{Loads: ids(o, "inStore")}, 10)
 	hours := time.Duration(p.ComesAt-p.DepartsAt) * time.Millisecond * 4 / time.Hour
-	if p.Sea == nil || p.Sea.IsStorm || p.Sea.Storm != "behind" || p.Sea.Way != "usual" || len(p.Sea.Options) != 0 || len(p.Sea.Days) != 3 || hours < 47 || hours > 62 || p.Water != nil || len(p.Risks) != 2 || p.Risks[0].Kind != "unexpectedStorm" || p.Risks[1].Kind != "shipEngine" || p.Risks[0].LateAtMost == 0 {
+	if p.Sea == nil || p.Sea.IsStorm || p.Sea.Storm != "behind" || p.Sea.Way != "usual" || len(p.Sea.Options) != 0 || len(p.Sea.Days) != 3 || hours < 47 || hours > 62 || p.Water != nil || len(p.Risks) != 4 || p.Risks[2].Kind != "looseLoad" || p.Risks[3].Kind != "illPerson" || p.Sea.Ice != nil || p.Risks[0].Kind != "unexpectedStorm" || p.Risks[1].Kind != "shipEngine" || p.Risks[0].LateAtMost == 0 {
 		t.Errorf("%d hours, plan %+v, sea %+v", hours, p, p.Sea)
 	}
 	phases := map[string]bool{}
@@ -321,13 +321,23 @@ func TestTheLineOverTheSeaOpensWithFinland(t *testing.T) {
 // Whatever the weather does on the way: no ship comes later than its plan has said, nobody pays more, and it never jumps
 // back. Nobody answers, and nothing breaks.
 func TestNoShipIsLaterThanItsPlanSays(t *testing.T) {
+	t.Run("in spring", func(t *testing.T) { noShipIsLater(t, 0) })
+	t.Run("in winter", func(t *testing.T) { noShipIsLater(t, 92) })
+}
+
+func noShipIsLater(t *testing.T, day int) {
 	w := newSea(t, LinesOn)
+	w.toDay(day)
 	id := w.buysShip(skandinavienkai, 1)
 	w.gift(w.ours, 2_000_000*sim.Euro)
 	w.exec(`UPDATE carrier SET care = 'self'`) // parts and checks have nothing to do with the weather
 	rng := rand.New(rand.NewPCG(7, 8))
-	skies := []sim.Sky{sim.Clear, sim.Clouds, sim.Rain, sim.Storm, sim.Storm, sim.Fog, sim.Heat}
-	n, changed, stormy := 24, 0, 0
+	skies, degrees := []sim.Sky{sim.Clear, sim.Clouds, sim.Rain, sim.Storm, sim.Storm, sim.Fog, sim.Heat}, [2]int{5, 20}
+	if day > 0 {
+		skies, degrees = []sim.Sky{sim.Clear, sim.Clouds, sim.Frost, sim.Storm, sim.Storm, sim.Fog, sim.Snow}, [2]int{-16, 5}
+	}
+	temperature := func() int { return degrees[0] + rng.IntN(degrees[1]-degrees[0]) }
+	n, changed, stormy, icy := 14, 0, 0, 0
 	if x, err := strconv.Atoi(os.Getenv("SHIPS")); err == nil {
 		n = x
 	}
@@ -338,7 +348,7 @@ func TestNoShipIsLaterThanItsPlanSays(t *testing.T) {
 			for day := 0; day <= 4; day++ {
 				for _, region := range []string{"coast", "southfinland"} {
 					if day > 0 {
-						w.exec(`UPDATE weather SET kind = $3, late_kind = $4, early_kind = $5 WHERE region = $1 AND day = $2`, region, w.Game.clock.Day(w.clock.now())+day, string(skies[rng.IntN(len(skies))]), string(skies[rng.IntN(len(skies))]), string(skies[rng.IntN(len(skies))]))
+						w.exec(`UPDATE weather SET kind = $3, late_kind = $4, early_kind = $5, temperature = $6, late_temperature = $7, early_temperature = $8 WHERE region = $1 AND day = $2`, region, w.Game.clock.Day(w.clock.now())+day, string(skies[rng.IntN(len(skies))]), string(skies[rng.IntN(len(skies))]), string(skies[rng.IntN(len(skies))]), temperature(), temperature(), temperature())
 					}
 				}
 			}
@@ -358,6 +368,9 @@ func TestNoShipIsLaterThanItsPlanSays(t *testing.T) {
 		cash := w.cash()
 		if p.Sea.IsStorm {
 			stormy++
+		}
+		if p.Sea.Ice != nil {
+			icy++
 		}
 		gone, last := -1.0, int64(0)
 		for {
@@ -391,8 +404,93 @@ func TestNoShipIsLaterThanItsPlanSays(t *testing.T) {
 		}
 		w.wantSlotsFit()
 	}
-	t.Logf("%d trips, %d of them with a storm that everybody knew of, and %d had other weather than in the plan", n, stormy, changed)
+	t.Logf("%d trips, %d of them with a storm that everybody knew of, %d through ice, and %d had other weather than in the plan", n, stormy, icy, changed)
+	if (day > 0) != (icy > n/3) {
+		t.Errorf("%d of %d trips went through ice", icy, n)
+	}
 	if changed < n/3 {
 		t.Error("the weather changes nothing")
+	}
+}
+
+// toDay lets the days go by until one of the game year.
+func (w *world) toDay(day int) {
+	w.t.Helper()
+	for w.Game.clock.Day(w.clock.now()) < day {
+		w.clock.advance(3 * time.Hour)
+		w.events()
+	}
+}
+
+// A container comes loose in a storm, or somebody falls ill. Whoever does not answer pays the safe choice, and whoever
+// goes on slowly pays nothing and comes later.
+func TestOtherTroubleAtSea(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind, choice string
+		costs              sim.Money
+	}{{"a loose container, and nobody answers", sim.LooseLoad, "", 300 * sim.Euro}, {"a loose container, and slowly on", sim.LooseLoad, "slowly", 0}, {"somebody is ill", sim.IllPerson, "", 900 * sim.Euro}, {"somebody is ill, and goes to a port", sim.IllPerson, "port", 300 * sim.Euro}} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newSea(t, LinesOn)
+			id := w.buysShip(skandinavienkai, 1)
+			w.exec(`UPDATE carrier SET care = 'self'`)
+			o := w.shipLoads(skandinavienkai, 2)
+			for day := 0; day <= 3 && tc.kind == sim.LooseLoad; day++ {
+				w.seaSky("coast", day, sim.Storm)
+			}
+			plan, err := w.QuoteCarrier(t.Context(), w.ours, id, CarrierOrder{Loads: ids(o, "inStore"), Storm: "slow"})
+			w.ok(err)
+			risk := plan.Risks[slices.IndexFunc(plan.Risks, func(r Risk) bool { return r.Kind == tc.kind })]
+			if want := map[string]int{sim.LooseLoad: 25, sim.IllPerson: 1}[tc.kind]; risk.Chance != want || risk.CostsAtMost != map[string]sim.Money{sim.LooseLoad: 300 * sim.Euro, sim.IllPerson: 900 * sim.Euro}[tc.kind] {
+				t.Errorf("the plan says %+v", risk)
+			}
+			_, err = w.PlanCarrierTrip(t.Context(), w.ours, id, CarrierOrder{Loads: ids(o, "inStore"), Storm: "slow"}, plan.Cost, key(10))
+			w.ok(err)
+			w.luck = rand.New(always(1)) // everything that has a chance happens
+			w.exec(`UPDATE carrier SET checked_meters = meters`)
+			was := w.Game.lines[0].kind.Machine.Chance
+			w.Game.lines[0].kind.Machine.Chance = 0 // but not the engine
+			defer func() { w.Game.lines[0].kind.Machine.Chance = was }()
+			w.waitUntil(plan.DepartsAt)
+			cash, seen := w.cash(), false
+			x := w.crosses(func(x *CarrierTripView) {
+				if e := x.Emergency; e != nil && !seen {
+					seen = true
+					if e.Kind != tc.kind || e.Part != "" || len(e.Choices) != 2 {
+						t.Fatalf("emergency %+v", e)
+					}
+					if tc.choice != "" {
+						c := e.Choices[slices.IndexFunc(e.Choices, func(c ChoiceView) bool { return c.ID == tc.choice })]
+						w.ok(w.ChooseForCarrier(t.Context(), w.ours, id, c.ID, c.Price, key(11)))
+					}
+				}
+			})
+			if !seen || w.cash() != cash-tc.costs {
+				t.Errorf("seen %t, and it cost %d", seen, cash-w.cash())
+			}
+			if late := x.ArrivesAt - plan.ArrivesAt; late <= 0 || late > risk.LateAtMost+plan.Risks[0].LateAtMost {
+				t.Errorf("it is %d minutes late, want at most %d", late/60_000, (risk.LateAtMost+plan.Risks[0].LateAtMost)/60_000)
+			}
+			if n := len(ids(w.ship().Orders[0], "inFarStore")); n != 12 {
+				t.Errorf("%d loads have arrived", n)
+			}
+			w.wantBooksInOrder()
+		})
+	}
+}
+
+// A small ship has fewer people, and all three sizes sail.
+func TestThreeSizesOfShips(t *testing.T) {
+	w := newSea(t, LinesOn)
+	for i, m := range sim.Ship.Models {
+		id, err := w.AcquireCarrier(t.Context(), w.ours, CarrierPurchase{Model: m.ID, How: "buy", Stop: skandinavienkai}, m.Price, key(50+i))
+		w.ok(err)
+		p, err := w.QuoteCarrier(t.Context(), w.ours, id, CarrierOrder{})
+		w.ok(err)
+		c := w.ship().Carriers[i]
+		if seats := []int{3, 5, 5}[i]; p.Why != nil || len(c.Crew) != seats || len(p.Crew.Seats) != seats || c.Tank.Amount < p.Energy.Needs || p.Sea.Most != []float64{2, 2.8, 3.8}[i] {
+			t.Errorf("%s: %v, %d seats, tank %+v, needs %d, sea %+v", m.ID, p.Why, len(c.Crew), c.Tank, p.Energy.Needs, p.Sea)
+		}
+		_, err = w.PlanCarrierTrip(t.Context(), w.ours, id, CarrierOrder{}, p.Cost, key(60+i))
+		w.ok(err)
 	}
 }

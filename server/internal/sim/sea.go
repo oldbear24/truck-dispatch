@@ -13,6 +13,7 @@ import (
 // SeaRules is what a line over the sea has in common.
 type SeaRules struct {
 	MostWaves float64 // metres. Higher ones are a storm for this ship.
+	MostIce   float64 // cm. From here on, it waits for the icebreaker.
 	InStorm   float64 // the share of its speed that is left if it goes on through one
 
 	// Behind the islands, the waves are lower, but there is less room, and somebody who knows the way comes along.
@@ -28,6 +29,7 @@ type SeaRules struct {
 type SeaWater struct {
 	ID      string   // stored nowhere, but the page knows its name
 	Until   [2]int64 // metres of the usual way, and of the one behind the islands
+	Freezes bool     // in winter
 	Regions []string // whose weather it has. With two of them, it is in the middle between both.
 }
 
@@ -41,6 +43,9 @@ const (
 // Storms are all of them. The first one is for somebody who does not choose.
 var Storms = []string{StormBehind, StormWait, StormSlow}
 
+// StayIcebreaker is a ship that waits at the edge of the ice.
+const StayIcebreaker = "icebreaker"
+
 // StaySeaStorm is a ship that stands with its bow into the wind until the next midnight.
 const StaySeaStorm = "seaStorm"
 
@@ -48,6 +53,7 @@ const StaySeaStorm = "seaStorm"
 const (
 	PhasePilot       = "pilot"       // slowly through the narrow water of a port
 	PhaseSlowInStorm = "slowInStorm" // through a storm
+	PhaseInIce       = "inIce"
 )
 
 // SeaMark is an island or a coast, so that people can say where a ship is.
@@ -61,6 +67,7 @@ type SeaNow struct {
 	Sky   Sky
 	Wind  Wind
 	Waves float64 // metres from below to above
+	Ice   float64 // cm
 	IsFog bool    // also if its sky is another one, for the worst that can come
 }
 
@@ -139,6 +146,38 @@ func (p Pace) turn(x float64, of func(PaceStep) (from, to float64)) float64 {
 	return 1
 }
 
+// PhaseAt is what something does after a part of the time.
+func (p Pace) PhaseAt(time float64) string {
+	for _, s := range p {
+		if time < s.Time {
+			return s.Phase
+		}
+	}
+	return ""
+}
+
+// Within turns a number from 0 to 1 into a part of the time in which something is in a phase. false if it never is.
+func (p Pace) Within(phase string, x float64) (time float64, ok bool) {
+	all, before := 0.0, 0.0
+	for _, s := range p {
+		if s.Phase == phase {
+			all += s.Time - before
+		}
+		before = s.Time
+	}
+	before, x = 0, x*all
+	for _, s := range p {
+		if s.Phase == phase {
+			if x <= s.Time-before {
+				return before + x, true
+			}
+			x -= s.Time - before
+		}
+		before = s.Time
+	}
+	return 0, false
+}
+
 // Rest is the pace from a part of the time on.
 func (p Pace) Rest(time float64) (list Pace) {
 	if len(p) == 0 || time <= 0 {
@@ -159,7 +198,7 @@ type Voyage struct {
 	Meters int64
 	Behind int64 // metres that are behind it already
 	IsBack bool
-	At     func(meters int64) [2]float64 // of the line, lon and lat
+	Course []float64 // of the line, see CoursesOf
 
 	Kmh       float64 // in a calm sea
 	Rules     SeaRules
@@ -167,6 +206,7 @@ type Voyage struct {
 	IsBehind  bool   // behind the islands
 	Storm     string // what the player has chosen
 	HasStood  bool   // it stands only once in a storm. If that stays, it goes on slowly.
+	InConvoy  bool   // it is behind the icebreaker already
 	TimesFast int    // for a test game, 0 is usual
 
 	On func(day int) []SeaNow // for each of the waters
@@ -179,15 +219,18 @@ type Sailed struct {
 	Stands []SeaStand
 	Storms []string // the waters in which it meets one, each of them once
 	Meets  float64  // the highest waves
+	Ice    float64  // the thickest that it goes through, in cm
+	Convoy bool     // it follows the icebreaker there
 	Visits []SeaVisit
 }
 
 // SeaVisit is a water that a ship crosses on a day.
 type SeaVisit struct{ Day, Water int }
 
-// SeaStand is where a ship stands in a storm.
+// SeaStand is where a ship stands because of the weather.
 type SeaStand struct {
-	Meters int64 // of the line
+	Kind   string // StaySeaStorm or StayIcebreaker
+	Meters int64  // of the line
 	Takes  time.Duration
 }
 
@@ -199,12 +242,53 @@ func (s Sailed) Takes() time.Duration {
 	return sum
 }
 
+const (
+	thinIce     = 5.0 // cm. Less than that changes nothing.
+	inThinIce   = 0.8 // of its speed
+	convoyKmh   = 14
+	convoyEvery = 6 * time.Hour // from midnight on, a ship with the others behind it
+
+	iceGrows, iceMelts, mostIce = 0.18, 1.5, 40.0 // cm for each degree of a day
+	// IceRemembers is how many days of weather decide about the ice.
+	IceRemembers = 40
+)
+
+// IceAfter is how thick the ice is after some days, from the temperatures at noon.
+func IceAfter(degrees []float64) (cm float64) {
+	for _, t := range degrees {
+		if t < 0 {
+			cm -= t * iceGrows
+		} else {
+			cm -= t * iceMelts
+		}
+		cm = max(0, min(cm, mostIce))
+	}
+	return cm
+}
+
+// WorstIce is the most that it can be on the next day.
+func WorstIce(cm float64, c Climate, d Date) float64 {
+	const colder = 14 // than usual, which hardly ever happens
+	return max(0, min(cm-min(0, max(c.usual(d)-colder, -18))*iceGrows, mostIce))
+}
+
+// UsualDegrees is what everybody expects of a day.
+func (c Climate) UsualDegrees(d Date) float64 { return c.usual(d) }
+
 // Everything is worked out in steps that are so long.
 const seaStep = 10_000 // metres
 
 func courseOf(a, b [2]float64) float64 {
 	c := math.Atan2((b[0]-a[0])*math.Cos((a[1]+b[1])/2*math.Pi/180), b[1]-a[1]) * 180 / math.Pi
 	return math.Mod(c+360, 360)
+}
+
+// CoursesOf is where a line leads, in degrees from north, for each step of its way.
+func CoursesOf(meters int64, at func(meters int64) [2]float64) (list []float64) {
+	for m := int64(0); m < meters; m += seaStep {
+		list = append(list, courseOf(at(m), at(min(m+seaStep, meters))))
+	}
+	return list
 }
 
 // Sail works it out. Whoever looks at the sea again on a later day gets the same, as long as the weather is what
@@ -241,17 +325,24 @@ func (v Voyage) Sail() (s Sailed) {
 		kmh    float64
 	}
 	var pieces []piece
-	now, gone, stood := v.Starts, float64(v.Behind), v.HasStood
+	now, gone, stood, convoy := v.Starts, float64(v.Behind), v.HasStood, v.InConvoy
 	fast := float64(max(v.TimesFast, 1))
+	known, waters := -1, []SeaNow(nil)
 	for _, end := range borders {
 		if float64(end) <= gone {
 			continue
 		}
 		middle := int64(gone+float64(end)) / 2
-		course := courseOf(v.At(line(int64(gone))), v.At(line(end)))
+		course := v.Course[min(int(line(middle)/seaStep), len(v.Course)-1)]
+		if v.IsBack {
+			course += 180
+		}
 		for float64(end)-gone > 0.5 {
 			i := waterAt(middle)
-			n := v.On(now.Day())[i]
+			if d := now.Day(); d != known || waters == nil {
+				known, waters = d, v.On(d)
+			}
+			n := waters[i]
 			waves := n.Waves
 			if v.IsBehind {
 				waves *= v.Rules.BehindWaves
@@ -260,6 +351,9 @@ func (v Voyage) Sail() (s Sailed) {
 			kmh, phase := v.Kmh*n.slowed(course, waves), ""
 			if v.IsBehind {
 				kmh *= v.Rules.BehindSpeed
+			}
+			if n.Ice >= thinIce {
+				waves = 0 // below the ice, the sea is quiet
 			}
 			s.Meets = max(s.Meets, waves)
 			if x := (SeaVisit{now.Day(), i}); len(s.Visits) == 0 || s.Visits[len(s.Visits)-1] != x {
@@ -271,11 +365,26 @@ func (v Voyage) Sail() (s Sailed) {
 				}
 				if v.Storm != StormSlow && !v.IsBehind && !stood {
 					stood = true
-					s.Stands = append(s.Stands, SeaStand{line(int64(gone)), tomorrow.Sub(now)})
+					s.Stands = append(s.Stands, SeaStand{StaySeaStorm, line(int64(gone)), tomorrow.Sub(now)})
 					now = tomorrow
 					continue
 				}
 				kmh, phase = v.Kmh*v.Rules.InStorm, PhaseSlowInStorm
+			}
+			if n.Ice >= thinIce {
+				kmh, phase, s.Ice = v.Kmh*inThinIce, PhaseInIce, max(s.Ice, n.Ice)
+				if n.Ice >= v.Rules.MostIce {
+					if !convoy {
+						convoy = true
+						next := (now - rounded + Moment(convoyEvery) - 1) / Moment(convoyEvery) * Moment(convoyEvery)
+						if takes := next.Sub(now); takes > 0 {
+							s.Stands = append(s.Stands, SeaStand{StayIcebreaker, line(int64(gone)), takes})
+							now = next
+							continue // it can be another day by then
+						}
+					}
+					kmh, s.Convoy = min(v.Kmh, convoyKmh), true
+				}
 			}
 			if middle < v.Rules.PilotMeters || middle > v.Meters-v.Rules.PilotMeters {
 				if kmh > v.Rules.PilotKmh {

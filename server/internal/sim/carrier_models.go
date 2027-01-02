@@ -65,6 +65,11 @@ func (k LineKind) With(id string) LineKind {
 		}
 		k.Air, e.Tank = &air, air.TankKg
 	}
+	if m.waves > 0 {
+		sea := *k.Sea
+		sea.MostWaves, sea.MostIce, e.Tank = m.waves, m.ice, m.tank
+		k.Sea = &sea
+	}
 	if m.kmh > 0 {
 		w := *k.Water
 		w.EmptyCm, w.TonnesPerCm, w.Kmh = m.emptyCm, m.tonnesPerCm, m.kmh

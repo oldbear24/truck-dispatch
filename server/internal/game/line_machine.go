@@ -77,12 +77,18 @@ func (x condition) canFail() bool {
 }
 
 // standingRisk is the emergency of a carrier that stands still then, until somebody has helped.
-func (g *Game) standingRisk(p *CarrierPlan) Risk {
-	e := p.line.kind.Emergency
-	r := Risk{Kind: e.Kind, Chance: int(math.Ceil(100 * p.chance))}
-	for _, c := range p.line.choices(carrierTrip{from: p.from, to: p.to, isWorn: p.hasWorn}) {
+func (g *Game) standingRisk(p *CarrierPlan) Risk { return g.riskOf(p, p.line.kind.Emergency, p.chance) }
+
+func (g *Game) riskOf(p *CarrierPlan, e sim.LineEmergency, chance float64) Risk {
+	r, l := Risk{Kind: e.Kind, Chance: int(math.Ceil(100*chance - 1e-9))}, p.line
+	l.kind.Emergency = e
+	for _, c := range l.choices(carrierTrip{from: p.from, to: p.to, isWorn: p.hasWorn}) {
 		r.CostsAtMost = max(r.CostsAtMost, c.Price)
-		r.LateAtMost = max(r.LateAtMost, g.later(p, g.asksFor(e)+g.clock.Real(c.Takes)).Milliseconds())
+		stands := g.asksFor(e) + g.clock.Real(c.Takes)
+		if l.kind.Sea != nil && c.Slow > 0 {
+			stands += time.Duration(float64(p.drive) * (c.Slow - 1))
+		}
+		r.LateAtMost = max(r.LateAtMost, g.later(p, stands).Milliseconds())
 	}
 	return r
 }

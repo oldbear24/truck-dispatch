@@ -50,6 +50,7 @@ type CarrierOffer struct {
 	Tank           *int         `json:"tank"`                // null without one
 	LeastCm        *int         `json:"leastCm"`             // the water that a boat needs without any freight, null for all others
 	MostWaves      *float64     `json:"mostWaves,omitempty"` // metres. Higher ones are a storm for a ship. Not there for all others.
+	IceCm          *int         `json:"iceCm,omitempty"`     // from so much on, a ship waits for the icebreaker. The same.
 	Stops          []string     `json:"stops"`               // where one can get it
 
 	Usual  sim.CarrierLook `json:"usual"`
@@ -81,7 +82,7 @@ func (g *Game) CarrierDealer() (CarrierDealer, error) {
 				o.Tank = &k.Machine.Energy.Tank
 			}
 			if k.Sea != nil {
-				o.MostWaves = &k.Sea.MostWaves
+				o.MostWaves, o.IceCm = &k.Sea.MostWaves, new(int(k.Sea.MostIce))
 			}
 			if k.Water != nil {
 				o.LeastCm = new(k.Water.Needs(0))

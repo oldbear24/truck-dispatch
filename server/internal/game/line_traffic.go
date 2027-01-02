@@ -405,7 +405,7 @@ func (l line) staysOf(g *Game, run sim.Run, found sim.Found) (list []tripStay) {
 		if run.IsUnderway { // the stops of a leg count from its beginning
 			part = max(0, (part-run.Behind)/max(1-run.Behind, 1e-9))
 		}
-		if x.Part = run.Pace.TimeAt(part); s.Kind == sim.StaySeaStorm {
+		if x.Part = run.Pace.TimeAt(part); isWeather(s.Kind) {
 			x.Where = l.seaMark(s.Spot.Meters)
 		}
 		list = append(list, x)

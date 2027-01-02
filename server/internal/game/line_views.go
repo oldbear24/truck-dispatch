@@ -76,6 +76,7 @@ type AirModel struct {
 // SeaModel is what a ship can stand.
 type SeaModel struct {
 	MostWaves float64 `json:"mostWaves"` // metres. Higher ones are a storm for it.
+	IceCm     int     `json:"iceCm"`     // from here on, it waits for the icebreaker
 }
 
 type CarrierView struct {
@@ -310,7 +311,7 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 					x.Water = &WaterModel{w.Needs(0), w.TonnesPerCm}
 				}
 				if s := k.Sea; s != nil {
-					x.Sea = &SeaModel{s.MostWaves}
+					x.Sea = &SeaModel{s.MostWaves, int(s.MostIce)}
 				}
 				v.Models = append(v.Models, x)
 			}

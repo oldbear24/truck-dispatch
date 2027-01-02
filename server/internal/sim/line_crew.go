@@ -92,7 +92,13 @@ var crews = map[string]CrewRules{
 }
 
 // Crew are the rules for the people on a kind of line.
-func (k LineKind) Crew() CrewRules { return crews[k.ID] }
+func (k LineKind) Crew() CrewRules {
+	c := crews[k.ID]
+	if len(k.Models) == 1 && len(k.Models[0].without) > 0 { // a small one has fewer people
+		c.Seats = slices.DeleteFunc(slices.Clone(c.Seats), func(s CrewSeat) bool { return slices.Contains(k.Models[0].without, s.ID) })
+	}
+	return c
+}
 
 // Seat returns one of them by its id.
 func (c CrewRules) Seat(id string) (CrewSeat, bool) {

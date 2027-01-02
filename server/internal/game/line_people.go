@@ -28,14 +28,17 @@ func (g *Game) lineOf(role string) (line, error) {
 // mayGrow returns why a company cannot have one more person for a job, or nothing. As for trucks, one
 // more than seats is fine, and the limit counts only when somebody comes.
 func mayGrow(ctx context.Context, q querier, l line, companyID int64, role string) error {
-	var people, carriers int
-	if err := q.QueryRow(ctx, `SELECT (SELECT count(*) FROM crew_member WHERE company_id = $1 AND role = $2 AND left_at IS NULL), (SELECT count(*) FROM carrier WHERE company_id = $1 AND line = ANY ($3) AND gone_at IS NULL)`, companyID, role, l.sameKind()).Scan(&people, &carriers); err != nil {
+	var people int
+	var models []string
+	if err := q.QueryRow(ctx, `SELECT (SELECT count(*) FROM crew_member WHERE company_id = $1 AND role = $2 AND left_at IS NULL), (SELECT coalesce(array_agg(model), '{}') FROM carrier WHERE company_id = $1 AND line = ANY ($3) AND gone_at IS NULL)`, companyID, role, l.sameKind()).Scan(&people, &models); err != nil {
 		return err
 	}
 	seats := 0
-	for _, s := range l.kind.Crew().Seats {
-		if s.Role == role {
-			seats += carriers
+	for _, m := range models {
+		for _, s := range l.kind.With(m).Crew().Seats {
+			if s.Role == role {
+				seats++
+			}
 		}
 	}
 	if people >= seats+sim.SpareDrivers {

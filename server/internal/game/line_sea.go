@@ -2,8 +2,10 @@ package game
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,7 +21,8 @@ import (
 type SeaDay struct {
 	Day      int         `json:"day"` // of the season
 	StartsAt int64       `json:"startsAt"`
-	Sure     string      `json:"sure"` // now, tomorrow or later, as for the weather
+	Sure     string      `json:"sure"`  // now, tomorrow or later, as for the weather
+	IceCm    int         `json:"iceCm"` // where the sea can freeze
 	Waters   []WaterView `json:"waters"`
 }
 
@@ -62,6 +65,14 @@ type SeaPlan struct {
 	Waves   float64       `json:"waves"` // the highest ones that it meets, in metres
 	Most    float64       `json:"most"`  // from here on, it is a storm for this ship
 	Pilot   sim.Money     `json:"pilot"` // behind the islands, a part of the cost
+	Ice     *IcePlan      `json:"ice"`   // null for none on its way
+}
+
+// IcePlan is the ice on a trip.
+type IcePlan struct {
+	Cm              int   `json:"cm"`              // the thickest
+	IsBehindBreaker bool  `json:"isBehindBreaker"` // it cannot go through that alone
+	WaitMs          int64 `json:"waitMs"`          // for the icebreaker, real time
 }
 
 // StormOption is the same trip with one of the three choices.
@@ -86,6 +97,8 @@ const (
 
 	// Smaller changes of the weather than that do not change the time table, in game time.
 	seaNoChange = 10 * time.Minute
+
+	seaAhead = 12 // days after today, more than any trip takes
 )
 
 // behindIslands is a line on its other way. All metres count along that one then.
@@ -110,29 +123,55 @@ type sea struct {
 	waters []sim.SeaWater
 	today  int
 	skies  map[string]map[int]sim.Sky // by region and day
-	worst  int                        // from this day on, there is a storm everywhere. 0 for never.
+	ice    map[int]float64            // cm, for each day from today on, where the sea freezes
+
+	// The worst that can come, from a day on: storm and fog everywhere, and the coldest weather. 0 for never.
+	worst, coldest int
 }
 
 func (g *Game) seaOn(ctx context.Context, q querier, l line, today int) (s sea, err error) {
-	s = sea{g: g, waters: l.kind.Way.Waters, today: today, skies: map[string]map[int]sim.Sky{}}
+	s = sea{g: g, waters: l.kind.Way.Waters, today: today, skies: map[string]map[int]sim.Sky{}, ice: map[int]float64{}}
 	var regions []string
 	for _, w := range s.waters {
 		regions = append(regions, w.Regions...)
 	}
-	rows, err := q.Query(ctx, `SELECT region, day, CASE day - $2::int WHEN 0 THEN kind WHEN 1 THEN late_kind ELSE early_kind END FROM weather WHERE region = ANY ($1) AND day BETWEEN $2 AND $2::int + $3::int`, regions, today, forecastDays)
+	rows, err := q.Query(ctx, `SELECT region, day, CASE day - $2::int WHEN 1 THEN late_kind WHEN 2 THEN early_kind ELSE kind END, CASE day - $2::int WHEN 1 THEN late_temperature WHEN 2 THEN early_temperature ELSE temperature END
+		FROM weather WHERE region = ANY ($1) AND day BETWEEN $2::int - $4::int AND $2::int + $3::int`, regions, today, forecastDays, sim.IceRemembers)
 	if err != nil {
 		return s, err
 	}
 	var region string
 	var day int
 	var sky sim.Sky
-	_, err = pgx.ForEachRow(rows, []any{&region, &day, &sky}, func() error {
-		if s.skies[region] == nil {
-			s.skies[region] = map[int]sim.Sky{}
+	var degrees float64
+	known := map[string]map[int]float64{}
+	_, err = pgx.ForEachRow(rows, []any{&region, &day, &sky, &degrees}, func() error {
+		if known[region] == nil {
+			s.skies[region], known[region] = map[int]sim.Sky{}, map[int]float64{}
 		}
-		s.skies[region][day] = sky
+		if known[region][day] = degrees; day >= today {
+			s.skies[region][day] = sky
+		}
 		return nil
 	})
+	for _, w := range s.waters {
+		if !w.Freezes {
+			continue
+		}
+		r, list := w.Regions[0], []float64{}
+		for day := today - sim.IceRemembers; day <= today+seaAhead; day++ {
+			t, ok := known[r][day]
+			if day < 0 {
+				continue // a world begins without any ice
+			}
+			if !ok { // nobody has written it down, or nobody knows it yet
+				t = climateOf(r).UsualDegrees(sim.DateOf(day))
+			}
+			if list = append(list, t); day >= today {
+				s.ice[day] = sim.IceAfter(list)
+			}
+		}
+	}
 	return s, err
 }
 
@@ -155,15 +194,31 @@ func (s sea) on(day int) (list []sim.SeaNow) {
 			skies = append(skies, s.sky(r, day))
 		}
 		n := w.On(skies, luck)
-		n.IsFog = s.worst != 0 && day >= s.worst
+		if n.IsFog = s.worst != 0 && day >= s.worst; w.Freezes {
+			n.Ice = s.iceOn(day, climateOf(w.Regions[0]))
+		}
 		list = append(list, n)
 	}
 	return list
 }
 
+// iceOn is how thick the ice is on a day.
+func (s sea) iceOn(day int, c sim.Climate) float64 {
+	day = max(s.today, min(day, s.today+seaAhead))
+	if s.coldest == 0 || day < s.coldest {
+		return s.ice[day]
+	}
+	cm := s.ice[max(s.coldest-1, s.today)]
+	for d := s.coldest; d <= day; d++ {
+		cm = sim.WorstIce(cm, c, sim.DateOf(max(d, 0)))
+	}
+	return cm
+}
+
 func (s sea) view(day int) SeaDay {
 	v := SeaDay{Day: sim.DateOf(max(day, 0)).Day, StartsAt: s.g.clock.DayStart(day).UnixMilli(), Sure: []string{"now", "tomorrow", "later"}[max(0, min(day-s.today, 2))], Waters: []WaterView{}}
 	for i, n := range s.on(day) {
+		v.IceCm = max(v.IceCm, int(math.Round(n.Ice)))
 		v.Waters = append(v.Waters, WaterView{s.waters[i].ID, n.Sky, int(math.Round(n.Wind.Kmh)), int(math.Round(n.Wind.From)) % 360, math.Round(10*n.Waves) / 10})
 	}
 	return v
@@ -221,9 +276,21 @@ func (g *Game) ClosedLines() []ClosedLine {
 	return list
 }
 
+var coursesKnown sync.Map // by the metres of a way, which tell the two of a line apart
+
+// courses are where the way of a ship leads. They are always the same, and it takes long to work them out.
+func (l line) courses() []float64 {
+	key := fmt.Sprint(l.id, l.way.Meters)
+	if x, ok := coursesKnown.Load(key); ok {
+		return x.([]float64)
+	}
+	x, _ := coursesKnown.LoadOrStore(key, sim.CoursesOf(l.way.Meters, func(m int64) [2]float64 { return l.way.At(float64(m)) }))
+	return x.([]float64)
+}
+
 // voyage is the way of a ship, without the weather.
 func (l line) voyage(from string, starts sim.Moment, kmh float64, storm string, s sea) sim.Voyage {
-	v := sim.Voyage{Starts: starts, Meters: l.way.Meters, IsBack: from == l.stops[1], At: func(m int64) [2]float64 { return l.way.At(float64(m)) }, Kmh: kmh, Rules: *l.kind.Sea, Waters: s.waters, IsBehind: l.isBehind, Storm: storm, On: s.on}
+	v := sim.Voyage{Starts: starts, Meters: l.way.Meters, IsBack: from == l.stops[1], Course: l.courses(), Kmh: kmh, Rules: *l.kind.Sea, Waters: s.waters, IsBehind: l.isBehind, Storm: storm, On: s.on}
 	v.TimesFast = l.kind.Way.Quick
 	return v
 }
@@ -274,6 +341,15 @@ func (g *Game) planSea(p *CarrierPlan, kmh float64) time.Duration {
 	if p.line.isBehind {
 		p.Sea.Way = shelteredWay
 	}
+	if s.Ice > 0 {
+		p.Sea.Ice = &IcePlan{Cm: int(math.Round(s.Ice)), IsBehindBreaker: s.Convoy}
+		for _, x := range s.Stands {
+			if x.Kind == sim.StayIcebreaker {
+				p.Sea.Ice.WaitMs += g.clock.Real(x.Takes).Milliseconds()
+			}
+		}
+	}
+	p.convoy = s.Convoy
 	return s.Moves
 }
 
@@ -299,12 +375,14 @@ func (g *Game) addSeaRisks(p *CarrierPlan) {
 	if p.Sea.Days == nil {
 		p.Sea.Days = []SeaDay{}
 	}
-	// The worst is a storm that comes on some day after today and stays.
+	// The worst is a storm that comes on some day after today and stays, and the coldest weather with it or without it.
 	worst := now.Takes()
 	for day := p.sea.today + 1; day <= last+2; day++ {
-		s := p.sea
-		s.worst = day
-		worst = max(worst, plan(s).Takes())
+		for _, how := range [][2]int{{day, 0}, {day, day}, {0, day}, {day, p.sea.today + 1}} {
+			s := p.sea
+			s.worst, s.coldest = how[0], how[1]
+			worst = max(worst, plan(s).Takes())
+		}
 	}
 	r := Risk{Kind: unexpectedStorm, Chance: p.sea.chance(p.line, now)}
 	if d := worst - now.Takes(); d > 0 {
@@ -312,7 +390,14 @@ func (g *Game) addSeaRisks(p *CarrierPlan) {
 	} else {
 		r.Chance = 0
 	}
-	p.Risks = []Risk{r, g.standingRisk(p)}
+	loose, unknown := 0.0, 0.25*float64(r.Chance)/100
+	if len(p.loads) > 0 {
+		if loose = now.LooseChance(p.line.isBehind); p.line.isBehind {
+			unknown = 0
+		}
+		loose = max(loose, unknown)
+	}
+	p.Risks = []Risk{r, g.standingRisk(p), g.riskOf(p, p.line.kind.EmergencyOf(sim.LooseLoad), loose), g.riskOf(p, p.line.kind.EmergencyOf(sim.IllPerson), sim.IllChance())}
 }
 
 // chance is how likely a ship meets a storm that nobody has foretold, of 100.
@@ -351,12 +436,15 @@ func (s sea) chance(l line, trip sim.Sailed) int {
 	return max(1, min(int(math.Round(100*(1-none))), 99))
 }
 
+// isWeather reports whether a ship stands because of the weather, and not because of others.
+func isWeather(stay string) bool { return stay == sim.StaySeaStorm || stay == sim.StayIcebreaker }
+
 // nextLook is when a ship looks at the weather again: as soon as it really leaves, and at each midnight after that. ok is
 // false if it is nearly there.
 func (g *Game) nextLook(l line, t carrierTrip, r legRun) (at time.Time, ok bool) {
 	before := time.Duration(0) // it stands at its start until then
 	for _, s := range r.Stays {
-		if s.Part < nearly && s.Kind != sim.StaySeaStorm {
+		if s.Part < nearly && !isWeather(s.Kind) {
 			before += ms(s.Ms)
 		}
 	}
@@ -373,7 +461,7 @@ func (g *Game) nextLook(l line, t carrierTrip, r legRun) (at time.Time, ok bool)
 		from := r.when(time.Duration(float64(r.moves())*s.Part) + done)
 		done += ms(s.Ms)
 		until := r.when(time.Duration(float64(r.moves())*s.Part) + done)
-		if s.Kind != sim.StaySeaStorm && !at.Before(from) && at.Before(until) {
+		if !isWeather(s.Kind) && !at.Before(from) && at.Before(until) {
 			at = until
 		}
 	}
@@ -401,7 +489,7 @@ func (g *Game) lookAtSea(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip,
 	was := r.moves() - moved
 	for _, x := range last.Stays {
 		until := r.when(r.after(x.Part))
-		if from := until.Add(-ms(x.Ms)); x.Kind == sim.StaySeaStorm && until.After(at) {
+		if from := until.Add(-ms(x.Ms)); isWeather(x.Kind) && until.After(at) {
 			if from.Before(at) {
 				from = at
 			}
@@ -419,10 +507,16 @@ func (g *Game) lookAtSea(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip,
 	if err := g.freeSlots(ctx, tx, *t, at); err != nil {
 		return err
 	}
+	hadStorm := slices.ContainsFunc(last.Pace.Rest(part), func(x sim.PaceStep) bool { return x.Phase == sim.PhaseSlowInStorm })
 	if err := g.nextLeg(ctx, tx, l, t, func(last tripLeg, taken sim.Taken) (tripLeg, []sim.Slot) {
 		return g.sailsFrom(l, *t, last, at, s, newWeather, taken)
 	}); err != nil {
 		return err
+	}
+	if !hadStorm && t.strikes == nil { // a storm that is new can still loosen something
+		if err := g.mayLoosen(ctx, tx, l, t); err != nil {
+			return err
+		}
 	}
 	if strikes >= 0 { // that is still to come, at the same place as before
 		next := t.legs[len(t.legs)-1]
@@ -436,7 +530,7 @@ func (g *Game) lookAtSea(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip,
 	if len(s.Stands) == 0 || s.Stands[0].Meters != meters {
 		return nil
 	}
-	return g.crewWrites(ctx, tx, l, *t, sim.StaySeaStorm, at)
+	return g.crewWrites(ctx, tx, l, *t, s.Stands[0].Kind, at)
 }
 
 // newWeather is why a leg of a ship has ended, if nothing else has happened.
@@ -455,6 +549,13 @@ func (g *Game) sailsOn(ctx context.Context, q querier, l line, t carrierTrip, la
 	if v.Behind >= v.Meters {
 		return sim.Sailed{}, nil
 	}
+	// Behind the icebreaker, it stays there.
+	if x := last; x.Cut == nil {
+		r := g.runs(t, x)
+		v.InConvoy = x.Convoy && x.Pace.PhaseAt(float64(r.movedAt(at))/float64(max(r.moves(), 1))) == sim.PhaseInIce
+	} else {
+		v.InConvoy = x.Convoy && x.Pace.PhaseAt(x.Cut.Part) == sim.PhaseInIce
+	}
 	now := at.UnixMilli()
 	for _, x := range t.legs {
 		for _, s := range x.Stays {
@@ -472,7 +573,9 @@ func (g *Game) sailsOn(ctx context.Context, q querier, l line, t carrierTrip, la
 
 // sailsFrom is the leg to the goal after another one was cut, through the weather of now.
 func (g *Game) sailsFrom(l line, t carrierTrip, last tripLeg, at time.Time, s sim.Sailed, why string, taken sim.Taken) (x tripLeg, slots []sim.Slot) {
-	return g.goesOnWith(l, t, last, at, g.clock.Real(s.Moves).Truncate(time.Millisecond), s.Pace, s.Stands, why, taken)
+	x, slots = g.goesOnWith(l, t, last, at, g.clock.Real(s.Moves).Truncate(time.Millisecond), s.Pace, s.Stands, why, taken)
+	x.Convoy = s.Convoy
+	return x, slots
 }
 
 func (t carrierTrip) stormRule() string {
@@ -480,6 +583,37 @@ func (t carrierTrip) stormRule() string {
 		return sim.Storms[0]
 	}
 	return *t.storm
+}
+
+// mayLoosen decides whether a load comes loose in a storm on the leg that a ship is on now, and when.
+func (g *Game) mayLoosen(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip) error {
+	leg := t.legs[len(t.legs)-1]
+	chance := sim.Sailed{Pace: leg.Pace}.LooseChance(l.on(*t).isBehind)
+	if chance == 0 {
+		return nil
+	}
+	var loads int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM line_load WHERE trip_id = $1 AND state = 'aboard'`, t.id).Scan(&loads); err != nil {
+		return err
+	}
+	if loads == 0 || g.luck.Float64() >= chance {
+		return nil
+	}
+	part, ok := leg.Pace.Within(sim.PhaseSlowInStorm, 0.1+0.8*g.luck.Float64())
+	if !ok {
+		part = 0.2 + 0.6*g.luck.Float64()
+	}
+	r := g.runs(*t, leg)
+	t.trouble, t.strikes = new(sim.LooseLoad), new(r.when(r.after(part)))
+	return nil
+}
+
+// mayFallIll is the same for somebody on board, at any time of a trip.
+func (g *Game) mayFallIll(t *carrierTrip) {
+	if g.luck.Float64() < sim.IllChance() {
+		r := g.runs(*t, t.legs[0])
+		t.trouble, t.strikes = new(sim.IllPerson), new(r.when(r.after(0.1+0.8*g.luck.Float64())))
+	}
 }
 
 // wayID and stormID are what is stored with a trip, empty for all but ships.
