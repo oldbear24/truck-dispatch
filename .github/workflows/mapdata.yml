@@ -24,6 +24,7 @@ jobs:
         what: ${{ fromJSON(inputs.what) }}
     env:
       CODE: ${{ inputs.code }}
+      POSTGRES_DOWNLOAD: "yes" # on the computers of GitHub, as in ci.yml
     steps:
       - uses: actions/checkout@v7
         with:
