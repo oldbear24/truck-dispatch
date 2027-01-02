@@ -102,8 +102,8 @@ var PragueHamburg = Route{
 // PragueVienna is the way of the planes, with Brno beside it.
 var PragueVienna = Route{
 	Airports: map[string]AirTraffic{
-		"prague-airport": {Movements{4, 16, 1}, Movements{3, 5, 1}},
-		"vienna-airport": {Movements{8, 22, 2}, Movements{4, 3, 1}},
+		"prague-airport": {Usual: Movements{4, 16, 1}, Diverted: Movements{3, 5, 1}},
+		"vienna-airport": {Usual: Movements{8, 22, 2}, Diverted: Movements{4, 3, 1}},
 		"brno-airport":   {Usual: Movements{1, 4, 0}},
 	},
 	Elsewhere: "brno",
@@ -163,9 +163,9 @@ var NurembergVienna = Route{Pays: 1.03}.fromMap("rail-2")
 // BerlinMunich is the way of the planes, with Leipzig beside it. At night, more planes land there than by day.
 var BerlinMunich = Route{
 	Airports: map[string]AirTraffic{
-		"berlin-airport":  {Movements{7, 20, 1}, Movements{4, 4, 1}},
-		"munich-airport":  {Movements{9, 22, 1}, Movements{4, 3, 1}},
-		"leipzig-airport": {Movements{2, 4, 9}, Movements{2, 2, 4}},
+		"berlin-airport":  {Usual: Movements{7, 20, 1}, Diverted: Movements{4, 4, 1}},
+		"munich-airport":  {Usual: Movements{9, 22, 1}, Diverted: Movements{4, 3, 1}},
+		"leipzig-airport": {Usual: Movements{2, 4, 9}, Diverted: Movements{2, 2, 4}},
 	},
 	Elsewhere: "elsewhere",
 	Tanks:     map[string]int{"air_0": 900, "air_old": 1_700},
@@ -190,7 +190,7 @@ var RostockBrno = Route{Pays: 0.985}.fromMap("rail-3")
 var LeipzigBratislava = Route{
 	Airports: map[string]AirTraffic{
 		"leipzig-airport":    BerlinMunich.Airports["leipzig-airport"],
-		"bratislava-airport": {Movements{2, 7, 1}, Movements{2, 2, 1}},
+		"bratislava-airport": {Usual: Movements{2, 7, 1}, Diverted: Movements{2, 2, 1}},
 		"prague-airport":     PragueVienna.Airports["prague-airport"],
 	},
 	Elsewhere: "elsewhere",
