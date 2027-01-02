@@ -94,9 +94,10 @@ func TestRegionsOnTheWayOfAPlane(t *testing.T) {
 	}
 }
 
-// Each of the three heights is the best one on some days, for each plane on each line, and it pays a little to choose.
+// Each of the three heights is the best one on some days, for each plane on each line, and it pays a little to choose. No
+// height is the best one nearly always. Everything else would be no choice.
 func TestEachHeightIsTheBestOneSometimes(t *testing.T) {
-	const days = 3_000
+	const days, most = 3_000, 70
 	ways := airWays()
 	for i := 0; i < len(ways); i += 2 {
 		for _, model := range []string{"air_0", "air_1", "air_2"} {
@@ -116,8 +117,14 @@ func TestEachHeightIsTheBestOneSometimes(t *testing.T) {
 			share := func(x int) float64 { return 100 * float64(x) / float64(n) }
 			text := fmt.Sprintf("%-5s %s: best low %.0f%%, usual %.0f%%, high %.0f%%. Energy and ice EUR %.0f, %.0f in calm air, and with the best height %.0f less", ways[i].line.id, model, share(best[0]), share(best[1]), share(best[2]), usual/float64(n), calm/float64(n), (usual-chosen)/float64(n))
 			t.Log(text)
-			if share(slices.Min(best[:])) < 10 {
-				t.Errorf("one height hardly ever is the best: %s", text)
+			// The climb to the high one is paid once, and the lower use of fuel up there counts for the whole way. So on a
+			// long flight, it wins more often, and the low one less. Real long flights go high for the same reason.
+			least := 10.0
+			if ways[i].meters() > 600_000 {
+				least = 5
+			}
+			if share(slices.Min(best[:])) < least || share(slices.Max(best[:])) > most {
+				t.Errorf("one height hardly ever is the best, or nearly always: %s", text)
 			}
 		}
 	}
