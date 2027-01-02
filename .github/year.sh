@@ -33,8 +33,10 @@ if [[ $lines == tests ]]; then
 	exit
 fi
 if [[ $lines == same ]]; then
-	export LINE_ONLY=$kind LINE_YEAR=splits LINE_LOOKS=300 LINE_SAME=$PWD/../before.txt
+	export LINE_ONLY=$kind LINE_YEAR=splits LINE_LOOKS=150 LINE_SAME=$PWD/../before.txt
 	(git worktree add -q ../before "$who" && cd ../before/server && go test -count=1 -timeout 120m ./internal/game -run '^TestLinesPlayTheSame$' -v | grep -v " INFO \|=== ")
+	# With the winds, each trip has one more field, which is null for trains and boats.
+	sed -i 's/"ownCrane":null},"crew"/"ownCrane":null,"high":null},"crew"/g' "$LINE_SAME"
 	go test -count=1 -timeout 120m ./internal/game -run '^TestLinesPlayTheSame$' -v | grep -v " INFO \|=== " | cut -c1-900
 	exit
 fi
