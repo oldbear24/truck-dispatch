@@ -172,8 +172,8 @@ var LinzBratislava = Route{
 }.fromMap("river-2")
 
 // RostockBrno is the way of the trains over Berlin, Dresden and Prague, and the longest of all. Each trip brings more, and
-// there are fewer of them.
-var RostockBrno = Route{}.fromMap("rail-3")
+// there are fewer of them. With this pay, each train earns within 10% of what it does on the first line in the real game.
+var RostockBrno = Route{Pays: 0.985}.fromMap("rail-3")
 
 // LeipzigBratislava is the way of the planes, with Prague beside it. Everybody has the same traffic at an airport, so that
 // of two lines is there only once.
@@ -185,7 +185,7 @@ var LeipzigBratislava = Route{
 	},
 	Elsewhere: "elsewhere",
 	Tanks:     map[string]int{"air_0": 900, "air_old": 1_700},
-	Pays:      1.2,
+	Pays:      1.2, // a first number, as on the line to Munich. It is measured together with the winds.
 }.fromMap("air-3")
 
 // MagdeburgHamburg is the way of the boats on the Elbe below the first line, with one lock that is always there. Its water
