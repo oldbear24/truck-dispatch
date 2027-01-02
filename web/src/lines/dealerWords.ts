@@ -104,6 +104,10 @@ export function adviceText({ trucks, weeks, better, betterWeeks }: Advice, low: 
   return better === 'trucks' ? `You have ${plural(trucks, 'vehicle')}. A few more trucks first, and then this ${low}, is usually the better way.${then}` : `With ${plural(trucks, 'vehicle')}, ${wayOf[better]} is the better way.${then}`;
 }
 
+/** Before somebody buys one that is made for shorter ways. */
+export const dearText = ({ loads, more }: NonNullable<OfferedCarrier['dear']>, low: string): string =>
+  `On this line, a full ${low} of this kind takes only about ${plural(loads, 'load')}. Each of them costs about ${more}% more than with the best ${low} there.`;
+
 const apartFrom = (id: number) => -1000 - id; // away from the numbers of the trucks, as in lineNews
 export function newCarrierText(line: Line, id: number, name: string, stop: string, model: OfferedCarrier, how: CarrierHow): Text {
   const isLease = how === 'lease' && model.lease !== null;

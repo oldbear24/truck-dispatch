@@ -50,6 +50,8 @@ export interface Line {
   kind: LineKind;
   stops: [LineStop, LineStop];
   meters: number;
+  /** Between the rails, if it is not as usual. The trains can never leave such a line then. */
+  gaugeMm?: number | null;
   points: LngLat[];
   models: CarrierModel[];
   departures: number[];
@@ -100,7 +102,9 @@ export interface CarrierDebt {
 export interface CarrierLease { payment: number; everyDays: number; nextAt: number; deposit: number; missed: number; back: number }
 export interface LineLook { main: string; second: string; scheme: Scheme; extras: string[] }
 /** `why` is null if it came to its goal. With a storm at the start it never left. */
-export interface LastTrip { from: string; to: string; endsAt: string; why: 'fog' | 'storm' | 'engineFire' | 'stormAtStart' | 'lowWaterAtStart' | null; at: number }
+/** Why a plane cannot land now. The last two are only where an airport has one runway: its snow is cleared, or a broken plane stands on it. */
+export type Blocked = 'fog' | 'storm' | 'snow' | 'broken';
+export interface LastTrip { from: string; to: string; endsAt: string; why: Blocked | 'engineFire' | 'stormAtStart' | 'lowWaterAtStart' | null; at: number }
 export interface CarrierTrip {
   id: number;
   from: string;
@@ -131,7 +135,7 @@ export interface CarrierTrip {
   /** Where it really ends: after a fire or in bad weather at another stop than `to`. */
   endsAt?: string;
   /** It circles over its goal. `until` is when its fuel for waiting ends, and not when the fog does. */
-  hold?: { kind: 'fog' | 'storm' | 'shallow'; since: number; until: number } | null;
+  hold?: { kind: Blocked | 'shallow'; since: number; until: number } | null;
 }
 /** The river on one day of the game. Today and tomorrow are certain. */
 export interface Water {
@@ -162,7 +166,7 @@ export interface RiverQuote {
 /** The weather as far as one knows it. */
 export interface Outlook { kind: string; day: number; sure: 'now' | 'tomorrow' | 'later' }
 /** What can happen on a flight: how likely of 100, how likely it still lands at its goal then, and the most that it costs and how late it can get. */
-export interface Risk { kind: 'fog' | 'storm' | 'stormAtStart' | 'engineFire' | 'locomotive'; chance: number; lands: number | null; costsAtMost: number; lateAtMost: number }
+export interface Risk { kind: Blocked | 'stormAtStart' | 'engineFire' | 'locomotive'; chance: number; lands: number | null; costsAtMost: number; lateAtMost: number }
 /** One runway of an airport that nobody uses for some time. All planes take the other one, if there is one. */
 export interface ClosedRunway { stop: string; /** In places.json. */ runway: string; /** Such as '12/30'. */ name: string; /** A newer server can know more. */ kind: 'maintenance' | 'broken' | 'snow' | (string & {}); /** Planes normally use this one. */ isUsual: boolean; startsAt: number; endsAt: number }
 /** What a flight plan has more than a quote for a train. */

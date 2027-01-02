@@ -34,6 +34,8 @@ export interface OfferedCarrier extends Pick<Offered, 'price' | 'valueAfterYear'
   /** Both are missing on an older server. */
   half?: HalfNow | null;
   advice?: Advice | null;
+  /** It does not fit to this line: about how many loads go along on a full trip, and how many percent each of them costs more than with the best one there. Missing on an older server. */
+  dear?: { loads: number; more: number } | null;
 }
 
 /** Null where the server sells none. */

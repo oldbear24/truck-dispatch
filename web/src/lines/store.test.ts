@@ -78,6 +78,7 @@ describe('the news of the trains', () => {
     // The player has cancelled it, and what stands there is about the trip before.
     expect(say({ trip: planned, last: last('a', 'fog').last }, last('a', 'fog'))).toEqual([]);
     expect(say({ trip: flying }, { trip: { ...flying, hold: { kind: 'fog', since: 1, until: 2 } } })[0]).toMatch(/^Plane 1 waits over its goal: There is fog at There\./);
+    expect(say({ trip: flying }, { trip: { ...flying, hold: { kind: 'snow', since: 1, until: 2 } } })[0]).toMatch(/^Plane 1 waits over its goal: They clear snow from the only runway at There\./);
   });
 
   it('tell what an order has paid', () => {

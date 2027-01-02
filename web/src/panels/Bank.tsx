@@ -35,7 +35,7 @@ const lineKinds: Record<LineKind, Partial<Record<Transaction['kind'], string>>> 
 /** What happened on the way. The server only has a word for it. */
 const helpName: Record<string, string> = {
   wait: 'Repaired on the way', hire: 'Another locomotive',
-  back: 'Engine fire, it flew back', brno: 'Engine fire, it landed in Brno', elsewhere: 'Engine fire, it landed at another airport', goOn: 'Engine fire, it went on', fog: 'It could not land at its goal because of fog', storm: 'It could not land at its goal because of a thunderstorm',
+  back: 'Engine fire, it flew back', brno: 'Engine fire, it landed in Brno', elsewhere: 'Engine fire, it landed at another airport', goOn: 'Engine fire, it went on', fog: 'It could not land at its goal because of fog', storm: 'It could not land at its goal because of a thunderstorm', snow: 'It could not wait for the snow plough at its goal', broken: 'A broken plane stood on the runway of its goal',
   secure: 'Containers tied down', slowly: 'Went on slowly', helicopter: 'A helicopter for somebody ill', port: 'To a port with somebody ill',
   repair: 'Repaired at anchor', tug: 'A tug', shallow: 'A second boat in low water',
 };

@@ -13,7 +13,8 @@ import { Ways } from '../shop/Ways';
 import type { ClosedLine, Lines } from './api';
 import { CarrierShow } from './CarrierShow';
 import { type CarrierHow, getCarrier, type OfferedCarrier } from './dealerApi';
-import { aboutCarrier, adviceText, besideOwn, byModel, carrierFacts, dueFor, halfRule, halfText, halfTitle, numbersOf } from './dealerWords';
+import { aboutCarrier, adviceText, besideOwn, byModel, carrierFacts, dearText, dueFor, halfRule, halfText, halfTitle, numbersOf } from './dealerWords';
+import { Gauge } from './Gauge';
 import './lines.css';
 import { closedText, kindOf, laneOf, nameOf } from './words';
 
@@ -139,6 +140,8 @@ export function CarrierDeal({ models, all, lines, taken, balance, speed, onNew }
               </Fragment>
             ))}
           </fieldset>
+          {line && <Gauge line={line} />}
+          <div aria-live="polite">{model.dear && <p className="dealer-word"><b>Not the best {low} for this line</b>{dearText(model.dear, low)}</p>}</div>
           <div className="fields">
             <label htmlFor={field}>Its name</label>
             <div className="with-button">

@@ -1,10 +1,11 @@
+import { sentence } from '../api';
 import { clock, money, plural } from '../format';
 import { cargoName } from '../freight';
 import type { Text } from '../happenings';
 import type { IconName } from '../Icon';
 import { listText } from '../names';
 import { isStranded } from './store';
-import type { Carrier, ClosedLine, Emergency, LastTrip, Line, LineLoad, LineOrder } from './api';
+import type { Blocked, Carrier, ClosedLine, Emergency, LastTrip, Line, LineLoad, LineOrder } from './api';
 
 interface Kind { /** One of them. */ name: string; low: string; /** What one buys. */ model: string; /** What carries one load. */ slot: string; stop: string; icon: IconName }
 export const kindOf: Record<Line['kind'], Kind> = {
@@ -84,11 +85,19 @@ export const questions = (lines: readonly Line[]): { line: Line; carrier: Carrie
 
 export const stopName = ({ stops, alternate }: Pick<Line, 'stops' | 'alternate'>, id: string | null): string => [...stops, alternate].find((s) => s?.id === id)?.name ?? 'an unknown place';
 
+const blocked: Record<Blocked, string> = { fog: 'there is fog', storm: 'there is a thunderstorm', snow: 'they clear snow from the only runway', broken: 'a broken plane stands on the only runway' };
+/** Why a plane cannot land, in the middle of a sentence. A newer server can know more reasons. */
+export const blockedBy = (kind: string): string => blocked[kind as Blocked] ?? 'nobody can land now';
+/** Whether it waits for the weather, or for the people on the runway. */
+export const isWeather = (kind: string): boolean => kind === 'fog' || kind === 'storm';
+
 /** Why the trip before did not end at its goal. Empty if it did. */
 export function endedText({ why, to }: LastTrip, line: Pick<Line, 'stops' | 'alternate'>): string {
   switch (why) {
     case 'fog': return `It could not land at ${stopName(line, to)} because of the fog.`;
     case 'storm': return `It could not land at ${stopName(line, to)} because of a thunderstorm.`;
+    case 'snow': return `It could not wait for the snow plough at ${stopName(line, to)}.`;
+    case 'broken': return `It could not land at ${stopName(line, to)}, because a broken plane stood on the only runway.`;
     case 'engineFire': return 'One of its engines was on fire on the way.';
     case 'lowWaterAtStart': return 'The water was too low for it, and you got all your money back.';
     case 'stormAtStart': return 'A thunderstorm kept it on the ground, and you got all your money back.';
@@ -114,7 +123,7 @@ export function lineNews(before: readonly Line[], now: readonly Line[]): Text[] 
       } else if (hold?.kind === 'shallow') {
         if (!was?.trip?.hold) news.push({ truck, title: `${name} lies too deep for the water`, detail: `A second boat takes over what is too much. It goes on at ${clock(hold.until)}.`, links });
       } else if (hold && !was?.trip?.hold) {
-        news.push({ truck, title: `${name} waits over its goal`, detail: `There is ${hold.kind === 'fog' ? 'fog' : 'a thunderstorm'} at ${stopName(line, c.trip!.to)}. Its fuel for waiting lasts until ${clock(hold.until)}.`, links });
+        news.push({ truck, title: `${name} waits over its goal`, detail: `${sentence(`${blockedBy(hold.kind)} at ${stopName(line, c.trip!.to)}`)} Its fuel for waiting lasts until ${clock(hold.until)}.`, links });
       } else if (was?.trip && !c.trip && c.stop) {
         const n = was.trip.loads.length;
         const loads = `${plural(n, 'load')} ${n === 1 ? 'is' : 'are'}`;

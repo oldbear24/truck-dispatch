@@ -103,7 +103,8 @@ function callsOf({ kind, parts, start, goal, from, to, line, hasFreight = true, 
     else if (moves && before?.stay?.kind === 'oncoming') say('bendFree');
     else if (moves && (before?.stay?.kind === 'chamber' || before?.stay?.kind === 'lock')) say('chamberOut');
   });
-  if (hold && (hold.kind === 'fog' || hold.kind === 'storm')) calls.push({ at: hold.since, topic: hold.kind, with: { place: goal ?? start }, isUrgent: true });
+  const waits = hold && { fog: 'fog', storm: 'storm', snow: 'plough', broken: 'broken' }[hold.kind] as Topic | undefined;
+  if (waits) calls.push({ at: hold.since, topic: waits, with: { place: goal ?? start }, isUrgent: true });
   if (emergency && (emergency.kind === 'engineFire' || emergency.kind === 'locomotive' || emergency.kind === 'engineTrouble' || emergency.kind === 'shipEngine' || emergency.kind === 'looseLoad' || emergency.kind === 'illPerson')) calls.push({ at: emergency.at, topic: emergency.kind, isUrgent: true });
   return calls.sort((a, b) => a.at - b.at);
 }

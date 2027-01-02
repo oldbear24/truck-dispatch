@@ -7,6 +7,7 @@ import '../shop/shop.css';
 import type { Carrier, Line } from './api';
 import { Broken } from './Broken';
 import { prepareLand } from '../map/land';
+import { Gauge } from './Gauge';
 import { landBuilding } from './landWords';
 import { wagonKindsOf, wagonsOf, whereIs } from './carrier';
 import { CareShort, TankPart } from './CareShort';
@@ -95,6 +96,7 @@ export function CarrierDetails({ line, carrier, company, balance, now, onSay }: 
               <dt>{model.air ? 'Loads and fuel together' : 'Most weight'}</dt><dd>{(model.air ? Math.round((model.maxTonnes - model.air.emptyTonnes) * 10) / 10 : model.maxTonnes).toLocaleString('en-GB')} t</dd>
               <dt>Speed</dt><dd>{model.slowKmh === model.fastKmh ? `${model.fastKmh} km/h` : `${model.slowKmh} to ${model.fastKmh} km/h`}</dd>
             </dl>
+            <Gauge line={line} />
           </section>
         )}
         <CarrierOwnership line={line} carrier={carrier} balance={balance} onSay={onSay} />

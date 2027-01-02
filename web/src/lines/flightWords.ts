@@ -15,7 +15,15 @@ export function troubleAtGoal({ risks }: Pick<FlightQuote, 'risks'>): (Risk & { 
 }
 
 /** Of 100 flights like this, so many land at the goal: all in which the bad weather does not come, and some of the others. */
-export const landsOf = ({ chance, lands }: Pick<Risk, 'chance' | 'lands'>): number => Math.round(100 - (chance * (100 - (lands ?? 0))) / 100);
+export const landsOf = (...risks: Pick<Risk, 'chance' | 'lands'>[]): number => Math.round(100 - risks.reduce((sum, { chance, lands }) => sum + (chance * (100 - (lands ?? 0))) / 100, 0));
+
+/** What can lie or stand on the only runway of its goal, in any weather. Empty where there are two. */
+const onRunway = { snow: 'they clear snow from the only runway', broken: 'a broken plane stands on the only runway' } as const;
+export const runwayRisks = ({ risks }: Pick<FlightQuote, 'risks'>): (Risk & { kind: keyof typeof onRunway })[] =>
+  risks.filter((r): r is Risk & { kind: keyof typeof onRunway } => r.kind in onRunway && r.chance > 0);
+/** Everything that fuel for waiting is good for. A broken plane is so rare that nobody takes fuel for it. */
+export const atGoal = (quote: Pick<FlightQuote, 'risks'>): Risk[] => [troubleAtGoal(quote) ?? [], runwayRisks(quote)].flat();
+export const needsToWait = (quote: Pick<FlightQuote, 'risks'>): boolean => atGoal(quote).some((r) => r.kind !== 'broken');
 
 /** `other` is where it lands if it cannot land at its goal. */
 export interface Cities { start: string; goal: string; other: string }
@@ -30,18 +38,20 @@ export function riskTexts(quote: Pick<FlightQuote, 'risks' | 'fuel'>, { start, g
   }
   const trouble = troubleAtGoal(quote);
   const waits = fuel.waitsMs >= 60_000 ? `With this fuel, it can wait ${duration(fuel.waitsMs)} over ${goal}.` : `With this fuel, it cannot wait over ${goal}.`;
+  const onIt = runwayRisks(quote);
+  const then = (r: Risk, what: string) => {
+    const [lands, costs] = [r.lands ?? 0, `which costs up to ${money(r.costsAtMost)} more`];
+    return lands === 100 ? `${what} always lands there, up to ${duration(r.lateAtMost)} late.` : lands === 0 ? `${what} cannot land there and ${other === start ? 'flies back' : 'goes'} to ${other}, ${costs}.` : `${what} lands there in ${lands} of 100 flights, otherwise in ${other}, ${costs}.`;
+  };
   if (trouble) {
-    const [what, lands] = [badWeather[trouble.kind], trouble.lands ?? 0];
-    const comes = trouble.chance === 100 ? '' : ` In ${trouble.chance} of 100 cases, there is ${what}.`;
-    const then = trouble.chance === 100 ? `In this ${trouble.kind === 'fog' ? 'fog' : 'thunderstorm'}, it` : 'Then it';
-    const costs = `which costs up to ${money(trouble.costsAtMost)} more`;
-    texts.push({
-      isBad: landsOf(trouble) < 50,
-      text: `${waits}${comes} ${lands === 100 ? `${then} always lands there, up to ${duration(trouble.lateAtMost)} late.` : lands === 0 ? `${then} cannot land there and ${other === start ? 'flies back' : 'goes'} to ${other}, ${costs}.` : `${then} lands there in ${lands} of 100 flights, otherwise in ${other}, ${costs}.`}`,
-    });
+    const comes = trouble.chance === 100 ? '' : ` In ${trouble.chance} of 100 cases, there is ${badWeather[trouble.kind]}.`;
+    texts.push({ isBad: landsOf(trouble) < 50, text: `${waits}${comes} ${then(trouble, trouble.chance === 100 ? `In this ${trouble.kind === 'fog' ? 'fog' : 'thunderstorm'}, it` : 'Then it')}` });
+  } else if (needsToWait(quote)) {
+    texts.push({ isBad: false, text: waits });
   } else {
-    texts.push({ isBad: false, text: `The weather lets it land in ${goal} at once.${fuel.waitsMs >= 60_000 ? ' It does not need more fuel than the least.' : ''}` });
+    texts.push({ isBad: false, text: `The weather lets it land in ${goal} at once.${fuel.waitsMs < 60_000 ? '' : onIt.length ? ' It hardly ever needs more fuel than the least.' : ' It does not need more fuel than the least.'}` });
   }
+  for (const r of onIt) texts.push({ isBad: false, text: `In ${r.chance} of 100 cases, ${onRunway[r.kind]}. ${then(r, 'Then it')}` });
   const fire = risks.find((r) => r.kind === 'engineFire');
   if (fire?.chance) texts.push({ isBad: false, text: `On ${fire.chance} of 100 flights, an engine catches fire. Nobody gets hurt, and you choose what it does. That costs up to ${money(fire.costsAtMost)}.` });
   // What is likely and bad stands first, and a small chance does not shout.
