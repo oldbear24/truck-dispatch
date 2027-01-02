@@ -79,6 +79,9 @@ describe('a vehicle on a way over the sea', () => {
     const truck = { id: 1, driver: { name: 'Eva' }, own: {}, trip: { ...trip, departedAt: now - 60 * min, arrivesAt: now + 440 * min, from: 'luebeck', to: 'tampere', cargo: 'bread', tonnes: 1, dueAt: null, reward: 1, income: 1 } } as unknown as Truck;
     expect(truckState(truck, now - 10 * min, names)).toBe('Waits in the port for the ferry to Helsinki, which leaves at 12:00, then to Tampere');
     expect(truckState(truck, now + 10 * min, names)).toBe('At sea on the ferry to Helsinki, which lands at 18:40, then to Tampere');
+    const stopped = (choice: 'later' | 'giveUp') => ({ ...truck, trip: { ...truck.trip!, stopsAt: { choice, stop: { ...port, name: 'Vuosaari Harbour' }, city: null, at: now + 400 * min } } }) as Truck;
+    expect(truckState(stopped('later'), now + 10 * min, names)).toBe('At sea on the ferry to Helsinki, and stops at Vuosaari Harbour after it has landed at 18:40');
+    expect(truckState(stopped('giveUp'), now + 10 * min, names)).toBe('At sea on the ferry to Helsinki, and brings its load to Tampere after it has landed at 18:40');
     expect(stageText(segments, 2, [leg], () => null)).toBe('Waiting for the ferry to Helsinki');
     expect(stageText(segments, 3, [{ ...leg, sea: null }], () => null)).toBe('At sea on the ferry');
     expect(blocksOf(truck)[0]!.parts.map((p) => p.look)).toEqual(['work', 'drive', 'rest', 'sea', 'trouble', 'drive', 'work']);
@@ -121,6 +124,7 @@ describe('the danger of missing a ferry', () => {
     expect(part(crossing({ inHandMs: 3 * min }), { now: now + 1.5 * hour })).toBe('Ferry from Travemünde to Helsinki It leaves at 14:00 and lands at 22:00, after 8 h at sea. It is in the port already, and waits for it.');
     expect(part(crossing(), { now: now + 3 * hour })).toBe('Ferry from Travemünde to Helsinki It is at sea until 22:00, for 7 h more.');
     expect(part(crossing(), { now: now + 11 * hour })).toContain('It was at sea for 8 h, until 22:00.');
+    expect(part(crossing({ planned: now - hour }), { now: now + 3 * hour })).toContain('It missed the ferry at 11:00, and took the next one.');
     expect(part(crossing({ planned: now - hour }), { isOver: true })).toContain('It missed the ferry at 11:00, and took the next one.');
     expect(part(crossing({ planned: now + hour }))).toContain('It misses the ferry at 13:00, and takes the next one.');
   });

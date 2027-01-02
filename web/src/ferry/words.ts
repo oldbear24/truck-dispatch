@@ -46,8 +46,8 @@ export function missedText(f: FerryTrip, income: number, profit: number, hasLoad
   return `If it misses this ferry, the next one leaves at ${clock(f.missed.leavesAt)}. Then it arrives at ${clock(f.missed.arrivesAt)}${cost ? `, and ${cost}` : hasLoad ? ', and the load is still in time' : ''}.`;
 }
 /** For a trip that should have been on an earlier one. */
-export const plannedText = ({ planned }: Pick<FerryTrip, 'planned'>, isOver = false): string | null =>
-  (planned === null || planned === undefined ? null : isOver ? `It missed the ferry at ${clock(planned)}, and took the next one.` : `It misses the ferry at ${clock(planned)}, and takes the next one.`);
+export const plannedText = ({ planned }: Pick<FerryTrip, 'planned'>, isOnBoard = false): string | null =>
+  (planned === null || planned === undefined ? null : isOnBoard ? `It missed the ferry at ${clock(planned)}, and took the next one.` : `It misses the ferry at ${clock(planned)}, and takes the next one.`);
 
 /** Beside the button that sends a vehicle, and only if the danger is real. */
 export function ferryWarnings({ ferries, income, profit }: { ferries?: FerryTrip[] | null; income: number; profit: number }): string[] {
