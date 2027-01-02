@@ -60,23 +60,6 @@ export function visibleCities(fleet: Truck[]): Set<string> {
 export const trucksOnMap = (trucks: Truck[], companyId: number, withRivals: boolean) =>
   withRivals ? trucks : trucks.filter((t) => t.companyId === companyId);
 
-/**
- * Parked trucks stand in a row above their city, or above their place when the
- * map shows places. This is the number of each one in it, the own trucks first.
- */
-export function rowsOf(trucks: Truck[], companyId: number, withPlaces: boolean): Map<number, number> {
-  const waiting = new Map<string, number>();
-  const rows = new Map<number, number>();
-  for (const { id, cityId, placeId } of trucks.toSorted((a, b) => Number(b.companyId === companyId) - Number(a.companyId === companyId))) {
-    if (cityId === null) continue;
-    const at = (withPlaces && placeId) || cityId;
-    const n = waiting.get(at) ?? 0;
-    waiting.set(at, n + 1);
-    rows.set(id, n);
-  }
-  return rows;
-}
-
 /** Those that can drive. A vehicle in a museum still belongs to the company, but it gets no load and has no sign on the map. */
 export const onlyDriving = (trucks: Truck[]): Truck[] => (trucks.some((t) => t.isShown) ? trucks.filter((t) => !t.isShown) : trucks);
 

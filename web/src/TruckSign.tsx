@@ -8,7 +8,7 @@ export const signShapes: Record<VehicleType, { width: number; text: number; body
 };
 
 /** A truck or a van seen from the side, with its number. The shapes differ, so that nobody has to know a colour. */
-export function TruckSign({ number, type, isForeign = false }: { number: number; type: VehicleType; isForeign?: boolean }) {
+export function TruckSign({ number, type, isForeign = false }: { /** Null for a sign that stands for several. */ number: number | null; type: VehicleType; isForeign?: boolean }) {
   const { width, text, body, window, wheels } = signShapes[type];
   return (
     <svg className={`truck-sign is-${type}${isForeign ? ' is-foreign' : ''}`} viewBox={`0 0 ${width} 28`} aria-hidden="true">

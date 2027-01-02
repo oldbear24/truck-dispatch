@@ -23,7 +23,7 @@ import { disasterIn } from '../almanac/almanac';
 import type { Almanac, City, Closure, Driver, GreatRoad, Heard, Trouble, Truck, Yard, YardOnMap } from '../api';
 import { CbRadio } from '../cb/CbRadio';
 import { Cities, Places } from '../cities';
-import { canFetchIn, rowsOf, trucksOnMap, visibleCities } from '../fleet';
+import { canFetchIn, trucksOnMap, visibleCities } from '../fleet';
 import { plural } from '../format';
 import { useFuel } from '../fuel/fuel';
 import { CityFuel } from '../fuel/Prices';
@@ -75,6 +75,7 @@ import { FerrySigns } from '../ferry/FerrySigns';
 import { shipId } from '../ferry/ships';
 import { shipsOnLand } from '../ferry/onLand';
 import { HomeSign } from '../home/HomeSign';
+import { standsOf } from '../map/rows';
 import { placesAround } from '../map/start';
 import { useHome } from '../home/useHome';
 import { type Wish, useFreeSites, useYardMap } from '../yards/sites';
@@ -272,7 +273,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
     seen.current = truck.id;
     const isShort = truck.trip !== null && isLocal(truck.trip);
     const isNear = isShort || camera.isNear();
-    const parked = standOf(truck, rowsOf(onMap, companyId, isNear).get(truck.id) ?? 0, isNear, byId, places);
+    const parked = standOf(truck, standsOf(onMap, companyId, isNear ? 'near' : 'region', truck.id).get(truck.id)?.row ?? 0, isNear, byId, places);
     // The card hangs below the truck, so on a small screen the truck stands a little higher than the middle.
     const up = Math.max(0, cardHeight - (size?.height ?? 0) / 2);
     if (onRoad) camera.goTo(onRoad, [0, up], isShort);
