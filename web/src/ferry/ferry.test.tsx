@@ -5,6 +5,7 @@ import type { City, Leg, RoutePoint, Segment, Truck } from '../api';
 import { blocksOf } from '../board/blocks';
 import { isSameRules } from '../board/words';
 import { carState } from '../car/words';
+import { Cities } from '../cities';
 import { costLines, payPerKm, warnings } from '../freight';
 import { optionText } from '../mail/words';
 import { placesAround, placesOfOpen } from '../map/start';
@@ -14,7 +15,7 @@ import { marksOf } from '../road/marks';
 import { stopLines } from '../road/stops';
 import { stageText, truckState } from '../text';
 import { AtSea } from './AtSea';
-import { endsOf, type Ferry, type FerryTrip, knowFerries, metresBetween, placeOfShip, pointAlong, shipsAt } from './ferries';
+import { endsOf, type Ferry, type FerryTrip, knowFerries, knowHome, metresBetween, placeOfShip, pointAlong, shipsAt } from './ferries';
 import { FerryPart } from './FerryPart';
 import { shipsOnLand } from './onLand';
 import { onBoard, timetable } from './ships';
@@ -134,6 +135,24 @@ describe('the danger of missing a ferry', () => {
     expect(part(beside, { isPlan: true })).not.toContain('already');
     expect(renderToStaticMarkup(<FerryPart ferries={[beside]} income={300_000} profit={60_000} hasLoad isPlan now={now} />)).toContain('is-high');
     expect(part(beside)).toContain('It is in the port already, and waits for it.');
+  });
+  it('tells who goes away with a special trailer that there may be nothing for the way home', () => {
+    const country = { luebeck: 'DE', helsinki: 'FI' } as Record<string, string>;
+    const cities = new Map(Object.entries(country).map(([id, c]) => [id, { id, country: c } as City]));
+    const quote = (from: 0 | 1, trailer: 'tipper' | 'curtain' | null, isPlan = true) => text(renderToStaticMarkup(<Cities value={cities}><FerryPart ferries={[crossing({ from })]} income={1} hasLoad isPlan={isPlan} trailer={trailer} now={now} /></Cities>));
+    const words = 'there are no loads over the sea for a tipper. It may have to come back empty, and pay the ferry again.';
+    knowHome({ country: 'CZ', lon: 14.4, lat: 50.1 });
+    expect(quote(0, 'tipper')).toContain(words);
+    // On the way home it does not matter, and neither does it after the start.
+    expect(quote(1, 'tipper')).not.toContain('tipper');
+    expect(quote(0, 'tipper', false)).not.toContain('tipper');
+    for (const other of ['curtain', null] as const) expect(quote(0, other)).not.toContain('On the other side');
+    knowHome({ country: 'FI', lon: 25, lat: 65 });
+    expect([quote(0, 'tipper').includes(words), quote(1, 'tipper').includes(words)]).toEqual([false, true]);
+    // Half way between both ports, nobody knows, so it is said in any case.
+    knowHome({ country: 'PL', lon: 22.5, lat: 53.8 });
+    expect([quote(0, 'tipper').includes(words), quote(1, 'tipper').includes(words)]).toEqual([true, true]);
+    knowHome(null);
   });
   it('is not known for the trips of others, and a new ferry has no name here', () => {
     expect(part(crossing({ inHandMs: null, price: null, missed: undefined }), { income: null })).toBe('Ferry from Travemünde to Helsinki It leaves at 14:00 and lands at 22:00, after 8 h at sea.');
