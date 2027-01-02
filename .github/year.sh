@@ -32,6 +32,10 @@ if [[ $lines == tests ]]; then
 	esac
 	exit
 fi
+if [[ $lines == try ]]; then # try-TestName-N is one test of the game, with SHIPS=N
+	SHIPS=$who go test -count=1 -timeout 120m ./internal/game -run "^$kind\$" -v | grep -v " INFO \|=== " | cut -c1-1500
+	exit
+fi
 if [[ $lines == same ]]; then
 	export LINE_ONLY=$kind LINE_YEAR=splits LINE_LOOKS=150 LINE_SAME=$PWD/../before.txt
 	(git worktree add -q ../before "$who" && cd ../before/server && go test -count=1 -timeout 120m ./internal/game -run '^TestLinesPlayTheSame$' -v | grep -v " INFO \|=== ")
