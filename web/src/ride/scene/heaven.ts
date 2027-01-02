@@ -1,5 +1,6 @@
-import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, Points, Quaternion, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
+import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, Points, Quaternion, ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4 } from 'three';
 import type { Light } from '../../yard/light';
+import { blows, type CloudKind, coverOf, type Sky } from '../../sky/sky';
 import { chance } from '../path';
 import { type Air, discOf, type Flash } from '../weather';
 
@@ -7,11 +8,9 @@ import { type Air, discOf, type Flash } from '../weather';
 // always hides it.
 
 /** How many there are, on a large screen and on a phone. */
-const counts = { large: { clouds: 30, stars: 520 }, small: { clouds: 17, stars: 260 } };
+const counts = { large: { clouds: 44, stars: 520, towers: 5 }, small: { clouds: 20, stars: 260, towers: 3 } };
 /** Metres: the clouds fill a square around the truck, and come in again on the other side. */
 const field = 3400;
-/** Metres in a second. */
-export const drift = 5.5;
 
 const skyShader = {
   vertexShader: /* glsl */ `
@@ -31,7 +30,19 @@ const skyShader = {
     uniform float uMoon;
     uniform float uPhase;
     uniform vec3 uFlash;
+    uniform vec3 uSheets; // how much there is of the low cover, of the one that rains, and of the thin one high up
+    uniform vec4 uBlown;  // how far the low and the high ones have gone
+    uniform vec2 uTo;     // where the wind high up goes
+    uniform vec3 uWhite;
+    uniform vec3 uGrey;
     varying vec3 vWay;
+    float luck(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float waves(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(luck(i), luck(i + vec2(1.0, 0.0)), f.x), mix(luck(i + vec2(0.0, 1.0)), luck(i + 1.0), f.x), f.y);
+    }
+    float puffs(vec2 p) { return waves(p) * 0.52 + waves(p * 2.13 + 7.3) * 0.3 + waves(p * 4.37 + 3.1) * 0.18; }
     void main() {
       vec3 way = normalize(vWay);
       float high = max(way.y, 0.0);
@@ -51,6 +62,28 @@ const skyShader = {
         colour += uLit * uShine * (pow(near, uMoon > 0.5 ? 900.0 : 260.0) * 0.22 + pow(near, uMoon > 0.5 ? 60.0 : 18.0) * 0.12);
         colour = mix(colour, uLit, disc * uShine);
       }
+      // The covers are flat and far above, so they get narrow towards the horizon, and lost in the air there.
+      vec2 at = way.xz / (high + 0.09);
+      float there = smoothstep(0.015, 0.16, high);
+      float toLight = pow(near, 5.0);
+      if (uSheets.z > 0.0) {
+        vec2 p = vec2(dot(at, uTo), dot(at, vec2(-uTo.y, uTo.x))) + uBlown.zw;
+        float thin = waves(vec2(p.x * 0.32, p.y * 1.9 + waves(p * 0.7) * 1.4)) * 0.62 + waves(vec2(p.x * 0.9, p.y * 5.2)) * 0.38;
+        colour = mix(colour, mix(uWhite, uLit, 0.25 * toLight), smoothstep(0.86 - 0.62 * uSheets.z, 1.06 - 0.3 * uSheets.z, thin) * 0.62 * there);
+      }
+      if (uSheets.y > 0.0) {
+        float thick = puffs(at * 0.42 + uBlown.xy * 0.6);
+        vec3 grey = mix(uGrey * 0.92, mix(uGrey, uWhite, 0.5), thick * 0.75 + 0.18 * toLight);
+        colour = mix(colour, grey, smoothstep(1.0 - 1.1 * uSheets.y, 1.25 - uSheets.y, thick + 0.25) * mix(0.55, 1.0, there));
+      }
+      if (uSheets.x > 0.0) {
+        vec2 p = at * vec2(1.75, 2.15) + uBlown.xy * 1.9;
+        float thick = puffs(p) * 0.78 + puffs(p * 0.31 + 5.0) * 0.22, edge = 1.0 - uSheets.x;
+        float covered = smoothstep(edge * 0.66 + 0.18, edge * 0.66 + 0.27, thick);
+        // Thin edges let the light through, and the thick middle is grey from below.
+        vec3 white = mix(uWhite, uLit, 0.35 * toLight);
+        colour = mix(colour, mix(white, uGrey, smoothstep(edge * 0.66 + 0.24, edge * 0.66 + 0.5, thick) * 0.92), covered * there);
+      }
       colour += vec3(0.5, 0.55, 0.75) * uFlash.z * pow(max(dot(normalize(way.xz + 1e-5), uFlash.xy), 0.0), 5.0) * exp(-high * 3.0);
       gl_FragColor = vec4(colour, 1.0);
       #include <colorspace_fragment>
@@ -64,6 +97,31 @@ function cloudShape(): BufferGeometry {
     const shape = new IcosahedronGeometry(r, detail).rotateY(x * 9).scale(1.15, 0.8, 1);
     return Array.from(shape.getAttribute('position').array, (v, i) => (i % 3 === 0 ? v + x : i % 3 === 1 ? Math.max(-0.05, v + y) : v + z));
   });
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(corners), 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** A tower of a storm: heaps on heaps, and far above a flat end that the wind pulls to one side. One metre high. */
+function towerShape(): BufferGeometry {
+  const corners: number[] = [];
+  const blob = (x: number, y: number, z: number, wide: number, high: number, deep: number, seed: number) => {
+    const shape = new IcosahedronGeometry(1, 1).rotateY(seed * 1.7).rotateX(seed).scale(wide, high, deep);
+    corners.push(...Array.from(shape.getAttribute('position').array, (v, k) => (k % 3 === 0 ? v + x : k % 3 === 1 ? Math.max(0, v + y) : v + z)));
+  };
+  // Wide below, a little narrower in the middle, and so many heaps that they become one.
+  for (let level = 0; level < 6; level++) {
+    const y = 0.05 + level * 0.125;
+    const round = 0.36 - 0.27 * Math.sin((Math.min(level, 4.4) / 4.4) * Math.PI * 0.5);
+    const many = 8 - level;
+    for (let i = 0; i < many; i++) {
+      const [turn, size] = [(i / many) * Math.PI * 2 + level * 0.9, 0.125 + 0.05 * chance(level, i, 95)];
+      blob(Math.cos(turn) * round + 0.02 * level, y + 0.05 * chance(level, i, 96), Math.sin(turn) * round * 0.8, size, size * 0.92, size, level * 9 + i);
+    }
+    blob(0.02 * level, y + 0.03, 0, round + 0.05, 0.13, round * 0.8 + 0.05, level);
+  }
+  for (const [x, z, wide, deep] of [[0.1, 0, 0.44, 0.3], [0.36, 0.05, 0.34, 0.2], [-0.16, -0.04, 0.26, 0.24], [0.62, 0, 0.22, 0.12]] as const) blob(x, 0.86 + 0.02 * x, z, wide, 0.075, deep, x * 9 + 3);
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(corners), 3));
   geometry.computeVertexNormals();
@@ -89,20 +147,27 @@ function boltShape(): BufferGeometry {
   return geometry;
 }
 
-export interface Seen { light: Light; air: Air; /** From 0 to 1. */ dusk: number; isSun: boolean; /** 0 by day, 1 at night. */ night: number; /** 0 for no moon, 2 for a full one. */ phase: number }
+export interface Seen { light: Light; air: Air; /** From 0 to 1. */ dusk: number; isSun: boolean; /** 0 by day, 1 at night. */ night: number; /** 0 for no moon, 2 for a full one. */ phase: number; sky: Sky }
 
 // None of it is marked as transparent. Otherwise it would be painted after the land, and shine through mountains and bridges.
 export class Heaven {
   readonly group = new Group();
   private sky = new ShaderMaterial({
     ...skyShader, side: BackSide, depthWrite: false, depthTest: false,
-    uniforms: { uSky: { value: new Color() }, uHorizon: { value: new Color() }, uGlow: { value: new Color() }, uLit: { value: new Color() }, uDisc: { value: new Vector3(0, 1, 0) }, uDusk: { value: 0 }, uShine: { value: 0 }, uMoon: { value: 0 }, uPhase: { value: 2 }, uFlash: { value: new Vector3(1, 0, 0) } },
+    uniforms: { uSky: { value: new Color() }, uHorizon: { value: new Color() }, uGlow: { value: new Color() }, uLit: { value: new Color() }, uDisc: { value: new Vector3(0, 1, 0) }, uDusk: { value: 0 }, uSheets: { value: new Vector3() }, uBlown: { value: new Vector4() }, uTo: { value: new Vector2(1, 0) }, uWhite: { value: new Color() }, uGrey: { value: new Color() }, uShine: { value: 0 }, uMoon: { value: 0 }, uPhase: { value: 2 }, uFlash: { value: new Vector3(1, 0, 0) } },
   });
   /** It ends a little below the horizon. Further down there is always land, and painting the sky behind it would only cost time. */
   private dome = new Mesh(new SphereGeometry(700, 24, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), this.sky);
   private stars: Points<BufferGeometry, ShaderMaterial>;
   private clouds: InstancedMesh<BufferGeometry, ShaderMaterial>;
+  private towers: InstancedMesh<BufferGeometry, ShaderMaterial>;
   private settled = { x: Infinity, z: 0, seconds: 0, cover: 0 };
+  /** How much there is of each kind now. It changes slowly, also when a new day has other weather. */
+  private covers: Record<CloudKind, number> | null = null;
+  private seen: Sky | null = null;
+  private was = 0;
+  /** How far the wind has taken the clouds, in metres. Their shade on the land goes with them. */
+  readonly gone = { x: 0, z: 0 };
   private bolt = new Mesh(boltShape(), new ShaderMaterial({
     depthWrite: false, depthTest: false, blending: AdditiveBlending, side: DoubleSide, uniforms: { uBright: { value: 0 } },
     vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -141,7 +206,7 @@ export class Heaven {
     this.stars.renderOrder = -29;
 
     this.clouds = new InstancedMesh(cloudShape(), new ShaderMaterial({
-      uniforms: { uTop: { value: new Color() }, uBase: { value: new Color() }, uHorizon: this.sky.uniforms.uHorizon!, uFrom: { value: new Vector3() }, uFlash: this.sky.uniforms.uFlash! },
+      uniforms: { uTop: { value: new Color() }, uBase: { value: new Color() }, uHorizon: this.sky.uniforms.uHorizon!, uFrom: { value: new Vector3() }, uFlash: this.sky.uniforms.uFlash!, uFar: { value: 0 } },
       vertexShader: /* glsl */ `
         varying vec3 vWay;
         varying vec3 vFace;
@@ -157,6 +222,7 @@ export class Heaven {
         uniform vec3 uHorizon;
         uniform vec3 uFrom;
         uniform vec3 uFlash;
+        uniform float uFar; // how much of it is lost in the air, also high up
         varying vec3 vWay;
         varying vec3 vFace;
         void main() {
@@ -165,22 +231,29 @@ export class Heaven {
           vec3 colour = mix(uBase, uTop, smoothstep(0.1, 1.0, lit));
           colour += vec3(0.4, 0.45, 0.62) * uFlash.z * pow(max(dot(normalize(way.xz), uFlash.xy), 0.0), 4.0);
           // Far away, they get lost in the air.
-          gl_FragColor = vec4(mix(uHorizon, colour, 0.12 + 0.84 * smoothstep(0.01, 0.11, way.y)), 1.0);
+          gl_FragColor = vec4(mix(uHorizon, colour, (0.12 + 0.84 * smoothstep(0.01, 0.11, way.y)) * (1.0 - uFar)), 1.0);
           #include <colorspace_fragment>
         }`,
     }), count.clouds);
     this.clouds.instanceMatrix.setUsage(DynamicDrawUsage);
+    const far = this.clouds.material.clone();
+    // They share everything with the heaps except how far away they are.
+    far.uniforms = { ...this.clouds.material.uniforms, uFar: { value: 0.52 } };
+    this.towers = new InstancedMesh(towerShape(), far, count.towers);
+    this.towers.renderOrder = -28.5;
+    this.towers.visible = false;
     this.clouds.renderOrder = -28;
     // Everything of the land comes in front of them.
     this.clouds.onAfterRender = (renderer) => renderer.clearDepth();
     this.bolt.renderOrder = -27;
-    for (const thing of [this.dome, this.stars, this.clouds, this.bolt]) thing.frustumCulled = false;
+    for (const thing of [this.dome, this.stars, this.clouds, this.towers, this.bolt]) thing.frustumCulled = false;
     for (const thing of [this.dome, this.stars]) thing.matrixAutoUpdate = false;
     this.bolt.visible = this.stars.visible = false;
-    this.group.add(this.dome, this.stars, this.clouds, this.bolt);
+    this.group.add(this.dome, this.stars, this.towers, this.clouds, this.bolt);
   }
 
-  paint({ light, air, dusk, isSun, night, phase }: Seen): void {
+  paint({ light, air, dusk, isSun, night, phase, sky }: Seen): void {
+    this.seen = sky;
     const { uniforms } = this.sky;
     const set = (name: string, [r, g, b]: readonly number[]) => (uniforms[name]!.value as Color).setRGB(r!, g!, b!, 'srgb');
     const disc = discOf(light.from, isSun);
@@ -208,39 +281,85 @@ export class Heaven {
     uTop!.value.setRGB(...colour((i) => mix(mix(light.horizon[i], 1, white * 0.85), light.sun[i], 0.25 + 0.5 * dusk) * (1 - dark * 0.6) * (isSun ? 1 : 0.42)), 'srgb');
     uBase!.value.setRGB(...colour((i) => mix(mix(light.sky[i], light.horizon[i], 0.5), grey, 0.4) * (0.86 - 0.24 * dusk - dark * 0.5)), 'srgb');
     uFrom!.value.set(...disc);
+    (uniforms.uWhite!.value as Color).copy(uTop!.value);
+    (uniforms.uGrey!.value as Color).copy(uBase!.value).lerp(uTop!.value, 0.18);
+  }
+
+  /** What is there now goes over into what belongs to this hour, in about half a minute. */
+  private change(seconds: number): Record<CloudKind, number> {
+    const sky = this.seen;
+    const goal = (kind: CloudKind) => (sky ? coverOf(sky, kind) : 0);
+    const passed = Math.abs(seconds - this.was);
+    this.was = seconds;
+    if (!this.covers || passed > 20) this.covers = { cumulus: goal('cumulus'), stratocumulus: goal('stratocumulus'), stratus: goal('stratus'), cumulonimbus: goal('cumulonimbus'), cirrus: goal('cirrus') };
+    const step = passed / 30;
+    for (const kind of Object.keys(this.covers) as CloudKind[]) this.covers[kind] += Math.max(-step, Math.min(step, goal(kind) - this.covers[kind]));
+    return this.covers;
   }
 
   /** Moves the clouds on. `x` and `z` are the place of the truck in the land, because clouds stay behind a little when it drives. */
-  move(camera: Vector3, x: number, z: number, seconds: number, { cover }: Air): void {
+  move(camera: Vector3, x: number, z: number, seconds: number): void {
     this.group.position.copy(camera);
-    const { clouds, settled } = this;
+    const { clouds, settled, seen } = this;
+    const passed = Math.min(1, Math.max(0, seconds - this.was));
+    const covers = this.change(seconds);
+    // The wind of their own height takes them along, though much slower than in a picture of a whole day.
+    const wind = seen?.winds.middle ?? { from: 270, kmh: 30 };
+    const [wx, wz] = blows(wind);
+    const pace = 2.5 + wind.kmh * 0.06;
+    this.gone.x += wx * pace * passed;
+    this.gone.z += wz * pace * passed;
+    const { uSheets, uBlown, uTo } = this.sky.uniforms as Record<string, { value: Vector3 & Vector4 & Vector2 }>;
+    (uSheets!.value as Vector3).set(covers.stratocumulus, covers.stratus, covers.cirrus);
+    const [tx, tz] = blows(seen?.winds.high ?? wind);
+    (uTo!.value as Vector2).set(tx, tz);
+    // For the flat covers, the truck drives below something very large, so it hardly matters where it is.
+    (uBlown!.value as Vector4).set((x * 0.25 - this.gone.x) / 1400 % 512, (z * 0.25 - this.gone.z) / 1400 % 512, (-(this.gone.x * tx + this.gone.z * tz) / 2600) % 512, 0);
     // All of them together move with every picture. Where each one is by itself is only worked out twice a second.
-    if (Math.abs(seconds - settled.seconds) > 0.5 || Math.abs(x - settled.x) + Math.abs(z - settled.z) > 60 || Math.abs(cover - settled.cover) > 0.002) {
-      this.settled = { x, z, seconds, cover };
-      this.settle(x, z, seconds, cover);
+    if (Math.abs(seconds - settled.seconds) > 0.5 || Math.abs(x - settled.x) + Math.abs(z - settled.z) > 60 || Math.abs(covers.cumulus - settled.cover) > 0.004) {
+      this.settled = { x, z, seconds, cover: covers.cumulus };
+      this.from = { ...this.gone };
+      this.settle(x, z, covers);
     }
-    const passed = (seconds - this.settled.seconds) * drift;
-    clouds.position.set(passed - (x - this.settled.x) * 0.25, 0, passed * 0.35 - (z - this.settled.z) * 0.25);
+    clouds.position.set(this.gone.x - this.from.x - (x - this.settled.x) * 0.25, 0, this.gone.z - this.from.z - (z - this.settled.z) * 0.25);
   }
+  private from = { x: 0, z: 0 };
 
-  private settle(x: number, z: number, seconds: number, cover: number): void {
-    const { clouds } = this;
+  private settle(x: number, z: number, covers: Record<CloudKind, number>): void {
+    const { clouds, towers, gone } = this;
     const all = clouds.instanceMatrix.count;
     const wrap = (v: number) => (((v % field) + field) % field) - field / 2;
     const inside = (v: number) => Math.max(0, Math.min(1, v));
+    const layer = this.seen?.layers.find((l) => l.kind === 'cumulus');
+    // The more the sun has warmed the land, the taller they are.
+    const tall = layer ? Math.max(0.55, Math.min(1.15, (layer.top - layer.base) / 1300)) : 0.55;
     for (let i = 0; i < all; i++) {
-      const px = wrap(chance(i, 1, 51) * field + seconds * drift * (0.8 + 0.4 * chance(i, 4, 51)) - x * 0.25);
-      const pz = wrap(chance(i, 2, 51) * field + seconds * drift * 0.35 - z * 0.25);
+      const own = 0.85 + 0.3 * chance(i, 4, 51);
+      const px = wrap(chance(i, 1, 51) * field + gone.x * own - x * 0.25);
+      const pz = wrap(chance(i, 2, 51) * field + gone.z * own - z * 0.25);
       const far = Math.hypot(px, pz);
       // They come and go one after the other, and shrink where they leave the field and right above the truck.
-      const there = inside(cover * all - i) * inside((field / 2 - far) / 260) * inside((far - 260) / 220);
-      const size = (150 + 210 * chance(i, 3, 51) ** 2) * (0.85 + 0.75 * cover) * there;
-      place.set(px, 130 + 170 * chance(i, 5, 51) + far * 0.05, pz);
-      scale.set(size, size * (0.75 - 0.2 * cover), size * 0.8);
+      const there = inside(covers.cumulus * 2 * all - i) * inside((field / 2 - far) / 260) * inside((far - 260) / 220);
+      const size = (130 + 230 * chance(i, 3, 51) ** 2) * (0.8 + 0.7 * covers.cumulus) * there;
+      // All of them begin at the same height, because the air gets cold enough there.
+      place.set(px, 185 + 22 * chance(i, 5, 51) + far * 0.05, pz);
+      scale.set(size, size * tall, size * 0.8);
       turn.setFromAxisAngle(up, chance(i, 6, 51) * 6.28);
       clouds.setMatrixAt(i, matrix.compose(place, turn, scale));
     }
     clouds.instanceMatrix.needsUpdate = true;
+    const many = towers.instanceMatrix.count;
+    towers.visible = covers.cumulonimbus > 0.02;
+    if (!towers.visible) return;
+    for (let i = 0; i < many; i++) {
+      const [round, far] = [chance(i, 7, 51) * 1.1 + (i / many) * Math.PI * 2, 1450 + 260 * chance(i, 8, 51)];
+      const size = (560 + 300 * chance(i, 9, 51)) * inside(covers.cumulonimbus * many - i);
+      place.set(Math.cos(round) * far, 20, Math.sin(round) * far);
+      scale.set(size * 1.25, size, size * 1.25);
+      turn.setFromAxisAngle(up, -Math.atan2(blows(this.seen!.winds.high)[1], blows(this.seen!.winds.high)[0]));
+      towers.setMatrixAt(i, matrix.compose(place, turn, scale));
+    }
+    towers.instanceMatrix.needsUpdate = true;
   }
 
   strike(flash: Flash | null): void {
@@ -265,6 +384,9 @@ export class Heaven {
       geometry.dispose();
       material.dispose();
     }
+    this.towers.geometry.dispose();
+    this.towers.material.dispose();
+    this.towers.dispose();
     this.clouds.dispose();
   }
 }

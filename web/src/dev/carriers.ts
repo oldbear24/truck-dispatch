@@ -1,8 +1,9 @@
 import '../styles.css';
-import { AmbientLight, Box3, Color, DirectionalLight, HemisphereLight, Mesh, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer } from 'three';
+import { AmbientLight, Box3, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
 import { createCarrier, createWagon } from '../garage/carriers/build';
 import { extrasOf } from '../garage/carriers/extras';
 import { Builder } from '../yard/models/kit';
+import type { WeatherKind } from '../api';
 import type { HomeLook } from '../home/decor/catalogue';
 import { createFlat, flat } from '../home/models/flat';
 import { createCar } from '../garage/cars/build';
@@ -135,6 +136,34 @@ function draw(around: number, above: number, zoom: number, x: number, y: number)
   camera.lookAt(middle);
   renderer.render(scene, camera);
 }
+// ?sky=clear&hour=14&season=summer&look=40,12 shows only the sky of a ride: the weather, and where one looks in degrees round and up. next=rain for tomorrow.
+const weather = query.get('sky');
+if (weather) {
+  const [{ Heaven }, { airOf, duskAt, isSunUp, lightOn }, { skyOf }, { Color, Fog }] = await Promise.all([import('../ride/scene/heaven'), import('../ride/weather'), import('../sky/sky'), import('three')]);
+  const [at, season] = [number('hour', 14), (query.get('season') ?? 'summer') as 'summer'];
+  const outside = { kind: weather as WeatherKind, season, ...(weather === 'rain' && { rain: 0.7 }), ...(weather === 'storm' && { rain: 0.9 }), ...(weather === 'snow' && { snowfall: 0.7, snow: 0.8 }), ...(weather === 'fog' && { fog: 0.6 }) };
+  const [air, [round, above]] = [airOf(outside, at), (query.get('look') ?? '40,12').split(',').map(Number) as [number, number]];
+  const light = lightOn(at, outside, air);
+  const heaven = new Heaven(query.has('small'));
+  const sky = new Scene();
+  const ground = new Mesh(new CircleGeometry(4000, 48), new MeshLambertMaterial({ color: weather === 'snow' ? '#e8edf0' : '#7a9858' }));
+  ground.rotation.x = -Math.PI / 2; ground.position.y = -3;
+  const sun = new DirectionalLight(new Color(...light.sun), light.sunPower); sun.position.set(...light.from);
+  sky.fog = new Fog(new Color().setRGB(...light.horizon, SRGBColorSpace), 200, 2200);
+  sky.add(heaven.group, ground, sun, new HemisphereLight(new Color(...light.above), new Color(...light.below), light.softPower));
+  heaven.paint({ light, air, dusk: duskAt(at, outside, air), isSun: isSunUp(at, outside), night: light.lamps, phase: 1, sky: skyOf({ kind: outside.kind, season, ...(query.get('next') && { next: query.get('next') as WeatherKind }), luck: [number('luck', 0.5), 0.5] }, at) });
+  const eye = new PerspectiveCamera(number('wide', 55), innerWidth / innerHeight, 0.5, 6000);
+  renderer.setSize(innerWidth, innerHeight);
+  heaven.resize(innerHeight, 1);
+  const show = (seconds: number) => {
+    heaven.move(eye.position, 0, 0, seconds);
+    const [a, b] = [(round * Math.PI) / 180, (above * Math.PI) / 180];
+    eye.lookAt(Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b));
+    renderer.render(sky, eye);
+  };
+  show(number('at', 100));
+  Object.assign(window, { show, facts: { triangles: renderer.info.render.triangles, calls: renderer.info.render.calls } });
+}
 if (query.has('view')) {
   const [{ createElement: h }, { createRoot }, { CarrierPicture, CarrierView }] = await Promise.all([import('react'), import('react-dom/client'), import('../garage')]);
   renderer.domElement.remove();
@@ -143,5 +172,5 @@ if (query.has('view')) {
   document.body.append(box);
   createRoot(box).render([h(CarrierView, { key: 'view', look, names: { hull: 'Hull', motors: 'Motors', engine: 'Engine' }, onSelectPart: () => {} }), h('div', { key: 'small', style: { position: 'absolute', left: 8, top: 8, background: '#2a323c' } }, h(CarrierPicture, { carrier: look, width: 200, height: 110, alt: '' }))]);
 }
-draw(number('around', 35), number('above', 14), number('zoom', 1), number('x', 0), number('y', size.y * 0.42));
-Object.assign(window, { draw, facts: { ms, triangles: (model.body.geometry.getIndex()?.count ?? 0) / 3, size: size.toArray().map((v) => Math.round(v * 10) / 10) } });
+if (!weather) draw(number('around', 35), number('above', 14), number('zoom', 1), number('x', 0), number('y', size.y * 0.42));
+if (!weather) Object.assign(window, { draw, facts: { ms, triangles: (model.body.geometry.getIndex()?.count ?? 0) / 3, size: size.toArray().map((v) => Math.round(v * 10) / 10) } });

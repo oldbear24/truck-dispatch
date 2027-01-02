@@ -9,7 +9,8 @@ import { awayBy, type Bird, birdBehind, birdLens, eyeAbove, liftOver, turned } f
 import { between, type Eye, type Look, keepInSight, moved, placeOf, type Pose, poseAt, poseBehindHelpInTunnel, poseFor, poseInTunnel, poseOverHelp, type View } from '../camera';
 import { Course, type Plan } from '../course';
 import { coloursFor } from '../looks';
-import { createPath, type Path, realAt, seenMore, shorter, type Spot, spotAt, step } from '../path';
+import { type Sky, skyOf } from '../../sky/sky';
+import { chance, createPath, type Path, realAt, seenMore, shorter, type Spot, spotAt, step } from '../path';
 import { countryNear, crossingOf, type GameCity, landmarksOf, type OpenedBorder, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
 import { onBack } from '../round';
 import { smokeOf } from '../smoke';
@@ -18,7 +19,7 @@ import { carsAt, isBetween, tailsAhead } from '../traffic';
 import { type Air, airOf, awakeAt, duskAt, flashAt, isSunUp, lightOn } from '../weather';
 import { Crowd, Glow, type Origin } from './batches';
 import { type Found, FindScene } from './findScene';
-import { drift, Heaven } from './heaven';
+import { Heaven } from './heaven';
 import { Materials } from './materials';
 import { Numbers } from './numbers';
 import type { RideStage } from '../stages';
@@ -392,7 +393,7 @@ export class RideScene {
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
     const seconds = options.isCalm ? 0 : now / 1000;
-    this.sky.move(camera.position, origin.x, origin.z, seconds, this.air);
+    this.sky.move(camera.position, origin.x, origin.z, seconds);
     this.sky.strike(this.air.isStormy && !options.isCalm ? flashAt(seconds) : null);
     this.fall(origin, speed, passed, at + (1 - above) * (shown.from.ahead / step));
     // Every drop lies between two of a few places behind the truck. Asking the way for each of them would take much longer.
@@ -579,6 +580,12 @@ export class RideScene {
     return { ...this.known!, isNew };
   }
 
+  /** The same day has the same wind for everybody. */
+  private cloudsAt(hour: number, outside: Outside | undefined, time: number): Sky {
+    const day = Math.floor(time);
+    return skyOf({ ...(outside?.kind && { kind: outside.kind }), ...(outside?.season && { season: outside.season }), luck: [chance(day, 1, 91), chance(day, 2, 91)] }, hour);
+  }
+
   /** The light of the hour and the weather. `inside` goes from 0 under the sky to 1 in a tunnel. */
   private shine(inside: number, isAll: boolean): void {
     const { outside } = this.options;
@@ -609,7 +616,7 @@ export class RideScene {
     scene.environmentIntensity = 0.06 + 0.6 * (1 - light.lamps);
     const day = this.options.gameTime() / 86_400_000;
     const moon = ((day / 29.5) % 1) * 4;
-    if (isNew || inside !== this.painted) sky.paint({ light, air, dusk, isSun, night: outdoors.lamps, phase: moon < 2 ? Math.max(0.4, moon) : Math.min(-0.4, moon - 4) });
+    if (isNew || inside !== this.painted) sky.paint({ light, air, dusk, isSun, sky: this.cloudsAt(hour, outside, day), night: outdoors.lamps, phase: moon < 2 ? Math.max(0.4, moon) : Math.min(-0.4, moon - 4) });
     this.painted = inside;
     this.horizon = light.horizon;
     fog.color.setRGB(...light.horizon, 'srgb');
@@ -620,7 +627,7 @@ export class RideScene {
     this.materials.set(light, weather, glow, this.visible, isAll);
     // The shadows of clouds are only there while the sun shines between them.
     const shades = 0.3 * Math.min(1, outdoors.sunPower / 2.5) * Math.max(0, 1 - Math.abs(air.cover - 0.45) / 0.4) * (1 - inside);
-    this.materials.setAir(air, light.horizon, this.scenery.heightAt(this.course.motion!.at) - this.scenery.floor, isSun ? shades : 0, this.options.isCalm ? 0 : (performance.now() / 1000) * drift, awakeAt(hour));
+    this.materials.setAir(air, light.horizon, this.scenery.heightAt(this.course.motion!.at) - this.scenery.floor, isSun ? shades : 0, this.sky.gone, awakeAt(hour));
     this.truck.setLamps(light.lamps * this.lit, glow);
     this.night = outdoors.lamps;
     this.lights = { lamps: light.lamps, glow };

@@ -132,7 +132,7 @@ export class Materials {
   }
 
   /** The weather. `floor` is how far the truck is above the bottom of the valley, `clouds` how dark the shadows of clouds are, and `drift` how far they have moved, in metres. */
-  setAir({ rain, snowfall, mist }: Air, horizon: Light['horizon'], floor: number, clouds: number, drift: number, awake: number): void {
+  setAir({ rain, snowfall, mist }: Air, horizon: Light['horizon'], floor: number, clouds: number, drift: { x: number; z: number }, awake: number): void {
     const { shared } = this;
     shared.uWet.value = rain;
     shared.uWetSky.value.setRGB(...(horizon.map((v) => v * 0.9) as [number, number, number]), SRGBColorSpace);
@@ -140,7 +140,7 @@ export class Materials {
     shared.uMist.value = mist;
     shared.uFloor.value = floor;
     shared.uCloudy.value = clouds;
-    shared.uDrift.value.set(-drift * 0.0045, -drift * 0.0016);
+    shared.uDrift.value.set(-drift.x * 0.0045, -drift.z * 0.0045);
     shared.uAwake.value = awake;
     this.pool.opacity *= 1 + 0.7 * rain;
   }
