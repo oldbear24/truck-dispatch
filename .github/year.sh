@@ -32,8 +32,8 @@ if [[ $lines == tests ]]; then
 	esac
 	exit
 fi
-if [[ $lines == try ]]; then # try-TestName-N is one test of the game, with SHIPS=N
-	SHIPS=$who go test -count=1 -timeout 120m ./internal/game -run "^$kind\$" -v | grep -v " INFO \|=== " | cut -c1-1500
+if [[ $lines == try ]]; then # try-TestName-N-M is one test of the game, with SHIPS=N, M times
+	SHIPS=$who go test -count="${size:-1}" -timeout 120m ./internal/game -run "^$kind\$" -v | grep -v " INFO \|=== " | cut -c1-1500
 	exit
 fi
 if [[ $lines == same ]]; then
