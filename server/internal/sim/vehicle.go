@@ -100,6 +100,10 @@ func (v VehicleType) NewOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64
 	reward := (float64(meters)/1000*v.payPerKm + v.payPerLoad) * c.Pay * pay * luck
 
 	w.Stops, w.Holds, w.Around = nil, nil, nil
+	if w.Sea != nil {
+		reward += float64(w.Sea.Pays)
+		w.Sea = w.Sea.worst()
+	}
 	segments, _ := PlanTrip(r.withEarlyStops(), DriverHours{}, Leg{Drive: v.approach}, w)
 	needed := segments[len(segments)-1].End
 	hours := func(from, to int) time.Duration { return time.Duration(from+rng.IntN(to-from+1)) * time.Hour }

@@ -58,6 +58,8 @@ type Choice struct {
 	Profit    sim.Money `json:"profit"`
 
 	ServiceTruck *HelperView `json:"serviceTruck"` // that somebody sends from a yard, null for all others
+
+	FerryAt *int64 `json:"ferryAt,omitempty"` // when the next ferry of the trip leaves with this choice
 }
 
 // openMessage is a condition for message m about incident i of trip t.
@@ -103,7 +105,7 @@ func (g *Game) Messages(ctx context.Context, companyID int64) ([]Message, error)
 			}
 			for _, id := range choicesOf(m.Kind) {
 				if p, price, err := g.withChoice(r, m.incident, id); err == nil {
-					c := Choice{ID: id, Price: price, ArrivesAt: p.arrives(g.clock).UnixMilli(), Profit: p.profit(g.clock)}
+					c := Choice{ID: id, Price: price, ArrivesAt: p.arrives(g.clock).UnixMilli(), Profit: p.profit(g.clock), FerryAt: g.nextFerry(p)}
 					if x := pickHelper(r.helpers, id, 0); x != nil && (id == ownHelp || id == neighbourHelp) {
 						c.ServiceTruck = g.viewOfHelper(*x)
 					}

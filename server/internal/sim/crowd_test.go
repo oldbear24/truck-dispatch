@@ -128,7 +128,7 @@ func TestCompaniesShareTheWorld(t *testing.T) {
 	const enough = 20 // companies that a world must have room for
 	lease := *sim.ModelByID("regional").Terms
 	perDay := lease.Payment * sim.DefaultSpeed / sim.Money(lease.Days)
-	for _, cities := range [][]game.StartCity{onLand[:12], onLand} {
+	for _, cities := range [][]game.StartCity{onLand[:min(12, len(onLand)/2)], onLand} {
 		sizes := []int{1, 5, enough, 60, 150}
 		if len(cities) < len(onLand) {
 			sizes = []int{1, enough, 60} // to compare

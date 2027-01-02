@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
-	"github.com/oldbear24/truck-dispatch/server/internal/stops"
 )
 
 // A trip is worked out as a whole when it begins. When something happens on the
@@ -103,9 +102,10 @@ type facts struct {
 	ServiceMs int64     `json:"serviceMs,omitempty"` // in the own workshop, before that
 	PerLoad   sim.Money `json:"perLoad,omitempty"`   // for the dispatcher, 0 for the usual amount
 
-	Fetch *fetching `json:"fetch,omitempty"` // another trailer on the way
-	Turn  *turning  `json:"turn,omitempty"`  // the player ends the trip before its goal, or lets it wait
-	Parks []parking `json:"parks,omitempty"` // where it has waited because of that
+	Fetch *fetching  `json:"fetch,omitempty"` // another trailer on the way
+	Turn  *turning   `json:"turn,omitempty"`  // the player ends the trip before its goal, or lets it wait
+	Parks []parking  `json:"parks,omitempty"` // where it has waited because of that
+	Sea   []seaFacts `json:"ferries,omitempty"`
 
 	Care *careFacts `json:"care,omitempty"` // null if the maintenance is paid with every kilometre
 
@@ -115,7 +115,7 @@ type facts struct {
 
 func factsOf(p plan) facts {
 	f := facts{Hours: p.hours, Rates: *p.rates, Model: p.crew.Model.ID, Wage: p.crew.Driver.Wage, Traits: p.crew.Driver.Traits, Legs: p.legs, ByDispatcher: p.byDispatcher,
-		Trailer: p.crew.Trailer.Kind, SwapMs: p.swap.Milliseconds(), ServiceMs: p.service.Milliseconds(), PerLoad: p.perLoad, Breakfast: p.crew.Driver.Breakfast, Fetch: p.fetch, Care: p.care, Fuel: p.fuel, Shut: p.shut}
+		Trailer: p.crew.Trailer.Kind, SwapMs: p.swap.Milliseconds(), ServiceMs: p.service.Milliseconds(), PerLoad: p.perLoad, Breakfast: p.crew.Driver.Breakfast, Fetch: p.fetch, Care: p.care, Fuel: p.fuel, Shut: p.shut, Sea: p.sea}
 	if p.freight != nil {
 		f.HandlingMs, f.Reward, f.Due = p.freight.handling.Milliseconds(), &p.freight.reward, p.freight.dueAt
 		f.Tonnes, f.PapersMs = p.freight.tonnes, p.papers.Milliseconds()
@@ -124,7 +124,7 @@ func factsOf(p plan) facts {
 }
 
 func (f facts) plan(departs time.Time) plan {
-	p := plan{hours: f.Hours, rates: &f.Rates, legs: f.Legs, departs: departs, byDispatcher: f.ByDispatcher, happenings: []happening{}, swap: ms(f.SwapMs), service: ms(f.ServiceMs), papers: ms(f.PapersMs), perLoad: f.PerLoad, fetch: f.Fetch, turn: f.Turn, parks: f.Parks, care: f.Care, fuel: f.Fuel, shut: f.Shut,
+	p := plan{hours: f.Hours, rates: &f.Rates, legs: f.Legs, departs: departs, byDispatcher: f.ByDispatcher, happenings: []happening{}, swap: ms(f.SwapMs), service: ms(f.ServiceMs), papers: ms(f.PapersMs), sea: f.Sea, perLoad: f.PerLoad, fetch: f.Fetch, turn: f.Turn, parks: f.Parks, care: f.Care, fuel: f.Fuel, shut: f.Shut,
 		crew: sim.Crew{Model: sim.ModelByID(f.Model), Driver: sim.Driver{Wage: f.Wage, Traits: f.Traits, Breakfast: f.Breakfast}}}
 	if p.shut == nil {
 		p.shut = []shut{} // from before stops could close, or nobody has told the driver
@@ -169,6 +169,7 @@ func (g *Game) calculate(p plan) plan {
 	if p.fetch != nil {
 		work[p.fetch.After].SwapAt = sim.SwapTime
 	}
+	g.setSail(p, work)
 	g.goToPump(p, work)
 	g.close(p, work)
 	departs := g.clock.Game(p.departs)
@@ -234,9 +235,10 @@ func (g *Game) calculate(p plan) plan {
 	p.extra += p.cut()
 	p.firstOf = first
 	p.costs = p.towing().CostOf(*p.rates, p.meters(), p.segments)
-	if !g.paysTolls(p.from, p.to) {
-		p.costs.Tolls = 0
+	if free := g.withoutTolls(p); free > 0 {
+		p.costs.Tolls = p.towing().CostOf(*p.rates, max(p.meters()-free, 0), nil).Tolls
 	}
+	p.costs.Ferry = fares(p.segments, work)
 	if p.care != nil {
 		p.costs.Upkeep = p.care.Price // of the parts, and nothing for the kilometres
 	}
@@ -318,7 +320,7 @@ type StopRef struct {
 
 // stopRef returns nil for a stop that a newer map does not have any more.
 func stopRef(id string) *StopRef {
-	s, ok := stops.ByID(id)
+	s, ok := stopByID(id)
 	if !ok {
 		return nil
 	}
@@ -496,8 +498,8 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 	}
 	worn := p.strain()
 	if _, err := tx.Exec(ctx, `UPDATE trip SET arrives_at = $2, hours_after = $3, fuel = $4, tolls = $5, wages = $6, upkeep = $7, service = $8, extra_meters = $9, fines = $10, tank = $11,
-			plan = $12, cover = $13, worn_meters = $14, worn_meter_tonnes = $15 WHERE id = $1`,
-		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra, int64(p.costs.Fines), p.tankUse(), f, seen, worn.Meters, worn.MeterTonnes); err != nil {
+			plan = $12, cover = $13, worn_meters = $14, worn_meter_tonnes = $15, ferry = $16 WHERE id = $1`,
+		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra, int64(p.costs.Fines), p.tankUse(), f, seen, worn.Meters, worn.MeterTonnes, int64(p.costs.Ferry)); err != nil {
 		return p, err
 	}
 	if err := g.moveQuestions(ctx, tx, r.id, p, by); err != nil {

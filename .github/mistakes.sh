@@ -50,7 +50,7 @@ for i in "${!mistakes[@]}"; do
 	(cd internal/game && "$dir/game.test" -test.timeout 10m -test.run "^${test:-TestAClosedBorderChangesNothing}\$") >"$dir/log.txt" 2>&1
 	grep '_test.go:' "$dir/log.txt" | cut -c1-300 | head -6
 	# Another failure, such as a crash, is no proof.
-	if ! grep -qE "${says:-or they are different|have done something else}" "$dir/log.txt"; then
+	if ! grep -qE "${says:-or they are different|have done something else|has asked its luck}" "$dir/log.txt"; then
 		tail -5 "$dir/log.txt" | cut -c1-300
 		echo "::error::The test does not notice this mistake: $name"
 		bad=1
