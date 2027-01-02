@@ -19,7 +19,10 @@ if [[ $1 == lines-* || $1 == crews-* || $1 == land-* || $1 == all-* ]]; then # t
 fi
 if [[ $1 == finland-* ]]; then # the simulation with the cities of one land: finland-sea-growth for Finland, finland-main-growth for all others
   git checkout -q origin/finland -- server docs web/src web/public tools README.md; git log -1 --oneline origin/finland
-  IFS=- read -r _ where what <<<"$1"; [[ $where == sea ]] && export LAND=finland
+  IFS=- read -r _ where what <<<"$1"; if [[ $where == sea* ]]; then export LAND=finland; fi
+  if [[ $where == sea?* ]]; then # finland-sea103-growth: with another price of fuel there
+    sed -i "s/\"FI\": 112/\"FI\": ${where#sea}/" server/internal/sim/fuel.go; grep -q "\"FI\": ${where#sea}}" server/internal/sim/fuel.go
+  fi
   if [[ $where == tests ]]; then # finland-tests-0 to -5: all server tests with a database, dealt out in turn. finland-tests-rest: all others
     cd server
     if [[ $what == rest ]]; then go vet ./... && go test -timeout 60m $(go list ./... | grep -v '/internal/sim$\|/internal/game$') 2>&1 | grep -v "no test files\| INFO " | tee ../result.txt; exit "${PIPESTATUS[0]}"; fi
