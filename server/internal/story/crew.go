@@ -142,6 +142,15 @@ var fromTheLine = map[string][]string{
 		"I cannot see the runway. {I cannot see my own wing, either|It is somewhere down there}. We fly in circles and wait.",
 		"Fog over the goal. {It looks like milk|Somebody has put a blanket on the airport}. We stay up here for a while.",
 	},
+	// An airport with only one runway
+	"snow": {
+		"They clear the snow from the runway, and it is the only one. {From up here, the ploughs look like toys|We have a very good view of it}. We fly in circles until they are done.",
+		"The runway has disappeared under the snow. {Somebody is looking for it with a big plough|They say that it was there this morning}. We wait up here.",
+	},
+	"broken": {
+		"A plane stands on the only runway and does not want to go. {It blinks at us|Six people push it}. We fly in circles until it is away.",
+		"The only runway is taken by somebody with a flat tyre. {I have sent him my best wishes|He waves}. We wait up here.",
+	},
 	"storm": {
 		"A storm stands right over the goal. We {stay away from it|let it go first} and fly in circles.",
 		"Thunder over the goal. {It has the right of way|I don't argue with that}. We wait up here.",

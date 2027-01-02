@@ -27,13 +27,14 @@ type Route struct {
 	Beds    []Bed                    // how much deeper than at the shallow place it is, where no lock holds the water back
 	Boats   struct{ Day, Night int } // how many of 100 half hours have another boat that leaves, at each end
 
-	Waters   []SeaWater             // the parts of the sea, along the line
-	Marks    []SeaMark              // names near it
-	Kmh      [2]float64             // of the others, on the way there and back. 0 is as on a river.
-	Ferry    string                 // the id of the one that goes the same way, so that nobody lies in its way
-	AlsoFrom map[string][]PlaceKind // see LineOrders
-	GaugeMm  int                    // between the rails, if it is another one than usual. So its trains never leave the line.
-	Back     []string               // the same
+	Waters    []SeaWater             // the parts of the sea, along the line
+	Marks     []SeaMark              // names near it
+	Kmh       [2]float64             // of the others, on the way there and back. 0 is as on a river.
+	Ferry     string                 // the id of the one that goes the same way, so that nobody lies in its way
+	AlsoFrom  map[string][]PlaceKind // see LineOrders
+	TakeTurns bool                   // there are so few customers that one of them would come again and again
+	GaugeMm   int                    // between the rails, if it is another one than usual. So its trains never leave the line.
+	Back      []string               // the same
 }
 
 // AirTraffic is how much the others use an airport.
@@ -212,8 +213,9 @@ var MagdeburgHamburg = Route{
 // HelsinkiOulu is the way of the trains through Finland, over Tampere and the ridge of Suomenselkä, where the snow lies.
 // There are only few customers in Oulu, and no other terminal near them. So containers also come from a warehouse there.
 var HelsinkiOulu = Route{
-	GaugeMm:  1_524,
-	AlsoFrom: map[string][]PlaceKind{"containers": {Warehouse, Industrial}},
+	TakeTurns: true,
+	GaugeMm:   1_524,
+	AlsoFrom:  map[string][]PlaceKind{"containers": {Warehouse, Industrial}},
 }.fromMap("rail-4")
 
 // HelsinkiRovaniemi is the way of the planes to the Arctic Circle, with Oulu beside it. It is the longest flight, so it

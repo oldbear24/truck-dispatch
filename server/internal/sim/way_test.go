@@ -32,7 +32,9 @@ func TestStopsOfATrain(t *testing.T) {
 func TestWindBetweenPragueAndVienna(t *testing.T) {
 	helps, sum := 0, 0.0
 	for n := range uint64(1000) {
-		there, back := planeWay.TailWind(rand.New(rand.NewPCG(n, 1)), Clouds, 140), planeWay.TailWind(rand.New(rand.NewPCG(n, 1)), Clouds, 320)
+		rng := rand.New(rand.NewPCG(n, 1))
+		wind := AirDay{Kind: Clouds, Season: Autumn, Luck: AirLuck{rng.Float64(), rng.Float64()}}.At(12 * time.Hour).Wind(MiddleHeight)
+		there, back := wind.Along(140), wind.Along(320)
 		if d := there + back; d > 1e-9 || d < -1e-9 {
 			t.Fatalf("%.1f km/h there and %.1f back", there, back)
 		}
@@ -91,14 +93,13 @@ func TestThreePlayersOnTheWay(t *testing.T) {
 			return w
 		}, Train},
 		{"plane", 775 * Euro, 4 * time.Hour, func(n uint64, m WayMode) way {
-			a := *Plane.Air
-			usual := a.Flight(291_047)
-			sky := []Sky{Clear, Clouds, Rain, Storm, Clear, Clouds}[n%6]
-			a.Kmh += planeWay.TailWind(rand.New(rand.NewPCG(n, 1)), sky, []float64{140, 320}[n%2]) * m.Wind
-			a.UpAndDown += m.Climbs
-			d := a.Flight(291_047)
-			kg := d.Minutes()*a.KgPerMinute*m.Energy - usual.Minutes()*a.KgPerMinute
-			return way{-Money(kg * float64(Plane.Machine.Energy.Price) / 100), d - usual}
+			a, rng := *Plane.Air, rand.New(rand.NewPCG(n, 1))
+			usual, sky := a.Flight(291_047), []Sky{Clear, Clouds, Rain, Storm, Clear, Clouds}[n%6]
+			air := AirDay{Kind: sky, Season: Seasons[n/6%4], Luck: AirLuck{rng.Float64(), rng.Float64()}}.At(time.Duration(n%24) * time.Hour)
+			f := a.Fly([]AirPiece{{Meters: 291_047, Air: air, Degrees: 10, Ends: true}}, m.High, []float64{140, 320}[n%2])
+			d := f.Takes(a, 291_047) + m.Climbs
+			kg := (d.Minutes()+iceBurns*f.Ice.Minutes())*a.KgPerMinute*m.Energy - usual.Minutes()*a.KgPerMinute
+			return way{-Money(kg*float64(Plane.Machine.Energy.Price)/100) - f.Price(a), d - usual}
 		}, Plane},
 		{"boat", 2_250 * Euro, 42 * time.Hour, func(n uint64, m WayMode) way {
 			isDown, cm, tonnes := n%2 == 0, 180+int(n%7)*25, float64(n%4)*400 // it goes back empty now and then

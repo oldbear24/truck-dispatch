@@ -12,6 +12,48 @@ const (
 	SnowClear   = "snow"   // it is being cleared
 )
 
+// An airport with only one runway closes it for a short time, and whoever comes then waits in the air, as in a fog.
+var lonelyWaits = map[string][2]time.Duration{
+	SnowClear:   {10 * time.Minute, 40 * time.Minute},
+	BrokenPlane: {20 * time.Minute, 60 * time.Minute},
+}
+
+const (
+	lonelySnow   = 30 // of 100 landings on a day with snow
+	lonelyBroken = 1  // of 100 on any day
+)
+
+// LonelyWait decides whether somebody who comes to such an airport has to wait there, for how long, and why.
+func LonelyWait(rng *rand.Rand, s Sky) (kind string, closed time.Duration) {
+	switch {
+	case s == Snow && rng.IntN(100) < lonelySnow:
+		kind = SnowClear
+	case rng.IntN(100) < lonelyBroken:
+		kind = BrokenPlane
+	default:
+		return "", 0
+	}
+	b := lonelyWaits[kind]
+	return kind, b[0] + time.Duration(rng.Float64()*float64(b[1]-b[0]))
+}
+
+// LonelyKinds are both reasons, for a chance of snow, of 100.
+func LonelyKinds(snows int) []LonelyRisk {
+	return []LonelyRisk{{SnowClear, (snows*lonelySnow + 99) / 100, lonelyWaits[SnowClear]}, {BrokenPlane, lonelyBroken, lonelyWaits[BrokenPlane]}}
+}
+
+// LonelyRisk is one of them.
+type LonelyRisk struct {
+	Kind   string
+	Chance int
+	takes  [2]time.Duration
+}
+
+func (r LonelyRisk) Longest() time.Duration { return r.takes[1] }
+
+// Lands is how likely a plane that can wait so long still lands at its goal, of 100.
+func (r LonelyRisk) Lands(waits time.Duration) int { return landsWithin(r.takes, waits) }
+
 // RunwayClosure is some time in which nobody uses a runway.
 type RunwayClosure struct {
 	IsUsual  bool // the runway that planes normally use, and not the other one

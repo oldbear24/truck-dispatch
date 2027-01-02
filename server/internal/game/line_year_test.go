@@ -28,6 +28,7 @@ import (
 //   - splits: as the sensible one, and if there is room left, he takes one more order, loads what fits, and brings
 //     the rest with the next trip from here, as long as that is in time. He takes those orders first that pay best for
 //     what runs out, which is mostly the weight, and if it is a bit too heavy then, he leaves a load here
+//   - best: as splits, and he lets each plane fly at the height that the plan calls the best one
 //
 // Ships only come along with LINE_ONLY=sea. LINE_DAY says how often somebody looks in: once, in the evening, or twice, in
 // the morning, too. LINE_MODE is the speed, and LINE_COUNT how many of them the company has.
@@ -107,7 +108,10 @@ func worldWithSeed(t *testing.T, seed uint64, only ...string) (*world, yearLucks
 func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int)) {
 	who, size, _ := strings.Cut(os.Getenv("LINE_YEAR"), "-") // with -0 or -2 for the small or the large models
 	size = cmp.Or(size, "1")[:1]                             // what follows is only the name of a job
-	thinks := who != "naive"
+	thinks, name := who != "naive", who
+	if who == "best" {
+		who = "splits"
+	}
 	var w *world
 	var lucks yearLucks
 	if seed > 0 {
@@ -182,10 +186,15 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 		splits, tooLate, left       int     // orders that went in two parts, and that could not because of the time, and loads that stayed here
 		tooMuch                     int     // orders whose rest would not fit into the next trip
 		most                        float64 // tonnes that it could take, together
+		heights                     map[string]int
+		wind                        int       // km/h on all flights together
+		iced                        int       // flights with ice
+		ice                         sim.Money // for that
+		storms                      int64     // ms round them
 	}
 	by := map[string]*sums{}
 	for _, l := range w.Game.lines {
-		by[l.id] = &sums{}
+		by[l.id] = &sums{heights: map[string]int{}}
 	}
 	for _, l := range w.Game.lines {
 		for i, stop := range l.stops {
@@ -429,8 +438,22 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 					}
 					continue
 				}
+				if best := p.Way.Best; name == "best" && best != nil && best.Mode != p.Way.Mode {
+					order.Mode = best.Mode
+					p, err = w.QuoteCarrier(ctx, w.ours, c.ID, order)
+					w.ok(err)
+					if p.Why != nil {
+						t.Fatalf("the best height is not possible: %s, %s", *p.Why, asJSON(p.Way))
+					}
+				}
 				if p.Way.Slower != nil {
 					s.slower++
+				}
+				if x := by[v.ID]; p.Way.Wind != nil {
+					x.heights[p.Way.Mode]++
+					if x.wind, x.storms = x.wind+*p.Way.Wind, x.storms+p.Way.StormMs; p.Way.Ice != nil {
+						x.iced, x.ice = x.iced+1, x.ice+p.Way.Ice.Price
+					}
 				}
 				if p.Water != nil && p.Water.Start.Cm > sim.DresdenMagdeburg.Stream.FloodCm { // on the day when it leaves
 					t.Errorf("it leaves in a flood with %d cm", p.Water.Start.Cm)
@@ -494,9 +517,12 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 		var each, tonnes, first, last float64
 		w.ok(w.db.QueryRow(ctx, `SELECT coalesce(avg(pay / loads), 0) / 100, coalesce(avg(tonnes), 0), coalesce(avg(first_meters), 0) / 1000, coalesce(avg(last_meters), 0) / 1000 FROM line_order WHERE company_id = $1 AND line = $2`, w.ours, id).Scan(&each, &tonnes, &first, &last))
 		t.Logf("%s %s: EUR %.0f in a real day, %.1f trips a day with %.1f loads, %d of them empty, %d looks without leaving, %d of %d orders late, a load pays %.0f and has %.2f t, %.0f and %.0f km by truck, and it can take %.0f t. In EUR: %s",
-			who+" "+size, id, float64(all)/100/days, float64(x.trips)/days, float64(x.loads)/float64(max(x.trips, 1)), x.empty, x.waited, late, done, each, tonnes, first, last, x.most/float64(max(x.trips, 1)), strings.Join(texts, ", "))
+			name+" "+size, id, float64(all)/100/days, float64(x.trips)/days, float64(x.loads)/float64(max(x.trips, 1)), x.empty, x.waited, late, done, each, tonnes, first, last, x.most/float64(max(x.trips, 1)), strings.Join(texts, ", "))
 	}
 	for id, x := range by {
+		if n := x.heights["low"] + x.heights[sim.UsualMode] + x.heights["high"]; n > 0 {
+			t.Logf("the air on %s: %v flights at each height, %.1f km/h of wind on average, ice on %d of them for EUR %d, and %.1f minutes of the game round storms for each", id, x.heights, float64(x.wind)/float64(n), x.iced, x.ice/sim.Euro, float64(x.storms)*w.Game.clock.Speed/60_000/float64(n))
+		}
 		if who == "splits" {
 			t.Logf("orders in two trips on %s: %d, and %d not because it would be too late, and %d because the rest is too much for one trip. %d loads stayed here because of the weight", id, x.splits, x.tooLate, x.tooMuch, x.left)
 		}

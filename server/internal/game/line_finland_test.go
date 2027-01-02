@@ -1,9 +1,14 @@
 package game
 
 import (
+	"cmp"
+	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
 // The lines inside Finland open together with it, with their airports, while the server runs.
@@ -100,5 +105,109 @@ func TestEveryPlaneGetsToRovaniemi(t *testing.T) {
 		} else {
 			t.Logf("%s needs %d kg of %d, and could take %d with a load of 600 kg", m.ID, way+reserve, a.TankKg, room)
 		}
+	}
+}
+
+// Oulu has only three customers for trucks. They take turns, so that nobody has the same one again and again.
+func TestCustomersInOuluTakeTurns(t *testing.T) {
+	w := withCompanies(begin(t, citiesOfFinland))
+	w.quiet()
+	w.ok(w.openLines(t.Context(), LinesOn, "rail-4"))
+	w.realRoads()
+	w.events()
+	seen := map[string][2]string{}
+	var order []string
+	for range 150 {
+		for _, o := range w.lineOf("rail-4", w.ours).Offers {
+			if _, ok := seen[o.ID]; !ok {
+				seen[o.ID] = [2]string{o.From, o.FromPlace}
+				order = append(order, o.ID)
+			}
+		}
+		now := map[string]int{}
+		for _, o := range w.lineOf("rail-4", w.ours).Offers {
+			if o.From == "oulu-oritkari" {
+				if now[o.FromPlace]++; now[o.FromPlace] > 3 {
+					t.Fatalf("%s has %d of the orders at the same time", o.FromPlace, now[o.FromPlace])
+				}
+			}
+		}
+		w.clock.advance(time.Hour)
+		w.events()
+	}
+	slices.SortFunc(order, func(a, b string) int { return cmp.Or(len(a)-len(b), strings.Compare(a, b)) }) // as numbers
+	before, row, longest, n := "", 0, 0, 0
+	for _, id := range order {
+		if seen[id][0] != "oulu-oritkari" {
+			continue
+		}
+		if n++; seen[id][1] == before {
+			row++
+		} else {
+			before, row = seen[id][1], 1
+		}
+		longest = max(longest, row)
+	}
+	t.Logf("%d orders from Oulu, and the same customer came %d times in a row at most", n, longest)
+	if n < 60 || longest > 2 {
+		t.Error("they do not take turns")
+	}
+}
+
+// Snow is cleared from the only runway in Rovaniemi, or a broken plane stands on it. The plan says both before, and
+// whoever cannot wait so long lands in Oulu.
+func TestAWaitOverALonelyRunway(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		sky  sim.Sky
+		kind string
+		more int // kg of fuel, more than the least
+	}{{"snow, and enough fuel to wait", sim.Snow, sim.SnowClear, 400}, {"snow, and no fuel to wait", sim.Snow, sim.SnowClear, 0}, {"a broken plane", sim.Clear, sim.BrokenPlane, 500}} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := withCompanies(begin(t, citiesOfFinland))
+			w.quiet()
+			ctx := t.Context()
+			w.ok(w.openLines(ctx, LinesOn, "air-4"))
+			w.calm()
+			w.gift(w.ours, 1_000_000*sim.Euro)
+			w.exec(`UPDATE weather SET kind = $1, early_kind = $1, late_kind = $1`, string(tc.sky))
+			w.events()
+			id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: "air_1", How: "buy", Stop: "helsinki-airport"}, w.offerOf("air_1").Price, key(1))
+			w.ok(err)
+			w.byHand()
+			w.exec(`UPDATE carrier SET care = 'self'`)
+			p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{})
+			w.ok(err)
+			order := CarrierOrder{FuelKg: new(p.Fuel.LeastKg + tc.more)}
+			if p, err = w.QuoteCarrier(ctx, w.ours, id, order); err != nil || p.Why != nil {
+				t.Fatal(err, p.Why)
+			}
+			i := slices.IndexFunc(p.Risks, func(r Risk) bool { return r.Kind == tc.kind })
+			if i < 0 || p.Risks[i].Chance < 1 || p.Risks[i].Lands == nil || (*p.Risks[i].Lands == 100) != (tc.more > 0) {
+				t.Fatalf("the plan says %+v", p.Risks)
+			}
+			_, err = w.PlanCarrierTrip(ctx, w.ours, id, order, p.Cost, key(2))
+			w.ok(err)
+			w.luck = luckIs(false, 0.5)
+			w.waitUntil(p.DepartsAt)
+			w.luck = rand.New(always(1)) // whatever can happen happens, but the engine was asked before
+			held, last := "", CarrierView{}
+			for range 200 {
+				if last = w.lineOf("air-4", w.ours).Carriers[0]; last.Trip == nil {
+					break
+				}
+				if h := last.Trip.Hold; h != nil {
+					held = h.Kind
+				}
+				w.waitUntil(w.clock.now().Add(time.Minute).UnixMilli())
+			}
+			want := "rovaniemi-airport"
+			if tc.more == 0 {
+				want = "oulu-airport"
+			}
+			if held != tc.kind || last.Stop == nil || *last.Stop != want {
+				t.Errorf("it was held by %q and stands at %v, want %s", held, last.Stop, want)
+			}
+		})
 	}
 }
