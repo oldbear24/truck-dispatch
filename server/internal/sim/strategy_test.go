@@ -63,7 +63,7 @@ var placesOnLand = slices.DeleteFunc(slices.Clone(places.All()), func(p places.P
 // here is an offer on a road of this land.
 func here(o sim.Offer, meters int64) sim.Offer {
 	if landRates.TollPerKm == 0 {
-		return o.WithoutTolls(meters)
+		return o.WithoutTolls(meters, 1)
 	}
 	return o
 }

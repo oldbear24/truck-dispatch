@@ -566,8 +566,8 @@ func TestNewCitiesOpenWhenTheirMapComes(t *testing.T) {
 	if _, err := w.road(t.Context(), way{"berlin-westhafen", "szczecin-police", routing.Artic40}); !errors.Is(err, routing.ErrNoRoute) {
 		t.Errorf("a road that ends elsewhere: %v, want ErrNoRoute", err)
 	}
-	// Players and admins hear why. This map ends before most of the new cities in Poland, too.
-	waiting := []string{"Białystok", "Bydgoszcz", "Gdańsk", "Łódź", "Lublin", "Olsztyn", "Poznań", "Szczecin", "Toruń", "Warsaw", "Wrocław"}
+	// Players and admins hear why. This map ends before most of the new cities in Poland, too, and before Finland.
+	waiting := []string{"Białystok", "Bydgoszcz", "Gdańsk", "Helsinki", "Jyväskylä", "Kuopio", "Lahti", "Łódź", "Lublin", "Olsztyn", "Oulu", "Poznań", "Rovaniemi", "Szczecin", "Tampere", "Toruń", "Turku", "Vaasa", "Warsaw", "Wrocław"}
 	if s := w.MapState(); s.IsOld == nil || !*s.IsOld || !slices.Equal(s.NotOpen, waiting) {
 		t.Errorf("map = %+v", s)
 	}

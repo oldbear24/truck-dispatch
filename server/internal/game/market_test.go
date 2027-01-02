@@ -464,7 +464,7 @@ func TestNewCompanyFindsLoads(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if f.Meters < 250_000 && len(q.Legs) == 1 && q.Penalty == 0 && q.Profit >= q.Costs.Total()/4 {
+				if f.Meters <= w.isNear(c.ID) && len(q.Legs) == 1 && q.Penalty == 0 && q.Profit >= q.Costs.Total()/4 {
 					good++
 				}
 			}

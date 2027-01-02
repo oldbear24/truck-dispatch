@@ -77,9 +77,12 @@ func TestOffersAreFairAndProfitable(t *testing.T) {
 }
 
 func TestOfferWithoutTolls(t *testing.T) {
-	for reward, want := range map[Money]Money{1_000 * Euro: 900 * Euro, 502 * Euro: 400 * Euro, 50 * Euro: 5 * Euro} {
-		if got := (Offer{Reward: reward}).WithoutTolls(500_000).Reward; got != want {
-			t.Errorf("%d becomes %d, want %d", reward, got, want)
+	for _, tc := range []struct {
+		reward, want Money
+		pay          float64
+	}{{1_000 * Euro, 900 * Euro, 1}, {502 * Euro, 400 * Euro, 1}, {50 * Euro, 5 * Euro, 1}, {2_000 * Euro, 1_800 * Euro, 2}, {500 * Euro, 450 * Euro, 0.5}} {
+		if got := (Offer{Reward: tc.reward}).WithoutTolls(500_000, tc.pay).Reward; got != tc.want {
+			t.Errorf("%+v: %d", tc, got)
 		}
 	}
 }
