@@ -342,8 +342,10 @@ func (w LineWay) River(meters int64, stops [2]string, loads, unload time.Duratio
 	return &River{way: w, meters: meters, stops: stops, loads: loads, unload: unload, luck: luck, boats: [2]map[int][]Other{{}, {}}, takenT: map[Slot]*Who{}}
 }
 
-// riverDays is how long a boat is on its way at most, in days, and for how many the others are kept.
-const riverDays, riverKept = 3, 8
+// riverDays is how long a boat is on its way at most, in days, and riverKept for how many the others are kept, back from
+// the furthest day that anybody has asked about. Somebody can plan a ship two days ahead, which needs five more in the
+// worst weather, and at the same time the others that left three days ago are still on the map.
+const riverDays, riverKept = 3, 16
 
 // On returns the boats that leave on a day.
 func (r *River) On(day int) []Other {

@@ -106,6 +106,27 @@ func TestEveryPlaneGetsToRovaniemi(t *testing.T) {
 	}
 }
 
+// The dealer warns about one plane on one line: the usual one on the long way to Rovaniemi, where the fuel takes much of its
+// room. If a number of a plane or a line changes, somebody should look at this again.
+func TestTheDealerWarnsAboutADearPlane(t *testing.T) {
+	warns := map[string]DearView{}
+	for _, l := range allLines {
+		for id, x := range l.dearOn() {
+			warns[l.id+" "+id] = *x
+		}
+		if l.kind.Air == nil {
+			continue
+		}
+		for _, m := range l.kind.Models {
+			loads, each := l.kind.With(m.ID).FullFlight(l.way.Meters, straight(l.position(l.stops[1]), l.position(l.alternate.ID)))
+			t.Logf("%s %s: %.2f loads, EUR %.0f for each", l.id, m.ID, loads, float64(each)/float64(sim.Euro))
+		}
+	}
+	if x := warns["air-4 air_1"]; len(warns) != 1 || x.Loads != 5 || x.More < 29 || x.More > 32 {
+		t.Errorf("the dealer warns about %+v", warns)
+	}
+}
+
 // Oulu has only three customers for trucks. They take turns, so that nobody has the same one again and again.
 func TestCustomersInOuluTakeTurns(t *testing.T) {
 	w := withCompanies(begin(t, citiesOfFinland))

@@ -78,6 +78,20 @@ func (a AirRules) Most(tonnes, less float64) int {
 	return max(0, min(a.TankKg, int(math.Floor((a.MostTonnes-less-a.EmptyTonnes-tonnes)*1000/fuelStep+1e-6))*fuelStep))
 }
 
+// loadTonnes is about what a load for a plane weighs, over a whole year.
+const loadTonnes = 0.5
+
+// FullFlight is how many loads a plane takes along a way, with no more fuel than it needs, and what each of them costs
+// then: the trip, the fuel for its usual price, and the care. There is no wind. elsewhere is how far the other airport is
+// from the goal.
+func (k LineKind) FullFlight(meters int64, elsewhere float64) (loads float64, each Money) {
+	a, e := k.Air, k.Machine.Energy
+	way, reserve := a.Fuel(float64(meters), elsewhere, 1)
+	loads = min(float64(k.Usual().MaxLoads), (a.MostTonnes-a.EmptyTonnes-float64(way+reserve)/1000)/loadTonnes)
+	costs := float64(k.PerTrip) + float64(way)*float64(e.Price)/100 + float64(k.Machine.PerKm)*k.Machine.Wears(meters)/1000
+	return loads, Money(math.Round(costs / loads))
+}
+
 // CanWait is how long a plane can circle over its goal with some fuel more than the least.
 func (a AirRules) CanWait(moreKg int) time.Duration {
 	return time.Duration(float64(max(moreKg, 0)) / a.KgPerMinute * float64(time.Minute))
