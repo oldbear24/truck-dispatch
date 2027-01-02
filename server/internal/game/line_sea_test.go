@@ -563,48 +563,51 @@ func TestAPlanOfAShipIsTakenBack(t *testing.T) {
 
 // Each midnight counts once, also if its event comes again, or if no server was there for two days.
 func TestAMidnightAtSeaCountsOnce(t *testing.T) {
-	arrives := map[string]int64{}
-	for _, how := range []string{"as usual", "every event twice", "no server for two days"} {
-		t.Run(how, func(t *testing.T) {
-			w := newSea(t, LinesOn)
-			w.exec(`UPDATE carrier SET care = 'self'`)
-			id := w.buysShip(vuosaari, 1)
-			for day, sky := range []sim.Sky{sim.Rain, sim.Storm, sim.Fog} {
-				w.seaSky("southfinland", day+1, sky, sim.Clouds)
-				w.seaSky("coast", day+1, sky, sim.Clouds)
-			}
-			w.takesOff(id, CarrierOrder{}, 10)
-			cash := w.cash()
-			if how == "no server for two days" {
-				w.clock.advance(9 * time.Hour) // of real time, in the middle of the sea
-				w.events()
-			}
-			looks := 0
-			for range 200 {
-				c := w.ship().Carriers[0]
-				if c.Trip == nil {
-					break
+	cases := [3]string{"as usual", "every event twice", "no server for two days"}
+	var arrives [3]int64
+	t.Run("all", func(t *testing.T) { // returns when all of them are through, since they run side by side
+		for i, how := range cases {
+			t.Run(how, func(t *testing.T) {
+				w := newSea(t, LinesOn)
+				w.exec(`UPDATE carrier SET care = 'self'`)
+				id := w.buysShip(vuosaari, 1)
+				for day, sky := range []sim.Sky{sim.Rain, sim.Storm, sim.Fog} {
+					w.seaSky("southfinland", day+1, sky, sim.Clouds)
+					w.seaSky("coast", day+1, sky, sim.Clouds)
 				}
-				arrives[how] = c.Trip.ArrivesAt
-				w.clock.advance(7 * time.Minute)
-				w.events()
-				if how == "every event twice" {
-					looks += w.count(`WITH x AS (UPDATE game_event SET done_at = NULL WHERE kind = 'line_step' AND payload->>'what' = 'nears' AND done_at IS NOT NULL RETURNING 1) SELECT count(*) FROM x`)
+				w.takesOff(id, CarrierOrder{}, 10)
+				cash := w.cash()
+				if how == "no server for two days" {
+					w.clock.advance(9 * time.Hour) // of real time, in the middle of the sea
 					w.events()
 				}
-			}
-			if c := w.ship().Carriers[0]; c.Trip != nil || w.cash() != cash {
-				t.Errorf("trip %+v, and it has cost %d", c.Trip, cash-w.cash())
-			}
-			if how == "every event twice" && looks < 3 {
-				t.Errorf("only %d events came twice", looks)
-			}
-			var legs string
-			w.scan(&legs, `SELECT string_agg((x->>'at') || ' ' || coalesce(x->>'why', ''), ', ') FROM carrier_trip t CROSS JOIN LATERAL jsonb_array_elements(t.legs::jsonb) x`)
-			t.Logf("%s: arrives %d, legs %s", how, arrives[how], legs)
-		})
-	}
-	if len(arrives) == 3 && (arrives["as usual"] != arrives["every event twice"] || arrives["as usual"] != arrives["no server for two days"]) {
+				looks := 0
+				for range 200 {
+					c := w.ship().Carriers[0]
+					if c.Trip == nil {
+						break
+					}
+					arrives[i] = c.Trip.ArrivesAt
+					w.clock.advance(7 * time.Minute)
+					w.events()
+					if how == "every event twice" {
+						looks += w.count(`WITH x AS (UPDATE game_event SET done_at = NULL WHERE kind = 'line_step' AND payload->>'what' = 'nears' AND done_at IS NOT NULL RETURNING 1) SELECT count(*) FROM x`)
+						w.events()
+					}
+				}
+				if c := w.ship().Carriers[0]; c.Trip != nil || w.cash() != cash {
+					t.Errorf("trip %+v, and it has cost %d", c.Trip, cash-w.cash())
+				}
+				if how == "every event twice" && looks < 3 {
+					t.Errorf("only %d events came twice", looks)
+				}
+				var legs string
+				w.scan(&legs, `SELECT string_agg((x->>'at') || ' ' || coalesce(x->>'why', ''), ', ') FROM carrier_trip t CROSS JOIN LATERAL jsonb_array_elements(t.legs::jsonb) x`)
+				t.Logf("%s: arrives %d, legs %s", how, arrives[i], legs)
+			})
+		}
+	})
+	if arrives[0] == 0 || arrives[0] != arrives[1] || arrives[0] != arrives[2] {
 		t.Errorf("the ship arrives at different times: %v", arrives)
 	}
 }
