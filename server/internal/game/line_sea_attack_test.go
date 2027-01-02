@@ -22,7 +22,6 @@ func TestNobodyBreaksAShip(t *testing.T) {
 }
 
 func breakAShip(t *testing.T, model string, seed uint64, day int) {
-	t.Parallel()
 	w := newSea(t, LinesOn)
 	w.toDay(day)
 	ctx, rng := t.Context(), rand.New(rand.NewPCG(seed, 11))
