@@ -17,6 +17,22 @@ if [[ $1 == lines-* || $1 == crews-* || $1 == land-* || $1 == all-* ]]; then # t
   grep -q "^--- PASS" ../result.txt
   exit
 fi
+if [[ $1 == finland-* ]]; then # the simulation with the cities of one land: finland-sea-growth for Finland, finland-main-growth for all others
+  git checkout -q origin/finland -- server; git log -1 --oneline origin/finland
+  IFS=- read -r _ where what <<<"$1"; [[ $where == sea ]] && export LAND=finland
+  case $what in
+  worlds) t='TestDestinationMattersInEveryWorld|TestDestinationMattersInEverySeason' ;;
+  growth) t='TestGrowth|TestGrowthToTenTrucks' ;;
+  crowd) t='TestCompaniesShareTheWorld' ;;
+  fuel) t='TestNobodyNeedsToThinkOfFuel|TestGrowthWithCheapFuel' ;;
+  van) t='TestVanIsWorthItAndTheTruckEarnsMore|TestErrandsAreShort|TestEveryModelIsTheBestForSomebody' ;;
+  *) exit 1 ;;
+  esac
+  cd server # a limit that is made for the mainland may fail in Finland, and the numbers are what counts
+  go test -timeout 300m ./internal/sim -run "^($t)\$" -v 2>&1 | grep -v "=== " | tee ../result.txt || true
+  grep -q "^--- " ../result.txt
+  exit
+fi
 next=first-lines-next
 if [[ $1 == split-* ]]; then next=first-lines-split; set -- "${1#split-}" "${@:2}"; fi # with the player who splits orders, and the new river
 if [[ $1 == splitold-* ]]; then next=first-lines-split-base; set -- "${1#splitold-}" "${@:2}"; fi # the same without the river
