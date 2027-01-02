@@ -86,7 +86,7 @@ export interface LandOnMap {
 /** A place to load or a stop that gets a model of its own. */
 export interface SpotOnLand { id: string; kind: SpotKind | BerthKind; at: LngLat; /** The line from here on, for a terminal or a quay. */ along?: readonly LngLat[]; /** The place to which it belongs. */ near?: LngLat }
 /** The hour of the game, the season and the weather at a place. */
-export interface Air { hour: number; outside: Outside }
+export interface Air { hour: number; outside: Outside; /** Of the game, for the wind. */ day?: number }
 export interface Land {
   /** Whether one sees the land now, and not the flat map. */
   readonly isSeen: boolean;

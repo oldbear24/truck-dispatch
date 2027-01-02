@@ -12,6 +12,7 @@ import { otherOnLand } from '../lines/traffic';
 import { placeAt, wayOf } from '../lines/way';
 import { firstSeat, type Seat } from '../map3d/seat';
 import { sampleBerths, sampleSpots, sampleYards, sampleLands } from './yards3d';
+import type { WeatherKind } from '../api';
 import type { YardSize } from '../yard/plan';
 
 // A sample of the big map in 3D. It is a page of its own and not a part of the game yet.
@@ -70,6 +71,9 @@ const add = (to: string, label: string, act: () => void) => {
 };
 for (const name of Object.keys(cities)) add('cities', name, () => { if (ride) setRide(false); go(name); });
 const air = { hour: 12, outside: { season, snow: season === 'winter' ? 0.9 : 0, fog: 0, rain: 0, snowfall: 0 } };
+// ?weather=clouds&hour=17&next=rain for the sky around a seat
+const kind = query.get('weather') as WeatherKind | null;
+if (kind) { air.hour = Number(query.get('hour') ?? 14); Object.assign(air.outside, { kind, ...(query.get('next') && { next: query.get('next') }), ...(kind === 'rain' && { rain: 0.7 }), ...(kind === 'storm' && { rain: 0.9 }), ...(kind === 'snow' && { snowfall: 0.7, snow: 0.8 }) }); }
 const shine = () => land.shine(air.hour, air.outside);
 const pressed = (list: HTMLElement[], own: HTMLElement) => { for (const b of list) b.setAttribute('aria-pressed', String(b === own)); };
 const hours = ([['Morning', 6.6], ['Day', 12], ['Evening', 19.4], ['Night', 23]] as const).map(([label, hour]) => {

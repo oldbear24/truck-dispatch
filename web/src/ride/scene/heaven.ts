@@ -12,6 +12,16 @@ const counts = { large: { clouds: 44, stars: 520, towers: 5 }, small: { clouds: 
 /** Metres: the clouds fill a square around the truck, and come in again on the other side. */
 const field = 3400;
 
+/** Heaps of a flat cover, seen from straight above: how thick it is at a place, from 0 to 1. */
+export const puffs = /* glsl */ `
+    float luck(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float waves(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(luck(i), luck(i + vec2(1.0, 0.0)), f.x), mix(luck(i + vec2(0.0, 1.0)), luck(i + 1.0), f.x), f.y);
+    }
+    float puffs(vec2 p) { return waves(p) * 0.52 + waves(p * 2.13 + 7.3) * 0.3 + waves(p * 4.37 + 3.1) * 0.18; }`;
+
 const skyShader = {
   vertexShader: /* glsl */ `
     varying vec3 vWay;
@@ -35,14 +45,9 @@ const skyShader = {
     uniform vec2 uTo;     // where the wind high up goes
     uniform vec3 uWhite;
     uniform vec3 uGrey;
+    uniform vec4 uMist; // its colour, and how much of it there is around the eye
     varying vec3 vWay;
-    float luck(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-    float waves(vec2 p) {
-      vec2 i = floor(p), f = fract(p);
-      f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(luck(i), luck(i + vec2(1.0, 0.0)), f.x), mix(luck(i + vec2(0.0, 1.0)), luck(i + 1.0), f.x), f.y);
-    }
-    float puffs(vec2 p) { return waves(p) * 0.52 + waves(p * 2.13 + 7.3) * 0.3 + waves(p * 4.37 + 3.1) * 0.18; }
+    ${puffs}
     void main() {
       vec3 way = normalize(vWay);
       float high = max(way.y, 0.0);
@@ -85,13 +90,13 @@ const skyShader = {
         colour = mix(colour, mix(white, uGrey, smoothstep(edge * 0.66 + 0.24, edge * 0.66 + 0.5, thick) * 0.92), covered * there);
       }
       colour += vec3(0.5, 0.55, 0.75) * uFlash.z * pow(max(dot(normalize(way.xz + 1e-5), uFlash.xy), 0.0), 5.0) * exp(-high * 3.0);
-      gl_FragColor = vec4(colour, 1.0);
+      gl_FragColor = vec4(mix(colour, uMist.rgb, uMist.a), 1.0);
       #include <colorspace_fragment>
     }`,
 };
 
 /** A cloud with a flat lower side, one metre wide. */
-function cloudShape(): BufferGeometry {
+export function cloudShape(): BufferGeometry {
   const blobs = [[0, 0.1, 0, 0.3, 1], [0.27, 0.05, 0.06, 0.22, 1], [-0.27, 0.04, -0.03, 0.21, 0], [0.09, 0.05, 0.2, 0.19, 0], [-0.12, 0.08, -0.17, 0.2, 0], [0.46, 0, 0, 0.12, 0], [-0.46, 0, 0.05, 0.11, 0]] as const;
   const corners = blobs.flatMap(([x, y, z, r, detail]) => {
     const shape = new IcosahedronGeometry(r, detail).rotateY(x * 9).scale(1.15, 0.8, 1);
@@ -154,7 +159,7 @@ export class Heaven {
   readonly group = new Group();
   private sky = new ShaderMaterial({
     ...skyShader, side: BackSide, depthWrite: false, depthTest: false,
-    uniforms: { uSky: { value: new Color() }, uHorizon: { value: new Color() }, uGlow: { value: new Color() }, uLit: { value: new Color() }, uDisc: { value: new Vector3(0, 1, 0) }, uDusk: { value: 0 }, uSheets: { value: new Vector3() }, uBlown: { value: new Vector4() }, uTo: { value: new Vector2(1, 0) }, uWhite: { value: new Color() }, uGrey: { value: new Color() }, uShine: { value: 0 }, uMoon: { value: 0 }, uPhase: { value: 2 }, uFlash: { value: new Vector3(1, 0, 0) } },
+    uniforms: { uSky: { value: new Color() }, uHorizon: { value: new Color() }, uGlow: { value: new Color() }, uLit: { value: new Color() }, uDisc: { value: new Vector3(0, 1, 0) }, uDusk: { value: 0 }, uSheets: { value: new Vector3() }, uBlown: { value: new Vector4() }, uTo: { value: new Vector2(1, 0) }, uWhite: { value: new Color() }, uGrey: { value: new Color() }, uMist: { value: new Vector4() }, uShine: { value: 0 }, uMoon: { value: 0 }, uPhase: { value: 2 }, uFlash: { value: new Vector3(1, 0, 0) } },
   });
   /** It ends a little below the horizon. Further down there is always land, and painting the sky behind it would only cost time. */
   private dome = new Mesh(new SphereGeometry(700, 24, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), this.sky);
@@ -285,6 +290,17 @@ export class Heaven {
     (uniforms.uGrey!.value as Color).copy(uBase!.value).lerp(uTop!.value, 0.18);
   }
 
+  /** The colours of the clouds and of the air now, for what flies between them. */
+  get colours(): { white: Color; grey: Color; air: Color; from: Vector3 } {
+    const { uWhite, uGrey, uHorizon, uDisc } = this.sky.uniforms;
+    return { white: uWhite!.value as Color, grey: uGrey!.value as Color, air: uHorizon!.value as Color, from: uDisc!.value as Vector3 };
+  }
+
+  /** Inside a cloud, nobody sees the sky. It is asked for with each picture, so without a word it is clear again. */
+  hide(mist: number, { r, g, b }: Color): void {
+    (this.sky.uniforms.uMist!.value as Vector4).set(r, g, b, Math.min(1, mist * 1.3));
+  }
+
   /** What is there now goes over into what belongs to this hour, in about half a minute. */
   private change(seconds: number): Record<CloudKind, number> {
     const sky = this.seen;
@@ -300,6 +316,7 @@ export class Heaven {
   /** Moves the clouds on. `x` and `z` are the place of the truck in the land, because clouds stay behind a little when it drives. */
   move(camera: Vector3, x: number, z: number, seconds: number): void {
     this.group.position.copy(camera);
+    (this.sky.uniforms.uMist!.value as Vector4).w = 0;
     const { clouds, settled, seen } = this;
     const passed = Math.min(1, Math.max(0, seconds - this.was));
     const covers = this.change(seconds);
