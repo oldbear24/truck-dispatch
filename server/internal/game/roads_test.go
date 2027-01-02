@@ -186,8 +186,12 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM route_cache r JOIN place p ON p.id IN (r.from_place, r.to_place) WHERE p.kind = 'town' AND r.vehicle_class = 'artic40'`); n != 0 {
 		t.Errorf("%d roads for trucks lead to a town", n)
 	}
-	if n := w.count(`SELECT count(DISTINCT (from_city, to_city)) FROM route_cache WHERE from_city <> to_city`); n != len(StartCities)*(len(StartCities)-1) {
-		t.Errorf("%d pairs of cities have a road, want all", n)
+	pairs := 0
+	for _, c := range StartCities {
+		pairs += len(w.othersOf(c.ID)) // of the same land
+	}
+	if n := w.count(`SELECT count(DISTINCT (from_city, to_city)) FROM route_cache WHERE from_city <> to_city`); n != pairs || pairs != 62*61+9*8 {
+		t.Errorf("%d pairs of cities have a road, want all %d", n, pairs)
 	}
 	for _, c := range StartCities { // whatever a city sends can go everywhere, and trucks can reach it
 		l, err := w.lanesFrom(t.Context(), w.db, c.ID)
