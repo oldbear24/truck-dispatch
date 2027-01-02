@@ -281,7 +281,7 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 				if err != nil {
 					return err
 				}
-				v.ClosedRunways = closed.view(func(x closedRunway) bool { return l.hasStop(x.Stop) && x.to.After(g.now()) })
+				v.ClosedRunways = closed.view(l, func(x closedRunway) bool { return l.hasStop(x.Stop) && x.to.After(g.now()) })
 			}
 			models := l.kind.Models
 			var hasOld bool
@@ -352,7 +352,7 @@ func (g *Game) carrierViews(ctx context.Context, q querier, l line, companyID in
 	}
 	var stands map[int64]int
 	if l.kind.Air != nil {
-		if stands, err = standsOf(ctx, q, companyID, l.id); err != nil {
+		if stands, err = standsOf(ctx, q, companyID, l); err != nil {
 			return nil, err
 		}
 	}

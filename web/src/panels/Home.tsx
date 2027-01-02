@@ -84,7 +84,7 @@ import { LandPlot } from '../lines/LandPlot';
 import { landSlots } from '../yard/decor/landSpots';
 import { landHome, type OwnLand, ownLands } from '../lines/landWords';
 import { firstLook } from '../lines/look';
-import { nameOf } from '../lines/words';
+import { laneOf, nameOf } from '../lines/words';
 import { Trouble } from './Trouble';
 
 interface CardsProps {
@@ -164,7 +164,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   /** The room that is open, or nothing while a yard is there. */
   const room = flat ? last.current.flat : undefined;
   const lands = useMemo(() => ownLands(cards.lines?.lines), [cards.lines]);
-  const own = visit === undefined && !room ? lands.find((o) => o.stop.id === last.current.stop) ?? null : null;
+  const own = visit === undefined && !room ? lands.find((o) => o.stop.id === last.current.stop && o.line.id === (last.current.line ?? o.line.id)) ?? null : null;
   // The yard takes long to build, so nobody builds it only until the lines are there.
   // Without a balance, the live connection has not said anything yet. A world without lines never gets any.
   const isComing = (flat === undefined && last.current.flat !== undefined) || visit === undefined && last.current.stop !== undefined && !cards.lines && (balance === null || areLinesComing());
@@ -228,7 +228,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const news = visit === undefined && yard ? yardNews.find((n) => n.yard === yard.id && n.what === 'building') : undefined;
   // On a phone, not all of them fit.
   const row = useRef<HTMLElement>(null);
-  const current = room ? 'flat' : own?.stop.id ?? yard?.id;
+  const current = room ? 'flat' : own ? `land-${own.land.id}` : yard?.id;
   useEffect(() => { if (isShown) row.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [current, isShown]);
   const tabs = visit === undefined && yards && yards.length + lands.length + (flat ? 1 : 0) > 1;
   return (
@@ -239,8 +239,8 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
           {...(isDecor && { onSelectSlot: (s: HomeSlot) => go({ ...flatHome(roomOf(s, room)), isDecor: true, slot: s }) })} />
       ) : own ? (
         <LandView key={own.land.id} kind={own.line.kind} size={own.land.size} gameTime={gameTime} outside={outside} free={free} company={company} isPaused={!isShown} openSpot={openSpot?.place ?? null} spots={spots} standing={atLand} look={(isDecor ? landDraft : own.land.look) ?? undefined} openSlot={isDecor && slot && slot in decorSlots ? (slot as DecorSlot) : null}
-          {...(isDecor && { onSelectSlot: (s: DecorSlot) => go({ ...landHome(own.stop.id), isDecor: true, slot: s }) })}
-          onSelect={(spot) => go({ ...landHome(own.stop.id), ...(openSpot?.place !== spot && { spot }) })} onCarrier={(carrier) => go({ panel: 'trucks', line: own.line.id, carrier })} />
+          {...(isDecor && { onSelectSlot: (s: DecorSlot) => go({ ...landHome(own.stop.id, own.line.id), isDecor: true, slot: s }) })}
+          onSelect={(spot) => go({ ...landHome(own.stop.id, own.line.id), ...(openSpot?.place !== spot && { spot }) })} onCarrier={(carrier) => go({ panel: 'trucks', line: own.line.id, carrier })} />
       ) : (
         <YardView gameTime={gameTime} trucks={trucks} trailers={trailers} free={free} isPaused={!isShown} dogAway={shown.filter((t) => t.hasDog && (visit === undefined || t.companyId === visit)).map((t) => t.name || 'a vehicle')[0] ?? null} isUnknown={visit === undefined ? balance === null : !visited} outside={outside} isChristmas={almanac?.isChristmas}
           yard={visited?.size ?? yard?.size} plots={plots} openPlot={open && open.plot - 1} growth={visit !== undefined ? visited?.growth : yard && growthOf(yard, now)} party={news?.what === 'building' ? Number(news.plot) - 1 : null}
@@ -256,7 +256,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
         {tabs && (
           <nav ref={row} className="yard-tabs" aria-label={flat ? 'Your yards, your land and your flat' : lands.length ? 'Your yards and land' : 'Your yards'}>
             {yards.map((y) => <Link key={y.id} to={{ panel: 'home', ...(!y.isHome && { yard: y.id }), ...(isDecor && { isDecor }) }} aria-current={y === yard && !own && !room ? 'page' : undefined}>{cityName(y.city)}{yardNews.some((n) => n.yard === y.id) && <i className="dot" title="News" />}</Link>)}
-            {lands.map((o) => <Link key={o.stop.id} to={{ ...landHome(o.stop.id), ...(isDecor && { isDecor }) }} aria-current={o === own ? 'page' : undefined}>{o.stop.name}{yardNews.some((n) => n.yard === `land-${o.land.id}`) && <i className="dot" title="News" />}</Link>)}
+            {lands.map((o) => <Link key={o.land.id} to={{ ...landHome(o.stop.id, o.line.id), ...(isDecor && { isDecor }) }} aria-current={o === own ? 'page' : undefined}>{o.stop.name}{lands.some((x) => x !== o && x.stop.id === o.stop.id) && `, ${laneOf(o.line, { city: cityName })}`}{yardNews.some((n) => n.yard === `land-${o.land.id}`) && <i className="dot" title="News" />}</Link>)}
             {flat && <Link to={{ ...flatHome(), ...(isDecor && { isDecor }) }} aria-current={room ? 'page' : undefined}>Your flat</Link>}
           </nav>
         )}
@@ -272,7 +272,7 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
                 : isDecor ? <DecorPanel yard={dressedHome(flat, room, cityName(flat.city))} look={flatDraft ?? flat.look} onLook={setFlatDraft} slot={isHomeSlot(slot) ? slot : null} balance={flat.money} onDone={() => { setFlatDraft(null); leave(flatHome(room)); }} />
                 : <FlatCards home={flat} room={room} unreadLetters={cards.unreadLetters} now={now} letterBox={letterBox} onLetters={toLetters} />)
             : isLand && yards ? <LandPanel yards={yards} lines={cards.lines?.lines} notes={notes} balance={balance} speed={speed} now={now} />
-            : isDecor && own ? <DecorPanel key={`land-${own.land.id}`} yard={dressedLand(own)} look={landDraft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(`land-${own.land.id}`, next))} slot={slot && landSlots(own.land.size).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(landHome(own.stop.id))} />
+            : isDecor && own ? <DecorPanel key={`land-${own.land.id}`} yard={dressedLand(own)} look={landDraft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(`land-${own.land.id}`, next))} slot={slot && landSlots(own.land.size).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(landHome(own.stop.id, own.line.id))} />
             : own && openSpot ? <LandPlot own={own} place={openSpot} balance={balance} speed={speed} now={now} onPreview={setTrySpot} />
             : isDecor && yard && !own ? <DecorPanel key={yard.id} yard={dressedYard(yard)} look={draft ?? {}} onLook={(next) => setDrafts((old) => new Map(old).set(yard.id, next))} slot={slot && slotsIn(yard.size, yard.isHome).includes(slot as DecorSlot) ? (slot as DecorSlot) : null} balance={balance} onDone={() => leave(at)} />
             : yard && open ? <PlotPanel yard={yard} plot={open} balance={balance} speed={speed} now={now} onPreview={setPreview} service={cards.service} everybody={everybody} companyId={me.company.id} />

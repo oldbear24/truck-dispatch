@@ -123,12 +123,17 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 	w.events()
 	k := 10_000
 	next := func() string { k++; return key(k) }
-	// With LINE_SECOND, they are on the second line of each kind.
+	// With LINE_SECOND, they are on the second line of each kind, and with LINE_SECOND=3 on the third one.
 	lineIDs, start := []string{"rail", "air", "river"}, map[string]string{"river": dresden, "rail": uhrineves, "air": "prague-airport"}
-	if os.Getenv("LINE_SECOND") != "" {
+	switch os.Getenv("LINE_SECOND") {
+	case "":
+	case "3":
+		lineIDs, start = []string{"rail-3", "air-3", "river-3"}, map[string]string{"river": magdeburg, "rail": "rostock-seehafen", "air": "leipzig-airport"}
+	default:
 		lineIDs, start = []string{"rail-2", "air-2", "river-2"}, map[string]string{"river": "linz-stadthafen", "rail": "nuremberg-hafen", "air": "berlin-airport"}
 	}
-	for _, in := range []CarrierPurchase{{"river_" + size, "buy", "", start["river"]}, {"rail_" + size, "buy", "", start["rail"]}, {"air_" + size, "buy", "", start["air"]}} {
+	for i, kind := range []string{"river", "rail", "air"} {
+		in := CarrierPurchase{Model: kind + "_" + size, How: "buy", Stop: start[kind], Line: lineIDs[(i+2)%3]}
 		if !strings.HasPrefix(in.Model, os.Getenv("LINE_ONLY")) { // such as river, for a question about one of them
 			continue
 		}

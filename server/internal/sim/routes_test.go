@@ -24,6 +24,12 @@ var (
 	river2 = Boat.On(LinzBratislava)
 )
 
+// And for the third one.
+var (
+	air3   = Plane.On(LeipzigBratislava)
+	river3 = Boat.On(MagdeburgHamburg)
+)
+
 // A new line takes its places from the map. Here is what the rules need from them.
 func TestRoutesAreComplete(t *testing.T) {
 	for _, tc := range []struct {
@@ -31,7 +37,9 @@ func TestRoutesAreComplete(t *testing.T) {
 		r     Route
 		line  string
 		spots int
-	}{{"Prague to Hamburg", PragueHamburg, "rail", 7}, {"Nuremberg to Vienna", NurembergVienna, "rail-2", 7}, {"the Elbe", DresdenMagdeburg, "river", 7}, {"the Danube", LinzBratislava, "river-2", 7}} {
+		gap   int64 // metres without any, at most
+	}{{"Prague to Hamburg", PragueHamburg, "rail", 7, 110_000}, {"Nuremberg to Vienna", NurembergVienna, "rail-2", 7, 110_000}, {"the Elbe", DresdenMagdeburg, "river", 7, 110_000}, {"the Danube", LinzBratislava, "river-2", 7, 110_000},
+		{"Rostock to Brno", RostockBrno, "rail-3", 11, 110_000}, {"the lower Elbe", MagdeburgHamburg, "river-3", 1, 260_000}} { // the river is wide there, and has only its lock
 		end := lines.WayOf(tc.line).Meters
 		all := slices.Concat(tc.r.Spots, tc.r.Sides)
 		slices.SortFunc(all, func(a, b WaySpot) int { return int(a.Meters - b.Meters) })
@@ -42,7 +50,7 @@ func TestRoutesAreComplete(t *testing.T) {
 			}
 			last, longest = s.Meters, max(longest, s.Meters-last)
 		}
-		if len(tc.r.Spots) != tc.spots || longest > 110_000 {
+		if len(tc.r.Spots) != tc.spots || longest > tc.gap {
 			t.Errorf("%s: %d spots, and up to %d m without any", tc.name, len(tc.r.Spots), longest)
 		}
 		if tc.r.Stream == nil && !slices.ContainsFunc(all, func(s WaySpot) bool { return s.Name == tc.r.Snowy }) {
@@ -52,7 +60,7 @@ func TestRoutesAreComplete(t *testing.T) {
 			t.Errorf("%s: %+v", tc.name, *s)
 		}
 	}
-	for name, r := range map[string]Route{"air": PragueVienna, "air-2": BerlinMunich} {
+	for name, r := range map[string]Route{"air": PragueVienna, "air-2": BerlinMunich, "air-3": LeipzigBratislava} {
 		for airport, a := range r.Airports {
 			for h := range 24 {
 				if n := a.Usual.at(h) + a.Diverted.at(h); n > 26 {
@@ -78,12 +86,20 @@ func TestRoutesAreComplete(t *testing.T) {
 	}
 }
 
-// Each boat on the Danube goes through all seven locks, and never three of them are in one. Nobody waits there for long.
+// Each boat on the Danube goes through all seven locks, and on the lower Elbe through its only one, and never three of
+// them are in one. Nobody waits there for long.
 func TestBoatsGoThroughLocks(t *testing.T) {
+	t.Run("the Danube", func(t *testing.T) {
+		goThroughLocks(t, river2.Way, "river-2", [2]string{"linz-stadthafen", "bratislava-palenisko"}, 7)
+	})
+	t.Run("the lower Elbe", func(t *testing.T) {
+		goThroughLocks(t, river3.Way, "river-3", [2]string{"magdeburg-hansehafen", "hamburg-altenwerder"}, 1)
+	})
+}
+
+func goThroughLocks(t *testing.T, way LineWay, line string, stops [2]string, locks int) {
 	const days = 200
-	w, meters := lines.WayOf("river-2"), int64(0)
-	meters = w.Meters
-	way, stops := river2.Way, [2]string{"linz-stadthafen", "bratislava-palenisko"}
+	meters := lines.WayOf(line).Meters
 	for i := range way.Spots { // as the game does it, see withPlaces
 		way.Spots = slices.Clone(way.Spots)
 		way.Spots[i].Stands = [2]int64{way.Spots[i].Gate - 680, way.Spots[i].Gate + 680}
@@ -109,7 +125,7 @@ func TestBoatsGoThroughLocks(t *testing.T) {
 					late += p.Leaves.Sub(p.At)
 				}
 			}
-			if in != 7 {
+			if in != locks {
 				t.Fatalf("%s goes through %d locks", o.ID, in)
 			}
 			waits, longest = waits+late, max(longest, late)
@@ -145,13 +161,13 @@ func TestBoatsGoThroughLocks(t *testing.T) {
 						t.Fatalf("we have the cell %+v of %+v", s, *all[s])
 					}
 				}
-				if in != 7 {
+				if in != locks {
 					t.Fatalf("we go through %d locks: %+v", in, f.Stays)
 				}
 				sum, most = sum+wait, max(most, wait)
 			}
 		}
-		t.Logf("back %v: %d trips, %d without a place, each waits %v on average, %v at most, and %v at one place. The locks take %v of %v", isBack, trips, full, (sum / time.Duration(trips-full)).Round(time.Minute), most.Round(time.Minute), atOnce.Round(time.Minute), 7*lockTakes, takes(meters, []float64{12, 8}[asInt(isBack)]).Round(time.Minute))
+		t.Logf("back %v: %d trips, %d without a place, each waits %v on average, %v at most, and %v at one place. The locks take %v of %v", isBack, trips, full, (sum / time.Duration(trips-full)).Round(time.Minute), most.Round(time.Minute), atOnce.Round(time.Minute), time.Duration(locks)*lockTakes, takes(meters, []float64{12, 8}[asInt(isBack)]).Round(time.Minute))
 		if full*20 > trips || atOnce > 2*time.Hour {
 			t.Errorf("%d of %d trips have no place, and one waits %v at one place", full, trips, atOnce)
 		}
@@ -165,10 +181,11 @@ func asInt(b bool) int {
 	return 0
 }
 
-// Whoever buys a plane can use it: the wind alone hardly ever keeps one on the ground, in any size and on both lines. The
+// Whoever buys a plane can use it: the wind alone hardly ever keeps one on the ground, in any size and on all lines. The
 // flight to Munich needs much fuel, because Leipzig is far from there.
 func TestPlanesFlyAgainstTheWind(t *testing.T) {
 	prague, vienna, berlin, munich := Climate{Swing: 1.1, Wind: 0.7}, Climate{Warmth: 1.5, Swing: 1.15, Wind: 1.2}, Climate{Warmth: 0.5, Swing: 1, Wind: 1}, Climate{Warmth: -0.5, Swing: 1.05, Wind: 1}
+	leipzig, bratislava := Climate{Swing: 1.05, Wind: 1}, vienna
 	for _, w := range []struct {
 		name              string
 		line              LineKind
@@ -178,6 +195,7 @@ func TestPlanesFlyAgainstTheWind(t *testing.T) {
 	}{
 		{"Prague to Vienna", Plane.On(PragueVienna), prague, 139, 291_047, 124_000}, {"Vienna to Prague", Plane.On(PragueVienna), vienna, 319, 291_047, 203_000},
 		{"Berlin to Munich", air2, berlin, 197, 486_962, 333_000}, {"Munich to Berlin", air2, munich, 16, 486_962, 139_000},
+		{"Leipzig to Bratislava", air3, leipzig, 135, 515_846, 304_000}, {"Bratislava to Leipzig", air3, bratislava, 318, 515_846, 202_000},
 	} {
 		for _, m := range append(slices.Clone(Plane.Models), Plane.Old()) {
 			k, stays, sum := w.line.With(m.ID), 0, 0.0

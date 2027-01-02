@@ -19,11 +19,12 @@ type Route struct {
 	Elsewhere string                // the id of the choice in an emergency that leads to the airport beside the line
 	Tanks     map[string]int        // kg for the models that have a larger tank on this line, or they could not fly against the wind
 
-	Lock    WaySpot                  // on a river, that boats only need when the water is low
+	Lock    WaySpot                  // on a river, that boats only need when the water is low. It is near the port at one end.
 	Bridge  string                   // the spot with a low bridge
 	Shorter int64                    // metres that a river has lost at its end. Others from there leave later, so they are everywhere else when they always were.
 	Stream  *Stream                  // the water
-	Beds    []Bed                    // how much deeper than at the shallow place it is, below the last lock that is always open. See Reaches.
+	Lake    int64                    // metres of still water above a lock, 0 if it goes on to the lock before. See Reaches.
+	Beds    []Bed                    // how much deeper than at the shallow place it is, where no lock holds the water back
 	Boats   struct{ Day, Night int } // how many of 100 half hours have another boat that leaves, at each end
 }
 
@@ -169,3 +170,32 @@ var LinzBratislava = Route{
 		LowCm: 190, HighCm: 300, BridgeCm: 1_000, FloodCm: 390},
 	Beds: []Bed{{0, 15}, {230_000, 0}, {246_000, 60}}, // the lake of Gabčíkovo begins before Bratislava
 }.fromMap("river-2")
+
+// RostockBrno is the way of the trains over Berlin, Dresden and Prague, and the longest of all. Each trip brings more, and
+// there are fewer of them. With this pay, each train earns within 10% of what it does on the first line in the real game.
+var RostockBrno = Route{Pays: 0.985}.fromMap("rail-3")
+
+// LeipzigBratislava is the way of the planes, with Prague beside it. Everybody has the same traffic at an airport, so that
+// of two lines is there only once.
+var LeipzigBratislava = Route{
+	Airports: map[string]AirTraffic{
+		"leipzig-airport":    BerlinMunich.Airports["leipzig-airport"],
+		"bratislava-airport": {Movements{2, 7, 1}, Movements{2, 2, 1}},
+		"prague-airport":     PragueVienna.Airports["prague-airport"],
+	},
+	Elsewhere: "elsewhere",
+	Tanks:     map[string]int{"air_0": 900, "air_old": 1_700},
+	Pays:      1.2, // a first number, as on the line to Munich. It is measured together with the winds.
+}.fromMap("air-3")
+
+// MagdeburgHamburg is the way of the boats on the Elbe below the first line, with one lock that is always there. Its water
+// is that of the Elbe, with more rain from the plain.
+var MagdeburgHamburg = Route{
+	Lock:  WaySpot{Name: "Magdeburg", Meters: 1_485},
+	Lake:  28_000, // to Bleckede
+	Boats: struct{ Day, Night int }{60, 15},
+	Stream: &Stream{Regions: []string{"bohemia", "saxony", "plain"}, Usual: [4]float64{205, 145, 160, 190}, Dry: 35, OfRain: 130, OfSnow: 130, LeastCm: 132, MostCm: 420,
+		LowCm: 180, HighCm: 300, LockCm: 170, BridgeCm: 1_000, FloodCm: 390},
+	// Invented, but the water of the Havel comes before Wittenberge, and the one below the lock has the tide.
+	Beds: []Bed{{0, 10}, {60_000, 15}, {120_000, 20}, {175_000, 10}, {188_000, 0}, {202_000, 10}, {258_559, 150}},
+}.fromMap("river-3")

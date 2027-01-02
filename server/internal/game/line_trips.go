@@ -299,7 +299,7 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		p.from = *c.Stop
 	}
 	if kind.Air != nil {
-		stands, err := standsOf(ctx, q, companyID, c.Line)
+		stands, err := standsOf(ctx, q, companyID, p.line)
 		if err != nil {
 			return p, err
 		}

@@ -515,7 +515,7 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	for _, what := range []string{"get rail", "get air", "get river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "set care", "cancel", "used buy", "wagons buy", "wagons sell", "load for a truck", "load for a van",
 		"crew advert", "crew hire", "crew seat", "crew dismiss", "land buy", "land build"} {
 		// The only driver of a van can have learned another job, and then all tries fail.
-		if n := did[what] + did[what+"-2"]; n == 0 && rounds >= 40 && (what != "load for a van" || did["("+what+")"] == 0) {
+		if n := did[what] + did[what+"-2"] + did[what+"-3"]; n == 0 && rounds >= 40 && (what != "load for a van" || did["("+what+")"] == 0) {
 			t.Errorf("nobody has done this: %s", what)
 		}
 	}
@@ -562,7 +562,7 @@ func (w *world) wantLinesFit(ctx context.Context) {
 		{"trains that are nowhere, or at two places", `SELECT c.id::text FROM carrier c WHERE (c.stop IS NULL AND c.gone_at IS NULL) <> EXISTS (SELECT FROM carrier_trip t WHERE t.carrier_id = c.id AND t.state = 'underway') OR c.gone_at IS NOT NULL AND (c.stop IS NOT NULL OR EXISTS (SELECT FROM carrier_trip t WHERE t.carrier_id = c.id AND t.state IN ('planned', 'underway')) OR EXISTS (SELECT FROM carrier_lease l WHERE l.carrier_id = c.id) OR EXISTS (SELECT FROM crew_member p WHERE p.carrier_id = c.id))`},
 		{"trains that are too heavy or too long", `SELECT t.id::text FROM carrier_trip t JOIN carrier c ON c.id = t.carrier_id JOIN ` + models + ` ON m.id = c.model
 			WHERE t.tonnes > m.tonnes - coalesce(t.fuel_kg, 0) / 1000.0 + 0.0001 OR (SELECT count(*) FROM line_load l WHERE l.trip_id = t.id) > m.loads`},
-		{"loads in Brno that are somewhere else, too", `SELECT l.id::text FROM line_load l WHERE l.stop IS NOT NULL AND (l.stop NOT IN ('brno-airport', 'leipzig-airport') OR l.state NOT IN ('stored', 'aboard'))`},
+		{"loads beside their line that are somewhere else, too", `SELECT l.id::text FROM line_load l JOIN line_order o ON o.id = l.order_id WHERE l.stop IS NOT NULL AND ((o.line, l.stop) NOT IN (('air', 'brno-airport'), ('air-2', 'leipzig-airport'), ('air-3', 'prague-airport')) OR l.state NOT IN ('stored', 'aboard'))`},
 		{"planes that fly although there was a storm", `SELECT t.id::text FROM carrier_trip t WHERE t.why = 'stormAtStart' AND t.state <> 'cancelled'`},
 		{"planes that wait for the weather too long", `SELECT t.id::text FROM carrier_trip t WHERE t.hold_kind IN ('fog', 'storm') AND t.is_clear AND t.clears_at > t.near_at + t.wait_ms * interval '1 millisecond'`},
 		{"boats at the shallow place for another time than 6 hours", `SELECT t.id::text FROM carrier_trip t WHERE t.hold_kind = 'shallow' AND (t.clears_at <> t.near_at + interval '90 minutes' OR t.state = 'done' AND (NOT t.is_clear OR t.arrives_at < t.clears_at))`},

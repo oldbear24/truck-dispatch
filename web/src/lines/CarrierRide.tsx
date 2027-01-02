@@ -26,7 +26,7 @@ export function CarrierRide({ map, line, carrier, quick, now, tick, onClose }: P
   const spot = spotAt(tick);
   const { trip } = carrier;
   const goal = trip && (trip.endsAt ?? trip.to);
-  const radio: OnAir | null = trip && { kind: line.kind, me: nameOf(line.kind, carrier), parts: trip.parts, start: stopName(line, trip.from), goal: stopName(line, goal), from: trip.from, to: goal ?? trip.to, hold: trip.hold ?? null, emergency: trip.emergency ?? null, seed: `${trip.id}` };
+  const radio: OnAir | null = trip && { kind: line.kind, line: line.id, me: nameOf(line.kind, carrier), parts: trip.parts, start: stopName(line, trip.from), goal: stopName(line, goal), from: trip.from, to: goal ?? trip.to, hold: trip.hold ?? null, emergency: trip.emergency ?? null, seed: `${trip.id}` };
   return (
     <RideView map={map} id={carrier.id} kind={line.kind} model={carrier.model} name={nameOf(line.kind, carrier)} spotAt={spotAt} radio={radio} now={now} tick={tick} onClose={onClose}
       facts={rideFacts(carrier, line, tick, quick, line.kind === 'plane' ? heightAt(spot.way, spot.meters) : null)}

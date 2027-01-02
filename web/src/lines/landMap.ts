@@ -21,8 +21,8 @@ export function placesOf({ size, places }: Pick<PublicLand, 'size' | 'places'>):
 
 /** The own land as the page knows it, and the land of all others as the server says it. */
 export function everyLand(lines: readonly Line[], others: readonly PublicLand[], company: Colours, now: number): PublicLand[] {
-  const own = ownLands(lines).map(({ stop, land }): PublicLand => ({
-    id: land.id, stop: stop.id, companyId: -1, name: company.name, colours: [company.main, company.second], size: land.size, look: land.look,
+  const own = ownLands(lines).map(({ line, stop, land }): PublicLand => ({
+    id: land.id, stop: stop.id, line: line.id, companyId: -1, name: company.name, colours: [company.main, company.second], size: land.size, look: land.look,
     // A building site goes on while the page is open.
     places: land.places.map(({ place, kind, level, site }) => ({ place, kind, level, site: site && { level: site.level, step: stepAt(site, now) } })),
   }));
@@ -33,7 +33,8 @@ export function everyLand(lines: readonly Line[], others: readonly PublicLand[],
 /** @param placeOf Where the trucks go at a stop, because a quay has to be on the same side of the river. */
 export function landsOnMap(lines: readonly Line[], lands: readonly PublicLand[], placeOf: (place: string) => LngLat | undefined = () => undefined): LandOnMap[] {
   return lands.flatMap((land): LandOnMap[] => {
-    const line = lines.find((l) => l.stops.some((s) => s.id === land.stop));
+    const here = lines.filter((l) => l.stops.some((s) => s.id === land.stop));
+    const line = here.find((l) => l.id === land.line) ?? here[0];
     const along = line && wayBeside(line, land.stop);
     if (!line || !along) return [];
     const { id, size, places, name, colours, look = {} } = land;

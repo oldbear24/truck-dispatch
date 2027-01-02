@@ -616,9 +616,10 @@ type LandPriceTerms struct {
 	PercentBack int       `json:"percentBack"`
 }
 
-// LandCatalogue returns what a company can build at a stop, and how long that takes to pay for itself.
-func (g *Game) LandCatalogue(ctx context.Context, companyID int64, stop string) (LandCatalogue, error) {
-	i := slices.IndexFunc(g.lines, func(l line) bool { return slices.Contains(l.stops[:], stop) })
+// LandCatalogue returns what a company can build at a stop, and how long that takes to pay for itself. The line only
+// counts for a stop that two of them share. Without it, it is the first one.
+func (g *Game) LandCatalogue(ctx context.Context, companyID int64, lineID, stop string) (LandCatalogue, error) {
+	i := slices.IndexFunc(g.lines, func(l line) bool { return slices.Contains(l.stops[:], stop) && (lineID == "" || l.id == lineID) })
 	if i < 0 {
 		return LandCatalogue{}, fmt.Errorf("stop: %w", ErrNotFound)
 	}
@@ -655,6 +656,7 @@ func (g *Game) LandCatalogue(ctx context.Context, companyID int64, stop string) 
 // when something will be finished.
 type PublicLand struct {
 	ID        int64              `json:"id"`
+	Line      string             `json:"line"` // two of them can share the stop
 	Stop      string             `json:"stop"`
 	CompanyID int64              `json:"companyId"`
 	Name      string             `json:"name"`    // of the company
@@ -676,7 +678,7 @@ func (g *Game) LandMap(ctx context.Context) ([]PublicLand, error) {
 	if !g.HasLines() {
 		return nil, ErrNotFound
 	}
-	rows, err := g.db.Query(ctx, `SELECT a.id, a.stop, a.company_id, c.name, a.size, a.look, coalesce(k.model, $1), coalesce(k.look, '{}'),
+	rows, err := g.db.Query(ctx, `SELECT a.id, a.line, a.stop, a.company_id, c.name, a.size, a.look, coalesce(k.model, $1), coalesce(k.look, '{}'),
 			(SELECT coalesce(json_agg(json_build_object('place', b.place, 'what', b.kind, 'level', b.level, 'since', b.site_since, 'until', b.site_until)), '[]') FROM line_building b WHERE b.land_id = a.id)
 		FROM line_land a JOIN company c ON c.id = a.company_id
 		LEFT JOIN LATERAL (SELECT model, look FROM truck WHERE company_id = c.id AND gone_at IS NULL ORDER BY number LIMIT 1) k ON true
@@ -689,7 +691,7 @@ func (g *Game) LandMap(ctx context.Context) ([]PublicLand, error) {
 		var model string
 		var look catalogue.Look
 		var l land
-		if err := row.Scan(&v.ID, &v.Stop, &v.CompanyID, &v.Name, &v.Size, &v.Look, &model, &look, &l.buildings); err != nil {
+		if err := row.Scan(&v.ID, &v.Line, &v.Stop, &v.CompanyID, &v.Name, &v.Size, &v.Look, &model, &look, &l.buildings); err != nil {
 			return v, err
 		}
 		colours := catalogue.ModelByID(model).Colours(look)

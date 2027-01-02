@@ -8,7 +8,7 @@ import { reloadLines } from './useLines';
 import { type Line, type LineStop } from './api';
 import { energyAmount } from './careWords';
 import { buildOn, getLandCatalogue, type Land, type LandCatalogue, type LandKind, landKinds, type LandPlace, stopOn, tearDownOn } from './landApi';
-import { kindOf } from './words';
+import { kindOf, laneOf } from './words';
 
 type Kind = Line['kind'];
 const names: Record<Kind, Record<LandKind, string>> = {
@@ -47,18 +47,18 @@ export function landFacts(line: Pick<Line, 'kind' | 'energy' | 'vehicle'>, kind:
 }
 
 /** The page of a land on Home. */
-export const landHome = (stop: string) => ({ panel: 'home', stop }) as const;
+export const landHome = (stop: string, line: Line['id']) => ({ panel: 'home', stop, line }) as const;
 /** "The place for the crane", or "Plot 2" */
 export const spotName = (line: Kind, place: string): string => (isKnown(place) ? `Place for the ${landBuilding(line, place).toLowerCase()}` : `Plot ${place}`);
 export const sizeOfLand = { small: 'Small land', medium: 'Medium land', large: 'Large land' } as const;
 
 /** For the panel that a yard has, too. */
-export const landGround = (line: Pick<Line, 'kind' | 'energy' | 'vehicle'>, land: Land): Ground<LandCatalogue> => {
+export const landGround = (line: Pick<Line, 'id' | 'kind' | 'energy' | 'vehicle'>, land: Land): Ground<LandCatalogue> => {
   const after = async <T>(answer: Promise<T>) => { const done = await answer; await reloadLines(); return done; };
   return {
-    key: `land-${land.id}`, home: landHome(land.stop), larger: 'larger land', here: 'on this land',
+    key: `land-${land.id}`, home: landHome(land.stop, line.id), larger: 'larger land', here: 'on this land',
     size: land.size, isAsleep: land.isAsleep, plots: land.places.map((p) => ({ ...p, plot: p.place })),
-    terms: () => getLandCatalogue(land.stop),
+    terms: () => getLandCatalogue(land.stop, line.id),
     kinds: ({ plot }) => (plot === 'crane' || plot === 'works' ? [plot] : ['store', 'tank', 'office']),
     name: (kind) => landBuilding(line.kind, kind), icon: (kind) => (isKnown(kind) ? icons[kind] : 'industrial'), purpose: (kind) => (isKnown(kind) ? purposes[kind](line.kind) : ''),
     facts: (kind, _level, terms, billDays) => landFacts(line, kind, terms, billDays),
@@ -69,10 +69,15 @@ export const landGround = (line: Pick<Line, 'kind' | 'energy' | 'vehicle'>, land
   };
 };
 
+/** Two lines can have the same port or airport, but land there belongs to one of them. */
+export const isShared = (lines: readonly Pick<Line, 'stops'>[], stop: string): boolean => lines.filter((l) => l.stops.some((s) => s.id === stop)).length > 1;
+/** "your boats", or "your boats from Dresden to Magdeburg" where that is not clear. */
+export const forWhom = (line: Pick<Line, 'kind' | 'stops'>, shared: boolean, city: (id: string) => string): string => `your ${kindOf[line.kind].low}s${shared ? ` from ${laneOf(line, { city })}` : ''}`;
+
 /** All own lands with their lines and stops. Empty with an older server. */
-export interface OwnLand { line: Line; stop: LineStop; land: Land }
+export interface OwnLand { line: Line; stop: LineStop; land: Land; /** Another line has this stop, too, so the page says for which one the land is. */ isShared: boolean }
 export const ownLands = (lines: readonly Line[] | undefined): OwnLand[] =>
-  lines?.flatMap((line) => line.lands?.flatMap((land) => { const stop = line.stops.find((s) => s.id === land.stop); return stop ? [{ line, stop, land }] : []; }) ?? []) ?? [];
+  lines?.flatMap((line) => line.lands?.flatMap((land) => { const stop = line.stops.find((s) => s.id === land.stop); return stop ? [{ line, stop, land, isShared: isShared(lines, stop.id) }] : []; }) ?? []) ?? [];
 /** What works here now. Null without land, while it is built, and while the land is asleep. */
 export function worksAt({ lands }: Pick<Line, 'lands'>, stop: string | null, kind: LandKind): LandPlace | null {
   const land = lands?.find((l) => l.stop === stop);
