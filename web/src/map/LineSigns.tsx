@@ -141,7 +141,7 @@ export function LineSigns({ map, isShown, lines, company, now, tick, onSelect, s
     if (!stand && isStanding(c, tick)) return null; // another sign shows it
     const at = placeAt(spot.way, spot.meters);
     if (stand?.group) return (
-      <Pin key={key} map={map} at={at} layer={6}>
+      <Pin key={key} map={map} at={at} layer={5}>
         <button type="button" className="carrier-pin is-group" style={{ '--paint': company.main } as React.CSSProperties} {...labelled(groupText(stand.group, true, `${kindOf[line.kind].low}s`))} onClick={() => lookInto(map, at)}>
           <Icon name={icons[line.kind]} /><b className="how-many">{stand.group.length}</b>
         </button>
