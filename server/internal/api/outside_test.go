@@ -63,6 +63,12 @@ func TestOutsideAnswer(t *testing.T) {
 		`{"id":"ostrobothnia","name":"Ostrobothnia","cities":["oulu","vaasa"],`+region+`,`+
 		`{"id":"lapland","name":"Lapland","cities":["rovaniemi"],`+region+`],"events":[]}`+"\n",
 		p.game.Now().Add(gameDay).UnixMilli(), p.game.Now().Add(26*gameDay).UnixMilli())
+	// The two lucky numbers of three days come last, and each world has its own.
+	luck := regexp.MustCompile(`,"airLuck":\[\[0(\.\d{1,4})?,0(\.\d{1,4})?\](,\[0(\.\d{1,4})?,0(\.\d{1,4})?\]){2}\]`).FindString(text)
+	if luck == "" {
+		t.Errorf("no luck in %s", text)
+	}
+	text = strings.Replace(text, luck, "", 1)
 	if text != want {
 		t.Errorf("got\n%s\nwant\n%s", text, want)
 	}

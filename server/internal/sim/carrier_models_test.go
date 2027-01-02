@@ -90,7 +90,7 @@ func TestEveryModelHasItsUse(t *testing.T) {
 }
 
 func TestModelsAreWhatTheyShouldBe(t *testing.T) {
-	for _, k := range []LineKind{Train, Plane, Boat} {
+	for _, k := range []LineKind{Train, Plane, Boat, Ship} {
 		if k.Usual().ID[len(k.Usual().ID)-1] != '1' || len(k.Models) != 3 {
 			t.Errorf("the usual one of %s is %s", k.ID, k.Usual().ID)
 		}

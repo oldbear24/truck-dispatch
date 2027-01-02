@@ -6,7 +6,7 @@ import (
 )
 
 func allSold() (list []CarrierModel) {
-	for _, k := range []LineKind{Train, Plane, Boat} {
+	for _, k := range []LineKind{Train, Plane, Boat, Ship} {
 		list = append(list, k.Models...)
 	}
 	return list
@@ -82,6 +82,9 @@ func TestMissedPaymentsWait(t *testing.T) {
 
 func TestAdviceOfTheDealer(t *testing.T) {
 	for _, m := range allSold() {
+		if _, isShip := Ship.Model(m.ID); isShip {
+			continue // nobody has measured them with a whole company yet, so the dealer says nothing
+		}
 		if _, ok := m.Advice(10); ok {
 			t.Errorf("%s: somebody with ten trucks gets advice", m.ID)
 		}

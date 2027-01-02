@@ -103,7 +103,7 @@ func (w *world) wantPlaces(l line, t carrierTrip, has []sim.Slot) {
 			}
 		}
 		needed(sim.Runway, last.Ends, 1, comes, comes+1)
-	case l.kind.Water != nil:
+	case l.kind.Water != nil, l.kind.Sea != nil:
 		needed(sim.Berth, t.to, last.Comes, comes, comes+t.unload.Milliseconds())
 	default:
 		needed(sim.Track, t.to, last.Comes, comes, comes+t.unload.Milliseconds())

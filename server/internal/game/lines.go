@@ -44,6 +44,9 @@ type line struct {
 	stops [2]string // places. The way leads from the first one to the second.
 	way   lines.Way
 
+	sheltered lines.Way // the other way of a ship, behind the islands
+	isBehind  bool      // it is on that one, see behindIslands
+
 	own       []places.Place // stops that are no places of the usual game
 	alternate *places.Place  // beside the line, where a carrier can end, too. It is only a point.
 	nightStop string         // where a take-off or a landing costs more at night
@@ -76,6 +79,7 @@ var allLines = []line{
 		{ID: "bratislava-airport", City: "bratislava", Kind: string(sim.Airport), Name: "Bratislava Airport", Lon: 17.1942, Lat: 48.1649},
 	}, alternate: &places.Place{ID: "prague-airport", City: "prague", Name: "Prague Airport", Lon: 14.2424, Lat: 50.10665}, hasLuck: true},
 	{id: "river-3", kind: sim.Boat.On(sim.MagdeburgHamburg), stops: [2]string{"magdeburg-hansehafen", "hamburg-altenwerder"}, way: lines.WayOf("river-3"), hasLuck: true},
+	{id: "sea-1", kind: sim.Ship.On(sim.LuebeckHelsinki), stops: [2]string{"luebeck-skandinavienkai", "helsinki-vuosaari"}, way: lines.WayOf("sea-1"), sheltered: lines.WayOf("sea-1-behind"), hasLuck: true},
 }
 
 // sameKind are the ids of all lines of the same kind, with this one.
@@ -136,11 +140,11 @@ func lockLines(ctx context.Context, tx pgx.Tx, companyID int64) error {
 }
 
 // HasLines reports whether companies can have trains here.
-func (g *Game) HasLines() bool { return len(g.lines) > 0 }
+func (g *Game) HasLines() bool { return len(g.openNow()) > 0 }
 
 func (g *Game) line(id string) (line, error) {
 	i := slices.IndexFunc(g.lines, func(l line) bool { return l.id == id })
-	if i < 0 {
+	if i < 0 || !g.isLineOpen(g.lines[i]) {
 		return line{}, fmt.Errorf("line: %w", ErrNotFound)
 	}
 	return g.lines[i], nil
@@ -164,6 +168,12 @@ func (g *Game) lineOn(t carrierTrip) (line, error) {
 // on is a line as a trip knows it. A new map can make the way shorter, and a new rule can ask for more water below the
 // keel. A trip that was planned before keeps what it had, so that nothing about it changes.
 func (l line) on(t carrierTrip) line {
+	if t.way != nil && *t.way == shelteredWay {
+		l = l.behindIslands()
+	}
+	if t.trouble != nil {
+		l.kind.Emergency = l.kind.EmergencyOf(*t.trouble)
+	}
 	if t.wayMeters != 0 {
 		l.way = l.way.Before(t.wayMeters)
 	}
@@ -217,14 +227,14 @@ func (g *Game) anyLine(id string) (line, error) {
 	return allLines[i], nil
 }
 
-// hasBothEnds reports whether the cities of both stops are in this world, and not behind a closed border.
+// hasBothEnds reports whether the cities of both stops are on the map of this world.
 func (g *Game) hasBothEnds(l line) bool {
 	for _, stop := range l.stops {
 		city := g.atlas.cityOf(stop)
 		if i := slices.IndexFunc(l.own, func(p places.Place) bool { return p.ID == stop }); i >= 0 && g.atlas[l.own[i].City] != nil {
 			city = l.own[i].City
 		}
-		if city == "" || g.isBehind(city) {
+		if city == "" {
 			return false
 		}
 	}
@@ -233,14 +243,15 @@ func (g *Game) hasBothEnds(l line) bool {
 
 // ready gives the rules of a line its places on the map.
 func (g *Game) ready(l line) line {
-	if l = l.withPlaces(); g.isLineTest && l.kind.Water != nil {
+	if l = l.withPlaces(); g.isLineTest && (l.kind.Water != nil || l.kind.Sea != nil) {
 		l.kind.Way.Quick = quickTestBoats // like the own boats
 	}
 	return l
 }
 
 // openLines finds the lines whose two stops are on the map of this world, and lets everything go on
-// that has waited. Steps that are planned already come twice then, and count once.
+// that has waited. Steps that are planned already come twice then, and count once. A line with an end behind a closed
+// border is known, but nothing happens there until that opens.
 func (g *Game) openLines(ctx context.Context, mode LinesMode, only ...string) error {
 	switch mode {
 	case LinesOff:
@@ -258,6 +269,9 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode, only ...string) er
 			continue
 		}
 		for _, p := range l.own {
+			if g.isBehind(p.City) {
+				continue // no line with a stop of its own is behind a border
+			}
 			if slices.ContainsFunc(g.atlas[p.City].places, func(x Place) bool { return x.ID == p.ID }) {
 				continue // it is there already
 			}
@@ -269,7 +283,7 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode, only ...string) er
 		g.lines = append(g.lines, g.ready(l))
 	}
 	g.lineNews.Store(g.now().UnixMilli())
-	for _, l := range g.lines {
+	for _, l := range g.openNow() {
 		if err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error { return g.placesFromBefore(ctx, tx, l) }); err != nil {
 			return err
 		}
@@ -294,13 +308,8 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode, only ...string) er
 		if err := g.startCarrierFinds(ctx, tx); err != nil {
 			return err
 		}
-		for _, l := range g.lines {
-			for _, stop := range l.stops {
-				if _, err := tx.Exec(ctx, `INSERT INTO game_event (run_at, kind, payload) SELECT $1, $2, $3::jsonb
-					WHERE NOT EXISTS (SELECT FROM game_event WHERE done_at IS NULL AND kind = $2 AND payload = $3::jsonb)`, now, lineOffers, lineOffersPayload{l.id, stop}); err != nil {
-					return err
-				}
-			}
+		if err := g.beginOffers(ctx, tx); err != nil {
+			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT `+carrierTripRow+` FROM carrier_trip t JOIN carrier c ON c.id = t.carrier_id WHERE t.state IN ('planned', 'underway')`)
 		if err != nil {
@@ -338,6 +347,19 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode, only ...string) er
 		}
 		return nil
 	})
+}
+
+// beginOffers lets customers come to all lines that are open, if they do not come already.
+func (g *Game) beginOffers(ctx context.Context, tx pgx.Tx) error {
+	for _, l := range g.openNow() {
+		for _, stop := range l.stops {
+			if _, err := tx.Exec(ctx, `INSERT INTO game_event (run_at, kind, payload) SELECT $1, $2, $3::jsonb
+				WHERE NOT EXISTS (SELECT FROM game_event WHERE done_at IS NULL AND kind = $2 AND payload = $3::jsonb)`, g.now(), lineOffers, lineOffersPayload{l.id, stop}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // LineNews is another number than before when something has changed on the lines that the company
@@ -416,17 +438,31 @@ func (g *Game) BuyCarrier(ctx context.Context, companyID int64, lineID, model, s
 // can use them. It runs in the background.
 func (g *Game) learnLineRoads(ctx context.Context) {
 	ctx = inBackground(ctx)
-	for _, l := range g.lines {
-		class := roadClass[l.kind.Vehicle.ID]
-		for _, stop := range l.stops {
-			for _, p := range g.customersNear(l, stop) {
-				for _, w := range []way{{p.ID, stop, class}, {stop, p.ID, class}} {
-					for ctx.Err() == nil {
-						if _, err := g.road(ctx, w); err == nil || !errors.Is(err, routing.ErrUnavailable) {
-							break // it is known now, or there is none
-						}
-						wait(ctx, retryDelay)
+	known := map[string]bool{}
+	for ctx.Err() == nil {
+		for _, l := range g.openNow() {
+			if !known[l.id] {
+				known[l.id] = true
+				g.learnRoadsOf(ctx, l)
+			}
+		}
+		if len(known) == len(g.lines) {
+			return
+		}
+		wait(ctx, lookAgain) // a border can still open, also because of another server
+	}
+}
+
+func (g *Game) learnRoadsOf(ctx context.Context, l line) {
+	class := roadClass[l.kind.Vehicle.ID]
+	for _, stop := range l.stops {
+		for _, p := range g.customersNear(l, stop) {
+			for _, w := range []way{{p.ID, stop, class}, {stop, p.ID, class}} {
+				for ctx.Err() == nil {
+					if _, err := g.road(ctx, w); err == nil || !errors.Is(err, routing.ErrUnavailable) {
+						break // it is known now, or there is none
 					}
+					wait(ctx, retryDelay)
 				}
 			}
 		}

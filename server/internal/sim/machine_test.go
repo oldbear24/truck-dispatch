@@ -8,7 +8,7 @@ import (
 )
 
 func TestMachines(t *testing.T) {
-	for _, k := range []LineKind{Train, Plane, Boat} {
+	for _, k := range []LineKind{Train, Plane, Boat, Ship} {
 		share, risk, much := 0.0, 0.0, map[string]float64{}
 		for _, p := range k.Machine.Parts {
 			share, risk = share+p.Share, risk+p.risk

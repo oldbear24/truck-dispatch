@@ -88,12 +88,12 @@ func (w *world) wantCrewFits(ctx context.Context) {
 	for _, x := range []struct{ what, sql string }{
 		{"people on a carrier of another company", `SELECT p.id::text FROM crew_member p JOIN carrier c ON c.id = p.carrier_id WHERE c.company_id <> p.company_id`},
 		{"people in a wrong seat", `SELECT p.id::text FROM crew_member p JOIN carrier c ON c.id = p.carrier_id WHERE (p.seat = 'pupil') <> (p.lessons IS NOT NULL)
-			OR p.seat <> 'pupil' AND (p.role, rtrim(p.seat, '12'), rtrim(c.line, '-23')) NOT IN (('engineDriver', 'driver', 'rail'), ('captain', 'captain', 'air'), ('firstOfficer', 'firstOfficer', 'air'), ('skipper', 'skipper', 'river'), ('deckhand', 'deckhand', 'river'))`},
+			OR p.seat <> 'pupil' AND (p.role, rtrim(p.seat, '12'), rtrim(c.line, '-123')) NOT IN (('engineDriver', 'driver', 'rail'), ('captain', 'captain', 'air'), ('firstOfficer', 'firstOfficer', 'air'), ('skipper', 'skipper', 'river'), ('deckhand', 'deckhand', 'river'), ('master', 'master', 'sea'), ('mate', 'mate', 'sea'), ('shipEngineer', 'shipEngineer', 'sea'), ('sailor', 'sailor', 'sea'))`},
 		{"people who are on a trip and not on its carrier", `SELECT p.id::text FROM carrier_trip_crew x JOIN carrier_trip t ON t.id = x.trip_id JOIN crew_member p ON p.id = x.member_id WHERE t.state IN ('planned', 'underway') AND (p.carrier_id IS DISTINCT FROM t.carrier_id OR p.seat <> x.seat)`},
 		{"people who have made another number of trips", `SELECT p.id::text FROM crew_member p WHERE p.trips <> (SELECT count(*) FROM carrier_trip_crew x JOIN carrier_trip t ON t.id = x.trip_id WHERE x.member_id = p.id AND t.state = 'done')`},
 		{"people who drive a truck, too", `SELECT p.id::text FROM crew_member p JOIN driver d ON d.id = p.was_driver WHERE (p.left_at IS NULL) = (d.left_at IS NULL) AND d.can_leave AND NOT EXISTS (SELECT FROM crew_member o WHERE o.was_driver = d.id AND o.id <> p.id)`},
 		{"truck drivers who are on a truck and have left", `SELECT d.id::text FROM driver d JOIN truck k ON k.driver_id = d.id WHERE d.left_at IS NOT NULL`},
-		{"trips without a full crew", `SELECT t.id::text FROM carrier_trip t WHERE (SELECT count(*) FROM carrier_trip_crew x WHERE x.trip_id = t.id AND x.seat <> 'pupil') <> CASE WHEN t.carrier_id IN (SELECT id FROM carrier WHERE line LIKE 'river%') AND NOT t.at_anchor THEN 4 ELSE 2 END`},
+		{"trips without a full crew", `SELECT t.id::text FROM carrier_trip t WHERE (SELECT count(*) FROM carrier_trip_crew x WHERE x.trip_id = t.id AND x.seat <> 'pupil') <> CASE WHEN t.carrier_id IN (SELECT id FROM carrier WHERE line LIKE 'river%') AND NOT t.at_anchor THEN 4 WHEN t.carrier_id IN (SELECT id FROM carrier WHERE model = 'sea_0') THEN 3 WHEN t.carrier_id IN (SELECT id FROM carrier WHERE line LIKE 'sea%') THEN 5 ELSE 2 END`},
 		// A trip of a boat costs the same for any length, but its people are paid by the hour. A usual one takes 27
 		// hours, and then they are in its price, for each model. The longest one that exists takes 84 hours, and
 		// costs 38% of its crew, see TestTheLongestTripOfABoat. Until 1 January 2027, this was a half, because
@@ -101,7 +101,7 @@ func (w *world) wantCrewFits(ctx context.Context) {
 		{"trips that cost less than a third of their crew", `SELECT concat_ws(' ', t.id, t.from_stop, t.mode, 'costs', t.cost, 'energy', t.energy_cost, 'drive', t.drive_ms, 'crew', (SELECT string_agg(x.seat || ' ' || x.price, ', ') FROM carrier_trip_crew x WHERE x.trip_id = t.id)) FROM carrier_trip t
 			WHERE 3 * t.cost <= (SELECT coalesce(sum(x.price), 0) FROM carrier_trip_crew x WHERE x.trip_id = t.id)`},
 		{"messages from hired people, or from another time", `SELECT m.id::text FROM crew_message m JOIN carrier_trip t ON t.id = m.trip_id WHERE m.at < t.departs_at OR m.at > t.arrives_at OR NOT EXISTS (SELECT FROM carrier_trip_crew x WHERE x.trip_id = t.id AND x.member_id = m.member_id)`},
-		{"schools that cost something else", `SELECT m.id::text FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.kind = 'school' AND e.amount NOT IN (-150000, -90000)`},
+		{"schools that cost something else", `SELECT m.id::text FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.kind = 'school' AND e.amount NOT IN (-150000, -90000, -70000)`},
 		{"schools that were paid twice or not", `SELECT p.company_id::text FROM crew_member p WHERE p.was_driver IS NOT NULL GROUP BY p.company_id HAVING count(*) <> (SELECT count(*) FROM money_transaction m WHERE m.kind = 'school' AND m.company_id = p.company_id)`},
 	} {
 		rows, err := w.db.Query(ctx, x.sql)
@@ -118,7 +118,7 @@ func (w *world) wantCrewFits(ctx context.Context) {
 	people, err := pgx.CollectRows(rows, pgx.RowToStructByPos[crewMember])
 	must(w.t, err)
 	for _, p := range people {
-		for _, k := range []sim.LineKind{sim.Train, sim.Plane, sim.Boat} {
+		for _, k := range []sim.LineKind{sim.Train, sim.Plane, sim.Boat, sim.Ship} {
 			if c := k.Crew(); c.Has(p.Role) && (c.Most == 0 && p.WorkedMs != 0 || c.Most > 0 && ms(p.WorkedMs) > 3*c.Most) {
 				w.t.Errorf("%s %d has worked for %v", p.Role, p.ID, ms(p.WorkedMs))
 			}

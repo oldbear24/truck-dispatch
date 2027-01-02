@@ -202,9 +202,9 @@ func (g *Game) memories(ctx context.Context, companyID int64) (m Memories, err e
 	return m, err
 }
 
-// kindOfCarrier says whether a model is a train, a plane or a boat.
+// kindOfCarrier says whether a model is a train, a plane, a boat or a ship.
 func kindOfCarrier(model string) string {
-	for _, k := range []sim.LineKind{sim.Train, sim.Plane, sim.Boat} {
+	for _, k := range []sim.LineKind{sim.Train, sim.Plane, sim.Boat, sim.Ship} {
 		if _, ok := k.Model(model); ok {
 			return k.ID
 		}

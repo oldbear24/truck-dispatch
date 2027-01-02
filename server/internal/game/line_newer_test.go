@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,23 +27,28 @@ var citiesOfAllLines = append(slices.Clone(testdb.SmallMap), "nuremberg", "munic
 var (
 	firstLines = []string{"rail", "air", "river"}
 	sixLines   = append(slices.Clone(firstLines), "rail-2", "air-2", "river-2")
+	nineLines  = append(slices.Clone(sixLines), "rail-3", "air-3", "river-3")
 )
 
 // Two worlds are the same, and only one of them has the newer lines as well. A company with a train, a plane and a boat
 // on the older ones does the same in both. Everything there is equal to the cent, and so are all trucks.
 func TestNewLinesDisturbNobody(t *testing.T) {
 	t.Run("the first three", func(t *testing.T) {
-		newLinesDisturbNobody(t, firstLines, []string{"-2", "-3"}, []string{"berlin", "munich", "leipzig", "bratislava"},
+		newLinesDisturbNobody(t, firstLines, []string{"-2", "-3", "sea-1"}, []string{"berlin", "munich", "leipzig", "bratislava"},
 			[]CarrierPurchase{{Model: "river_1", How: "buy", Stop: dresden}, {Model: "rail_1", How: "buy", Stop: uhrineves}, {Model: "air_1", How: "buy", Stop: "prague-airport"}})
 	})
 	t.Run("the first six", func(t *testing.T) { // some of them share a stop with the newer ones
-		newLinesDisturbNobody(t, sixLines, []string{"-3"}, []string{"leipzig", "bratislava"},
+		newLinesDisturbNobody(t, sixLines, []string{"-3", "sea-1"}, []string{"leipzig", "bratislava"},
 			[]CarrierPurchase{{Model: "river_1", How: "buy", Stop: magdeburg}, {Model: "rail_1", How: "buy", Stop: "nuremberg-hafen"}, {Model: "air_1", How: "buy", Stop: "berlin-airport"}})
+	})
+	t.Run("all nine, before there were ships", func(t *testing.T) {
+		newLinesDisturbNobody(t, nineLines, []string{"sea-1"}, []string{"nobody"},
+			[]CarrierPurchase{{Model: "river_1", How: "buy", Stop: magdeburg, Line: "river-3"}, {Model: "rail_1", How: "buy", Stop: "rostock-seehafen"}, {Model: "air_1", How: "buy", Stop: "leipzig-airport"}})
 	})
 }
 
 func newLinesDisturbNobody(t *testing.T, older, newer, airports []string, buys []CarrierPurchase) {
-	isNew := "-[" + strings.Join(newer, "") + "]$" // such as -[-2-3]$
+	isNew := "(" + strings.Join(newer, "|") + ")$" // such as (-2|-3|sea-1)$
 	plays := func(t *testing.T, only ...string) (log []string) {
 		w, lucks := worldWithSeed(t, 11, only...)
 		w.real()
@@ -142,22 +148,21 @@ func newLinesDisturbNobody(t *testing.T, older, newer, airports []string, buys [
 	if len(with) == 0 || len(without) == 0 {
 		t.Fatal("somebody has not played to the end")
 	}
-	has := map[string]int{}
-	for _, r := range without {
-		has[r]++
+	onlyWith, onlyWithout := notInBoth(with, without)
+	if len(onlyWith)+len(onlyWithout) == 0 {
+		t.Logf("all %d rows and answers are the same", len(with))
+		return
 	}
-	var onlyWith, onlyWithout []string
-	for _, r := range with {
-		if has[r]--; has[r] < 0 {
-			onlyWith = append(onlyWith, r)
+	t.Errorf("%d and %d of %d rows and answers are different", len(onlyWith), len(onlyWithout), len(with))
+	// The log alone has to say what is different. Another number of an order is an error, too, but it says nothing
+	// about the world. So all that is left without these numbers comes in full length.
+	for _, rows := range [][]string{onlyWith, onlyWithout} {
+		for i, r := range rows {
+			rows[i] = orderNumber.ReplaceAllString(r, "N")
 		}
 	}
-	for _, r := range without {
-		if has[r] > 0 {
-			has[r]--
-			onlyWithout = append(onlyWithout, r)
-		}
-	}
+	onlyWith, onlyWithout = notInBoth(onlyWith, onlyWithout)
+	t.Logf("%d and %d of them have more than another number of an order", len(onlyWith), len(onlyWithout))
 	for i := range max(len(onlyWith), len(onlyWithout)) {
 		a, b := "nothing", "nothing"
 		if i < len(onlyWith) {
@@ -166,14 +171,32 @@ func newLinesDisturbNobody(t *testing.T, older, newer, airports []string, buys [
 		if i < len(onlyWithout) {
 			b = onlyWithout[i]
 		}
-		if n := 0; i < 12 {
-			for n < min(len(a), len(b)) && a[n] == b[n] {
-				n++
-			}
-			t.Errorf("%.40s: ...%.260s and without the newer lines ...%.260s", a, a[max(0, min(n-80, len(a))):], b[max(0, min(n-80, len(b))):])
+		n := 0
+		for n < min(len(a), len(b)) && a[n] == b[n] {
+			n++
 		}
+		t.Logf("%d, the same up to letter %d\n with the newer lines: %s\n without them: %s", i+1, n, a, b)
 	}
-	t.Logf("%d and %d of %d rows and answers are different", len(onlyWith), len(onlyWithout), len(with))
+}
+
+// orderNumber is a number that only orders and loads, or roads, get in newLinesDisturbNobody.
+var orderNumber = regexp.MustCompile(`\b[12]00\d{4}\b`)
+
+// notInBoth returns what only one of two lists has, each in its order.
+func notInBoth(a, b []string) (onlyA, onlyB []string) {
+	rest := func(a, b []string) (only []string) {
+		has := map[string]int{}
+		for _, r := range b {
+			has[r]++
+		}
+		for _, r := range a {
+			if has[r]--; has[r] < 0 {
+				only = append(only, r)
+			}
+		}
+		return only
+	}
+	return rest(a, b), rest(b, a)
 }
 
 // A whole trip on each of the newer lines, with all others around: the boat goes through its seven locks, and the
@@ -191,9 +214,15 @@ func TestATripOnEachNewerLine(t *testing.T) {
 		{"air-3", "air_0", "bratislava-airport", "leipzig-airport"},
 		{"river-3", "river_1", magdeburg, "hamburg-altenwerder"},
 		{"river-3", "river_1", "hamburg-altenwerder", magdeburg},
+		{"sea-1", "sea_1", skandinavienkai, vuosaari},
+		{"sea-1", "sea_1", vuosaari, skandinavienkai},
 	} {
 		t.Run(tc.id+" from "+tc.from, func(t *testing.T) {
-			w := withCompanies(begin(t, citiesOfAllLines))
+			cities := citiesOfAllLines
+			if tc.id == "sea-1" {
+				cities = citiesAtSea
+			}
+			w := withCompanies(begin(t, cities))
 			w.quiet()
 			ctx := t.Context()
 			w.ok(w.openLines(ctx, LinesOn))
@@ -297,6 +326,9 @@ func TestATripOnEachNewerLine(t *testing.T) {
 				w.ok(err)
 				w.ok(mayGrow(ctx, w.db, l, w.ours, s.Role))
 				w.exec(fmt.Sprintf(`INSERT INTO crew_member (company_id, role, name, age, face, home_city, wage, traits, city_id, ready_at) SELECT 1, '%s', 'Somebody', 40, 1, 'prague', 100, '{}', 'prague', $1`, s.Role), w.clock.now())
+			}
+			if tc.id == "sea-1" {
+				return // the only one of its kind
 			}
 			// The second one of the same kind gets the next number, also on another line.
 			first := map[string]string{"rail": uhrineves, "air": "prague-airport", "river": dresden}[tc.id[:len(tc.id)-2]]

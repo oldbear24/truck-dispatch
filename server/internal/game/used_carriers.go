@@ -158,7 +158,7 @@ func (g *Game) CarrierAds(ctx context.Context, companyID int64) ([]CarrierAd, er
 }
 
 func (g *Game) lineIDs() (ids []string) {
-	for _, l := range g.lines {
+	for _, l := range g.openNow() {
 		ids = append(ids, l.id)
 	}
 	return ids
@@ -312,7 +312,7 @@ func (g *Game) newCarrierAd(ctx context.Context, tx pgx.Tx, rng *rand.Rand) erro
 		return err
 	}
 	var kinds []string
-	for _, l := range g.lines {
+	for _, l := range g.openNow() {
 		kinds = append(kinds, l.kind.ID)
 	}
 	free := slices.DeleteFunc(sim.SellersFor(kinds), func(r sim.CarrierSeller) bool { return slices.Contains(tired, r.ID) })
@@ -326,7 +326,7 @@ func (g *Game) newCarrierAd(ctx context.Context, tx pgx.Tx, rng *rand.Rand) erro
 // putCarrierAd writes one for a seller, at a stop of a line of that kind.
 func (g *Game) putCarrierAd(ctx context.Context, tx pgx.Tx, rng *rand.Rand, seller sim.CarrierSeller) (id int64, err error) {
 	var fits []line
-	for _, l := range g.lines {
+	for _, l := range g.openNow() {
 		if l.kind.ID == seller.Kind {
 			fits = append(fits, l)
 		}
