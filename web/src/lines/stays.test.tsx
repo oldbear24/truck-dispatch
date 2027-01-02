@@ -41,4 +41,22 @@ describe('the way of a trip', () => {
 
 it('tells why a boat goes through a lock', () => {
   expect(whyItStands({ kind: 'lock', where: 'Magdeburg', by: null })).toBe('Goes through the lock in Magdeburg, because the water is low');
+
+  it('shows the sky of a flight over its three heights, and only with a server that knows it', () => {
+    const plane = { ...line, id: 'air', kind: 'plane', meters: 291_000, points: [[14.3, 50.1], [16.6, 48.1]], stops: [{ id: 'a', city: 'prague', at: [14.3, 50.1] }, { id: 'b', city: 'vienna', at: [16.6, 48.1] }] } as unknown as Line;
+    const wind = { from: 270, kmh: 30 };
+    const air = [{ fromMeters: 0, toMeters: 291_000, at: 0, region: 'bohemia', kind: 'rain', temperature: 6, sure: 'now', freezesAt: 900, layers: [{ kind: 'stratus', cover: 0.96, base: 500, top: 3800 }], ground: wind, middle: wind, high: wind, storm: false }];
+    const options = ([['low', 1000], ['usual', 3000], ['high', 7000]] as const).map(([id, high]) => ({ ...option(id, 90_000), high, wind: 12, iceMeters: high < 5000 ? 200_000 : 0, more: 0 }));
+    const flight = { ...way, mode: 'usual', options, stays: [], wind: 12, slower: null, best: { mode: 'high', why: 'ice' }, ice: { meters: 200_000, price: 5000 }, stormMs: 0, air };
+    const show = (given: object) => renderToStaticMarkup(<WayPart line={plane} quote={{ way: given } as unknown as LineQuote} onMode={() => {}} from={plane.stops[0]!} to={plane.stops[1]!} />);
+    const html = show(flight);
+    expect(html).toContain('side-view');
+    expect(html).toContain('Best on this flight: high, because it stays out of the ice.');
+    expect(html).toContain('3,000 m high, 12 km/h of wind from behind, ice for 200 km.');
+    expect(html).toContain('The ice on its wings costs €50 for 200 km.');
+    expect(html).not.toMatch(/NaN|undefined/);
+    const old = show({ ...way, mode: 'usual', options: ['low', 'usual', 'high'].map((id) => option(id, 90_000)), stays: [], wind: 12, slower: null });
+    expect(old).not.toContain('side-view');
+    expect(old).toContain('The wind helps, with 12 km/h.');
+  });
 });

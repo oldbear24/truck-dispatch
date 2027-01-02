@@ -74,4 +74,4 @@ const reasons: Record<Exclude<Why, 'same'>, string> = {
   wind: 'because of the wind', ice: 'because it stays out of the ice', fuel: 'because it needs the least fuel', late: 'because all loads come in time only there',
 };
 /** Which height is the best one on this flight. `name` is that of the choice, such as "High". */
-export const bestText = (name: string, why: Why): string => (why === 'same' ? 'All three heights are about the same on this flight.' : `Best on this flight: ${name.toLowerCase()}, ${reasons[why]}.`);
+export const bestText = (name: string, why: Why): string => (why === 'same' ? 'The usual height is right for this flight.' : `Best on this flight: ${name.toLowerCase()}, ${reasons[why]}.`);

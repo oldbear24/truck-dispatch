@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { WeatherKind } from '../api';
 import { skyOf } from '../sky/sky';
-import { type AirPiece, bestText, climbOf, hasIce, heightAt, helpOf, shareOf, windText } from './side';
+import { type AirPiece, bestText, climbOf, courseOn, hasIce, heightAt, heightText, helpOf, shareOf, windText } from './side';
 import { SideView } from './SideView';
 
 const piece = (kind: WeatherKind, fromMeters: number, toMeters: number, temperature = 10): AirPiece => {
@@ -50,7 +50,19 @@ describe('a flight from the side', () => {
 
   it('says why a height is the best one', () => {
     expect(bestText('High', 'wind')).toBe('Best on this flight: high, because of the wind.');
-    expect(bestText('Usual', 'same')).toBe('All three heights are about the same on this flight.');
+    expect(bestText('Usual', 'same')).toBe('The usual height is right for this flight.');
+  });
+
+  it('says the height, the wind and the ice of a choice', () => {
+    expect(heightText({ high: 7000, wind: -24.2, iceMeters: 0 })).toBe('7,000 m high, 24 km/h of wind from the front.');
+    expect(heightText({ high: 1000, wind: 0.4, iceMeters: 120_400 })).toBe('1,000 m high, no wind along the way, ice for 120 km.');
+  });
+
+  it('knows the course in both directions of a line, and between two airports without one', () => {
+    const [a, b, c] = [{ id: 'a', at: [14, 50] as [number, number] }, { id: 'b', at: [16, 50] as [number, number] }, { id: 'c', at: [14, 51] as [number, number] }];
+    const line = { points: [[14, 50], [16, 50]] as [number, number][], meters: 143_000, stops: [a, b] };
+    for (const m of [0, 60_000, 143_000]) { expect(courseOn(line, a, b)(m)).toBeCloseTo(90, 0); expect(courseOn(line, b, a)(m)).toBeCloseTo(-90, 0); }
+    expect(courseOn(line, a, c)(10_000)).toBeCloseTo(0);
   });
 
   it('draws every weather, and marks only the chosen height', () => {
