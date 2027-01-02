@@ -5,7 +5,8 @@
 .weather-bar label span { display: block; padding: 0.4375rem 0.75rem; color: var(--haze); font: 600 0.9375rem/1.2 var(--text); border-radius: 0.5625rem; white-space: nowrap; }
 .weather-bar :checked + span { color: var(--headlight); background: var(--sign); }
 .weather-bar :focus-visible + span { outline: 3px solid var(--amber); outline-offset: 1px; }
-/* Above its region and above the vehicles, and never in the way of a tap on a city. */
+/* Above its region and above the vehicles, and never in the way of a tap on a city: neither the sign nor its place on the map. */
+.maplibregl-marker:has(> .weather-pin) { pointer-events: none; }
 .weather-pin { transform: translateY(-3.5rem); pointer-events: none; display: flex; gap: 0.25rem; align-items: center; padding: 0.125rem 0.4375rem 0.125rem 0.3125rem; color: var(--headlight); font: 700 0.9375rem/1.2 var(--plate); background: rgb(18 26 35 / 0.88); border: 1.5px solid var(--haze); border-radius: 0.625rem; }
 .weather-pin .icon { width: 1.25rem; height: 1.25rem; }
 .weather-pin.is-storm { border-color: #b794ff; }

@@ -35,8 +35,11 @@ function addLayers(map: MapLibre): void {
   for (const [id, colour] of Object.entries(arrows)) if (!map.hasImage(`wind-${id}`)) map.addImage(`wind-${id}`, arrow(colour), { pixelRatio: 2 });
   map.addSource(areas, { type: 'geojson', data: nothing });
   map.addSource(winds, { type: 'geojson', data: nothing });
-  // Below all roads and names. Each step of the zoom makes the map twice as large, and so the areas.
-  const below = map.getStyle().layers.find((l) => l.type === 'line' || l.type === 'symbol')?.id;
+  // Over the land and its water, and below all roads and names. The map without the large file has no water, and only names.
+  // Each step of the zoom makes the map twice as large, and so the areas.
+  const all = map.getStyle().layers;
+  const water = all.findIndex((l) => l.id === 'water');
+  const below = (water < 0 ? all.find((l) => l.type === 'symbol') : all[water + 1])?.id;
   map.addLayer({ id: areas, type: 'circle', source: areas, paint: {
     'circle-color': ['get', 'tint'], 'circle-blur': 0.85, 'circle-pitch-alignment': 'map',
     'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 3, 9, 10, 1152],
