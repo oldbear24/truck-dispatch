@@ -280,3 +280,44 @@ func TestAPlanFarAheadChangesNothingToday(t *testing.T) {
 		t.Error("nobody ever waits, so this says nothing")
 	}
 }
+
+// The other ships are the same on each server, whatever somebody asks about first: here a ship that goes behind the
+// islands, which is a longer way, and there only the map.
+func TestTheOthersDoNotDependOnWhoAsksFirst(t *testing.T) {
+	w := newSea(t, LinesOn)
+	ctx := t.Context()
+	server := func() *Game {
+		g, err := New(ctx, w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities, Lines: LinesOn, OnlyLines: []string{"sea-1"}})
+		w.ok(err)
+		return g
+	}
+	id := w.buysShip(skandinavienkai, 1)
+	w.seaSky("coast", 0, sim.Storm)
+	storm, calm := server(), server()
+	now := w.clock.now()
+	others := func(g *Game) TrafficView {
+		x, err := g.Traffic(ctx, w.rival, "sea-1", now, now.Add(30*time.Minute))
+		w.ok(err)
+		return x
+	}
+	p, err := storm.QuoteCarrier(ctx, w.ours, id, CarrierOrder{Storm: "behind"})
+	w.ok(err)
+	if p.Sea.Way != shelteredWay {
+		t.Fatalf("it goes the way %s", p.Sea.Way)
+	}
+	a, b := others(storm), others(calm)
+	if x, y := asJSON(a), asJSON(b); x != y {
+		t.Errorf("the others are different: %s", difference(x, y))
+	}
+	n, far := 0, w.theLine("sea-1").way.Meters
+	for _, m := range a.Movements {
+		for _, part := range m.Parts {
+			if n++; part.ToMeters > far || part.FromMeters > far {
+				t.Errorf("%s is at %d and %d of %d metres", m.ID, part.FromMeters, part.ToMeters, far)
+			}
+		}
+	}
+	if n == 0 {
+		t.Error("there is no other ship")
+	}
+}
