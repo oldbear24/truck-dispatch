@@ -23,6 +23,9 @@ func (w *world) kindOf(id string) sim.LineKind {
 // citiesOfAllLines is a small map with the cities of all lines.
 var citiesOfAllLines = append(slices.Clone(testdb.SmallMap), "nuremberg", "munich", "leipzig", "brno")
 
+// citiesOfFinland has only those at the lines inside Finland, and the two where the companies are.
+var citiesOfFinland = []string{"prague", "hamburg", "helsinki", "lahti", "oulu", "rovaniemi"}
+
 var (
 	firstLines = []string{"rail", "air", "river"}
 	sixLines   = append(slices.Clone(firstLines), "rail-2", "air-2", "river-2")
@@ -40,8 +43,8 @@ func TestNewLinesDisturbNobody(t *testing.T) {
 		newLinesDisturbNobody(t, sixLines, []string{"-3"}, []string{"leipzig", "bratislava"},
 			[]CarrierPurchase{{Model: "river_1", How: "buy", Stop: magdeburg}, {Model: "rail_1", How: "buy", Stop: "nuremberg-hafen"}, {Model: "air_1", How: "buy", Stop: "berlin-airport"}})
 	})
-	t.Run("all nine, before there were ships", func(t *testing.T) {
-		newLinesDisturbNobody(t, nineLines, []string{"sea-1"}, []string{"nobody"},
+	t.Run("all nine, before there were ships and lines in Finland", func(t *testing.T) {
+		newLinesDisturbNobody(t, nineLines, []string{"sea-1", "rail-4", "air-4"}, []string{"helsinki", "rovaniemi"},
 			[]CarrierPurchase{{Model: "river_1", How: "buy", Stop: magdeburg, Line: "river-3"}, {Model: "rail_1", How: "buy", Stop: "rostock-seehafen"}, {Model: "air_1", How: "buy", Stop: "leipzig-airport"}})
 	})
 }
@@ -49,7 +52,7 @@ func TestNewLinesDisturbNobody(t *testing.T) {
 func newLinesDisturbNobody(t *testing.T, older, newer, airports []string, buys []CarrierPurchase) {
 	isNew := "-[" + strings.Join(newer, "") + "]$" // such as -[-2-3]$
 	if newer[0] == "sea-1" {
-		isNew = "^sea"
+		isNew = "(^sea|-4$)"
 	}
 	plays := func(t *testing.T, only ...string) (log []string) {
 		w, lucks := worldWithSeed(t, 11, only...)
@@ -201,11 +204,17 @@ func TestATripOnEachNewerLine(t *testing.T) {
 		{"river-3", "river_1", "hamburg-altenwerder", magdeburg},
 		{"sea-1", "sea_1", skandinavienkai, vuosaari},
 		{"sea-1", "sea_1", vuosaari, skandinavienkai},
+		{"rail-4", "rail_1", vuosaari, "oulu-oritkari"},
+		{"rail-4", "rail_0", "oulu-oritkari", vuosaari},
+		{"air-4", "air_1", "helsinki-airport", "rovaniemi-airport"},
+		{"air-4", "air_0", "rovaniemi-airport", "helsinki-airport"},
 	} {
 		t.Run(tc.id+" from "+tc.from, func(t *testing.T) {
 			cities := citiesOfAllLines
 			if tc.id == "sea-1" {
 				cities = citiesAtSea
+			} else if strings.HasSuffix(tc.id, "-4") {
+				cities = citiesOfFinland
 			}
 			w := withCompanies(begin(t, cities))
 			w.quiet()
@@ -253,7 +262,7 @@ func TestATripOnEachNewerLine(t *testing.T) {
 			if want := map[string]int{"river-2": 7, "river-3": 1}[tc.id]; in != want {
 				t.Errorf("it goes through %d locks, want %d: %+v", in, want, p.Way.Stays)
 			}
-			if beside := map[string]string{"air-2": "leipzig-airport", "air-3": "prague-airport"}[tc.id]; beside == "" && p.Elsewhere != nil || beside != "" && (p.Elsewhere == nil || *p.Elsewhere != beside) {
+			if beside := map[string]string{"air-2": "leipzig-airport", "air-3": "prague-airport", "air-4": "oulu-airport"}[tc.id]; beside == "" && p.Elsewhere != nil || beside != "" && (p.Elsewhere == nil || *p.Elsewhere != beside) {
 				t.Errorf("it can land at %v", p.Elsewhere)
 			}
 			// The page says how long the first of two trips takes, with the locks and something in reserve.
@@ -312,8 +321,8 @@ func TestATripOnEachNewerLine(t *testing.T) {
 				w.ok(mayGrow(ctx, w.db, l, w.ours, s.Role))
 				w.exec(fmt.Sprintf(`INSERT INTO crew_member (company_id, role, name, age, face, home_city, wage, traits, city_id, ready_at) SELECT 1, '%s', 'Somebody', 40, 1, 'prague', 100, '{}', 'prague', $1`, s.Role), w.clock.now())
 			}
-			if tc.id == "sea-1" {
-				return // the only one of its kind
+			if _, err := w.line(tc.id[:len(tc.id)-2]); err != nil {
+				return // the only one of its kind in this world
 			}
 			// The second one of the same kind gets the next number, also on another line.
 			first := map[string]string{"rail": uhrineves, "air": "prague-airport", "river": dresden}[tc.id[:len(tc.id)-2]]

@@ -32,6 +32,7 @@ type Route struct {
 	Kmh      [2]float64             // of the others, on the way there and back. 0 is as on a river.
 	Ferry    string                 // the id of the one that goes the same way, so that nobody lies in its way
 	AlsoFrom map[string][]PlaceKind // see LineOrders
+	GaugeMm  int                    // between the rails, if it is another one than usual. So its trains never leave the line.
 	Back     []string               // the same
 }
 
@@ -39,6 +40,7 @@ type Route struct {
 type AirTraffic struct {
 	Usual    Movements
 	Diverted Movements // so many more use a runway while the other one is closed
+	IsAlone  bool      // it has only one runway, and nobody else is near. So that is never closed for work.
 }
 
 // Movements are how many take off or land in an hour.
@@ -206,3 +208,23 @@ var MagdeburgHamburg = Route{
 	// Invented, but the water of the Havel comes before Wittenberge, and the one below the lock has the tide.
 	Beds: []Bed{{0, 10}, {60_000, 15}, {120_000, 20}, {175_000, 10}, {188_000, 0}, {202_000, 10}, {258_559, 150}},
 }.fromMap("river-3")
+
+// HelsinkiOulu is the way of the trains through Finland, over Tampere and the ridge of Suomenselkä, where the snow lies.
+// There are only few customers in Oulu, and no other terminal near them. So containers also come from a warehouse there.
+var HelsinkiOulu = Route{
+	GaugeMm:  1_524,
+	AlsoFrom: map[string][]PlaceKind{"containers": {Warehouse, Industrial}},
+}.fromMap("rail-4")
+
+// HelsinkiRovaniemi is the way of the planes to the Arctic Circle, with Oulu beside it. It is the longest flight, so it
+// takes more fuel and more care. Only Helsinki has a second runway.
+var HelsinkiRovaniemi = Route{
+	Airports: map[string]AirTraffic{
+		"helsinki-airport":  {Usual: Movements{6, 18, 2}, Diverted: Movements{4, 4, 1}},
+		"rovaniemi-airport": {Usual: Movements{1, 2, 0}, IsAlone: true},
+		"oulu-airport":      {Usual: Movements{1, 3, 0}, IsAlone: true},
+	},
+	Elsewhere: "elsewhere",
+	Tanks:     map[string]int{"air_0": 1_100, "air_old": 2_200},
+	Pays:      1.35, // not measured yet
+}.fromMap("air-4")

@@ -80,6 +80,11 @@ var allLines = []line{
 	}, alternate: &places.Place{ID: "prague-airport", City: "prague", Name: "Prague Airport", Lon: 14.2424, Lat: 50.10665}, hasLuck: true},
 	{id: "river-3", kind: sim.Boat.On(sim.MagdeburgHamburg), stops: [2]string{"magdeburg-hansehafen", "hamburg-altenwerder"}, way: lines.WayOf("river-3"), hasLuck: true},
 	{id: "sea-1", kind: sim.Ship.On(sim.LuebeckHelsinki), stops: [2]string{"luebeck-skandinavienkai", "helsinki-vuosaari"}, way: lines.WayOf("sea-1"), sheltered: lines.WayOf("sea-1-behind"), hasLuck: true},
+	{id: "rail-4", kind: sim.Train.On(sim.HelsinkiOulu), stops: [2]string{"helsinki-vuosaari", "oulu-oritkari"}, way: lines.WayOf("rail-4"), hasLuck: true},
+	{id: "air-4", kind: sim.Plane.On(sim.HelsinkiRovaniemi), stops: [2]string{"helsinki-airport", "rovaniemi-airport"}, way: lines.WayOf("air-4"), own: []places.Place{
+		{ID: "helsinki-airport", City: "helsinki", Kind: string(sim.Airport), Name: "Helsinki Airport", Lon: 24.9351, Lat: 60.3106},
+		{ID: "rovaniemi-airport", City: "rovaniemi", Kind: string(sim.Airport), Name: "Rovaniemi Airport", Lon: 25.8419, Lat: 66.5708},
+	}, alternate: &places.Place{ID: "oulu-airport", City: "oulu", Name: "Oulu Airport", Lon: 25.33063, Lat: 64.93618}, hasLuck: true},
 }
 
 // sameKind are the ids of all lines of the same kind, with this one.
@@ -269,9 +274,6 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode, only ...string) er
 			continue
 		}
 		for _, p := range l.own {
-			if g.isBehind(p.City) {
-				continue // no line with a stop of its own is behind a border
-			}
 			if slices.ContainsFunc(g.atlas[p.City].places, func(x Place) bool { return x.ID == p.ID }) {
 				continue // it is there already
 			}

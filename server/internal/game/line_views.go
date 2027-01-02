@@ -15,7 +15,8 @@ import (
 type LineView struct {
 	ID        string     `json:"id"`
 	Kind      string     `json:"kind"`
-	Vehicle   string     `json:"vehicle"` // for the first and the last kilometres
+	Vehicle   string     `json:"vehicle"`           // for the first and the last kilometres
+	GaugeMm   *int       `json:"gaugeMm,omitempty"` // between the rails, if it is another one than usual. Trains never leave such a line.
 	Stops     []LineStop `json:"stops"`
 	Alternate *LineStop  `json:"alternate"` // where one can land beside the line, null on the ground
 
@@ -285,6 +286,9 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 			}
 			if a := l.alternate; a != nil {
 				v.Alternate = &LineStop{a.ID, a.ID, a.City, a.Name, [2]float64{a.Lon, a.Lat}}
+			}
+			if mm := l.kind.Way.GaugeMm; mm != 0 {
+				v.GaugeMm = &mm
 			}
 			v.ClosedRunways = []ClosedRunway{}
 			if l.kind.Air != nil {

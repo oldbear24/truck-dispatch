@@ -39,7 +39,7 @@ func TestRoutesAreComplete(t *testing.T) {
 		spots int
 		gap   int64 // metres without any, at most
 	}{{"Prague to Hamburg", PragueHamburg, "rail", 7, 110_000}, {"Nuremberg to Vienna", NurembergVienna, "rail-2", 7, 110_000}, {"the Elbe", DresdenMagdeburg, "river", 7, 110_000}, {"the Danube", LinzBratislava, "river-2", 7, 110_000},
-		{"Rostock to Brno", RostockBrno, "rail-3", 11, 110_000}, {"the lower Elbe", MagdeburgHamburg, "river-3", 1, 260_000}} { // the river is wide there, and has only its lock
+		{"Rostock to Brno", RostockBrno, "rail-3", 11, 110_000}, {"Helsinki to Oulu", HelsinkiOulu, "rail-4", 8, 110_000}, {"the lower Elbe", MagdeburgHamburg, "river-3", 1, 260_000}} { // the river is wide there, and has only its lock
 		end := lines.WayOf(tc.line).Meters
 		all := slices.Concat(tc.r.Spots, tc.r.Sides)
 		slices.SortFunc(all, func(a, b WaySpot) int { return int(a.Meters - b.Meters) })
@@ -60,15 +60,21 @@ func TestRoutesAreComplete(t *testing.T) {
 			t.Errorf("%s: %+v", tc.name, *s)
 		}
 	}
-	for name, r := range map[string]Route{"air": PragueVienna, "air-2": BerlinMunich, "air-3": LeipzigBratislava} {
+	for name, r := range map[string]Route{"air": PragueVienna, "air-2": BerlinMunich, "air-3": LeipzigBratislava, "air-4": HelsinkiRovaniemi} {
 		for airport, a := range r.Airports {
 			for h := range 24 {
 				if n := a.Usual.at(h) + a.Diverted.at(h); n > 26 {
 					t.Errorf("%s: %s has %d movements at %d o'clock, and hardly any cell is free", name, airport, n, h)
 				}
 			}
-			if !slices.ContainsFunc(lines.Places(), func(p lines.Place) bool { return p.Line == name && p.Kind == "runway" && p.Stop == airport }) {
-				t.Errorf("%s has no runway on the map", airport)
+			runways := 0
+			for _, p := range lines.Places() {
+				if p.Line == name && p.Kind == "runway" && p.Stop == airport {
+					runways++
+				}
+			}
+			if runways == 0 || a.IsAlone && (runways != 1 || a.Diverted != (Movements{})) {
+				t.Errorf("%s has %d runways on the map: %+v", airport, runways, a)
 			}
 		}
 		if len(r.Airports) != 3 {

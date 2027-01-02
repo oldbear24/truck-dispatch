@@ -83,14 +83,14 @@ func TestPlacesFitTheRules(t *testing.T) {
 			}
 		}
 	}
-	if len(of) != 9 {
+	if len(of) != 11 {
 		t.Errorf("there are %d lines", len(of))
 	}
 }
 
 // The length of a way is that of its points.
 func TestWaysHaveTheirLength(t *testing.T) {
-	for _, line := range []string{"rail", "air", "river", "rail-2", "air-2", "river-2", "rail-3", "air-3", "river-3", "sea-1", "sea-1-behind"} {
+	for _, line := range []string{"rail", "air", "river", "rail-2", "air-2", "river-2", "rail-3", "air-3", "river-3", "rail-4", "air-4", "sea-1", "sea-1-behind"} {
 		w, sum := WayOf(line), 0.0
 		for i, p := range w.Points[1:] {
 			q := w.Points[i]
