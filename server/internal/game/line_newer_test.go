@@ -33,11 +33,11 @@ var (
 // on the older ones does the same in both. Everything there is equal to the cent, and so are all trucks.
 func TestNewLinesDisturbNobody(t *testing.T) {
 	t.Run("the first three", func(t *testing.T) {
-		newLinesDisturbNobody(t, firstLines, []string{"-2", "-3"}, []string{"berlin", "munich", "leipzig", "bratislava"},
+		newLinesDisturbNobody(t, firstLines, []string{"-2", "-3", "sea-1"}, []string{"berlin", "munich", "leipzig", "bratislava"},
 			[]CarrierPurchase{{Model: "river_1", How: "buy", Stop: dresden}, {Model: "rail_1", How: "buy", Stop: uhrineves}, {Model: "air_1", How: "buy", Stop: "prague-airport"}})
 	})
 	t.Run("the first six", func(t *testing.T) { // some of them share a stop with the newer ones
-		newLinesDisturbNobody(t, sixLines, []string{"-3"}, []string{"leipzig", "bratislava"},
+		newLinesDisturbNobody(t, sixLines, []string{"-3", "sea-1"}, []string{"leipzig", "bratislava"},
 			[]CarrierPurchase{{Model: "river_1", How: "buy", Stop: magdeburg}, {Model: "rail_1", How: "buy", Stop: "nuremberg-hafen"}, {Model: "air_1", How: "buy", Stop: "berlin-airport"}})
 	})
 	t.Run("all nine, before there were ships", func(t *testing.T) {
@@ -47,10 +47,7 @@ func TestNewLinesDisturbNobody(t *testing.T) {
 }
 
 func newLinesDisturbNobody(t *testing.T, older, newer, airports []string, buys []CarrierPurchase) {
-	isNew := "-[" + strings.Join(newer, "") + "]$" // such as -[-2-3]$
-	if newer[0] == "sea-1" {
-		isNew = "^sea"
-	}
+	isNew := "(" + strings.Join(newer, "|") + ")$" // such as (-2|-3|sea-1)$
 	plays := func(t *testing.T, only ...string) (log []string) {
 		w, lucks := worldWithSeed(t, 11, only...)
 		w.real()
