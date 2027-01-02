@@ -66,4 +66,13 @@ describe('the wind', () => {
     const north = { layers: [], winds: { ground: { from: 350, kmh: 10 }, middle: { from: 10, kmh: 20 }, high: { from: 20, kmh: 30 } } };
     expect(windAt(north, 1500).from).toBeCloseTo(0);
   });
+
+  it('has more wind over the open sea than over land, by day and by night', () => {
+    for (const kind of ['clear', 'clouds', 'rain', 'storm', 'heat', 'fog', 'frost', 'snow'] as const) for (const hour of [0, 6, 12, 18]) {
+      const { winds } = skyOf({ kind }, hour);
+      expect(winds.sea.kmh).toBeGreaterThan(winds.ground.kmh);
+      expect(winds.sea.kmh).toBeCloseTo(winds.middle.kmh * 0.75);
+      expect(winds.sea.from).toBe(winds.ground.from);
+    }
+  });
 });

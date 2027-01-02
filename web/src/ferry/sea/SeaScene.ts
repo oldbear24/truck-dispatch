@@ -103,8 +103,8 @@ export class SeaScene {
     const light = lightOn(hour, outside, air);
     const sky = skyOf({ kind: outside.kind, season: outside.season, next: outside.next, luck: [chance(day, 1, 311), chance(day, 2, 311)] }, hour);
     this.heaven.paint({ light, air, dusk: duskAt(hour, outside, air), isSun: isSunUp(hour, outside), night: light.lamps, phase: (day / 29.5 % 1) * 2, sky });
-    this.waves = wavesFor(sky.winds.ground);
-    this.high = waveHeight(sky.winds.ground.kmh);
+    this.waves = wavesFor(sky.winds.sea);
+    this.high = waveHeight(sky.winds.sea.kmh);
     this.isStormy = air.isStormy;
     const to = (course * Math.PI) / 180;
     this.ahead = [Math.sin(to), -Math.cos(to)];

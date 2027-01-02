@@ -19,7 +19,8 @@ export interface Wind { from: number; kmh: number }
 export type Level = 'ground' | 'middle' | 'high';
 /** Metres above the land, for each of the three winds. */
 export const levels: Record<Level, number> = { ground: 0, middle: 3000, high: 9000 };
-export interface Sky { layers: readonly Layer[]; winds: Record<Level, Wind> }
+/** `sea` is the one over open water, where nothing holds it back. */
+export interface Sky { layers: readonly Layer[]; winds: Record<Level | 'sea', Wind> }
 
 const smooth = (from: number, to: number, v: number) => { const t = Math.max(0, Math.min(1, (v - from) / (to - from))); return t * t * (3 - 2 * t); };
 const isWet = (kind?: WeatherKind) => kind === 'rain' || kind === 'snow' || kind === 'storm';
@@ -68,13 +69,13 @@ export function skyOf({ kind = 'clear', season = 'summer', next, luck = [0.5, 0.
   const turned = (by: number) => (((from + by) % 360) + 360) % 360;
   // By day, warm air mixes the wind down to the ground. At night it is calm there.
   const calm = 0.28 + 0.22 * smooth(7, 13, like) * (1 - smooth(17, 21, like));
-  const winds = { ground: { from: turned(-28), kmh: middle * (kind === 'storm' ? 0.6 : calm) }, middle: { from: turned(0), kmh: middle }, high: { from: turned(22), kmh: middle * 1.45 + 12 } };
+  const winds = { ground: { from: turned(-28), kmh: middle * (kind === 'storm' ? 0.6 : calm) }, middle: { from: turned(0), kmh: middle }, high: { from: turned(22), kmh: middle * 1.45 + 12 }, sea: { from: turned(-28), kmh: middle * 0.75 } };
   return { layers, winds };
 }
 
 export const coverOf = (sky: Sky, kind: CloudKind): number => sky.layers.find((l) => l.kind === kind)?.cover ?? 0;
 /** The wind at any height, between the three that one knows. */
-export function windAt({ winds }: Sky, high: number): Wind {
+export function windAt({ winds }: { winds: Record<Level, Wind> }, high: number): Wind {
   const [a, b, from, to] = high < levels.middle ? [winds.ground, winds.middle, levels.ground, levels.middle] : [winds.middle, winds.high, levels.middle, levels.high];
   const t = Math.max(0, Math.min(1, (high - from) / (to - from)));
   const turn = ((b.from - a.from + 540) % 360) - 180;
