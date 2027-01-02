@@ -1,3 +1,4 @@
+import { type Ferry, knowFerries } from '../ferry/ferries';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Address } from '../address';
@@ -40,7 +41,7 @@ function marketOf(fleet: Truck[], offers: Freight[]): Market {
   return { visible, byCity, usable: usableOffers(byCity, fleet), error: null, reload: nothing };
 }
 const board = (fleet: Truck[], offers: Freight[], address: Partial<Address> = {}) => page(
-  <Board address={{ panel: 'board', ...address }} market={marketOf(fleet, offers)} fleet={fleet} balance={100_000} isPhone={false} speed={4} now={now} onDone={nothing} onCancelled={nothing} onHired={nothing} onDismissed={nothing} />,
+  <Board cities={[]} homeCity="dresden" address={{ panel: 'board', ...address }} market={marketOf(fleet, offers)} fleet={fleet} balance={100_000} isPhone={false} speed={4} now={now} onDone={nothing} onCancelled={nothing} onHired={nothing} onDismissed={nothing} />,
 );
 
 describe('the board', () => {
@@ -108,12 +109,22 @@ describe('the dispatcher', () => {
     expect(textOf(html)).toContain('Vans are always planned by you.');
   });
 
+  it('asks whether he may send a truck over the sea, but only where there is a ferry', () => {
+    const rules = { ...data.rules, overSea: false };
+    expect(textOf(part({ person: jana, rules }))).not.toContain('over the sea');
+    knowFerries([{ id: 'a-b', name: 'A – B' } as Ferry]);
+    expect(textOf(part({ person: jana, rules }))).toContain('Also loads over the sea Jana never sends a vehicle on a ferry.');
+    expect(part({ person: jana, rules: { ...rules, overSea: true } })).toMatch(/role="switch" aria-checked="true"[^>]*><b>Also loads over the sea/);
+    expect(textOf(part({ person: jana }))).not.toContain('over the sea');
+    knowFerries([]);
+  });
+
   it('says why nothing is planned', () => {
     const planned = { ...truck, own: { ...own, isPlanned: true, planNote: 'noLoad' } } as Truck;
     expect(textOf(part({ person: { ...jana, state: 'unpaid' } }, [planned]))).toContain('There was not enough money for the wage of €400.');
     expect(textOf(part({ person: { ...jana, state: 'waits' } }, [planned]))).toContain('You were away for a week');
     expect(textOf(part({ person: jana }, [planned]))).toContain('No load in sight fits your two rules.');
-    const row = page(<Timeline fleet={[planned]} now={now} perHour={76} address={{ panel: 'board' }} person={jana} picked={null} over={null} onPick={nothing} ref={null} />);
+    const row = page(<Timeline drafts={new Map()} fleet={[planned]} now={now} perHour={76} address={{ panel: 'board' }} person={jana} picked={null} over={null} onPick={nothing} ref={null} />);
     expect(textOf(row)).toContain('No load fits');
   });
 });

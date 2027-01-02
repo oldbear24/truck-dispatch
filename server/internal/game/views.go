@@ -25,7 +25,9 @@ type WorldView struct {
 	Speed  float64    `json:"speed"`
 	Cities []CityView `json:"cities"`
 
-	SpecialPlaces []SpecialPlace `json:"specialPlaces"` // only for vans with a special load. They are not in the lists of the cities.
+	SpecialPlaces []SpecialPlace  `json:"specialPlaces"` // only for vans with a special load. They are not in the lists of the cities.
+	GreatRoads    []GreatRoadView `json:"greatRoads"`
+	Ferries       []FerryView     `json:"ferries"`
 }
 
 type CityView struct {
@@ -52,8 +54,17 @@ type TruckView struct {
 	PlaceID     *string   `json:"placeId"` // both are null while it is on a trip
 	Trip        *TripView `json:"trip"`
 	At          *AtStop   `json:"at"`   // where it stands on the road. Null in a city and on a trip.
-	Next        *NextView `json:"next"` // null when there is none, and for other companies
+	Next        *NextView `json:"next"` // the next load. Null when there is none, and for other companies.
 	AfterNext   *NextView `json:"afterNext"`
+
+	// Steps are all next steps in their order, so also empty drives and a third load. A truck
+	// that stands in a city with some waits for the first one, and can get no other order. Null for
+	// other companies.
+	Steps []*NextView `json:"steps"`
+
+	// Draft says how much is in the draft of this vehicle, so that the page asks only for those that
+	// have something. Null for other companies.
+	Draft *DraftBrief `json:"draft"`
 
 	Model  string         `json:"model"`
 	Look   catalogue.Look `json:"look"`
@@ -139,6 +150,8 @@ type TripView struct {
 	StopsAt     *StopsAt `json:"stopsAt"`     // null for most, and for other companies
 	OpensMarket *bool    `json:"opensMarket"` // the company sees the loads of its goal already. Null for other companies.
 	MarketAt    *int64   `json:"marketAt"`    // when it will, for one that opens it later. Null for most, and for other companies.
+
+	Ferries []FerryTrip `json:"ferries,omitempty"`
 }
 
 type SegmentView struct {
@@ -170,15 +183,16 @@ type Quote struct {
 	Fuel      *FuelQuote    `json:"fuel"`
 	Service   *ServiceQuote `json:"service"` // null if none is due where the trip begins
 
-	FromStop *StopRef   `json:"fromStop"` // where it begins, for one from a stop on the road
-	Wear     *WearQuote `json:"wear"`     // null if there is nothing to say
-	MarketAt *int64     `json:"marketAt"` // when the company sees the loads of its goal, null for at once
-	Price    sim.Money  `json:"price"`    // of giving a load up, with the next loads that go back. 0 for everything else.
+	FromStop *StopRef    `json:"fromStop"` // where it begins, for one from a stop on the road
+	Wear     *WearQuote  `json:"wear"`     // null if there is nothing to say
+	MarketAt *int64      `json:"marketAt"` // when the company sees the loads of its goal, null for at once
+	Ferries  []FerryTrip `json:"ferries,omitempty"`
+	Price    sim.Money   `json:"price"` // of giving a load up, with the next loads that go back. 0 for everything else.
 	Behind
 }
 
 func (g *Game) World(ctx context.Context) (WorldView, error) {
-	w := WorldView{Now: g.now().UnixMilli(), Epoch: g.clock.Epoch.UnixMilli(), Speed: g.clock.Speed, SpecialPlaces: append([]SpecialPlace{}, g.sights()...)}
+	w := WorldView{Now: g.now().UnixMilli(), Epoch: g.clock.Epoch.UnixMilli(), Speed: g.clock.Speed, SpecialPlaces: append([]SpecialPlace{}, g.sights()...), GreatRoads: greatRoads(), Ferries: g.Ferries()}
 	rows, err := g.db.Query(ctx, `SELECT id, name, country, lon, lat FROM city`)
 	if err != nil {
 		return w, err
@@ -186,8 +200,8 @@ func (g *Game) World(ctx context.Context) (WorldView, error) {
 	w.Cities, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (c CityView, err error) {
 		err = row.Scan(&c.ID, &c.Name, &c.Country, &c.Lon, &c.Lat)
 		c.Places, c.IsOpen = []Place{}, g.isOpen(c.ID)
-		if t := g.atlas[c.ID]; t != nil && len(t.places) > 0 {
-			c.Places = slices.DeleteFunc(slices.Clone(t.places), func(p Place) bool { return p.Kind == sim.Sight })
+		if t := g.atlas[c.ID]; t != nil && len(t.places) > 0 && !g.isBehind(c.ID) {
+			c.Places = slices.DeleteFunc(slices.Clone(t.places), func(p Place) bool { return p.Kind == sim.Sight || p.Kind == sim.Airport })
 		}
 		return c, err
 	})
@@ -223,6 +237,12 @@ func listed[T any](list []T) []T {
 	return list
 }
 
+// DraftBrief changes with every change of a draft.
+type DraftBrief struct {
+	Steps   int `json:"steps"`
+	Version int `json:"version"`
+}
+
 // Trucks returns all trucks, or only the given ones, as one company sees them:
 // what a trip pays and when it is due stays between customer and owner, and
 // only the owner knows a truck's next load.
@@ -239,7 +259,8 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			`+plateFor(PlateOfTruck, "k.id")+`, (SELECT `+plateFor(PlateOfTrailer, "r.id")+` FROM trailer r WHERE r.truck_id = k.id), k.busy_with, k.busy_until, k.badge_at, k.countries, k.shows_flags, k.shines_until, k.desk, CASE WHEN k.company_id = $2 THEN `+serviceOf+` END, k.company_id = $2 AND EXISTS (SELECT FROM yard y JOIN building b ON b.yard_id = y.id WHERE y.company_id = $2 AND b.kind = 'workshop' AND b.level > 0),
 			EXISTS (SELECT FROM museum_stand s WHERE s.truck_id = k.id), t.state = 'paused', k.at_stop, k.looks_later_until, t.from_stop, coalesce(t.opens_market, true), t.market_at, CASE WHEN k.company_id = $2 THEN t.plan->'turn' END,
 			CASE WHEN k.company_id = $2 AND t.state = 'paused' THEN json_build_object('from', f.from_city, 'to', f.to_city, 'fromPlace', f.from_place, 'toPlace', f.to_place) END,
-			coalesce(o.dog_truck = k.id, false),
+			coalesce(t.ferry, 0), CASE WHEN k.company_id = $2 THEN t.plan->'ferries' END, coalesce(o.dog_truck = k.id, false),
+			CASE WHEN k.company_id = $2 THEN (SELECT json_build_object('steps', coalesce(max(jsonb_array_length(x.steps)), 0), 'version', coalesce(max(x.version), 0)) FROM draft x WHERE x.truck_id = k.id) END,
 			`+propertyColumns+`
 		FROM truck k
 		JOIN company o ON o.id = k.company_id
@@ -289,12 +310,14 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		var opensMarket bool
 		var turn *turning
 		var load *OnBoard
+		var ferry sim.Money
+		var sea []seaFacts
 		var p property
 		if err := p.scanLast(row, &v.ID, &v.Number, &v.Type, &v.Name, &v.CompanyID, &v.CompanyName, &v.CityID, &v.PlaceID, &tripID, &from, &to, &departed, &arrives,
 			&cargo, &tonnes, &reward, &due, &legs, &segments, &nextData, &v.Look, &driverID, &driverName, &ready,
 			&detours, &extra, &byDispatcher, &own.IsPlanned, &handsOff, &own.PlanNote, &trailer, &left, &fetch, &tank.Ml, &tank.Value, &use, &hidden,
 			&v.Plate, &v.TrailerPlate, &busyWith, &busyUntil, &badge, &countries, &own.ShowsFlags, &shines, &own.Desk, &service, &hasWorkshop,
-			&v.IsShown, &isPaused, &at, &looksLater, &fromStop, &opensMarket, &marketAt, &turn, &load, &v.HasDog); err != nil {
+			&v.IsShown, &isPaused, &at, &looksLater, &fromStop, &opensMarket, &marketAt, &turn, &load, &ferry, &sea, &v.HasDog, &v.Draft); err != nil {
 			return v, err
 		}
 		v.Model, v.Look, v.Shape = p.model.ID, v.Look.Whole(), shapeOf(p.wear, p.model, p.meters)
@@ -350,8 +373,13 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 				}
 			}
 		}
+		if v.CompanyID == viewer {
+			v.Steps = []*NextView{}
+		}
 		if tripID == nil {
-			return v, nil
+			next, err := g.nextViews(nextData, heard, nil) // it waits in a city
+			v.show(next)
+			return v, err
 		}
 		if isPaused != nil && *isPaused {
 			if nextData != nil {
@@ -379,11 +407,13 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 					v.Trip.ArrivesAt = seen.Segments[n-1].EndsAt
 				}
 			}
+			v.Trip.Ferries = g.ferriesOn(legs, v.Trip.Segments)
 		} else {
 			if trailer != nil {
 				v.Trip.Trailer = &Hitched{*trailer, fetch == nil && slices.ContainsFunc(segments, func(s storedStage) bool { return s.Kind == string(sim.Swap) }), left}
 			}
 			v.Trip.Fetches, v.Trip.OpensMarket = fetch, &opensMarket
+			v.Trip.Ferries = g.ownFerries(g.ferriesOn(legs, v.Trip.Segments), ferry, sea)
 			if tonnes != nil && v.Type == sim.Truck.ID {
 				v.Trip.weigh(*tonnes, legs[len(legs)-1].Meters)
 				for _, s := range v.Trip.Segments {
@@ -411,11 +441,7 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 			return v, nil
 		}
 		next, err := g.nextViews(nextData, heard, nil)
-		for i, view := range []**NextView{&v.Next, &v.AfterNext} {
-			if i < len(next) {
-				*view = next[i]
-			}
-		}
+		v.show(next)
 		return v, err
 	})
 	if err != nil {
@@ -429,6 +455,20 @@ func (g *Game) Trucks(ctx context.Context, viewer int64, ids ...int64) ([]TruckV
 		}
 	}
 	return list, g.markHeard(ctx, list, heard)
+}
+
+// show puts the next steps into the view of a truck.
+func (v *TruckView) show(steps []*NextView) {
+	if steps == nil {
+		return
+	}
+	v.Steps = steps
+	loads := []**NextView{&v.Next, &v.AfterNext}
+	for _, s := range steps {
+		if s.FreightID != 0 && len(loads) > 0 {
+			*loads[0], loads = s, loads[1:]
+		}
+	}
 }
 
 // markHeard notes at the trips of the player's own trucks that are too heavy if the

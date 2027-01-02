@@ -9,10 +9,12 @@ import { brokenText, waitsText } from '../road/causes';
 import { recallLevel } from '../yard/device';
 import type { Outside } from '../yard/outside';
 import type { View } from './camera';
+import type { Sticker } from './finds';
+import { FoundWord, type Tapped, useTap } from './Found';
 import { lostText, Looking } from './Looking';
 import { shorter } from './path';
 import type { RideScene, Status } from './scene/RideScene';
-import type { GameCity } from './signs';
+import type { GameCity, OpenedBorder } from './signs';
 import { turnText, useTurning } from './turning';
 import type { RideStage } from './stages';
 import './ride.css';
@@ -48,6 +50,12 @@ interface Props {
   state?: string;
   /** The small map, for the size of this view, and the button that switches it. */
   chart?: { isOn: boolean; onSwitch: () => void; draw: (size: { width: number; height: number }) => ReactNode };
+  /** The vehicle of another company. */
+  isOther?: boolean;
+  /** Borders that the companies of this world have opened together. */
+  borders?: readonly OpenedBorder[];
+  /** The player has tapped something for the album. Tells whether it is new there. Without this, a tap does nothing. */
+  onFound?: (sticker: Sticker) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -117,7 +125,7 @@ export function RideView(props: Props) {
       const { RideScene } = loaded;
       const { props, view } = latest.current;
       scene.current = await RideScene.open(host.current!, {
-        route: props.route, vehicle: props.vehicle, trailer: props.trailer ?? null, driver: props.driver ?? null, cities: props.cities, outside: props.outside, view, isCalm: isCalm(), map: props.map ?? `${location.origin}/tiles/region.pmtiles`, heights: props.heights ?? `${location.origin}/heights`,
+        route: props.route, vehicle: props.vehicle, trailer: props.trailer ?? null, driver: props.driver ?? null, cities: props.cities, outside: props.outside, view, isOther: props.isOther ?? false, borders: props.borders ?? [], isCalm: isCalm(), map: props.map ?? `${location.origin}/tiles/region.pmtiles`, heights: props.heights ?? `${location.origin}/heights`,
         plan: { ...(props.stages && { stages: () => latest.current.props.stages ?? [] }), ...(props.driven && { driven: () => latest.current.props.driven?.() ?? 0 }) }, speed: props.speed ?? shorter, now: () => latest.current.props.now?.() ?? Date.now(), gameTime: () => latest.current.props.gameTime(), onStatus: setStatus, onLost: giveUp,
       }, () => isGone);
       scene.current?.setView(latest.current.view);
@@ -145,10 +153,20 @@ export function RideView(props: Props) {
   const next = status?.next[0];
   const isAbove = view === 'bird' && shown === '3d';
   const { hands, hasTurned } = useTurning((right, down, times) => scene.current?.turn(right, down, times), isAbove, host);
+  const [found, setFound] = useState<Tapped | null>(null);
+  const taps = useTap(async (x, y) => {
+    const { onFound } = latest.current.props;
+    const what = onFound && scene.current?.tap(x, y);
+    if (!what) return;
+    const id = performance.now();
+    setFound({ ...what, isNew: false, id });
+    if (await onFound(what.sticker)) setFound((f) => (f?.id === id ? { ...f, isNew: true } : f));
+  });
   return (
     <section ref={box} className={`ride is-${shown}`} aria-label={`${name} on the road`}>
-      <div ref={host} className={`ride-scene${isAbove ? ' is-turning' : ''}`} {...(isAbove ? { ...hands, tabIndex: 0, role: 'group', 'aria-label': turnText } : { 'aria-hidden': true })} />
+      <div ref={host} className={`ride-scene${isAbove ? ' is-turning' : ''}`} {...taps} {...(isAbove ? { ...hands, tabIndex: 0, role: 'group', 'aria-label': turnText } : { 'aria-hidden': true })} />
       {isAbove && !hasTurned && <p className="ride-hint">{turnText}</p>}
+      {found && size && shown === '3d' && <FoundWord key={found.id} found={found} width={size.width} onGone={(id) => setFound((f) => (f?.id === id ? null : f))} />}
       {shown === 'nothing' && <Looking name={name} />}
       {shown === 'lost' && <Broken text={lostText} onClose={onClose} />}
       {shown === 'picture' && (

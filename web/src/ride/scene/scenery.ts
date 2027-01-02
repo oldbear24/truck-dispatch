@@ -18,6 +18,8 @@ import type { Answer, Order } from '../worker';
 import { type Corner, Crowd, follow, Glow, Ground, type Origin } from './batches';
 import { Board } from './board';
 import { farBegins, type Materials } from './materials';
+import { hasTrain } from '../finds';
+import { createFind } from './findShapes';
 import { createShape } from './shapes';
 
 /** How far one sees, in metres: on a large screen, on a phone and on a slow device. The fog hides everything beyond. */
@@ -32,9 +34,6 @@ const nearby = 85;
 const detailed = 150;
 /** Batches that are filled in one picture. All of them at once could be seen as a jerk. Two, because near and far trees belong together. */
 const fillsPerPicture = 2;
-
-/** Makes the land. It needs a moment to begin, so it starts before anything else. */
-export const startWorker = () => new Worker(new URL('../worker.ts', import.meta.url), { type: 'module' });
 
 /** The land and the road around the truck. */
 export class Scenery {
@@ -57,6 +56,10 @@ export class Scenery {
   private shown = '';
   /** Up to here, in metres, the land is complete. Behind it, one sees the hills in the distance. */
   known = 0;
+  /** The day of the game, which decides what is there. */
+  day = 0;
+  /** Height of the lowest land in sight, where fog lies. */
+  floor = 0;
   private waiting: (() => void)[] = [];
   private rings: Ring[] = [];
   /** There is more to order as soon as something has come. */
@@ -64,9 +67,9 @@ export class Scenery {
   private size: number;
   private lamps = 0;
 
-  constructor(private worker: Worker, private path: Path, stages: Stage[], marks: Landmark[], map: string, heights: string, private materials: Materials, season: Season | undefined, public reach: number, private lampColour: Color) {
+  constructor(private worker: Worker, private path: Path, stages: Stage[], marks: Landmark[], map: string, heights: string, private materials: Materials, season: Season | undefined, public reach: number, private lampColour: Color, kept: readonly Answer[] | null = null) {
     this.size = squareSize(path.frame);
-    this.tell({ do: 'begin', map, heights, path, stages, marks });
+    if (!kept) this.tell({ do: 'begin', map, heights, path, stages, marks });
     this.worker.onmessage = ({ data }: MessageEvent<Answer>) => this.take(data);
 
     // Hills in the distance come first. Everything around the truck lies in front of them, so their depth is forgotten again.
@@ -83,7 +86,7 @@ export class Scenery {
     this.bare.receiveShadow = true;
     this.road = new Ground(materials.road, season);
     const { isBare } = natureOf(season);
-    const crowd = (thing: Thing, isNear: boolean | null = null) => {
+    const crowd = (thing: Exclude<Thing, 'spot' | 'wagon'>, isNear: boolean | null = null) => {
       const walls = thing === 'shop' ? materials.shops : thing === 'house' || thing === 'block' ? materials.walls : materials.things;
       return { things: [thing], isNear, crowd: new Crowd(createShape(thing, isNear !== false, isBare), walls, coloursFor(thing, season)) };
     };
@@ -94,11 +97,14 @@ export class Scenery {
       ...(['bush', 'house', 'shop', 'block', 'church', 'column', 'hall', 'chimney', 'silo', 'crane', 'containers', 'winding', 'post', 'lamp', 'hut', 'fence', 'haystack', 'rock'] as const).map((thing) => crowd(thing)),
       // In winter, the cows are in their stables.
       ...(season === 'winter' ? [] : (['cow', 'flowers'] as const).map((thing) => crowd(thing))),
+      { things: ['wagon'], isNear: null, crowd: new Crowd(createFind('wagon'), materials.things, coloursFor('wagon')) },
       over(['house', 'shop'], 'roof', (depth) => depth * 0.46), over(['block'], 'flatRoof', () => 1),
       { things: ['lamp'], isNear: null, crowd: new Crowd(createShape('pool', true, false), materials.pool, ['#ffffff']) },
     ];
-    this.glow = new Glow(materials.halo);
+    this.glow = new Glow(materials.halo, reach > sight.small ? 420 : 200);
     this.group.add(this.far.mesh, this.base.mesh, this.bare, this.land.mesh, this.road.mesh, this.glow.mesh, ...this.crowds.map((c) => c.crowd.mesh));
+    // What was made before the ride began, see warm.ts
+    for (const answer of kept ?? []) this.take(answer);
   }
 
   private tell(order: Order): void {
@@ -132,6 +138,7 @@ export class Scenery {
       let [low, high] = [Infinity, -Infinity];
       for (let i = 1; i < position.length; i += 3) [low, high] = [Math.min(low, position[i]!), Math.max(high, position[i]!)];
       this.materials.climb(mountainsFrom(low, high), treeLineOn(this.path.frame, x, z));
+      this.floor = low;
     } else if (answer.did === 'road') {
       this.orders.delete(`road ${answer.number}`);
       this.roads.set(answer.number, answer.piece);
@@ -213,14 +220,53 @@ export class Scenery {
     return this.space?.has(x - dz * 7, z + dx * 7) ?? false;
   }
 
+  /** Free spots for the album around a place. `ground` is a number of finds.ts, and half of one more high up in the mountains. */
+  spots({ x, z }: Corner, reach: number): { x: number; y: number; z: number; turn: number; room: number; ground: number; away: number; luck: number; far: number }[] {
+    return this.thingsNear({ x, z }, reach, ['spot']).map(({ width: room, height: ground, depth: away, shade: luck, ...at }) => ({ ...at, room, ground, away, luck, far: Math.hypot(at.x - x, at.z - z) }));
+  }
+
+  /** Some kinds of things around a place, with their places in the land. */
+  thingsNear({ x, z }: Corner, reach: number, kinds: readonly Thing[]): { thing: Thing; x: number; y: number; z: number; turn: number; width: number; height: number; depth: number; shade: number }[] {
+    return [...this.squares].flatMap(([key, piece]) => (this.distanceTo(key, { x, z }) > reach ? [] : kinds.flatMap((thing) => {
+      const list = piece.things[thing] ?? new Float32Array(0);
+      return Array.from({ length: list.length / 8 }, (_, i) => {
+        const [a, y, b, turn, width, height, depth, shade] = list.subarray(i * 8, i * 8 + 8) as unknown as [number, number, number, number, number, number, number, number];
+        return { thing, x: a + piece.x, y, z: b + piece.z, turn, width, height, depth, shade };
+      }).filter((t) => Math.hypot(t.x - x, t.z - z) < reach);
+    })));
+  }
+
+  /** Signs that are not on the map, but in this world. */
+  private extra: readonly Sign[] = [];
+  stand(signs: readonly Sign[]): void {
+    this.extra = signs;
+  }
+
+  /** The posts beside the road in front of the truck, which throw its light back. */
+  postsAhead(at: number, far: number): [x: number, y: number, z: number][] {
+    const found: [number, number, number][] = [];
+    for (let piece = Math.floor(at / pieceLength); piece <= Math.floor((at + far / step) / pieceLength); piece++) {
+      const road = this.roads.get(piece);
+      const list = road?.things.post;
+      if (road && list) for (let i = 0; i < list.length; i += 8) found.push([list[i]! + road.x, list[i + 1]!, list[i + 2]! + road.z]);
+    }
+    return found;
+  }
+
   /** What the road is at a sample. */
   aboutRoad(at: number): Pick<RoadPiece, 'kind' | 'ref' | 'country'> | undefined {
     return this.roadAt(at);
   }
 
+  /** The corners of the squares, which are asked for in every picture. */
+  private corners = new Map<string, Corner>();
   private distanceTo(key: string, { x, z }: Corner): number {
-    const [column, row] = key.split(' ').map(Number) as [number, number];
-    const [left, top] = [column * this.size, row * this.size];
+    let corner = this.corners.get(key);
+    if (!corner) {
+      const [column, row] = key.split(' ').map(Number) as [number, number];
+      this.corners.set(key, (corner = { x: column * this.size, z: row * this.size }));
+    }
+    const { x: left, z: top } = corner;
     return Math.hypot(Math.max(left - x, 0, x - left - this.size), Math.max(top - z, 0, z - top - this.size));
   }
 
@@ -293,24 +339,25 @@ export class Scenery {
         this.materials.countFrom(base);
       },
       ...this.crowds.map(({ things, isNear, crowd }) => () => {
-        const from = things[0] === 'post' || things[0] === 'lamp' ? roads.map(([, piece]) => piece) : squares.map((s) => s.piece);
+        const from = things[0] === 'post' ? roads.map(([, piece]) => piece) : things[0] === 'lamp' ? [...roads.map(([, piece]) => piece), ...squares.map((s) => s.piece)] : squares.map((s) => s.piece);
         // Whatever is further away than the reach lies below the land, see materials.ts. Only a chimney is higher than that.
         const reach = this.reach + (things[0] === 'chimney' ? 100 : stride);
         // Small things are only there close to the truck.
         const most = things[0] === 'flowers' ? 95 : things[0] === 'fence' || things[0] === 'cow' || things[0] === 'haystack' ? 210 : reach;
         const isThere = (px: number, pz: number, turn: number, wide: number, deep: number) => Math.hypot(px - x, pz - z) < most && seen.hasThing(px, pz) && !this.space?.isTouchedBy(things[0]!, px, pz, turn, wide, deep) && (isNear === null || isNear === Math.hypot(px - x, pz - z) < nearby);
+        if (things[0] === 'wagon') return crowd.fill(from.map(({ x, z, things: { wagon = new Float32Array(0) } }) => ({ x, z, list: wagon.filter((_, i) => hasTrain(wagon[Math.floor(i / 8) * 8 + 7]!, this.day)) })), base, isThere);
         crowd.fill(from.flatMap((piece) => things.flatMap((thing) => { const list = piece.things[thing]; return list ? { x: piece.x, z: piece.z, list } : []; })), base, isThere);
       }),
-      () => this.light(roads.map(([, piece]) => piece), base),
+      () => this.light([...roads.map(([, piece]) => piece), ...squares.map((s) => s.piece)], base),
       () => this.putBoards(roads.map(([, piece]) => piece)),
     ];
   }
 
   /** The glow of the street lamps. */
-  private light(roads: RoadPiece[], base: Corner): void {
+  private light(pieces: readonly Pick<Piece, 'x' | 'z' | 'things'>[], base: Corner): void {
     this.glow.base = base;
     this.glow.clear();
-    for (const { x, z, things } of roads) {
+    for (const { x, z, things } of pieces) {
       const list = things.lamp ?? [];
       for (let i = 0; i < list.length; i += 8) {
         const turn = list[i + 3]!;
@@ -322,7 +369,8 @@ export class Scenery {
   }
 
   private putBoards(roads: RoadPiece[]): void {
-    const signs = new Map<string, Sign>(roads.flatMap(({ signs }) => signs.filter((sign) => !this.isPaved(sign.at)).map((sign) => [`${sign.kind} ${sign.at}`, sign] as const)));
+    const own = this.extra.filter(({ at }) => roads.includes(this.roadAt(at)!));
+    const signs = new Map<string, Sign>([...roads, { signs: own }].flatMap(({ signs }) => signs.filter((sign) => !this.isPaved(sign.at)).map((sign) => [`${sign.kind} ${sign.at}`, sign] as const)));
     for (const [key, board] of this.boards) {
       if (signs.has(key)) continue;
       board.dispose();
@@ -339,9 +387,9 @@ export class Scenery {
 
   /** The signs do not lie in a batch, so they get their places in each picture. */
   place(origin: Origin, spotAt: (at: number) => Spot): void {
-    for (const { sign, group } of this.boards.values()) {
+    for (const { sign, group, width } of this.boards.values()) {
       const { x, z, dx, dz } = spotAt(sign.at);
-      const side = (this.roadAt(sign.at)?.kind === 'motorway' ? 4.6 : 2.4) + 3.4;
+      const side = (this.roadAt(sign.at)?.kind === 'motorway' ? 4.6 : 2.4) + 3.4 + (sign.kind === 'welcome' ? width / 2 - 1.6 : 0);
       group.position.set(x - dz * side - origin.x, this.heightAt(sign.at) - 0.3 - origin.y, z + dx * side - origin.z);
       group.rotation.y = Math.atan2(-dz, dx);
     }

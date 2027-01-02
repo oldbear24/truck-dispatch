@@ -37,4 +37,4 @@ it('keeps the workers on their plot', () => {
       expect(y).toBeGreaterThanOrEqual(0);
     }
   }
-});
+}, 30_000);

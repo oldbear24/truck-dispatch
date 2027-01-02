@@ -22,17 +22,17 @@ const key = 'truck-dispatch-garage-3d';
 const forgetAfter = 30 * 24 * 3_600_000;
 
 // Storage can be switched off in the browser. The device is then measured every time.
-export function recallLevel(now = Date.now()): Level | null {
+export function recallLevel(now = Date.now(), of = key): Level | null {
   try {
-    const { level, at } = JSON.parse(localStorage.getItem(key) ?? 'null') as { level: Level; at: number };
+    const { level, at } = JSON.parse(localStorage.getItem(of) ?? 'null') as { level: Level; at: number };
     return ['full', 'light', 'still'].includes(level) && now - at < forgetAfter ? level : null;
   } catch {
     return null;
   }
 }
 
-export function rememberLevel(level: Level): void {
+export function rememberLevel(level: Level, of = key): void {
   try {
-    localStorage.setItem(key, JSON.stringify({ level, at: Date.now() }));
+    localStorage.setItem(of, JSON.stringify({ level, at: Date.now() }));
   } catch { /* nothing is remembered */ }
 }

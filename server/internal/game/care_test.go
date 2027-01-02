@@ -400,9 +400,10 @@ func TestNeglect(t *testing.T) {
 		t.Errorf("a rival sees too much: %s", data)
 	}
 	// Breakdowns come more often, and only from the luck of worn parts.
-	w.rng = rand.New(rand.NewPCG(3, 3))
 	broken := 0
 	for i := range 60 {
+		// The markets take from the same luck in between, and every world has others. So each trip begins with its own.
+		w.rng = rand.New(rand.NewPCG(3, uint64(i)))
 		city := []string{"hamburg", "prague"}[i%2]
 		must(t, w.Dispatch(t.Context(), w.ours, Order{TruckID: 1, To: city}, key(200+i)))
 		broken += w.count(`SELECT count(*) FROM game_event WHERE kind = 'break_down' AND done_at IS NULL`)

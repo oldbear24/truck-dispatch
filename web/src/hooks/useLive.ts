@@ -1,3 +1,4 @@
+import { carChanged } from '../car/useCar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Call, type Heard, type MessageCount, type ServiceTruck, type Trailer, type Trouble, type Truck, type World, type Yard, connect } from '../api';
 import { type Arrival, type Running, findArrivals } from '../arrivals';
@@ -31,6 +32,8 @@ export function useLive(options: Options) {
   const [troubles, setTroubles] = useState<Trouble[]>(none);
   /** What drivers have warned of on the radio. */
   const [radio, setRadio] = useState<Heard[]>(none);
+  /** Changes when another player has said something on the CB radio near by. Null with a server that has no CB radio. */
+  const [cb, setCb] = useState<number | null>(null);
   /** Changes with the stops that are closed. Null with a server that closes none. */
   const [closures, setClosures] = useState<number | null>(null);
   /** Of the own company. Null with a server that has no trailers. */
@@ -43,6 +46,8 @@ export function useLive(options: Options) {
   const [serviceTrucks, setServiceTrucks] = useState<ServiceTruck[]>(none);
   const [calls, setCalls] = useState<Call[]>(none);
   const [messageCount, setMessageCount] = useState<MessageCount | null>(null);
+  /** Changes with everything about the own trains. Null where the server has none. */
+  const [lineNews, setLineNews] = useState<number | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const running = useRef<Running>(new Map());
 
@@ -53,9 +58,12 @@ export function useLive(options: Options) {
     setTroubles((old) => (isSame(old, m.troubles ?? none) ? old : m.troubles ?? none));
     setRadio((old) => (isSame(old, m.radio ?? none) ? old : m.radio ?? none));
     setClosures(m.closures ?? null);
+    setCb(m.cb ?? null);
     setTrailers((old) => (isSame(old, m.trailers ?? null) ? old : m.trailers ?? null));
     setYards((old) => (isSame(old, m.yards ?? null) ? old : m.yards ?? null));
     setYardMap(m.yardMap ?? null);
+    setLineNews(m.lines ?? null);
+    carChanged(m.carNews);
     setServiceTrucks((old) => (isSame(old, m.serviceTrucks ?? none) ? old : m.serviceTrucks ?? none));
     // The time of arrival gets later with every message, but the way stays as long as it is.
     const waiting = (m.calls ?? none).map(({ thereAt, ...c }): Call => ({ ...c, takes: Math.round((thereAt - m.now) / 1000) * 1000 }));
@@ -78,5 +86,5 @@ export function useLive(options: Options) {
   const drop = useCallback((id: number) => setTrucks((old) => old.filter((t) => t.id !== id)), []);
   /** The same for a trailer. */
   const dropTrailer = useCallback((id: number) => setTrailers((old) => old?.filter((t) => t.id !== id) ?? null), []);
-  return { trucks, fleet, drop, trailers, dropTrailer, yards, yardMap, serviceTrucks, calls, balance, unreadLetters, troubles, radio, closures, messageCount, isOnline, now, tick };
+  return { trucks, fleet, drop, trailers, dropTrailer, yards, yardMap, serviceTrucks, calls, balance, unreadLetters, troubles, radio, cb, closures, messageCount, lineNews, isOnline, now, tick };
 }

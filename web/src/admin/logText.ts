@@ -83,12 +83,18 @@ export function lineOf(entry: LogEntry, names: Names): Line {
       typeof after.days === 'number' ? [`It lasts ${plural(after.days, 'game day')}`] : []);
     case 'end_event': return line(`${admin} chose another end for the ${subject}.`, [], typeof after.endsAt === 'number' ? [`It ends: ${when(after.endsAt)}`] : []);
     case 'stop_event': return line(`${admin} stopped the ${subject}.`, before.state === 'warning' ? ['There was only a warning, so it never came.'] : [`${Number(before.tonnes ?? 0)} of ${Number(before.goalTonnes ?? 0)} tonnes had been delivered.`]);
+    case 'start_border': return line(`${admin} let the cities at the border ${regionName(subject)} send for material.`);
+    case 'change_border_goal': return line(`${admin} changed what the border ${regionName(subject)} needs: ${Number(before.goalTonnes ?? 0)} → ${Number(after.goalTonnes ?? 0)} tonnes.`);
+    case 'open_border': return line(`${admin} opened the border ${regionName(subject)}.`, [], [`${Number(before.tonnes ?? 0)} of ${Number(before.goalTonnes ?? 0)} tonnes had arrived.`]);
     case 'finish_yard': return line(`${admin} finished everything that was built in the yard of ${word(after.company)} in ${names.city(word(after.city))}.`);
     case 'add_call': return line(`${admin} let somebody call the workshop of ${word(after.company)} in ${names.city(word(after.city))}.`);
     case 'remove_news': return line(`${admin} ended the message "${word(before.text)}"`);
     default: return line(`${admin} did "${action}" with ${subject}. This version of the page does not know more about it.`);
   }
 }
+
+/** "eastern-poland" as "Eastern Poland". */
+const regionName = (region: string) => region.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
 /** Adds older or newer entries to a list without repeating any. The newest come first. */
 export function merge(a: LogEntry[], b: LogEntry[]): LogEntry[] {

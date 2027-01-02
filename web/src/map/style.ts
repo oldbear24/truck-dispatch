@@ -1,12 +1,14 @@
 import { layers } from '@protomaps/basemaps';
 import type { BackgroundLayerSpecification, ExpressionSpecification, FilterSpecification, GeoJSONSource, Map as MapLibre, StyleSpecification } from 'maplibre-gl';
 import type { City } from '../api';
+import { landOf } from './land';
 import { night } from './nightMap';
 
 export type LngLat = [number, number];
 
 const assets = 'https://protomaps.github.io/basemaps-assets';
-const tiles = `${location.origin}/tiles/region.pmtiles`;
+/** The file of the map in the background. */
+export const tiles = `${location.origin}/tiles/region.pmtiles`;
 const credit =
   '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> ' +
   '<a href="https://protomaps.com" target="_blank" rel="noreferrer">Protomaps</a>';
@@ -42,7 +44,12 @@ export function styleFor(hasTiles: boolean, cities: City[]): StyleSpecification 
 const nothing = { type: 'FeatureCollection', features: [] as never[] } as const;
 
 /** The kinds of road that the game draws: all that were driven, and those of the own trucks, of the chosen truck, and of an offer. */
-type Drawn = 'driven' | 'own' | 'behind' | 'ahead' | 'lit';
+/** Trains, planes and boats of others: small, and never in the way of the own ones. */
+export function drawOthers(map: MapLibre, points: LngLat[]): void {
+  map.getSource<GeoJSONSource>('others')?.setData({ type: 'FeatureCollection', features: points.map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates } })) });
+}
+
+type Drawn = 'driven' | 'own' | 'behind' | 'ahead' | 'lit' | 'rail' | 'car' | 'deep' | 'just' | 'shallow' | 'ferry';
 
 /** A part of the map that a sign covers, in pixels. It begins a little beside its point and goes to one side. */
 export interface Room { at: LngLat; side: 'right' | 'left'; width: number; height: number }
@@ -66,16 +73,27 @@ export function keepFree(map: MapLibre, rooms: Room[], of: (typeof roomsOf)[numb
 export function addRoads(map: MapLibre): void {
   const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const layout = { 'line-cap': 'round', 'line-join': 'round' } as const;
-  for (const id of ['driven', 'own', 'behind', 'ahead', 'lit']) map.addSource(id, { type: 'geojson', data: nothing });
+  for (const id of ['driven', 'own', 'behind', 'ahead', 'lit', 'rail', 'car', 'deep', 'just', 'shallow', 'ferry']) map.addSource(id, { type: 'geojson', data: nothing });
   // Over the land with its names, and under everything of today. Far out, the line is thin.
   const visibility = 'none';
   const wide = (by: number): ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], 4, 1.1 * by, 7, 2 * by, 10, 3.5 * by, 14, 6 * by];
   map.addLayer({ id: 'dusk', type: 'background', layout: { visibility }, paint: { 'background-color': '#0a1017', 'background-opacity': 0.5 } });
   map.addLayer({ id: 'driven-glow', type: 'line', source: 'driven', layout: { ...layout, visibility }, paint: { 'line-color': color('--amber'), 'line-width': wide(3.5), 'line-blur': wide(2.5), 'line-opacity': 0.4 } });
   map.addLayer({ id: 'driven', type: 'line', source: 'driven', layout: { ...layout, visibility }, paint: { 'line-color': color('--amber-lit'), 'line-width': wide(1) } });
+  map.addSource('others', { type: 'geojson', data: nothing });
+  // Dark and light pieces, as one knows railways from other maps
+  map.addLayer({ id: 'rail-line', type: 'line', source: 'rail', layout, paint: { 'line-color': '#0c1218', 'line-width': 5 } });
+  map.addLayer({ id: 'rail-pieces', type: 'line', source: 'rail', layout: { 'line-join': 'round' }, paint: { 'line-color': '#e8e2d4', 'line-width': 2.6, 'line-dasharray': [3, 3] } });
+  map.addLayer({ id: 'others', type: 'circle', source: 'others', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 2.5, 10, 4.5, 14, 6], 'circle-color': '#aebac5', 'circle-stroke-color': '#0c1218', 'circle-stroke-width': 1.5 } });
   map.addLayer({ id: 'own', type: 'line', source: 'own', layout, paint: { 'line-color': color('--route'), 'line-width': 2.5, 'line-opacity': 0.55 } });
   map.addLayer({ id: 'behind', type: 'line', source: 'behind', layout, paint: { 'line-color': color('--worn'), 'line-width': 4 } });
   map.addLayer({ id: 'ahead', type: 'line', source: 'ahead', layout, paint: { 'line-color': color('--route'), 'line-width': 5 } });
+  // The river for a boat. What is too shallow is also broken into pieces, for those who do not see the colours well.
+  map.addLayer({ id: 'ferry', type: 'line', source: 'ferry', layout: { 'line-join': 'round' }, paint: { 'line-color': '#9fd3e4', 'line-width': 2, 'line-opacity': 0.75, 'line-dasharray': [3, 2.5] } });
+  map.addLayer({ id: 'deep', type: 'line', source: 'deep', layout, paint: { 'line-color': '#4da3ff', 'line-width': 6 } });
+  map.addLayer({ id: 'just', type: 'line', source: 'just', layout, paint: { 'line-color': '#ffc53d', 'line-width': 6 } });
+  map.addLayer({ id: 'shallow', type: 'line', source: 'shallow', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ff6b52', 'line-width': 7, 'line-dasharray': [1.5, 0.8] } });
+  map.addLayer({ id: 'car', type: 'line', source: 'car', layout, paint: { 'line-color': color('--amber'), 'line-width': 5 } });
   map.addLayer({ id: 'lit-edge', type: 'line', source: 'lit', layout, paint: { 'line-color': '#0d141b', 'line-width': 11 } });
   map.addLayer({ id: 'lit', type: 'line', source: 'lit', layout, paint: { 'line-color': '#fff', 'line-width': 5 } });
   // The last layer gets its place first, and the names of the background only what is left.
@@ -93,7 +111,14 @@ export function showDriven(map: MapLibre, isOn: boolean): void {
   for (const id of ['dusk', 'driven-glow', 'driven']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', isOn ? 'visible' : 'none');
 }
 
+/** What is drawn now, for a land that comes later. */
+const drawn = new WeakMap<MapLibre, Map<string, LngLat[][]>>();
+export const drawnOn = (map: MapLibre): ReadonlyMap<string, LngLat[][]> => drawn.get(map) ?? new Map();
+
 export function drawRoads(map: MapLibre, kind: Drawn, lines: LngLat[][]): void {
+  if (!drawn.has(map)) drawn.set(map, new Map());
+  drawn.get(map)!.set(kind, lines);
+  landOf(map)?.drawRoads(kind, lines);
   map.getSource<GeoJSONSource>(kind)?.setData({
     type: 'FeatureCollection',
     features: lines.map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } })),

@@ -47,7 +47,9 @@ func TestLifeAtRandom(t *testing.T) {
 var fineToo = []error{ErrNotFound, ErrBusy, ErrSameCity, ErrFreightGone, ErrNoMoney, ErrNotOnTrip, ErrNextBooked, ErrNoNext, ErrFee, ErrAnswered, ErrTooLate, ErrNewPlan,
 	ErrHasDispatcher, ErrNoDispatcher, ErrTooExpensive, ErrLeaves, ErrNoDriver, ErrDriverBusy, ErrFreightElsewhere, ErrWrongType, routing.ErrNoRoute, ErrTrailerLeaves, ErrWrongTrailer, ErrInherited, ErrLeased, ErrNotLeased, ErrTrailerBusy, ErrTrailerAway, ErrTrailerOfTruck,
 	ErrPlotTaken, ErrSiteThere, ErrWorkersBusy, ErrHighest, ErrSmallYard, ErrOnlySome, ErrNoSite, ErrNoBuilding, ErrStopFirst, ErrHasYard, ErrNeverThere, ErrYardAtHome, ErrOtherPrice, ErrNoDesk, ErrNoLand,
-	ErrOtherStop, ErrPaused, ErrNotPaused, ErrTrailerHere, ErrPartGone, ErrAllCare, ErrAdGone, ErrTalkOver, ErrFindGone, ErrNotHere, ErrCovered, ErrStepDone, ErrMechanics, ErrNoWorkshop, ErrInMuseum, ErrNoMuseum, ErrPlateTaken, ErrBadPlate, ErrWaits, ErrStopsSoon}
+	ErrOtherStop, ErrPaused, ErrNotPaused, ErrTrailerHere, ErrPartGone, ErrAllCare, ErrAdGone, ErrTalkOver, ErrFindGone, ErrNotHere, ErrCovered, ErrStepDone, ErrMechanics, ErrNoWorkshop, ErrInMuseum, ErrNoMuseum, ErrPlateTaken, ErrBadPlate, ErrWaits, ErrStopsSoon,
+	ErrHasPlan, ErrManySteps, ErrOtherDraft, ErrEmptyDraft, ErrCBTooSoon, ErrCBNotTrue,
+	ErrHasCar, ErrNoCar, ErrCarDrives, ErrCarStands, ErrCarTurned, ErrCarQuotes, ErrCarQuoteOld, ErrCarGone, ErrCarJobGone, ErrHasCarJob}
 
 func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAdmin bool) {
 	w, along := newRoad(t, 25*time.Minute)
@@ -110,7 +112,8 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 		var none NoTrailer
 		var inv Invalid
 		var show CannotShow
-		if errors.As(err, &no) || errors.As(err, &none) || errors.As(err, &inv) || errors.As(err, &show) || slices.ContainsFunc(fineToo, func(x error) bool { return errors.Is(err, x) }) {
+		var draft DraftFails
+		if errors.As(err, &no) || errors.As(err, &none) || errors.As(err, &inv) || errors.As(err, &show) || errors.As(err, &draft) || slices.ContainsFunc(fineToo, func(x error) bool { return errors.Is(err, x) }) {
 			did["("+what+")"]++
 			if what == "load" || what == "next load" || what == "stop quote" || what == "fetch" {
 				did["("+what+" "+strings.SplitN(err.Error(), ",", 2)[0]+")"]++
@@ -130,6 +133,10 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 	}
 	act := func(g *Game, r *rand.Rand) {
 		company := []int64{w.ours, w.ours, w.ours, w.rival}[r.IntN(4)]
+		if r.IntN(8) == 0 {
+			w.carAtRandom(g, r, company, nextKey, note)
+			return
+		}
 		v, ok := pick(r, g, company)
 		if !ok {
 			return
@@ -143,7 +150,16 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 			}
 		}
 		twice := 1 + r.IntN(4)/3 // now and then a double click
-		switch n := r.IntN(100); {
+		switch n := r.IntN(126); {
+		case n >= 120: // the CB radio
+			if _, err := g.CB(ctx, company, v.ID); !note("listen", err) {
+				return
+			}
+			say := cbSentences[r.IntN(len(cbSentences))].id
+			for range twice {
+				_, err := g.SayOnCB(ctx, company, v.ID, say, k)
+				note("talk", err)
+			}
 		case n < 16: // stop
 			q, err := g.StopQuote(ctx, company, v.ID)
 			if note("stop quote", err) && q.CanStop {
@@ -334,6 +350,54 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 				note("tear down", err)
 				note("build", g.Build(ctx, w.ours, 1, 2, sim.Museum, g.yardPrices().price(sim.Museum.Level(1).Price), nextKey()))
 			}
+		case n < 110: // a plan for the day
+			var steps []DraftStep
+			now := w.clock.now()
+			for range 1 + r.IntN(5) {
+				switch from, to := cities[r.IntN(4)], cities[r.IntN(4)]; r.IntN(4) {
+				case 0:
+					steps = append(steps, drivesTo(to))
+				case 1:
+					steps = append(steps, restsUntil(now.Add(time.Duration(r.IntN(600))*time.Minute)))
+				default:
+					var id int64
+					if from == to {
+						continue
+					}
+					if err := w.db.QueryRow(ctx, `INSERT INTO freight (from_city, to_city, from_place, to_place, cargo, tonnes, reward, meters, expires_at, due_at, trailer)
+						VALUES ($1, $2, $3, $4, 'steel', 20, 90000, 650000, $5, $6, $7) RETURNING id`, from, to, w.main(from), w.main(to), now.Add(2*day/4), now.Add(6*day/4), []sim.TrailerKind{sim.Curtain, sim.Curtain, sim.Reefer}[r.IntN(3)]).Scan(&id); err != nil {
+						note("new load", err)
+						return
+					}
+					steps = append(steps, aLoad(id))
+				}
+			}
+			old, err := g.Draft(ctx, company, v.ID)
+			if !note("draft", err) {
+				return
+			}
+			d, err := g.SaveDraft(ctx, company, v.ID, old.Version, steps)
+			if note("save a draft", err) {
+				for range twice {
+					note("book a draft", g.BookDraft(ctx, company, v.ID, d.Version, incomes(d), k))
+				}
+			}
+		case n < 118:
+			if len(v.Steps) == 0 {
+				return
+			}
+			s := v.Steps[r.IntN(len(v.Steps))]
+			if r.IntN(2) == 0 {
+				note("cancel a step", g.CancelStep(ctx, company, v.ID, s.Step, s.CancelFee))
+				return
+			}
+			var until *int64
+			if r.IntN(2) == 0 {
+				until = new(w.clock.now().Add(time.Duration(r.IntN(300)) * time.Minute).UnixMilli())
+			}
+			for range twice {
+				note("change a rest", g.SetRest(ctx, company, v.ID, s.Step, until, k))
+			}
 		default:
 			m, err := g.Messages(ctx, company)
 			if note("messages", err) && len(m) > 0 && m[0].IsOpen && len(m[0].Options) > 0 {
@@ -360,7 +424,11 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 		}
 	}
 	luck := rand.New(rand.NewPCG(seed, 7))
+	holes := rand.New(rand.NewPCG(seed, 9))
 	for round := range rounds {
+		if holes.IntN(4) == 0 { // a road is stored without its points, as some in old worlds
+			w.exec(`UPDATE route_cache SET points = '[]' WHERE id = (SELECT id FROM route_cache ORDER BY id OFFSET $1 % (SELECT count(*) FROM route_cache) LIMIT 1)`, holes.Int64N(1000))
+		}
 		var all sync.WaitGroup
 		for i := range players {
 			r := rand.New(rand.NewPCG(seed, uint64(round*100+i)))
@@ -407,11 +475,17 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 			failed[x]++
 		}
 		w.wantFit(round, hasAdmin)
+		w.wantSamePast(games[0], round)
 		if t.Failed() {
 			break
 		}
 	}
 	t.Logf("done: %v", did)
+	// A truck has stood in a city, waited for the end of a planned rest, and gone on by itself.
+	t.Logf("planned rests: %d, and %d that the player has ended early", w.count(`SELECT count(*) FROM booking b JOIN trip t ON t.truck_id = b.truck_id AND t.departed_at = b.not_before
+		WHERE b.state = 'started' AND EXISTS (SELECT FROM game_event e WHERE e.kind = 'next_step' AND e.done_at IS NOT NULL AND e.run_at = b.not_before AND (e.payload->>'truckId')::bigint = b.truck_id)`),
+		w.count(`SELECT count(*) FROM booking b JOIN trip t ON t.truck_id = b.truck_id AND t.departed_at = b.not_before
+		WHERE b.state = 'started' AND NOT EXISTS (SELECT FROM game_event e WHERE e.kind = 'next_step' AND e.done_at IS NOT NULL AND e.run_at = b.not_before AND (e.payload->>'truckId')::bigint = b.truck_id)`))
 	for x, n := range bad {
 		t.Errorf("%d times: %s", n, x)
 	}
@@ -422,6 +496,40 @@ func lifeAtRandom(t *testing.T, seed uint64, rounds, players, servers int, hasAd
 	w.wantBooksInOrder()
 }
 
+// wantSamePast looks whether every trip can still change. If working it out again gives
+// another past, nobody can stop it any more, and nothing happens on its road.
+func (w *world) wantSamePast(g *Game, round int) {
+	w.t.Helper()
+	ctx := w.t.Context()
+	rows, err := w.db.Query(ctx, `SELECT id FROM trip WHERE state = 'active' AND plan IS NOT NULL ORDER BY id`)
+	must(w.t, err)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	must(w.t, err)
+	for _, id := range ids {
+		err := pgx.BeginFunc(ctx, w.db, func(tx pgx.Tx) error {
+			r, err := g.lockTrip(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if _, err := g.replan(ctx, tx, r, g.now()); err != nil {
+				return err
+			}
+			return errOnlyToLook
+		})
+		if errors.Is(err, errOnlyToLook) {
+			continue
+		}
+		var story string
+		must(w.t, w.db.QueryRow(ctx, `SELECT concat_ws(E'\n', t.departed_at, t.plan::text,
+			(SELECT string_agg(row_to_json(i)::text, E'\n' ORDER BY i.id) FROM incident i WHERE i.trip_id = t.id),
+			(SELECT string_agg(row_to_json(c)::text, E'\n' ORDER BY c.id) FROM closure c WHERE c.ends_at > t.departed_at),
+			(SELECT string_agg(e.run_at || ' ' || e.kind || ' ' || e.payload::text, E'\n' ORDER BY e.id) FROM game_event e WHERE e.payload->>'tripId' = t.id::text)) FROM trip t WHERE t.id = $1`, id).Scan(&story))
+		w.t.Errorf("round %d: %v\n%s", round, err, story)
+	}
+}
+
+var errOnlyToLook = errors.New("nothing changes")
+
 // wantFit looks whether everything still fits together.
 func (w *world) wantFit(round int, hasAdmin bool) {
 	w.t.Helper()
@@ -431,6 +539,10 @@ func (w *world) wantFit(round int, hasAdmin bool) {
 			OR EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting') OR EXISTS (SELECT FROM trailer r WHERE r.truck_id = k.id) OR EXISTS (SELECT FROM museum_stand s WHERE s.truck_id = k.id) OR EXISTS (SELECT FROM lease l WHERE l.truck_id = k.id))`,
 		"guests of a museum do something": `SELECT count(*) FROM museum_stand s JOIN truck k ON k.id = s.truck_id JOIN yard y ON y.id = s.yard_id WHERE k.city_id IS DISTINCT FROM y.city_id OR k.company_id <> y.company_id OR k.driver_id IS NOT NULL OR y.left_at IS NOT NULL
 			OR EXISTS (SELECT FROM trailer r WHERE r.truck_id = k.id) OR EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting')`,
+		"vehicles wait for a step and nobody wakes them": `SELECT count(*) FROM truck k WHERE k.city_id IS NOT NULL AND EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting')
+			AND NOT EXISTS (SELECT FROM game_event e WHERE e.kind = 'next_step' AND e.done_at IS NULL AND (e.payload->>'truckId')::bigint = k.id AND e.run_at = (SELECT b.not_before FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting' AND b.seq = 1))`,
+		"plans have gaps or are too long":                   `SELECT count(*) FROM (SELECT FROM booking WHERE state = 'waiting' GROUP BY truck_id HAVING count(*) <> max(seq) OR count(*) > 6 OR count(freight_id) > 3) x`,
+		"vehicles have a plan at a stop":                    `SELECT count(*) FROM truck k WHERE k.at_stop IS NOT NULL AND EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting') AND NOT EXISTS (SELECT FROM trip t WHERE t.truck_id = k.id AND t.state = 'paused')`,
 		"loads belong to nobody's trip":                     `SELECT count(*) FROM freight f WHERE f.company_id IS NOT NULL AND NOT EXISTS (SELECT FROM trip t WHERE f.id IN (t.freight_id, t.gave_up)) AND NOT EXISTS (SELECT FROM booking b WHERE b.freight_id = f.id AND b.state = 'waiting')`,
 		"vehicles wait without a trip or trip without them": `SELECT count(*) FROM trip t JOIN truck k ON k.id = t.truck_id WHERE t.state = 'paused' AND k.at_stop IS NULL`,
 		"trailers are reserved and not there":               `SELECT count(*) FROM trailer r WHERE r.city_id IS NULL AND EXISTS (SELECT FROM booking b WHERE b.trailer_id = r.id AND b.state = 'waiting' AND b.truck_id IS DISTINCT FROM r.truck_id) AND r.truck_id IS NOT NULL`,
@@ -443,7 +555,11 @@ func (w *world) wantFit(round int, hasAdmin bool) {
 		"repairs of trips are paid by nobody": `SELECT count(*) FROM trip t WHERE t.state = 'done' AND EXISTS (SELECT FROM part_work p WHERE p.trip_id = t.id AND p.price > 0)
 			AND 0 = (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'upkeep' WHERE m.trip_id = t.id)`,
 		"used vehicles are paid wrong":      `SELECT count(*) FROM used_ad a WHERE a.truck_id IS NOT NULL AND 1 <> (SELECT count(*) FROM money_transaction m JOIN truck k ON k.id = a.truck_id JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.truck_id = a.truck_id AND m.kind = 'vehicle' AND e.amount = -k.paid)`,
-		"checks are paid wrong":             `SELECT abs((SELECT count(*) FROM used_talk WHERE checked_at IS NOT NULL) - (SELECT count(*) FROM money_transaction WHERE kind = 'inspection'))`,
+		"checks are paid wrong":             `SELECT abs((SELECT count(*) FROM used_talk WHERE checked_at IS NOT NULL) - (SELECT count(*) FROM car_job WHERE kind = 'truck' AND state = 'done') - (SELECT count(*) FROM money_transaction WHERE kind = 'inspection'))`,
+		"cars stand and drive":              `SELECT count(*) FROM owner_car c WHERE c.gone_at IS NULL AND (c.at IS NULL) <> EXISTS (SELECT FROM car_trip t WHERE t.car_id = c.id AND t.state = 'active')`,
+		"cars have driven another way":      `SELECT count(*) FROM owner_car c WHERE c.meters <> (SELECT coalesce(sum(t.meters), 0) FROM car_trip t WHERE t.car_id = c.id AND t.state = 'done')`,
+		"small jobs are paid wrong":         `SELECT abs((SELECT coalesce(sum(pays), 0) FROM car_job WHERE state = 'done') - (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.kind = 'small_work'))::int`,
+		"small jobs without a car":          `SELECT count(*) FROM car_job j JOIN owner_car c ON c.id = j.car_id WHERE j.ended_at IS NULL AND c.gone_at IS NOT NULL`,
 		"barn finds are paid wrong":         `SELECT abs((SELECT coalesce(sum(paid), 0) FROM barn_find) + (SELECT coalesce(sum(e.amount), 0) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.kind = 'barn'))::int`,
 		"trips are paid twice or not":       `SELECT count(*) FROM trip t WHERE t.state = 'done' AND 1 <> (SELECT count(*) FROM money_transaction m WHERE m.trip_id = t.id AND m.kind = 'trip_costs') AND t.fuel + t.tolls + t.wages + t.upkeep > 0`,
 		"penalties are wrong":               `SELECT count(*) FROM trip t WHERE t.state = 'done' AND t.penalty <> coalesce((SELECT sum(-e.amount) FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.trip_id = t.id AND m.kind = 'penalty'), 0)`,

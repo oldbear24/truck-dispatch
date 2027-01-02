@@ -23,8 +23,9 @@ describe('the files with heights', () => {
     const places = rowsOf('places/places.csv').slice(1).map((row) => [Number(row[4]), Number(row[5])]);
     expect(places.length).toBeGreaterThan(250);
     // No road between two cities leads to the far west, behind Bremen. The map has it only because it belongs to Lower Saxony.
+    // And none leads to the corner behind Przemyśl, where a road only goes on to Ukraine.
     // The place is at the end of the line, because a name can have a comma.
-    const forTrucks = rowsOf('stops/stops.csv').filter((row) => row[2] === 'yes').map((row) => [Number(row.at(-2)), Number(row.at(-1))]).filter(([lon]) => lon >= 8);
+    const forTrucks = rowsOf('stops/stops.csv').filter((row) => row[2] === 'yes').map((row) => [Number(row.at(-2)), Number(row.at(-1))]).filter(([lon, lat]) => lon >= 8 && !(lon >= 23 && lat < 50));
     expect(forTrucks.length).toBeGreaterThan(3_000);
     const without = new Set([...places, ...forTrucks].map((at) => squareAt(...at)).filter((name) => !inFolder.includes(name)));
     expect([...without]).toEqual([]);

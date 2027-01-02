@@ -37,7 +37,7 @@ export class Ground {
     const [roads, built] = [new Set(['asphalt', 'shoulder', 'line', 'lane']), new Set(['steel', 'concrete', 'deck', 'gravel', 'tunnel'])];
     this.palette = new Uint8Array(tones.flatMap((tone) => {
       const { r, g, b } = new Color(colourOf(tone, season));
-      return [r, g, b, tone === 'water' ? marks.water : roads.has(tone) ? marks.road : tone === 'light' ? marks.light : built.has(tone) ? marks.built : marks.land].map((v) => Math.round(v * 255));
+      return [r, g, b, tone === 'water' ? marks.water : tone === 'shoulder' ? marks.edge : roads.has(tone) ? marks.road : tone === 'light' ? marks.light : built.has(tone) ? marks.built : marks.land].map((v) => Math.round(v * 255));
     }));
   }
 
@@ -121,6 +121,11 @@ export class Crowd {
   fill(pieces: readonly { x: number; z: number; list: Float32Array }[], base: Corner, isThere?: (x: number, z: number, turn: number, wide: number, deep: number) => boolean): void {
     this.base = base;
     const count = pieces.reduce((sum, p) => sum + p.list.length / each, 0);
+    if (!count) {
+      this.mesh.count = 0;
+      this.mesh.visible = false;
+      return;
+    }
     if (count > this.mesh.instanceMatrix.count) {
       const old = this.mesh;
       this.mesh = this.create(old.geometry, old.material as Material, roomFor(count));

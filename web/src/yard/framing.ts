@@ -6,7 +6,7 @@ import { type Kind, type Measures, type Place, plans, plotSize, sizes, yard, typ
 export interface Free { left: number; top: number; right: number; bottom: number }
 export interface Size { width: number; height: number }
 export type Spot = [x: number, y: number];
-type Vec = [x: number, y: number, z: number];
+export type Vec = [x: number, y: number, z: number];
 
 export interface Frame {
   /** Direction of the camera: degrees around the yard, and above the ground. */
@@ -26,7 +26,7 @@ export interface Turn { around: number; above: number }
 /** The opening of the camera from top to bottom, in degrees. */
 export const lens = 32;
 /** The point that the camera looks at. It is a little nearer to the street than the middle of the yard. */
-export const targetOf = ({ left, back }: YardPlan): Vec => [(left + yard.right) / 2, 1.5, (back + yard.front) / 2 + 2.5];
+export const targetOf = ({ left, back, middle }: YardPlan): Vec => middle ?? [(left + yard.right) / 2, 1.5, (back + yard.front) / 2 + 2.5];
 /** The top of the trailers at the wall stays on the screen, however far the view is turned. */
 const limit = { around: 24, down: -7, up: 8 };
 const [nearest, farthest] = [20, 620];
@@ -81,12 +81,22 @@ export function frameAround(size: Size, free: Free, { x, z, turn }: Place, wide:
   return fit(size, free, [x, high * 0.35, z], corners, 0.74);
 }
 
-function fit(size: Size, free: Free, target: Vec, corners: Vec[], share: number): Frame {
+/** The same for the land of a line, which has other corners. */
+export const frameForLand = (size: Size, free: Free, corners: [number, number, number][]): Frame => {
+  const [xs, zs] = [corners.map((c) => c[0]), corners.map((c) => c[2])];
+  return fit(size, free, [(Math.min(...xs) + Math.max(...xs)) / 2, 1.5, (Math.min(...zs) + Math.max(...zs)) / 2 + 2], corners, 1);
+};
+
+/** From where one looks. Without it, the camera stands as for a yard. */
+export interface From { around: number; above: number; /** The camera never comes nearer than this. In metres. */ nearest: number }
+
+/** Brings some corners into the free part of the screen. `share` is how much of it they may fill. */
+export function fit(size: Size, free: Free, target: Vec, corners: Vec[], share: number, from?: From): Frame {
   const [width, height] = [free.right - free.left, free.bottom - free.top];
   // On a narrow screen the camera looks along the yard, which is wider than deep.
   const narrow = clamp((1.5 - width / height) / 0.9, 0, 1);
-  const frame: Frame = { around: 116 + narrow * 34, above: 33 + narrow * 7, distance: farthest, target, shift: [0, 0] };
-  let [low, high] = [nearest, farthest];
+  const frame: Frame = { around: from?.around ?? 116 + narrow * 34, above: from?.above ?? 33 + narrow * 7, distance: farthest, target, shift: [0, 0] };
+  let [low, high] = [from?.nearest ?? nearest, farthest];
   for (let i = 0; i < 20; i++) {
     const distance = (low + high) / 2;
     const box = boxOf(corners.map((c) => project({ ...frame, distance }, size, c)));

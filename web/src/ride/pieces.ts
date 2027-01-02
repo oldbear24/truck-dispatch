@@ -20,7 +20,11 @@ export type Thing =
   | 'house' | 'shop' | 'block' | 'church' | 'column'
   | 'hall' | 'chimney' | 'silo' | 'crane' | 'containers' | 'winding'
   /** Only between high mountains. */
-  | 'hut' | 'fence' | 'haystack' | 'cow' | 'flowers' | 'rock';
+  | 'hut' | 'fence' | 'haystack' | 'cow' | 'flowers' | 'rock'
+  /** Not a thing, but a free spot where something for the album can stand, see finds.ts: its width is the room around it, its height the ground, and its depth the way to the own road. */
+  | 'spot'
+  /** A wagon of a train on a railway. All wagons of one train have the same shade. */
+  | 'wagon';
 /** Numbers for each thing: x, y, z, turn, width, height, depth, and a value from 0 to 1 for its colour. */
 export const each = 8;
 export type Things = Partial<Record<Thing, Float32Array>>;

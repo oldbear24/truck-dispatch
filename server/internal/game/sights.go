@@ -2,6 +2,7 @@ package game
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -201,9 +202,9 @@ type PostcardDriver struct {
 }
 
 type PostcardVan struct {
-	Model string         `json:"model"`
-	Look  catalogue.Look `json:"look"`
-	Plate *Plate         `json:"plate"` // every vehicle has one
+	Model string `json:"model"`
+	Look  any    `json:"look"`  // a catalogue.Look, or the CarColours of a small car
+	Plate *Plate `json:"plate"` // every vehicle has one
 }
 
 type SightUntil struct {
@@ -215,7 +216,7 @@ type SightUntil struct {
 func (g *Game) Postcards(ctx context.Context, companyID int64) (p Postcards, err error) {
 	p = Postcards{Cards: []Postcard{}, Open: []SightUntil{}, Closed: []SightUntil{}}
 	now := g.now()
-	rows, err := g.db.Query(ctx, `SELECT place_id, at, driver_name, driver_face, model, look, plate FROM postcard WHERE company_id = $1 ORDER BY at DESC, place_id`, companyID)
+	rows, err := g.db.Query(ctx, `SELECT place_id, at, driver_name, driver_face, model, look, plate, car_trip_id IS NOT NULL FROM postcard WHERE company_id = $1 ORDER BY at DESC, place_id`, companyID)
 	if err != nil {
 		return p, err
 	}
@@ -223,11 +224,21 @@ func (g *Game) Postcards(ctx context.Context, companyID int64) (p Postcards, err
 	var at time.Time
 	if p.Cards, err = pgx.AppendRows(p.Cards, rows, func(row pgx.CollectableRow) (Postcard, error) {
 		c = Postcard{}
-		err := row.Scan(&c.Place, &at, &c.Driver.Name, &c.Driver.Face, &c.Van.Model, &c.Van.Look, &c.Van.Plate)
-		c.At, c.Van.Look = at.UnixMilli(), c.Van.Look.Whole()
-		if err == nil {
-			c.Words = story.SightByID(c.Place).Words
+		var look json.RawMessage
+		var isCar bool
+		if err := row.Scan(&c.Place, &at, &c.Driver.Name, &c.Driver.Face, &c.Van.Model, &look, &c.Van.Plate, &isCar); err != nil {
+			return c, err
 		}
+		c.At, c.Words = at.UnixMilli(), story.SightByID(c.Place).Words
+		if isCar {
+			var colours CarColours
+			err := json.Unmarshal(look, &colours)
+			c.Van.Look = colours
+			return c, err
+		}
+		var van catalogue.Look
+		err := json.Unmarshal(look, &van)
+		c.Van.Look = van.Whole()
 		return c, err
 	}); err != nil {
 		return p, err

@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
-	"github.com/oldbear24/truck-dispatch/server/internal/stops"
 )
 
 // A trip is worked out as a whole when it begins. When something happens on the
@@ -96,12 +96,16 @@ type facts struct {
 	SwapMs  int64           `json:"swapMs"`  // to change it at the start
 	Tonnes  float64         `json:"tonnes"`
 
+	Breakfast int   `json:"breakfast,omitempty"` // see sim.Driver
+	PapersMs  int64 `json:"papersMs,omitempty"`  // how much sooner it is loaded
+
 	ServiceMs int64     `json:"serviceMs,omitempty"` // in the own workshop, before that
 	PerLoad   sim.Money `json:"perLoad,omitempty"`   // for the dispatcher, 0 for the usual amount
 
-	Fetch *fetching `json:"fetch,omitempty"` // another trailer on the way
-	Turn  *turning  `json:"turn,omitempty"`  // the player ends the trip before its goal, or lets it wait
-	Parks []parking `json:"parks,omitempty"` // where it has waited because of that
+	Fetch *fetching  `json:"fetch,omitempty"` // another trailer on the way
+	Turn  *turning   `json:"turn,omitempty"`  // the player ends the trip before its goal, or lets it wait
+	Parks []parking  `json:"parks,omitempty"` // where it has waited because of that
+	Sea   []seaFacts `json:"ferries,omitempty"`
 
 	Care *careFacts `json:"care,omitempty"` // null if the maintenance is paid with every kilometre
 
@@ -111,17 +115,17 @@ type facts struct {
 
 func factsOf(p plan) facts {
 	f := facts{Hours: p.hours, Rates: *p.rates, Model: p.crew.Model.ID, Wage: p.crew.Driver.Wage, Traits: p.crew.Driver.Traits, Legs: p.legs, ByDispatcher: p.byDispatcher,
-		Trailer: p.crew.Trailer.Kind, SwapMs: p.swap.Milliseconds(), ServiceMs: p.service.Milliseconds(), PerLoad: p.perLoad, Fetch: p.fetch, Care: p.care, Fuel: p.fuel, Shut: p.shut}
+		Trailer: p.crew.Trailer.Kind, SwapMs: p.swap.Milliseconds(), ServiceMs: p.service.Milliseconds(), PerLoad: p.perLoad, Breakfast: p.crew.Driver.Breakfast, Fetch: p.fetch, Care: p.care, Fuel: p.fuel, Shut: p.shut, Sea: p.sea}
 	if p.freight != nil {
 		f.HandlingMs, f.Reward, f.Due = p.freight.handling.Milliseconds(), &p.freight.reward, p.freight.dueAt
-		f.Tonnes = p.freight.tonnes
+		f.Tonnes, f.PapersMs = p.freight.tonnes, p.papers.Milliseconds()
 	}
 	return f
 }
 
 func (f facts) plan(departs time.Time) plan {
-	p := plan{hours: f.Hours, rates: &f.Rates, legs: f.Legs, departs: departs, byDispatcher: f.ByDispatcher, happenings: []happening{}, swap: ms(f.SwapMs), service: ms(f.ServiceMs), perLoad: f.PerLoad, fetch: f.Fetch, turn: f.Turn, parks: f.Parks, care: f.Care, fuel: f.Fuel, shut: f.Shut,
-		crew: sim.Crew{Model: sim.ModelByID(f.Model), Driver: sim.Driver{Wage: f.Wage, Traits: f.Traits}}}
+	p := plan{hours: f.Hours, rates: &f.Rates, legs: f.Legs, departs: departs, byDispatcher: f.ByDispatcher, happenings: []happening{}, swap: ms(f.SwapMs), service: ms(f.ServiceMs), papers: ms(f.PapersMs), sea: f.Sea, perLoad: f.PerLoad, fetch: f.Fetch, turn: f.Turn, parks: f.Parks, care: f.Care, fuel: f.Fuel, shut: f.Shut,
+		crew: sim.Crew{Model: sim.ModelByID(f.Model), Driver: sim.Driver{Wage: f.Wage, Traits: f.Traits, Breakfast: f.Breakfast}}}
 	if p.shut == nil {
 		p.shut = []shut{} // from before stops could close, or nobody has told the driver
 	}
@@ -153,6 +157,9 @@ func (g *Game) calculate(p plan) plan {
 	first := make([]int, len(p.legs)) // happening of each leg
 	for i, l := range p.legs {
 		work[i] = l.work(p.freight)
+		if l.Loaded {
+			work[i].Load -= p.papers
+		}
 		first[i], _ = slices.BinarySearchFunc(p.happenings, i, func(h happening, leg int) int { return cmp.Compare(h.leg, leg) })
 	}
 	work[0].Service, work[0].Swap = p.service, p.swap
@@ -162,6 +169,7 @@ func (g *Game) calculate(p plan) plan {
 	if p.fetch != nil {
 		work[p.fetch.After].SwapAt = sim.SwapTime
 	}
+	g.setSail(p, work)
 	g.goToPump(p, work)
 	g.close(p, work)
 	departs := g.clock.Game(p.departs)
@@ -227,6 +235,10 @@ func (g *Game) calculate(p plan) plan {
 	p.extra += p.cut()
 	p.firstOf = first
 	p.costs = p.towing().CostOf(*p.rates, p.meters(), p.segments)
+	if free := g.withoutTolls(p); free > 0 {
+		p.costs.Tolls = p.towing().CostOf(*p.rates, max(p.meters()-free, 0), nil).Tolls
+	}
+	p.costs.Ferry = fares(p.segments, work)
 	if p.care != nil {
 		p.costs.Upkeep = p.care.Price // of the parts, and nothing for the kilometres
 	}
@@ -308,7 +320,7 @@ type StopRef struct {
 
 // stopRef returns nil for a stop that a newer map does not have any more.
 func stopRef(id string) *StopRef {
-	s, ok := stops.ByID(id)
+	s, ok := stopByID(id)
 	if !ok {
 		return nil
 	}
@@ -469,7 +481,7 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 	views, now := g.views(p), by.UnixMilli()
 	// Nothing has begun yet if the driver is still on the way to the vehicle.
 	if at, ok := r.now(); !ok || r.current >= len(views) || r.current > 0 && at.StartsAt > now {
-		return plan{}, fmt.Errorf("trip %d is at stage %d of %d already: %w", r.id, r.current, len(r.stages), errPast)
+		return plan{}, fmt.Errorf("trip %d is at stage %d of %d already, which begins at %d, now is %d, and the new plan has %d (%s): %w", r.id, r.current, len(r.stages), at.StartsAt, now, len(views), bothPlans(r.stages, views), errPast)
 	}
 	for i, s := range r.stages {
 		if s.StartsAt >= now {
@@ -478,7 +490,7 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 		// A stage that is over stays as it was, and the one of now does not end before now.
 		if i >= len(views) || views[i].StartsAt != s.StartsAt || views[i].Kind != s.Kind || views[i].Leg != s.Leg || views[i].DriveFrom != s.DriveFrom ||
 			s.EndsAt <= now && views[i].EndsAt != s.EndsAt || views[i].EndsAt < min(s.EndsAt, now) {
-			return plan{}, fmt.Errorf("trip %d, stage %d: %w", r.id, i, errPast)
+			return plan{}, fmt.Errorf("trip %d, stage %d, and it is at %d, now is %d (%s): %w", r.id, i, r.current, now, bothPlans(r.stages, views), errPast)
 		}
 	}
 	if err := g.store(ctx, tx, r.id, p, views); err != nil {
@@ -486,8 +498,8 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 	}
 	worn := p.strain()
 	if _, err := tx.Exec(ctx, `UPDATE trip SET arrives_at = $2, hours_after = $3, fuel = $4, tolls = $5, wages = $6, upkeep = $7, service = $8, extra_meters = $9, fines = $10, tank = $11,
-			plan = $12, cover = $13, worn_meters = $14, worn_meter_tonnes = $15 WHERE id = $1`,
-		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra, int64(p.costs.Fines), p.tankUse(), f, seen, worn.Meters, worn.MeterTonnes); err != nil {
+			plan = $12, cover = $13, worn_meters = $14, worn_meter_tonnes = $15, ferry = $16 WHERE id = $1`,
+		r.id, p.arrives(g.clock), p.hoursAfter, int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), int64(p.costs.Service), p.extra, int64(p.costs.Fines), p.tankUse(), f, seen, worn.Meters, worn.MeterTonnes, int64(p.costs.Ferry)); err != nil {
 		return p, err
 	}
 	if err := g.moveQuestions(ctx, tx, r.id, p, by); err != nil {
@@ -507,6 +519,18 @@ func (g *Game) replan(ctx context.Context, tx pgx.Tx, r running, by time.Time) (
 	// The stage that runs now can end at another time. The event for the old end
 	// finds nothing to do.
 	return p, schedule(ctx, tx, time.UnixMilli(views[r.current].EndsAt), segmentEnd, segmentEndPayload{r.id, r.current})
+}
+
+// bothPlans is only for the log, to find out why two plans of a trip do not fit together.
+func bothPlans(old, now []SegmentView) string {
+	var text strings.Builder
+	for i, list := range [][]SegmentView{old, now} {
+		fmt.Fprint(&text, []string{"old", "; new"}[i])
+		for n, s := range list {
+			fmt.Fprintf(&text, " %d:%s/%d %d-%d", n, s.Kind, s.Leg, s.StartsAt, s.EndsAt)
+		}
+	}
+	return text.String()
 }
 
 // moveQuestions gives the open questions about trouble and checks a new end, because

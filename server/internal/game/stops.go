@@ -58,8 +58,13 @@ const (
 // Both lists are empty and not nil, if there are none.
 func stopsAtRoad(points []routing.Point, class string) (list []roadStop, ids []string) {
 	list, ids = []roadStop{}, []string{}
-	for _, p := range stops.AtRoad(points, class != routing.Van35) {
-		list, ids = append(list, roadStop{ID: p.ID, At: p.At.Milliseconds()}), append(ids, p.ID)
+	for i, part := range routing.OnLand(points) {
+		if i > 0 { // the sea, with a port on both sides
+			list = append(list, portsBeside(part[0])...)
+		}
+		for _, p := range stops.AtRoad(part, class != routing.Van35) {
+			list, ids = append(list, roadStop{ID: p.ID, At: p.At.Milliseconds()}), append(ids, p.ID)
+		}
 	}
 	return list, ids
 }
@@ -85,12 +90,12 @@ func hasLongGap(points []routing.Point, class string, list []roadStop) bool {
 func (g *Game) keepLookingForStops(ctx context.Context) {
 	ctx = inBackground(ctx)
 	var askedMap time.Time
-	isRenewed := false
+	isRenewed, isTold := false, false
 	for ctx.Err() == nil {
 		pause := lookAgain
 		// The shorter roads come first, because they need stops, too.
-		if !isRenewed || int(g.mapLevel.Load()) < len(growths) && time.Since(askedMap) >= askMapAgain {
-			askedMap = time.Now()
+		if isTold || !isRenewed || int(g.mapLevel.Load()) < len(growths) && time.Since(askedMap) >= askMapAgain {
+			askedMap, isTold = time.Now(), false
 			err := g.followMap(ctx)
 			isRenewed = err == nil
 			if err != nil && ctx.Err() == nil {
@@ -101,7 +106,12 @@ func (g *Game) keepLookingForStops(ctx context.Context) {
 			slog.Warn("look for stops", "error", err)
 			pause = restAfter
 		}
-		wait(ctx, pause)
+		select {
+		case <-ctx.Done():
+		case <-g.borders:
+			isTold = true
+		case <-time.After(pause):
+		}
 	}
 }
 
@@ -242,7 +252,7 @@ func (g *Game) newStopSearch(ctx context.Context) (*stopSearch, error) {
 	var ms int64
 	var ends [4]routing.Point
 	_, err = pgx.ForEachRow(rows, []any{&r.id, &r.routeID, &stop, &class, &ms, &r.meters, &ends[0], &ends[1], &ends[2], &ends[3]}, func() error {
-		p, ok := stops.ByID(stop)
+		p, ok := stopByID(stop)
 		if !ok {
 			return nil // it has disappeared from the map
 		}

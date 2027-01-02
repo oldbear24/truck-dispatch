@@ -174,7 +174,7 @@ func (m *market) drive(t tour) (segments []sim.Segment, after sim.DriverHours, c
 	}
 	if m.noTanks {
 		segments, after = plan(nil)
-		return segments, after, t.CostOf(sim.StandardRates, meters, segments), t.tank, f
+		return segments, after, t.CostOf(landRates, meters, segments), t.tank, f
 	}
 	fuel := sim.Fuel{Tank: t.tank, Size: t.Model.Type.Tank, Usual: sim.StandardRates.FuelPerLitre, Burns: t.Burns(sim.StandardRates, meters)}
 	reserve := t.Model.Type.Reserve
@@ -185,7 +185,7 @@ func (m *market) drive(t tour) (segments []sim.Segment, after sim.DriverHours, c
 		f = fillAt(fuel, list[t.wish.at], t.wish.needed, reserve)
 	} else if i := fuel.Choose(reserve, list, func(i int) (sim.Money, bool) {
 		segments, _ := plan(&list[i])
-		costs := t.CostOf(sim.StandardRates, meters, segments)
+		costs := t.CostOf(landRates, meters, segments)
 		income, isLate := t.pays(segments[len(segments)-1].End)
 		return costs.Total() - costs.Fuel - income, isLate
 	}); i >= 0 {
@@ -198,7 +198,7 @@ func (m *market) drive(t tour) (segments []sim.Segment, after sim.DriverHours, c
 		segments, after, f = m.movePumps(t, f, fuel, segments, after)
 	}
 	fuel.Fill = f.fill
-	costs = t.CostOf(sim.StandardRates, meters, segments)
+	costs = t.CostOf(landRates, meters, segments)
 	used := fuel.Result()
 	costs.Fuel = used.Costs
 	return segments, after, costs, used.After, f
@@ -338,12 +338,12 @@ func (o outcome) perLitre() float64 {
 // good places, and that pays for the time. Who fills up early where it is cheap, and buys
 // only a little where it is not, earns a little more.
 func TestNobodyNeedsToThinkOfFuel(t *testing.T) {
-	const worlds, days = 40, 28 // luck decides about 0.5%
+	const days = 28
 	for _, tc := range []struct {
 		player
-		trucks int
-	}{{average, 1}, {average.with(wise), 3}} {
-		p := tc.player
+		trucks, worlds int // luck decides about 0.5% in 40 of them. For whoever thinks, 80 to 160 all say 1.6%.
+	}{{average, 1, 40}, {average.with(wise), 3, 100}} {
+		p, worlds := tc.player, tc.worlds
 		p.apart = 4
 		before, careless, plans := p.without().run(tc.trucks, worlds, days, nothing), p.run(tc.trucks, worlds, days, nothing), p.planning().run(tc.trucks, worlds, days, nothing)
 		same, more := 100*(careless.perTruck/before.perTruck-1), 100*(plans.perTruck/careless.perTruck-1)
@@ -354,7 +354,9 @@ func TestNobodyNeedsToThinkOfFuel(t *testing.T) {
 		if math.Abs(same) > 1.5 {
 			t.Error("who does not care has to earn as much as before")
 		}
-		if more < 2 || more > 6 {
+		// The lower limit was 2% with 51 cities, and planning brought 3.2% and 2.3%. With 62, the
+		// cheap country is near for everybody, so the plan finds more cheap stations by itself.
+		if more < 1.5 || more > 6 {
 			t.Error("fuel must be worth a look, and not more than that")
 		}
 		if careless.emergencies+plans.emergencies > 0 {

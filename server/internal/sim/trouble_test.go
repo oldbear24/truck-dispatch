@@ -27,7 +27,7 @@ func TestPickBreakdown(t *testing.T) {
 			}
 		}
 		// A trip with 5 hours of driving is an ordinary one.
-		if share, want := float64(all)/n, drive.Hours()/75; math.Abs(share-want) > 0.004 {
+		if share, want := float64(all)/n, drive.Hours()/driveBetweenBreakdowns.Hours(); math.Abs(share-want) > 0.004 {
 			t.Errorf("%.3f of all trips with a drive of %v break down, want %.3f", share, drive, want)
 		}
 		if drive >= 5*h && (len(kinds) != len(Breakdowns) || math.Abs(float64(early)/float64(all)-0.5) > 0.03) {

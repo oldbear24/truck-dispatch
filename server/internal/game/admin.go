@@ -116,6 +116,7 @@ type TruckMove struct {
 	Next    *EndedLoad `json:"next"`
 
 	AfterNext *EndedLoad `json:"afterNext"`
+	Last      *EndedLoad `json:"last,omitempty"` // the third one
 }
 
 type EndedTrip struct {
@@ -146,6 +147,9 @@ func (g *Game) MoveTruck(ctx context.Context, truckID int64, city, place string,
 	t := g.atlas[city]
 	if t == nil || len(t.places) == 0 {
 		return Invalid("choose a city from the list")
+	}
+	if g.isBehind(city) {
+		return ErrBorder
 	}
 	to := place
 	if to == "" {
@@ -250,7 +254,7 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 	}
 	if w.stop != nil {
 		was.Stop = &w.stop.StopRef
-	} else if !w.onTrip {
+	} else if !w.onTrip || w.waits {
 		was.City, was.Place = &w.city, &w.place
 	}
 	if w.paused {
@@ -262,7 +266,7 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 		was.Trip = &EndedTrip{ID: tripID, To: w.city, ToPlace: w.place, ArrivesAt: w.since.UnixMilli()}
 		var freightID *int64
 		var costs int64
-		if err := tx.QueryRow(ctx, `UPDATE trip SET state = 'cancelled', plan = NULL, cover = NULL WHERE id = $1 RETURNING freight_id, fuel + tolls + wages + upkeep + dispatcher + service + fines`,
+		if err := tx.QueryRow(ctx, `UPDATE trip SET state = 'cancelled', plan = NULL, cover = NULL WHERE id = $1 RETURNING freight_id, fuel + tolls + wages + upkeep + dispatcher + service + fines + ferry`,
 			tripID).Scan(&freightID, &costs); err != nil {
 			return was, err
 		}
@@ -288,7 +292,8 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 	if err != nil {
 		return was, err
 	}
-	for i, load := range []**EndedLoad{&was.Next, &was.AfterNext} {
+	loads = slices.DeleteFunc(loads, booked.isEmpty)
+	for i, load := range []**EndedLoad{&was.Next, &was.AfterNext, &was.Last} {
 		if i < len(loads) {
 			if *load, err = endedLoad(ctx, tx, loads[i].ID); err != nil {
 				return was, err
@@ -389,6 +394,9 @@ func (g *Game) roadFor(ctx context.Context, in NewFreight) (leg, error) {
 		if g.atlas[city] == nil {
 			return nil, Invalid("choose two cities from the list")
 		}
+		if g.isBehind(city) {
+			return nil, ErrBorder
+		}
 		list := g.atlas.suitable(city, in.Cargo)
 		if place != "" {
 			list = slices.DeleteFunc(list, func(p Place) bool { return p.ID != place })
@@ -454,6 +462,7 @@ func (g *Game) AddOffer(ctx context.Context, in NewFreight, also func(tx pgx.Tx,
 	// The usual pay is that between two ordinary cities. The one that fits these
 	// two would tell their characters.
 	o := sim.NewOffer(g.rng, sim.EURules, cargo, g.freightPay()*sim.PayFactor(sim.Ordinary, sim.Ordinary), road.Meters, road.work(&freightOrder{handling: sim.Truck.Handling}))
+	o = g.onRoad(o, in.From, road)
 	if in.Tonnes != 0 {
 		o = o.With(in.Tonnes)
 	}

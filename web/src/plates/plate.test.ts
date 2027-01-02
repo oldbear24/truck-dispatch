@@ -6,16 +6,16 @@ import { buildService } from '../garage/models/service';
 import { NumberPlate } from './NumberPlate';
 import { inventedPlate, type Plate, plateShapes, plateSize } from './plate';
 
-const countries = ['DE', 'CZ', 'PL', 'SK', 'AT'];
+const countries = ['DE', 'CZ', 'PL', 'SK', 'AT', 'FI'];
 /** All points of a shape. Only the dots are written as arcs. */
 const pointsOf = (path: string) => (path.includes('a') ? [] : [...path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])] as const));
 
 describe('a number plate', () => {
   it('has every letter and number inside of its edge, also when there are many', () => {
-    for (const country of [...countries, '', 'XX']) for (const text of ['M TD 2041', 'ABCDEFGH', 'IJKLMNOP', 'QRSTUVWX', 'YZ012345', '6789ÄÖÜ', 'WWWWWWWW', 'MMMM WW 8888', '']) {
+    for (const country of [...countries, '', 'XX']) for (const text of ['M TD 2041', 'ABC-123', 'ABCDEFGH', 'IJKLMNOP', 'QRSTUVWX', 'YZ012345', '6789ÄÖÜ', 'WWWWWWWW', 'MMMM WW 8888', '']) {
       const shapes = plateShapes({ country, text });
       const ink = shapes.filter((s) => s.line === '#16191d');
-      expect(ink.length, `${country} ${text}`).toBeGreaterThanOrEqual(text.replaceAll(' ', '').length);
+      expect(ink.length, `${country} ${text}`).toBeGreaterThanOrEqual(text.replaceAll(/[ -]/g, '').length);
       for (const { path, width } of ink) for (const [x, y] of pointsOf(path)) {
         expect(x - width! / 2, `${country} ${text}`).toBeGreaterThan(46);
         expect(x + width! / 2, `${country} ${text}`).toBeLessThan(plateSize.width - 3);
@@ -34,10 +34,10 @@ describe('a number plate', () => {
       const all = Array.from({ length: 600 }, (_, i) => inventedPlate(country, i));
       expect(all[7]).toEqual(inventedPlate(country, 7));
       expect(new Set(all.map((p) => p.text)).size).toBeGreaterThan(580);
-      for (const { text } of all) expect(text.slice(text.indexOf(' ')), text).not.toMatch(/HJ|KZ|NS|SA|SS|18|88/);
+      for (const { text } of all) expect(text.slice(text.indexOf(' ') + 1), text).not.toMatch(/HJ|KZ|NS|SA|SS|18|88/);
     }
     const form = (country: string) => inventedPlate(country, 3).text.replace(/[A-ZÄÖÜ]/g, 'A').replace(/\d/g, '1');
-    expect([form('CZ'), form('PL'), form('SK')]).toEqual(['1A1 1111', 'AA 11111', 'AA 111AA']);
+    expect([form('CZ'), form('PL'), form('SK'), form('FI')]).toEqual(['1A1 1111', 'AA 11111', 'AA 111AA', 'AAA-111']);
     expect(inventedPlate('XX', 1).country).toBe('DE');
   });
 });

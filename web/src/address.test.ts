@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Address, above, choiceOf, formatAddress, isStep, parseAddress } from './address';
+import { type Address, above, choiceOf, formatAddress, isStep, knowCarriers, parseAddress } from './address';
 
 const known: [string, Address][] = [
   ['/', { panel: 'home' }],
@@ -28,6 +28,11 @@ const known: [string, Address][] = [
   ['/map/kiel', { panel: 'map', city: 'kiel' }],
   ['/map?truck=3', { panel: 'map', truck: 3 }],
   ['/map?truck=3&ride', { panel: 'map', truck: 3, isRide: true }],
+  ['/map?carrier=3&ride', { panel: 'map', carrier: 3, isRide: true }],
+  ['/map?border=eastern-poland', { panel: 'map', border: 'eastern-poland' }],
+  ['/map?badges', { panel: 'map', isBadges: true }],
+  ['/notebook/badges', { panel: 'notebook', isBadges: true }],
+  ['/notebook/album', { panel: 'notebook', isAlbum: true }],
   ['/map?trouble=5', { panel: 'map', trouble: 5 }],
   ['/map?closed=17', { panel: 'map', closed: 17 }],
   ['/map?radio=5', { panel: 'map', radio: 5 }],
@@ -59,6 +64,39 @@ const known: [string, Address][] = [
 ];
 
 describe('the address of a panel', () => {
+  it('leads to the line of the own trains, and to one train', () => {
+    for (const text of ['/trucks/train-12', '/trucks/plane-7/look', '/trucks/boat-8/care', '/trucks/train-12/diary', '/trucks/train-12/book', '/trucks/train-12/load', '/freight/train', '/freight/plane', '/freight/boat/41', '/people/crew-7', '/people/interview/engineDriver', '/map?carrier=12', '/map?carrier=12&ride']) expect(formatAddress(parseAddress(text))).toBe(text);
+    expect(parseAddress('/trucks/train-12')).toEqual({ panel: 'trucks', line: 'rail', carrier: 12 });
+    expect(parseAddress('/freight/boat/41')).toEqual({ panel: 'freight', line: 'river', order: 41 });
+    expect([parseAddress('/trucks/car-12'), parseAddress('/trucks/train'), parseAddress('/trucks/5/load')]).toEqual([{ panel: 'trucks' }, { panel: 'trucks' }, { panel: 'trucks', truck: 5 }]);
+    // One step back: from the care to the train, and from there to the list of all vehicles
+    expect(above(parseAddress('/trucks/train-12/load'))).toEqual({ panel: 'trucks', line: 'rail', carrier: 12 });
+    expect(above(parseAddress('/trucks/train-12'))).toEqual({ panel: 'trucks' });
+    expect(above(parseAddress('/freight/train/41'))).toEqual({ panel: 'freight', line: 'rail' });
+    // Looking through the vehicles or the lists of freight is no step, but opening something is
+    const step = (from: string, to: string) => isStep(parseAddress(from), parseAddress(to));
+    expect([step('/trucks/5', '/trucks/train-12'), step('/freight', '/freight/train'), step('/freight/train', '/freight/train/41'), step('/trucks/train-12', '/trucks/train-12/care')]).toEqual([false, false, true, true]);
+    expect([choiceOf(parseAddress('/freight/train')), choiceOf(parseAddress('/trucks/boat-8'))]).toEqual([null, 'carrier-8']);
+  });
+
+  it('of people are the same for all kinds of work', () => {
+    expect(parseAddress('/people/crew-7')).toEqual({ panel: 'people', member: 7 });
+    expect(parseAddress('/people/interview/captain')).toEqual({ panel: 'people', isInterview: true, job: 'captain' });
+    expect([parseAddress('/people/interview/king'), parseAddress('/people/train')]).toEqual([{ panel: 'people', isInterview: true }, { panel: 'people' }]);
+    expect(isStep(parseAddress('/people/5'), parseAddress('/people/crew-7'))).toBe(false);
+    expect(above(parseAddress('/people/crew-7'))).toEqual({ panel: 'people' });
+  });
+
+  it('need only the number of a train, a plane or a boat', () => {
+    knowCarriers(new Map([[7, 'air']]));
+    expect([formatAddress({ panel: 'trucks', carrier: 7 }), formatAddress({ panel: 'trucks', carrier: 7, isCare: true }), formatAddress({ panel: 'trucks', carrier: 9 })]).toEqual(['/trucks/plane-7', '/trucks/plane-7/care', '/trucks/train-9']);
+    knowCarriers(new Map());
+  });
+
+  it('leads from the old places of trains, planes and boats to the new ones', () => {
+    for (const [old, now] of [['/lines', '/freight/train'], ['/lines/river', '/freight/boat'], ['/lines/road', '/freight/train'], ['/lines/rail/12', '/trucks/train-12'], ['/lines/air/7/look', '/trucks/plane-7/look'], ['/lines/rail/12/load', '/trucks/train-12/load'], ['/lines/rail/12/book', '/trucks/train-12/book'], ['/lines/air/crew', '/people'], ['/lines/rail?messages', '/freight/train?messages']] as const) expect(formatAddress(parseAddress(old))).toBe(now);
+  });
+
   it('is read and written the same way', () => {
     for (const [text, address] of known) {
       expect(parseAddress(text)).toEqual(address);
@@ -96,7 +134,7 @@ describe('going back', () => {
 
   it('knows what was chosen, but not the truck of a plan', () => {
     expect(known.map(([s]) => choiceOf(at(s)))).toEqual(
-      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', null, null, 'offer-12', 'offer-12', 'truck-3', 'block-3-now', 'block-3-12', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'ride-3', 'trouble-5', 'closed-17', 'radio-5', 'call-9', 'service-4', 'yard-3', 'land-kiel', 'land-kiel', 'move-3', 'visit-12', 'plot-2', 'plot-2', 'decor', 'slot-tree-1', 'land', 'visit-12', 'trip-45', 'film-0', 'records', null, 'city-kiel', 'fuel', null, null, 'offer-12', null, 'player-5', 'trailer-31']);
+      [null, null, null, 'offer-12', 'offer-12', 'empty', null, 'city-brno', null, null, 'offer-12', 'offer-12', 'truck-3', 'block-3-now', 'block-3-12', 'truck-3', 'look-3', 'dealer', 'model-regional', null, 'driver-5', 'interview', null, 'city-kiel', 'truck-3', 'ride-3', 'ride-carrier-3', 'border-eastern-poland', null, 'badges', 'album', 'trouble-5', 'closed-17', 'radio-5', 'call-9', 'service-4', 'yard-3', 'land-kiel', 'land-kiel', 'move-3', 'visit-12', 'plot-2', 'plot-2', 'decor', 'slot-tree-1', 'land', 'visit-12', 'trip-45', 'film-0', 'records', null, 'city-kiel', 'fuel', null, null, 'offer-12', null, 'player-5', 'trailer-31']);
   });
 
   it('does not go through everything that the player looked at in one list', () => {

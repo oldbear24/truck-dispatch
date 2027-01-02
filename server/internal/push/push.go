@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -68,9 +69,12 @@ const lookEvery = 15 * time.Second
 // Run sends notifications until ctx ends.
 func (s *Service) Run(ctx context.Context) {
 	for ctx.Err() == nil {
-		if err := s.Work(ctx); err != nil && ctx.Err() == nil {
-			slog.Error("notifications", "error", err)
-		}
+		func() {
+			defer caught("notifications", 0)
+			if err := s.Work(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("notifications", "error", err)
+			}
+		}()
 		timer := time.NewTimer(lookEvery)
 		select {
 		case <-ctx.Done():
@@ -78,6 +82,13 @@ func (s *Service) Run(ctx context.Context) {
 		case <-timer.C:
 		}
 		timer.Stop()
+	}
+}
+
+// caught keeps a crash from stopping the whole server, and writes it into the log.
+func caught(what string, id int64) {
+	if r := recover(); r != nil {
+		slog.Error("crashed", "in", what, "id", id, "reason", r, "stack", string(debug.Stack()))
 	}
 }
 

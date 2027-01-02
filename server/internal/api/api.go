@@ -39,6 +39,8 @@ type server struct {
 	accounts *account.Accounts
 	hub      *hub
 	cfg      Config
+
+	stopList stopList
 }
 
 // New returns the handler for the whole site. It takes over g.OnTruckChange
@@ -68,18 +70,27 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/bookings", s.signedIn(s.book))
 	mux.HandleFunc("POST /api/bookings/cancel", s.signedIn(s.cancelBooking))
 	mux.HandleFunc("DELETE /api/bookings/{truckId}", s.signedIn(s.cancelBookings)) // from before version 0.9.0
+	mux.HandleFunc("POST /api/bookings/rest", s.signedIn(s.setRest))
+	mux.HandleFunc("GET /api/trucks/{id}/draft", s.signedIn(s.draft))
+	mux.HandleFunc("PUT /api/trucks/{id}/draft", s.signedIn(s.saveDraft))
+	mux.HandleFunc("POST /api/trucks/{id}/draft/book", s.signedIn(s.bookDraft))
+	mux.HandleFunc("POST /api/drafts/compare", s.signedIn(s.compareDrafts))
 	mux.HandleFunc("GET /api/fuel", s.signedIn(s.fuel))
 	mux.HandleFunc("GET /api/closures", s.signedIn(s.closures))
 	mux.HandleFunc("GET /api/trucks/{id}/fuel", s.signedIn(s.fuelOf))
 	mux.HandleFunc("POST /api/trucks/{id}/fuel", s.signedIn(s.setFuel))
 	mux.HandleFunc("GET /api/market", s.signedIn(s.market))
 	mux.HandleFunc("GET /api/outside", s.signedIn(s.outside))
+	mux.HandleFunc("GET /api/borders", s.signedIn(s.borders))
 	mux.HandleFunc("GET /api/notebook", s.signedIn(s.notebook))
 	mux.HandleFunc("GET /api/finance", s.signedIn(s.finance))
 	mux.HandleFunc("GET /api/goals", s.signedIn(s.goals))
 	mux.HandleFunc("GET /api/letters", s.signedIn(s.letters))
 	mux.HandleFunc("GET /api/postcards", s.signedIn(s.postcards))
 	mux.HandleFunc("GET /api/road-map", s.signedIn(s.roadMap))
+	mux.HandleFunc("GET /api/great-roads", s.signedIn(s.greatRoads))
+	mux.HandleFunc("GET /api/album", s.signedIn(s.album))
+	mux.HandleFunc("POST /api/album", s.signedIn(s.stick))
 	mux.HandleFunc("POST /api/letters/{id}/read", s.signedIn(s.readLetter))
 	mux.HandleFunc("GET /api/live", s.signedIn(s.live))
 	mux.HandleFunc("GET /api/news", s.signedIn(s.news))
@@ -88,7 +99,11 @@ func New(g *game.Game, accounts *account.Accounts, cfg Config) http.Handler {
 	s.addFleet(mux)
 	s.addDispatcher(mux)
 	s.addYards(mux)
+	s.addLines(mux)
+	s.addCar(mux)
+	s.addHome(mux)
 	s.addMessages(mux)
+	s.addCB(mux)
 	s.addPush(mux, g)
 	// Also without the slash, where the redirect would show that there is a panel.
 	mux.Handle("/api/admin", s.adminSite())
@@ -162,6 +177,37 @@ func (s *server) finance(w http.ResponseWriter, r *http.Request, me account.Me) 
 func (s *server) goals(w http.ResponseWriter, r *http.Request, me account.Me) {
 	goals, err := s.game.Goals(r.Context(), me.Company.ID)
 	reply(w, r, goals, err)
+}
+
+func (s *server) greatRoads(w http.ResponseWriter, r *http.Request, me account.Me) {
+	roads, err := s.game.GreatRoads(r.Context(), me.Company.ID)
+	reply(w, r, roads, err)
+}
+
+func (s *server) album(w http.ResponseWriter, r *http.Request, me account.Me) {
+	stickers, err := s.game.Album(r.Context(), me.Company.ID)
+	reply(w, r, stickers, err)
+}
+
+func (s *server) stick(w http.ResponseWriter, r *http.Request, me account.Me) {
+	var in struct {
+		Sticker string `json:"sticker"`
+		TruckID int64  `json:"truckId"`
+		ByCar   bool   `json:"byCar"` // on a ride with the own small car
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	var isNew bool
+	var err error
+	if in.ByCar {
+		isNew, err = s.game.StickFromCar(r.Context(), me.Company.ID, in.Sticker)
+	} else {
+		isNew, err = s.game.Stick(r.Context(), me.Company.ID, in.Sticker, in.TruckID)
+	}
+	reply(w, r, struct {
+		IsNew bool `json:"isNew"`
+	}{isNew}, err)
 }
 
 func (s *server) roadMap(w http.ResponseWriter, r *http.Request, me account.Me) {
@@ -254,11 +300,17 @@ func (s *server) cancelBooking(w http.ResponseWriter, r *http.Request, me accoun
 	var in struct {
 		TruckID   int64     `json:"truckId"`
 		FreightID int64     `json:"freightId"`
-		Fee       sim.Money `json:"fee"` // that the player has seen
+		Step      string    `json:"step"` // instead of the load, also for an empty drive
+		Fee       sim.Money `json:"fee"`  // that the player has seen
 	}
-	if read(w, r, &in) {
-		reply(w, r, struct{}{}, s.game.Cancel(r.Context(), me.Company.ID, in.TruckID, in.FreightID, in.Fee))
+	if !read(w, r, &in) {
+		return
 	}
+	if in.Step != "" {
+		reply(w, r, struct{}{}, s.game.CancelStep(r.Context(), me.Company.ID, in.TruckID, in.Step, in.Fee))
+		return
+	}
+	reply(w, r, struct{}{}, s.game.Cancel(r.Context(), me.Company.ID, in.TruckID, in.FreightID, in.Fee))
 }
 
 func (s *server) cancelBookings(w http.ResponseWriter, r *http.Request, me account.Me) {
@@ -286,6 +338,12 @@ type liveMessage struct {
 
 	ServiceTrucks []game.ServiceTruckView `json:"serviceTrucks"` // all own ones, and those of others that are on the road
 	Calls         []game.CallView         `json:"calls"`         // of strangers, only those of the player's own company
+
+	// Lines changes with the own trains and their orders, and the page asks for them then. It is not there without trains.
+	Lines *int64 `json:"lines,omitempty"`
+	Car   int64  `json:"carNews,omitempty"` // changes with the small car of the owner. The page asks for it then.
+
+	CB int64 `json:"cb"` // changes when another company has said something on the CB radio that an own vehicle can hear
 }
 
 // live sends all trucks once, then each truck again whenever it changes. It
@@ -370,8 +428,12 @@ func (s *server) sendTrucks(ctx context.Context, conn *websocket.Conn, companyID
 	if err != nil {
 		return err
 	}
+	cb, err := s.game.CBNews(ctx, companyID)
+	if err != nil {
+		return err
+	}
 	return wsjson.Write(ctx, conn, liveMessage{Now: s.game.Now().UnixMilli(), Balance: balance, UnreadLetters: unread, Trucks: trucks, Gone: goneOf(ids, trucks),
-		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers, Closures: s.game.ClosureNews(), Radio: radio, Yards: yards, YardMap: yardMap, ServiceTrucks: serviceTrucks, Calls: calls})
+		Troubles: s.game.Trouble(), Messages: messages, Trailers: trailers, Closures: s.game.ClosureNews(), Radio: radio, Yards: yards, YardMap: yardMap, ServiceTrucks: serviceTrucks, Calls: calls, Lines: s.game.LineNews(companyID), Car: s.game.CarNews(companyID), CB: cb})
 }
 
 func pingWithin(ctx context.Context, conn *websocket.Conn, d time.Duration) error {
@@ -422,6 +484,10 @@ var statusOf = []struct {
 	{admin.ErrKeyUsed, http.StatusConflict},
 	{game.ErrLastOffer, http.StatusConflict},
 	{game.ErrEventRuns, http.StatusConflict},
+	{game.ErrBorderOpen, http.StatusConflict},
+	{game.ErrBorderRuns, http.StatusConflict},
+	{game.ErrBorderNoMap, http.StatusConflict},
+	{game.ErrNoBorder, http.StatusNotFound},
 	{game.ErrEventEnded, http.StatusConflict},
 	{game.ErrCompanyNameTaken, http.StatusConflict},
 	{game.ErrNotFound, http.StatusNotFound},
@@ -434,11 +500,17 @@ var statusOf = []struct {
 	{game.ErrNoMoney, http.StatusConflict},
 	{game.ErrNotOnTrip, http.StatusConflict},
 	{game.ErrNextBooked, http.StatusConflict},
+	{game.ErrManySteps, http.StatusConflict},
+	{game.ErrHasPlan, http.StatusConflict},
+	{game.ErrOtherDraft, http.StatusConflict},
+	{game.ErrEmptyDraft, http.StatusConflict},
 	{game.ErrNoNext, http.StatusConflict},
 	{game.ErrNoBooking, http.StatusConflict},
 	{game.ErrFee, http.StatusConflict},
 	{game.ErrAnswered, http.StatusConflict},
 	{game.ErrTooLate, http.StatusConflict},
+	{game.ErrCBTooSoon, http.StatusConflict},
+	{game.ErrCBNotTrue, http.StatusConflict},
 	{game.ErrHasDispatcher, http.StatusConflict},
 	{game.ErrNoDispatcher, http.StatusConflict},
 	{game.ErrTooExpensive, http.StatusConflict},
@@ -472,11 +544,32 @@ var statusOf = []struct {
 	{game.ErrNeverThere, http.StatusConflict},
 	{game.ErrYardAtHome, http.StatusConflict},
 	{game.ErrOtherPrice, http.StatusConflict},
+	{game.ErrPrivateMoney, http.StatusConflict},
 	{game.ErrNoStation, http.StatusConflict},
 	{game.ErrFuelComes, http.StatusConflict},
 	{game.ErrNoDesk, http.StatusConflict},
 	{game.ErrSiteTaken, http.StatusConflict},
 	{game.ErrNoLand, http.StatusConflict},
+	{game.ErrHasCar, http.StatusConflict},
+	{game.ErrNoCar, http.StatusConflict},
+	{game.ErrCarDrives, http.StatusConflict},
+	{game.ErrCarStands, http.StatusConflict},
+	{game.ErrCarTurned, http.StatusConflict},
+	{game.ErrCarAtSea, http.StatusConflict},
+	{game.ErrCarQuotes, http.StatusTooManyRequests},
+	{game.ErrCarQuoteOld, http.StatusConflict},
+	{game.ErrCarGone, http.StatusConflict},
+	{game.ErrCarJobGone, http.StatusConflict},
+	{game.ErrHasCarJob, http.StatusConflict},
+	{game.ErrHasLand, http.StatusConflict},
+	{game.ErrSmallLand, http.StatusConflict},
+	{game.ErrOnlySomeHere, http.StatusConflict},
+	{game.ErrLargestLand, http.StatusConflict},
+	{game.ErrLandGrows, http.StatusConflict},
+	{game.ErrWorksBusy, http.StatusConflict},
+	{game.ErrCraneBusy, http.StatusConflict},
+	{game.ErrNoStore, http.StatusConflict},
+	{game.ErrEnergyComes, http.StatusConflict},
 	{game.ErrSameSite, http.StatusConflict},
 	{game.ErrServiceBusy, http.StatusConflict},
 	{game.ErrServiceGone, http.StatusConflict},
@@ -499,6 +592,7 @@ var statusOf = []struct {
 	{game.ErrWaits, http.StatusConflict},
 	{game.ErrStopsSoon, http.StatusConflict},
 	{game.ErrSightClosed, http.StatusConflict},
+	{game.ErrNotDriving, http.StatusConflict},
 	{game.ErrSightForVans, http.StatusConflict},
 	{game.ErrNoDogHere, http.StatusConflict},
 	{game.ErrPaused, http.StatusConflict},
@@ -506,7 +600,29 @@ var statusOf = []struct {
 	{game.ErrNoCityNear, http.StatusServiceUnavailable},
 	{game.ErrBadPlate, http.StatusUnprocessableEntity},
 	{game.ErrCallGone, http.StatusConflict},
+	{game.ErrOrderGone, http.StatusConflict},
+	{game.ErrOrderOver, http.StatusConflict},
+	{game.ErrLoadsMove, http.StatusConflict},
+	{game.ErrLoadNotHere, http.StatusConflict},
+	{game.ErrCarrierBusy, http.StatusConflict},
+	{game.ErrLineFull, http.StatusConflict},
+	{game.ErrDeparted, http.StatusConflict},
+	{game.ErrNoQuestion, http.StatusConflict},
+	{game.ErrCrewOnTrip, http.StatusConflict},
+	{game.ErrCrewAway, http.StatusConflict},
+	{game.ErrManyCrew, http.StatusConflict},
+	{game.ErrCrewWaiting, http.StatusConflict},
+	{game.ErrPupil, http.StatusConflict},
+	{game.ErrNotForSeat, http.StatusConflict},
+	{game.ErrStaysTruck, http.StatusConflict},
+	{game.ErrSignTaken, http.StatusConflict},
+	{game.ErrCarrierLeased, http.StatusConflict},
+	{game.ErrNoDebt, http.StatusConflict},
+	{game.ErrCarrierNotLeased, http.StatusConflict},
+	{game.ErrBadSign, http.StatusUnprocessableEntity},
 	{game.ErrNoSpot, http.StatusConflict},
+	{game.ErrBorder, http.StatusUnprocessableEntity}, // before ErrNotOpen, which is in it
+	{game.ErrBorderHere, http.StatusUnprocessableEntity},
 	{game.ErrNotOpen, http.StatusUnprocessableEntity}, // before ErrNoRoute, which is in it
 	{game.ErrNotOpenHere, http.StatusUnprocessableEntity},
 	{routing.ErrNoRoute, http.StatusUnprocessableEntity},
@@ -532,6 +648,10 @@ func reply(w http.ResponseWriter, r *http.Request, v any, err error) {
 		}
 		if missing, ok := errors.AsType[game.NoTrailer](err); ok {
 			conflict(w, missing, "noTrailer", missing)
+			return
+		}
+		if fails, ok := errors.AsType[game.DraftFails](err); ok {
+			conflict(w, fails, "draft", fails.Draft)
 			return
 		}
 		if errors.Is(err, game.ErrNewPlan) { // the page asks for the new one by itself

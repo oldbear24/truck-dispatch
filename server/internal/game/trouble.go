@@ -16,7 +16,6 @@ import (
 
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
-	"github.com/oldbear24/truck-dispatch/server/internal/stops"
 	"github.com/oldbear24/truck-dispatch/server/internal/story"
 )
 
@@ -100,7 +99,7 @@ func scanTrouble(row pgx.CollectableRow) (t TroubleView, err error) {
 	t.StartsAt, t.EndsAt, t.delay, t.DelayMinutes = t.starts.UnixMilli(), t.ends.UnixMilli(), ms(delay), int(ms(delay).Minutes())
 	if s.between = ms(between); near != nil {
 		s.near = *near
-	} else if x, ok := stops.ByID(s.stop); ok {
+	} else if x, ok := stopByID(s.stop); ok {
 		s.near = x.Near
 	}
 	t.Lon, t.Lat, t.Near = s.lon, s.lat, s.near
@@ -212,7 +211,7 @@ func (g *Game) beginNextTrouble(ctx context.Context, tx pgx.Tx) error {
 // canHaveTrouble says whether every road that passes a stop knows it. The others
 // are left out where there are many.
 func canHaveTrouble(id string) bool {
-	s, ok := stops.ByID(id)
+	s, ok := stopByID(id)
 	return ok && s.Trucks && (s.Kind == "services" || s.Kind == "rest_area")
 }
 
@@ -319,7 +318,7 @@ func (g *Game) setOut(ctx context.Context, tx pgx.Tx, companyID, truckID, tripID
 	for _, l := range p.legs {
 		drive += ms(l.DriveMs)
 	}
-	b, at, ok := sim.PickBreakdown(g.rng, drive)
+	b, at, ok := sim.PickBreakdownIn(g.rng, drive, g.betweenBreakdowns())
 	if ok && p.protection > 0 && sim.Workshop.Level(p.protection).IsAvoided(g.own) {
 		ok = false // because of the last service, and nobody ever learns that
 	}
@@ -327,7 +326,7 @@ func (g *Game) setOut(ctx context.Context, tx pgx.Tx, companyID, truckID, tripID
 		ok = false // because of good parts, and nobody learns that either
 	}
 	if !ok && p.care != nil {
-		b, at, ok = sim.PickWornBreakdown(g.worn, p.wear(), drive)
+		b, at, ok = sim.PickWornBreakdownIn(g.worn, p.wear(), drive, g.betweenBreakdowns())
 	}
 	if ok {
 		n := 0
@@ -356,7 +355,7 @@ func (g *Game) addTrouble(ctx context.Context, tx pgx.Tx, r running, h happening
 	now := g.now()
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO incident (trip_id, kind, cause, trouble_id, leg, at_ms, happened_at, hold_ms) VALUES ($1, 'trouble', $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (trip_id, trouble_id, kind) DO NOTHING RETURNING id`, r.id, h.cause, h.trouble, h.leg, h.at.Milliseconds(), now, h.hold.Milliseconds()).Scan(&id)
+		ON CONFLICT DO NOTHING RETURNING id`, r.id, h.cause, h.trouble, h.leg, h.at.Milliseconds(), now, h.hold.Milliseconds()).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && !meets {
 		return nil
 	} else if err != nil {
@@ -378,7 +377,7 @@ func (g *Game) addTrouble(ctx context.Context, tx pgx.Tx, r running, h happening
 }
 
 func nearStop(id string) string {
-	if s, ok := stops.ByID(id); ok && s.Near != "" {
+	if s, ok := stopByID(id); ok && s.Near != "" {
 		return s.Near
 	}
 	return "here"
@@ -419,7 +418,9 @@ func (g *Game) hit(ctx context.Context, tx pgx.Tx, e troublePayload) (changed in
 	return 0, nil
 }
 
-// goOn works out a trip again after an admin has ended a trouble.
+// goOn works out a trip again after an admin has ended a trouble. That counts from that
+// moment, although the server gets here a little later: a vehicle that has come there since then
+// has not waited. One that waited already goes on as planned.
 func (g *Game) goOn(ctx context.Context, tx pgx.Tx, e troublePayload) (changed int64, err error) {
 	r, err := g.lockTrip(ctx, tx, e.TripID)
 	if errors.Is(err, errNotRunning) {
@@ -427,8 +428,20 @@ func (g *Game) goOn(ctx context.Context, tx pgx.Tx, e troublePayload) (changed i
 	} else if err != nil {
 		return 0, err
 	}
-	if _, err := g.replan(ctx, tx, r, g.now()); errors.Is(err, errPast) {
-		return 0, nil // it waits there already, and goes on as planned
+	t, err := troubleByID(ctx, tx, e.TroubleID)
+	if err != nil {
+		return 0, err
+	}
+	by := t.ends
+	if s, ok := r.now(); ok && r.current > 0 && s.StartsAt > by.UnixMilli() {
+		by = time.UnixMilli(s.StartsAt)
+	}
+	if now := g.now(); by.After(now) {
+		by = now
+	}
+	if _, err := g.replan(ctx, tx, r, by); errors.Is(err, errPast) {
+		slog.Warn("a trip goes on as planned, although its trouble is over", "reason", err)
+		return 0, nil
 	} else if err != nil {
 		return 0, err
 	}
@@ -440,7 +453,9 @@ func (g *Game) goOn(ctx context.Context, tx pgx.Tx, e troublePayload) (changed i
 func (g *Game) breakVehicle(ctx context.Context, tx pgx.Tx, e breakDownPayload) (changed int64, err error) {
 	r, err := g.lockTrip(ctx, tx, e.TripID)
 	if errors.Is(err, errNotRunning) {
-		return 0, nil
+		// It can have begun to wait in this very moment, see arriveAtStop.
+		_, err := tx.Exec(ctx, `INSERT INTO game_event (run_at, kind, payload) SELECT $2, $3, $4 FROM trip WHERE id = $1 AND state = 'paused'`, e.TripID, afterTheWait(g.now()), breakDown, e)
+		return 0, err
 	} else if err != nil {
 		return 0, err
 	}
@@ -509,7 +524,7 @@ func (g *Game) nearRoad(ctx context.Context, q querier, l leg, at time.Duration)
 	if err != nil || len(points) == 0 {
 		return "here", err
 	}
-	return nearPoint(pointAt(points, at)), nil
+	return g.nearPoint(pointAt(points, at)), nil
 }
 
 func pointsOf(ctx context.Context, q querier, road int64) (points []routing.Point, err error) {
@@ -662,7 +677,7 @@ func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident in
 		return way, nil
 	}
 	points, err := pointsOf(ctx, g.db, l.RoadID)
-	if err != nil {
+	if err != nil || len(points) == 0 {
 		return way, err
 	}
 	t, err := troubleByID(ctx, g.db, h.trouble)
@@ -680,6 +695,9 @@ func (g *Game) findWay(ctx context.Context, planner avoider, tripID, incident in
 	// Sometimes the only other way leads through the rest area next to the trouble, or
 	// over the same point.
 	if _, passes := stopsAtRoad(road.Points, class); t.spot.next == "" && slices.Contains(passes, t.spot.stop) || t.spot.next != "" && leadsOver(road.Points, points, h.at) {
+		return way, nil
+	}
+	if len(road.Points) == 0 {
 		return way, nil
 	}
 	first, last := road.Points[0].LonLat, road.Points[len(road.Points)-1].LonLat
@@ -734,7 +752,7 @@ func (g *Game) StartTrouble(ctx context.Context, kind, city string, hours, minut
 			return err
 		}
 		i := slices.IndexFunc(ids, func(id string) bool {
-			s, _ := stops.ByID(id)
+			s, _ := stopByID(id)
 			return canHaveTrouble(id) && routing.Distance(routing.LonLat{Lon: s.Lon, Lat: s.Lat}, routing.LonLat{Lon: t.lon, Lat: t.lat}) < 50_000
 		})
 		if i < 0 {

@@ -25,6 +25,8 @@ this file says **when** they come and what belongs to them.
 | 11 | Bigger warehouses and special freight | Proposed |
 | 12 | The map grows | Goes on beside the others |
 | 13 | Sea ports of Europe | Much later |
+| 14 | Own trains, planes and boats | Two stops for each to try it, asked for on 31 December 2026, on a test server only |
+| H | The huge update, v0.21.0 | Being built. Nothing is released in between, except urgent repairs |
 | S | Surprises | One or two with every step |
 
 ---
@@ -450,7 +452,9 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] Western Germany, about 91 cities: Cologne, Düsseldorf, Dortmund, Essen, Münster, Frankfurt, Kassel, Mainz, Saarbrücken, Mannheim, Stuttgart and Karlsruhe
 - [ ] Denmark and the south of Sweden with ferries, about 98 cities: Copenhagen, Aarhus, Odense, Esbjerg, Malmö, Gothenburg and Helsingborg
 - [ ] The Netherlands, Belgium and Luxembourg, about 107 cities: Rotterdam, Amsterdam, Eindhoven, Groningen, Antwerp, Brussels, Ghent, Liège and Luxembourg
-- [ ] Later, in an order that nobody has decided: the Baltic states, Romania and Bulgaria, France in two or three parts, Great Britain, Spain and Portugal, Norway and Finland
+- [ ] The north, in the order of the owner from 31 December 2026: the Baltic states, Finland, Sweden and Denmark, Norway. It waits until the owner asks for new regions again
+  - [ ] Finland first, in the order of the owner from 2 January 2027, nine cities: Helsinki, Turku, Tampere, Lahti, Jyväskylä, Kuopio, Vaasa, Oulu and Rovaniemi, with a ferry from Travemünde
+- [ ] Later, in an order that nobody has decided: Romania and Bulgaria, France in two or three parts, Great Britain, Spain and Portugal
 - Ukraine, Belarus and Russia stay closed because of the war
 
 The owner said yes to this order on 29 December 2026. The cities are first ideas.
@@ -477,7 +481,7 @@ The owner said yes to this order on 29 December 2026. The cities are first ideas
 - [ ] Learning roads: the number grows faster than the number of cities. A new world must not need hours, so the server learns first what is needed first
 - [ ] The build on GitHub needs 61 minutes with Bavaria and Austria, and may take 6 hours at most. The network has about as many bytes as the raw maps, so with all of these it is about 15 GB on
   the disk of the server, and about 8 GB to download with the background map (estimates)
-- [ ] The background map is a rectangle, so it grows with countries that have no roads yet
+- [x] The background map was a rectangle, so it grew with countries that have no roads yet. Now it has several boxes: the mainland, the Baltic Sea and Finland
 - [ ] More cities with the same number of players: enough freight and life everywhere
 - [ ] Customs and other rules at the borders of the European Union
 
@@ -501,6 +505,52 @@ roads, balance, news, memory and size on the server, and the owner's yes before 
 *Other continents are no goal any more* (the owner, 31 December 2026: "Europe first, and others maybe not"). It is only a note for "maybe one day".
 
 ---
+
+## H: The huge update, v0.21.0
+
+On 31 December 2026 the owner decided to put everything that is ready into one huge update, to stop adding regions after
+Poland for now, and to make the game itself better instead.
+
+**In it already, tested together**
+
+- [ ] Poland with its border, which opens with loads of building material
+- [ ] Sky, clouds and weather in "Ride along", seven new badges, and the album of the road
+- [ ] The big map in 3D from near by: land, houses, roads with bridges and tunnels, traffic, trains with barriers, planes, with a switch for slow devices
+- [ ] On it: light, seasons, snow, fog, rain and falling snow of the game, own yards with their buildings, halls with ramps, stops, and trucks that drive to their ramp
+
+**Still on its way into it**
+
+- [ ] The plan for the day: loads, empty drives and rests of a truck up to a day ahead, as a draft, and booked with one click
+- [ ] Giving loads back costs 50 EUR each, and 75 EUR within 24 hours after another time. One click counts as one time
+- [ ] Workshop level 2 brings 260 EUR for each bill, because the many new cities made it weak
+- [ ] CB radio: short messages of other drivers on the road. The 28 texts are approved
+- [ ] The own small car of the owner: drive anywhere, see sights, do small work
+- [ ] The world in real time, as a second kind of world. The worlds of today stay 4 times as fast
+
+**Before it is released**
+
+- [ ] Speed of the 3D map and of the new sky, with a graphics card, without one, and on a phone
+- [ ] Better models for the 3D map: airports and large rail terminals made by hand, vehicles, trains, planes
+- [ ] The map file is a new one: the owner has to change the Compose text, or to set `MAP_REGION`
+
+## Step 14: Own trains, planes and boats
+
+The long goal of the game, decided by the owner on 31 December 2026: trains, planes and boats that one owns, inside Truck
+Dispatch, with one small piece in every update. The truck stays the heart and does the first and the last kilometres.
+First there are only two stops for each, to find out what is fun. That runs on a test server, and the switch is off in every
+released world.
+
+- [ ] **Train, Prague to Hamburg:** buy a locomotive, take orders, own or hired trucks for the loads, hang on up to 20 wagons, fixed departures, a breakdown with a choice
+- [ ] **Plane, Prague to Vienna:** a flight plan in which loads and fuel share the weight, weather at the goal, circling, landing in Brno, an engine fire with a choice
+- [ ] **Boat, Dresden to Magdeburg:** very much freight, very slow, and the water of the Elbe decides how deep it may be loaded
+- [ ] After trying it: what stays, real balance, own worlds for it or not, and a good word for it in the menu
+- [ ] More stops and lines, more kinds of trains, planes and boats
+- [ ] Emergencies for all of them, such as an engine fire. Nobody who is away loses a vehicle or a lot of money
+- [ ] Airports as customers for express freight of trucks and vans
+- [ ] A place for a trailer on the trains of others, a place on a cargo flight, own wagons in the trains of others
+- [ ] The full flight plan: route, fuel, runway, weather, weight, crew
+- [ ] An own ship on the Baltic Sea, when the map goes there
+- [ ] Crews, repairs, own colours and plates, and "Ride along" on rails, on water and in the air
 
 ## S: Surprises
 

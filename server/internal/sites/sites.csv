@@ -7,7 +7,7 @@
 # https://www.openstreetmap.org/copyright. This file is a database derived from
 # it and is offered under the same licence. Keep it apart from the game rules.
 #
-# Source: Geofabrik extracts of December 2026. Names are those of streets and areas, not of
+# Source: Geofabrik extracts of January 2027. Names are those of streets and areas, not of
 # companies. The minutes are those of a truck to the next entrance of a motorway.
 id,city,name,lon,lat,motorway_minutes,country
 prague-sazecska,prague,"Sazečská, Malešice",14.51997,50.08183,3,CZ
@@ -1464,3 +1464,580 @@ klagenfurt-schiessstattallee,klagenfurt,"Schießstattallee, Sankt Veit an der Gl
 klagenfurt-boltzmannstrasse,klagenfurt,"Boltzmannstraße, St. Ruprecht",14.32963,46.60448,8,AT
 klagenfurt-gewerbezone-zeiss-strasse,klagenfurt,"Gewerbezone, Zeiss-Straße, Niederdorf",14.40367,46.61839,5,AT
 klagenfurt-auengasse-2,klagenfurt,"Auengasse, Ferlach",14.29578,46.51876,19,AT
+warsaw-zgrupowania-ak-kampinos,warsaw,"Zgrupowania AK „Kampinos”, Huta",20.92940,52.29504,5,PL
+warsaw-dzikich-labedzi,warsaw,"Dzikich Łabędzi, Moszna-Parcela",20.75018,52.17832,11,PL
+warsaw-jagiellonska,warsaw,"Jagiellońska, Pelcowizna",21.00828,52.28476,1,PL
+warsaw-czystej-wody,warsaw,"Czystej Wody, Dąbrówka Szlachecka",20.96401,52.35040,15,PL
+warsaw-stanislawa-mikkego,warsaw,"Stanisława Mikkego, Ujazdów",21.04757,52.21441,18,PL
+warsaw-warsztatowa,warsaw,"Warsztatowa, Żbików",20.81366,52.17762,4,PL
+warsaw-spedycyjna,warsaw,"Spedycyjna, Tarchomin Fabryczny",20.99226,52.31250,12,PL
+warsaw-ludwika-krzywickiego,warsaw,"Ludwika Krzywickiego, Kolonia Staszica",21.00023,52.22226,10,PL
+warsaw-stefana-bryly,warsaw,"Stefana Bryły, Osiedle Staszica",20.77485,52.16113,16,PL
+warsaw-zatorze,warsaw,"Zatorze, Osiedle Kabel",20.81328,52.20691,4,PL
+warsaw-dziewanny,warsaw,"Dziewanny, Targówek Fabryczny",21.07095,52.26608,7,PL
+warsaw-ksiecia-boleslawa,warsaw,"Księcia Bolesława, Fort Bema",20.93679,52.25378,6,PL
+warsaw-poludniowa,warsaw,"Południowa, Domaniewek Pierwszy",20.76695,52.20086,1,PL
+warsaw-maciejki,warsaw,"Maciejki, Okęcie",20.94723,52.17582,14,PL
+warsaw-estrady,warsaw,"Estrady, Mościska",20.87607,52.28260,10,PL
+warsaw-poligonowa,warsaw,"Poligonowa, Przyczółek Grochowski",21.08631,52.23543,19,PL
+warsaw-wolczynska,warsaw,"Wólczyńska, Placówka",20.90377,52.28914,7,PL
+warsaw-jutrzenki,warsaw,"Jutrzenki, Krosna-Wieś",20.72751,52.17337,27,PL
+warsaw-mysliborska,warsaw,"Myśliborska, Stare Świdry",20.96738,52.31169,5,PL
+warsaw-waligory,warsaw,"Waligóry, Marcelin",21.00035,52.32739,10,PL
+warsaw-chlubna,warsaw,"Chlubna, Góry Skierdowskie",20.95242,52.35605,12,PL
+warsaw-promyka,warsaw,"Promyka, Moszna-Parcela",20.76749,52.17629,12,PL
+warsaw-swietego-jozefa,warsaw,"Świętego Józefa, Moszna-Parcela",20.75153,52.16830,15,PL
+warsaw-towarowa,warsaw,"Towarowa, Ołtarzew",20.77674,52.20865,3,PL
+warsaw-bohaterow-warszawy,warsaw,"Bohaterów Warszawy, Tworki",20.82267,52.17585,7,PL
+warsaw-aleksandra-fleminga,warsaw,"Aleksandra Fleminga, Stare Świdry",20.98273,52.31466,8,PL
+warsaw-parzniewska,warsaw,"Parzniewska, Moszna-Parcela",20.76160,52.16912,14,PL
+warsaw-filtrowa,warsaw,"Filtrowa, Kolonia Lubeckiego",20.99149,52.21908,10,PL
+warsaw-ksieznej-anny,warsaw,"Księżnej Anny, Targówek Fabryczny",21.07774,52.26153,6,PL
+warsaw-arkuszowa,warsaw,"Arkuszowa, Chomiczówka",20.91208,52.28353,5,PL
+lodz-andrzeja-struga,lodz,"Andrzeja Struga, Stare Miasto",19.39099,51.84816,1,PL
+lodz-kolumny,lodz,"Kolumny, Wiskitno Drugie",19.52686,51.71478,8,PL
+lodz-henryka-sienkiewicza,lodz,"Henryka Sienkiewicza, Stępowizna",19.43313,51.86618,7,PL
+lodz-biwakowa,lodz,"Biwakowa, Grzywienna",19.34396,51.72376,1,PL
+lodz-smolice,lodz,Smolice,19.57832,51.89344,9,PL
+lodz-aleja-600-lecia-miasta-lodzi,lodz,"Aleja 600-lecia miasta Łodzi, Nowe Górki",19.49093,51.69892,7,PL
+lodz-spoldzielcza,lodz,"Spółdzielcza, Dąbrówka Wielka",19.41351,51.89869,2,PL
+lodz-aleja-ofiar-terroryzmu-11-wrzesnia,lodz,"Aleja Ofiar Terroryzmu 11 Września, Olechów",19.56473,51.73285,3,PL
+lodz-zniwna,lodz,"Żniwna, Mania",19.40950,51.78124,7,PL
+lodz-gwiezdzista,lodz,"Gwieździsta, Kiełmina",19.52912,51.87162,9,PL
+lodz-rondo-henryka-pietrzaka,lodz,"Rondo Henryka Pietrzaka, Chocianowice",19.40640,51.70000,11,PL
+lodz-wiaczynska,lodz,"Wiączyńska, Wiączyń Górny",19.61292,51.78938,1,PL
+lodz-opolska,lodz,"Opolska, Stare Moskule",19.53455,51.80717,12,PL
+lodz-magazynowa,lodz,"Magazynowa, Szlezyng – Ślązaki",19.47936,51.75391,9,PL
+lodz-logistyczna,lodz,"Logistyczna, Wola Rakowa",19.60626,51.67949,11,PL
+lodz-hodowlana,lodz,"Hodowlana, Piskowiec",19.38763,51.81351,7,PL
+lodz-elektroniczna,lodz,"Elektroniczna, Gospodarz",19.46702,51.67112,5,PL
+lodz-aleksandra,lodz,"Aleksandra, Janówek",19.44061,51.71454,14,PL
+lodz-sniezna,lodz,"Śnieżna, Doły",19.50474,51.79369,15,PL
+lodz-czolowa,lodz,"Czołowa, Wiskitno A-Las",19.55374,51.72023,7,PL
+lodz-ozorkowska,lodz,"Ozorkowska, Smolice",19.56577,51.90867,8,PL
+lodz-przemyslowa,lodz,"Przemysłowa, Sosnowiec-Pieńki",19.59537,51.87650,3,PL
+lodz-zbaszynska,lodz,"Zbąszyńska, Żabieniec",19.41183,51.79668,12,PL
+lodz-wodna,lodz,"Wodna, Sosnowiec",19.56507,51.88247,1,PL
+lodz-aleksandra-puszkina,lodz,"Aleksandra Puszkina, Dąbrowa Przemysłowa",19.53191,51.73672,7,PL
+lodz-kinga-camp-gillette,lodz,"Kinga Camp Gillette, Smulsko",19.36799,51.73826,4,PL
+lodz-rozalii,lodz,"Rozalii, Starowa Góra",19.46758,51.70067,8,PL
+lodz-jana-gottlieba-blocha,lodz,"Jana Gottlieba Blocha, Ustronie",19.59823,51.73267,5,PL
+lodz-kwasowa,lodz,"Kwasowa, Okręglik",19.39499,51.83764,3,PL
+lodz-strykowska,lodz,"Strykowska, Smolice",19.56382,51.89576,8,PL
+poznan-poznanska,poznan,"Poznańska, Łowęcin",17.12229,52.40088,7,PL
+poznan-starolecka,poznan,"Starołęcka, Starołęka Mała",16.94065,52.37696,6,PL
+poznan-zbozowa,poznan,"Zbożowa, Gądki",17.05354,52.30998,1,PL
+poznan-adama-kreglewskiego,poznan,"Adama Kręglewskiego, Franowo",16.97832,52.37727,3,PL
+poznan-szarych-szeregow,poznan,"Szarych Szeregów, Podolany",16.88932,52.46328,8,PL
+poznan-chemiczna,poznan,"Chemiczna, Karolin",16.97497,52.43094,11,PL
+poznan-misnienska,poznan,"Miśnieńska, Rudnicze",16.83353,52.37831,6,PL
+poznan-robocza,poznan,"Robocza, Wierzbięcice",16.91824,52.39615,8,PL
+poznan-marii-lange,poznan,"Marii Lange, Kotowo",16.83708,52.35549,1,PL
+poznan-warszawska,poznan,"Warszawska, Główieniec",17.02762,52.41057,12,PL
+poznan-maciejkowa,poznan,"Maciejkowa, Komorniki",16.81547,52.32926,5,PL
+poznan-glogowska,poznan,"Głogowska, Górczynek",16.87089,52.37543,5,PL
+poznan-stanislawa-skalskiego,poznan,"Stanisława Skalskiego, Wola",16.85905,52.42554,7,PL
+poznan-skladowa,poznan,"Składowa, Huby",17.01748,52.32730,6,PL
+poznan-graniczna,poznan,"Graniczna, Ignacewo",17.20079,52.39806,4,PL
+poznan-lutycka,poznan,"Lutycka, Osiedle Winiary",16.90129,52.44162,10,PL
+poznan-kobylnicka,poznan,"Kobylnicka, Bugaj",17.15199,52.46671,18,PL
+poznan-odrzutowa,poznan,"Odrzutowa, Mechowo",17.05109,52.44234,16,PL
+poznan-gdynska,poznan,"Gdyńska, Brzozowe Parcele",16.97797,52.48639,38,PL
+poznan-sredzka,poznan,"Średzka, Swarzędz",17.08329,52.40153,9,PL
+poznan-stachowska,poznan,"Stachowska, Robakowo",17.07168,52.31994,4,PL
+poznan-kcynska,poznan,"Kcyńska, Warszawskie",16.98437,52.41392,11,PL
+poznan-szwajcarska,poznan,"Szwajcarska, Osiedle Przemysława",16.99831,52.38360,7,PL
+poznan-szkolna,poznan,"Szkolna, Plewiska",16.80640,52.35530,4,PL
+poznan-wladyslawa-wegorka,poznan,"Władysława Węgorka, Pogodno",16.85437,52.39489,7,PL
+poznan-lanowa,poznan,"Łanowa, Wilda",16.91390,52.38180,5,PL
+poznan-forteczna,poznan,"Forteczna, Starołęka",16.94055,52.36749,8,PL
+poznan-zaniemyska,poznan,"Zaniemyska, Komandoria",16.96967,52.41200,9,PL
+poznan-rabowicka,poznan,"Rabowicka, Jasin",17.10785,52.39822,11,PL
+poznan-wykopy,poznan,"Wykopy, Fabianowo",16.85552,52.37252,5,PL
+gdansk-ku-ujsciu,gdansk,"Ku Ujściu, Wisłoujście",18.67480,54.38965,3,PL
+gdansk-magnacka,gdansk,"Magnacka, Kowale",18.54430,54.31291,1,PL
+gdansk-rondo-wojciecha-zychskiego,gdansk,"Rondo Wojciecha Żychskiego, Port",18.51824,54.53267,3,PL
+gdansk-maszynowa,gdansk,"Maszynowa, Kokoszki Przemysłowe",18.47712,54.35930,4,PL
+gdansk-elblaska,gdansk,"Elbląska, Reduta Płońska",18.71517,54.34974,1,PL
+gdansk-ku-ujsciu-2,gdansk,"Ku Ujściu, Polski Hak",18.67292,54.36386,3,PL
+gdansk-swojska,gdansk,"Swojska, Składy",18.63978,54.37658,3,PL
+gdansk-mlynska,gdansk,"Młyńska, Jankowo Gdańskie",18.55067,54.28234,10,PL
+gdansk-brzozowa,gdansk,"Brzozowa, Przejazdowo",18.74247,54.32988,2,PL
+gdansk-galaktyczna,gdansk,"Galaktyczna, Osiedle Planeta",18.48634,54.41521,1,PL
+gdansk-budowniczych-portu-polnocnego,gdansk,"Budowniczych Portu Północnego, Port Północny",18.68796,54.40101,4,PL
+gdansk-tadeusza-wendy,gdansk,"Tadeusza Wendy, Międzytorze",18.54471,54.52813,5,PL
+gdansk-przemyslowa,gdansk,"Przemysłowa, Nowy Port",18.66059,54.40505,4,PL
+gdansk-magazynowa,gdansk,"Magazynowa, Jankowo Gdańskie",18.56596,54.29857,4,PL
+gdansk-lubowidzka,gdansk,"Lubowidzka, Szadółki",18.54383,54.32902,5,PL
+gdansk-profesora-witolda-andruszkiewicza,gdansk,"Profesora Witolda Andruszkiewicza, Sączki",18.69987,54.36774,1,PL
+gdansk-bysewska,gdansk,"Bysewska, Bysewo",18.44981,54.36515,8,PL
+gdansk-sasiedzka,gdansk,"Sąsiedzka, Matarnia",18.50489,54.36744,2,PL
+gdansk-na-ostrowiu,gdansk,"Na Ostrowiu, Ostrów",18.65330,54.37129,11,PL
+gdansk-majora-henryka-sucharskiego,gdansk,"Majora Henryka Sucharskiego, Port Północny",18.69550,54.39051,3,PL
+gdansk-chemikow,gdansk,"Chemików, Ostrów",18.66603,54.37663,1,PL
+gdansk-michalki,gdansk,"Michałki, Błonia",18.70207,54.34359,1,PL
+gdansk-marynarki-polskiej,gdansk,"Marynarki Polskiej, Letnica",18.64444,54.38567,1,PL
+gdansk-jabloniowa,gdansk,"Jabłoniowa, Szadółki",18.54150,54.32292,1,PL
+gdansk-celna,gdansk,"Celna, Port",18.52467,54.52841,3,PL
+gdansk-geodetow,gdansk,"Geodetów, Kokoszki",18.48894,54.35893,4,PL
+gdansk-kokoszki,gdansk,Kokoszki,18.48259,54.35487,3,PL
+gdansk-handlowa,gdansk,"Handlowa, Nowy Port",18.66790,54.39365,2,PL
+gdansk-ignacego-krasickiego,gdansk,"Ignacego Krasickiego, Osiedle Łozy",18.64696,54.40486,4,PL
+gdansk-siennicka,gdansk,"Siennicka, Przeróbka",18.68548,54.35907,8,PL
+krakow-blokowa,krakow,"Blokowa, Grębałów",20.07328,50.08974,2,PL
+krakow-szwedzka,krakow,"Szwedzka, Podlipki",19.84021,49.99227,10,PL
+krakow-grabska,krakow,"Grabska, Pasternik Pierwszy",20.18600,50.03471,6,PL
+krakow-nowolipki,krakow,"Nowolipki, Osiedle Złotej Jesieni",20.03297,50.09151,1,PL
+krakow-krzemieniecka,krakow,"Krzemieniecka, Barycz",20.00015,49.98419,6,PL
+krakow-sudecka,krakow,"Sudecka, Rogatka",20.00043,50.03299,7,PL
+krakow-komandosow,krakow,"Komandosów, Modlniczka",19.84024,50.11447,1,PL
+krakow-henryka-i-karola-czeczow,krakow,"Henryka i Karola Czeczów, Złocień",20.05483,50.02145,12,PL
+krakow-zawila,krakow,"Zawiła, Kliny",19.90607,50.00773,4,PL
+krakow-mogilska,krakow,"Mogilska, Osiedle Oficerskie",19.97249,50.06666,7,PL
+krakow-dymarek,krakow,"Dymarek, Meksyk",20.10134,50.06877,20,PL
+krakow-powstancow,krakow,"Powstańców, Osiedle Bohaterów Września",20.00450,50.10695,2,PL
+krakow-san-antonio,krakow,"San Antonio, Ochmanów",20.12612,50.00262,3,PL
+krakow-podgorska,krakow,"Podgórska, Kamieniec",20.03531,49.97448,7,PL
+krakow-ujastek-mogilski,krakow,"Ujastek Mogilski, Stara Mogiła",20.06277,50.07496,3,PL
+krakow-wielicka,krakow,"Wielicka, Kabel",19.97709,50.02649,4,PL
+krakow-biskupa-piotra-tomickiego,krakow,"Biskupa Piotra Tomickiego, Nowa Huta",20.02788,50.06974,8,PL
+krakow-pulkownika-stanislawa-dabka,krakow,"Pułkownika Stanisława Dąbka, Lasówka",20.02263,50.03472,4,PL
+krakow-wladyslawa-wimmera,krakow,"Władysława Wimmera, Staniątki",20.18453,50.01969,5,PL
+krakow-bartnikow,krakow,"Bartników, Przewóz",20.05960,50.03910,1,PL
+krakow-portowa,krakow,"Portowa, Zabłocie",19.96930,50.05065,6,PL
+krakow-pollanki,krakow,"Półłanki, Chwalców",20.16905,50.02709,3,PL
+krakow-kornela-makuszynskiego,krakow,"Kornela Makuszyńskiego, Zalew Nowohucki",20.04690,50.08882,1,PL
+krakow-przemyslowa,krakow,"Przemysłowa, Osiedle Rzepnik",19.83486,49.98309,10,PL
+krakow-mrozowa,krakow,"Mrozowa, Lubocza",20.08209,50.08880,3,PL
+krakow-mrozowa-2,krakow,"Mrozowa, Krzesławice",20.06941,50.08287,2,PL
+krakow-karola-lowinskiego,krakow,"Karola Łowińskiego, Krzesławice",20.06125,50.08790,1,PL
+krakow-pulkownika-stanislawa-dabka-2,krakow,"Pułkownika Stanisława Dąbka, Rogatka",20.00904,50.03551,6,PL
+krakow-skawinskich-sportowcow,krakow,"Skawińskich Sportowców, Księże Łąki",19.82697,49.98577,11,PL
+krakow-prokocimska,krakow,"Prokocimska, Kabel",19.97574,50.03282,6,PL
+bydgoszcz-hutnicza,bydgoszcz,"Hutnicza, Awaryjne",18.10203,53.08417,21,PL
+bydgoszcz-pradocinska,bydgoszcz,"Prądocińska, Żółwin",18.13096,53.06501,15,PL
+bydgoszcz-ludwikowo,bydgoszcz,Ludwikowo,17.98934,53.13879,23,PL
+bydgoszcz-wiejska,bydgoszcz,"Wiejska, Lisi Ogon",17.86900,53.12414,14,PL
+bydgoszcz-przemyslowa,bydgoszcz,"Przemysłowa, Łęgnowo",18.11483,53.11692,23,PL
+bydgoszcz-fordonska,bydgoszcz,"Fordońska, Bydgoszcz Wschód",18.07366,53.12422,15,PL
+bydgoszcz-betonowa,bydgoszcz,"Betonowa, Białe Błota",17.91678,53.10155,2,PL
+bydgoszcz-kobaltowa,bydgoszcz,"Kobaltowa, Prądy",17.89490,53.14769,14,PL
+bydgoszcz-koscielna,bydgoszcz,"Kościelna, Ciele",17.89987,53.06650,5,PL
+bydgoszcz-hermana-frankego,bydgoszcz,"Hermana Frankego, Kapuściska",18.06423,53.09020,17,PL
+bydgoszcz-koronowska,bydgoszcz,"Koronowska, Piaski",17.95328,53.16104,30,PL
+bydgoszcz-ciechocinska,bydgoszcz,"Ciechocińska, Biedaszkowo",17.98515,53.10611,9,PL
+bydgoszcz-nowa-legnowska,bydgoszcz,"Nowa Łęgnowska, Awaryjne",18.10089,53.09825,19,PL
+bydgoszcz-inwalidow,bydgoszcz,"Inwalidów, Bartodzieje",18.05319,53.13292,22,PL
+bydgoszcz-smolenska,bydgoszcz,"Smoleńska, Czersko Polskie",18.09297,53.11192,17,PL
+bydgoszcz-emila-gamma,bydgoszcz,"Emila Gamma, Emilianowo",18.07755,53.07924,15,PL
+bydgoszcz-kurierska,bydgoszcz,"Kurierska, Lisi Ogon",17.86765,53.13518,8,PL
+bydgoszcz-ernsta-petersona,bydgoszcz,"Ernsta Petersona, Awaryjne",18.07721,53.08612,15,PL
+bydgoszcz-spizowa,bydgoszcz,"Spiżowa, Prądy",17.90384,53.14490,14,PL
+bydgoszcz-awaryjne,bydgoszcz,Awaryjne,18.10218,53.09241,20,PL
+bydgoszcz-sporna,bydgoszcz,"Sporna, Zimne Wody",18.08737,53.11893,17,PL
+bydgoszcz-feliksa-wiecka,bydgoszcz,"Feliksa Więcka, Brdyujście",18.12305,53.13175,18,PL
+bydgoszcz-zakole,bydgoszcz,"Zakole, Kobylarnia",17.99735,53.01722,16,PL
+bydgoszcz-deszczowa,bydgoszcz,"Deszczowa, Flisy",17.94574,53.14573,23,PL
+bydgoszcz-uslugowa,bydgoszcz,"Usługowa, Zielonka",17.95978,53.04878,10,PL
+bydgoszcz-lochowska,bydgoszcz,"Łochowska, Lisi Ogon",17.89803,53.12393,3,PL
+bydgoszcz-nadborna,bydgoszcz,"Nadborna, Zagórzanka",18.20744,53.06386,23,PL
+bydgoszcz-szubinska,bydgoszcz,"Szubińska, Białe Błota",17.89313,53.09200,1,PL
+bydgoszcz-zachodnia,bydgoszcz,"Zachodnia, Kobylarnia",17.99013,53.00438,19,PL
+bydgoszcz-powstancow,bydgoszcz,"Powstańców, Osiedle Robotnicze",18.22583,53.07462,28,PL
+torun-honorowych-dawcow-krwi,torun,"Honorowych Dawców Krwi, Ostaszewo",18.61907,53.11668,16,PL
+torun-inzynierow-elany,torun,"Inżynierów Elany, Bukowa Kępa",18.66978,53.04027,10,PL
+torun-generala-jozefa-dwernickiego,torun,"Generała Józefa Dwernickiego, Stawki",18.64563,52.99706,16,PL
+torun-podgorna,torun,"Podgórna, Lubicz Dolny",18.75736,53.03688,4,PL
+torun-kolejowa,torun,"Kolejowa, Cierpice",18.47778,52.98801,25,PL
+torun-ostra,torun,"Ostra, Abisynia",18.73035,53.03981,5,PL
+torun-wytrebowice,torun,Wytrębowice,18.61113,53.10894,18,PL
+torun-ostaszewo,torun,Ostaszewo,18.62332,53.10634,17,PL
+torun-rowninna,torun,"Równinna, Hutowo",18.65574,53.03934,11,PL
+torun-na-zapleczu,torun,"Na Zapleczu, Bukowa Kępa",18.68439,53.04099,9,PL
+torun-swietego-andrzeja-boboli,torun,"Świętego Andrzeja Boboli, Pigża",18.52536,53.11810,22,PL
+torun-forteczna,torun,"Forteczna, Jar",18.61706,53.05637,16,PL
+torun-kanalowa,torun,"Kanałowa, Dębowa Góra",18.63509,53.03338,14,PL
+torun-zelazna,torun,"Żelazna, Lipniczki",18.70108,53.06902,8,PL
+torun-wielki-row,torun,"Wielki Rów, Koniuchy",18.60135,53.03346,20,PL
+torun-wapienna,torun,"Wapienna, Grębocin-Cegielnia",18.69464,53.05413,9,PL
+torun-pomorska,torun,"Pomorska, Grabowiec",18.71298,52.97539,13,PL
+torun-dolina-drwecy,torun,"Dolina Drwęcy, Józefowo",18.83271,53.06733,10,PL
+torun-malgorzatowo,torun,"Małgorzatowo, Lubicz Dolny",18.74198,53.02275,4,PL
+torun-torunska,torun,"Toruńska, Koryta",18.50139,53.11826,22,PL
+torun-na-uboczu,torun,"Na Uboczu, Grębocin-Cegielnia",18.68381,53.04981,12,PL
+torun-olimpijska,torun,"Olimpijska, Wilczanka",18.69485,53.03183,8,PL
+torun-boleslawa-chrobrego,torun,"Bolesława Chrobrego, Jakubskie Przedmieście",18.62679,53.02240,14,PL
+torun-ksiezycowa,torun,"Księżycowa, Grębocin",18.71506,53.06169,6,PL
+torun-ceglana,torun,"Ceglana, Grębocin-Cegielnia",18.69741,53.04764,12,PL
+torun-mleczna,torun,"Mleczna, Dębowa Góra",18.63330,53.03928,20,PL
+torun-droga-7,torun,"Droga 7, Bukowa Kępa",18.67624,53.04491,11,PL
+torun-droga-trzeposka,torun,"Droga Trzeposka, Jakubskie Przedmieście",18.63619,53.02232,14,PL
+torun-droga-2,torun,"Droga 2, Hutowo",18.66397,53.03786,10,PL
+lublin-konstruktorow,lublin,"Konstruktorów, Zadębie Trzecie",22.61583,51.24287,5,PL
+lublin-mechaniczna,lublin,"Mechaniczna, Franciszków",22.71308,51.22972,9,PL
+lublin-budowlana,lublin,"Budowlana, Osiedle Kruczkowskiego",22.56275,51.20798,11,PL
+lublin-przemyslowa,lublin,"Przemysłowa, Zalesie",22.63749,51.36997,9,PL
+lublin-vetterow,lublin,"Vetterów, Kolonia Biskupie",22.64601,51.22141,3,PL
+lublin-metalurgiczna,lublin,"Metalurgiczna, Zadębie Drugie",22.64727,51.23826,4,PL
+lublin-nowy-swiat,lublin,"Nowy Świat, Za Cukrownią",22.55570,51.22427,9,PL
+lublin-warsztatowa,lublin,"Warsztatowa, Osiedle Żwirki i Wigury",22.69765,51.22737,5,PL
+lublin-melgiewska,lublin,"Mełgiewska, Hajdów-Zadębie",22.62619,51.24910,3,PL
+lublin-gospodarcza,lublin,"Gospodarcza, Tatary",22.60370,51.25029,4,PL
+lublin-aleja-wincentego-witosa,lublin,"Aleja Wincentego Witosa, ZOR Bronowice",22.60474,51.23356,6,PL
+lublin-frezerow,lublin,"Frezerów, Tatary",22.60678,51.24197,5,PL
+lublin-unijna,lublin,"Unijna, Osiedle Żwirki i Wigury",22.70464,51.23391,9,PL
+lublin-budowlana-2,lublin,"Budowlana, Wrotków",22.55807,51.21267,11,PL
+lublin-zadebie-drugie,lublin,Zadębie Drugie,22.63999,51.24202,3,PL
+lublin-diamentowa,lublin,"Diamentowa, Osiedle Nałkowskich",22.55365,51.20563,12,PL
+lublin-erazma-plewinskiego,lublin,"Erazma Plewińskiego, Zadębie Pierwsze",22.64036,51.22837,4,PL
+lublin-glowna,lublin,"Główna, Wola Sławińska",22.48577,51.26462,7,PL
+lublin-zwiazkowa,lublin,"Związkowa, Bursaki",22.56728,51.26990,3,PL
+lublin-uniszowice,lublin,Uniszowice,22.41829,51.24358,6,PL
+lublin-wojciechowska,lublin,"Wojciechowska, Szerokie",22.50062,51.24711,6,PL
+lublin-laurowa,lublin,"Laurowa, Jacków",22.75917,51.22097,7,PL
+lublin-nadlesna,lublin,"Nadleśna, Kolonia Świdnik Mały",22.66999,51.23090,3,PL
+lublin-melgiewska-2,lublin,"Mełgiewska, Zadębie Trzecie",22.61592,51.24884,3,PL
+lublin-przemyslowa-2,lublin,"Przemysłowa, Osiedle Wschód",22.71738,51.22291,6,PL
+lublin-stanislawa-lema,lublin,"Stanisława Lema, Abramowice",22.56291,51.20105,11,PL
+lublin-antoniny-grygowej,lublin,"Antoniny Grygowej, Felin",22.62133,51.22976,4,PL
+lublin-jana-kasprowicza,lublin,"Jana Kasprowicza, Hajdów-Zadębie",22.63709,51.24852,3,PL
+lublin-diamentowa-2,lublin,"Diamentowa, Wrotków",22.54668,51.21620,10,PL
+lublin-ignacego-bonawentury-budnego,lublin,"Ignacego Bonawentury Budnego, Niemce",22.63112,51.36352,8,PL
+rzeszow-biznesowa,rzeszow,"Biznesowa, Miłocin",21.97314,50.07395,8,PL
+rzeszow-przemyslowa,rzeszow,"Przemysłowa, Dąbrowskiego",21.97521,50.02657,4,PL
+rzeszow-zaczernie,rzeszow,"Zaczernie, Osiedle Zielone",21.99973,50.10541,12,PL
+rzeszow-krzysztofa-kamila-baczynskiego,rzeszow,"Krzysztofa Kamila Baczyńskiego, Króla Augusta",21.98997,50.04797,7,PL
+rzeszow-eugeniusza-kwiatkowskiego,rzeszow,"Eugeniusza Kwiatkowskiego, Żabnik",21.93906,49.97191,11,PL
+rzeszow-wierzbowa,rzeszow,"Wierzbowa, Jasionka",22.03556,50.12069,7,PL
+rzeszow-trzebownisko,rzeszow,Trzebownisko,22.01443,50.08026,10,PL
+rzeszow-zygmunta-patera,rzeszow,"Zygmunta Patera, Wola Cicha",21.96585,50.12636,11,PL
+rzeszow-wladyslawa-grabskiego,rzeszow,"Władysława Grabskiego, Tłoki",22.19016,50.05124,11,PL
+rzeszow-lanowa,rzeszow,"Łanowa, Dworzysko",21.93492,50.06944,2,PL
+rzeszow-wetlinska,rzeszow,"Wetlińska, Żabnik",21.97963,50.00681,8,PL
+rzeszow-stanislawa-trembeckiego,rzeszow,"Stanisława Trembeckiego, 1000-lecia",22.01038,50.05371,8,PL
+rzeszow-kolejowa,rzeszow,"Kolejowa, Boguchwała",21.93633,49.98603,9,PL
+rzeszow-kapitalowa,rzeszow,"Kapitałowa, Dworzysko",21.95828,50.07590,7,PL
+rzeszow-solidarnosci,rzeszow,"Solidarności, Zawiszy Czarnego",21.96597,50.01838,3,PL
+rzeszow-przy-torze,rzeszow,"Przy Torze, Baranówka",21.99253,50.05740,7,PL
+rzeszow-technologiczna,rzeszow,"Technologiczna, Dworzysko",21.96282,50.07084,6,PL
+rzeszow-osiedle-zielone,rzeszow,Osiedle Zielone,22.00905,50.10664,12,PL
+rzeszow-eugeniusza-kwiatkowskiego-2,rzeszow,"Eugeniusza Kwiatkowskiego, Sadzawki",21.94625,49.97502,12,PL
+rzeszow-jaworowa,rzeszow,"Jaworowa, Osiedle Zielone",21.99413,50.10076,13,PL
+rzeszow-rondo-leslawa-kornaka,rzeszow,"Rondo Lesława Kornaka, Jasionka",22.03657,50.11524,7,PL
+rzeszow-spichlerzowa,rzeszow,"Spichlerzowa, Łęgi",22.05709,50.06818,6,PL
+rzeszow-pulkownika-lukasza-cieplinskiego,rzeszow,"Pułkownika Łukasza Cieplińskiego, Rogoźnica",21.96614,50.11054,11,PL
+rzeszow-rondo-lotnikow,rzeszow,"Rondo Lotników, Jasionka",22.05700,50.11142,5,PL
+rzeszow-aleja-niepodleglosci,rzeszow,"Aleja Niepodległości, Lipie",21.93287,50.11046,15,PL
+rzeszow-sieciecha,rzeszow,"Sieciecha, Za Koleją",22.03600,50.04930,4,PL
+rzeszow-grunwaldzka,rzeszow,"Grunwaldzka, Mokra Strona",22.02736,49.97040,15,PL
+rzeszow-czarna,rzeszow,Czarna,22.17981,50.11188,13,PL
+rzeszow-dworzysko,rzeszow,Dworzysko,21.94821,50.07042,4,PL
+rzeszow-klementyny-hoffmanowej,rzeszow,"Klementyny Hoffmanowej, Pułaskiego",21.99177,50.03549,8,PL
+bialystok-sejnenska,bialystok,"Sejneńska, Bażantarnia",23.11351,53.11782,8,PL
+bialystok-nadawki,bialystok,"Nadawki, Jurowce",23.15116,53.18944,10,PL
+bialystok-przedzalniana,bialystok,"Przędzalniana, Fasty",23.07947,53.15802,3,PL
+bialystok-serwisowa,bialystok,"Serwisowa, Krupniki",23.06865,53.13357,3,PL
+bialystok-adama-mickiewicza,bialystok,"Adama Mickiewicza, Dojlidy",23.18554,53.10456,12,PL
+bialystok-rondo-pamieci-biezenstwa-1915-roku,bialystok,"Rondo Pamięci Bieżeństwa 1915 roku, Białostoczek",23.16600,53.15479,8,PL
+bialystok-uslugowa,bialystok,"Usługowa, Zaścianki",23.24758,53.12383,14,PL
+bialystok-obrebowa,bialystok,"Obrębowa, Osiedle Przemysłowa",23.20972,53.12342,13,PL
+bialystok-wladyslawa-wysockiego,bialystok,"Władysława Wysockiego, Kolonia Pietrasze",23.18672,53.17434,13,PL
+bialystok-urocza,bialystok,"Urocza, Hryniewicze",23.13858,53.06567,13,PL
+bialystok-warszawska,bialystok,"Warszawska, Osiedle Zielona Dolina",22.99117,53.16076,1,PL
+bialystok-przyjazna,bialystok,"Przyjazna, Sowlany",23.24186,53.14654,16,PL
+bialystok-transportowa,bialystok,"Transportowa, Woroszyły",23.16390,53.22143,19,PL
+bialystok-wesola,bialystok,"Wesoła, Kolonia Koplany",23.09749,53.05763,15,PL
+bialystok-pomocna,bialystok,"Pomocna, Piasta I",23.19498,53.13909,10,PL
+bialystok-produkcyjna,bialystok,"Produkcyjna, Osiedle Łan",23.17315,53.20138,12,PL
+bialystok-skladowa,bialystok,"Składowa, Osiedle Ścianka",23.12815,53.11561,7,PL
+bialystok-franciszka-karpinskiego,bialystok,"Franciszka Karpińskiego, Dojlidy Dolne",23.20203,53.10242,13,PL
+bialystok-dolistowska,bialystok,"Dolistowska, Pieczurki",23.21240,53.14044,11,PL
+bialystok-skladowa-2,bialystok,"Składowa, Bema",23.12217,53.12218,7,PL
+bialystok-generala-george-a-smitha-pattona,bialystok,"Generała George'a Smitha Pattona, Fasty",23.08947,53.15689,3,PL
+bialystok-aksamitna,bialystok,"Aksamitna, Fasty",23.08135,53.16502,5,PL
+bialystok-elewatorska,bialystok,"Elewatorska, Starosielce",23.07698,53.12922,3,PL
+bialystok-bitwy-bialostockiej,bialystok,"Bitwy Białostockiej, Białostoczek",23.16352,53.14791,9,PL
+bialystok-rondo-czeslawa-sadowskiego,bialystok,"Rondo Czesława Sadowskiego, Osiedle Przemysłowa",23.21716,53.12724,12,PL
+bialystok-ksiedza-aleksandra-syczewskiego,bialystok,"Księdza Aleksandra Syczewskiego, Osiedle Kraszewskiego",23.18828,53.14314,9,PL
+bialystok-plazowa,bialystok,"Plażowa, Osiedle Przemysłowa",23.21745,53.11746,15,PL
+bialystok-wincentego-witosa,bialystok,"Wincentego Witosa, Wasilków",23.21731,53.20161,16,PL
+bialystok-wolka-poduchowna,bialystok,Wólka Poduchowna,23.17441,53.23640,16,PL
+bialystok-warszawska-2,bialystok,"Warszawska, Łyski",23.02910,53.15418,2,PL
+olsztyn-wladyslawa-leonharda,olsztyn,"Władysława Leonharda, Pojezierze",20.51258,53.77300,4,PL
+olsztyn-jesienna,olsztyn,"Jesienna, Karolin",20.54664,53.80382,12,PL
+olsztyn-lubelska,olsztyn,"Lubelska, Klebark Mały",20.54981,53.77736,1,PL
+olsztyn-budowlana,olsztyn,"Budowlana, Track",20.53128,53.78550,2,PL
+olsztyn-sprzetowa,olsztyn,"Sprzętowa, Ostrzeszewo",20.52988,53.77644,3,PL
+olsztyn-lubelska-2,olsztyn,"Lubelska, Osiedle Kętrzyńskiego",20.50573,53.78512,5,PL
+olsztyn-lubelska-3,olsztyn,"Lubelska, Zielona Górka",20.52052,53.78757,3,PL
+olsztyn-mariana-rejewskiego,olsztyn,"Mariana Rejewskiego, Ostrzeszewo",20.52697,53.76778,6,PL
+olsztyn-aleja-obroncow-tobruku,olsztyn,"Aleja Obrońców Tobruku, Osiedle Tadeusza Kościuszki",20.48209,53.76464,7,PL
+olsztyn-bazantowa,olsztyn,"Bażantowa, Gutkowo",20.39405,53.81248,20,PL
+olsztyn-polnocna,olsztyn,"Północna, Barczewo",20.68647,53.83735,12,PL
+olsztyn-jacka-kuronia,olsztyn,"Jacka Kuronia, Osiedle nad Jeziorem Długim",20.46929,53.78310,9,PL
+olsztyn-lawendowa,olsztyn,"Lawendowa, Warkały",20.33664,53.80203,22,PL
+olsztyn-tracka,olsztyn,Tracka,20.54125,53.79612,14,PL
+olsztyn-sprzetowa-2,olsztyn,"Sprzętowa, Osiedle Kętrzyńskiego",20.52462,53.78087,2,PL
+olsztyn-wladyslawa-leonharda-2,olsztyn,"Władysława Leonharda, Osiedle Kętrzyńskiego",20.51242,53.78069,3,PL
+olsztyn-aleja-marszalka-jozefa-pilsudskiego,olsztyn,"Aleja Marszałka Józefa Piłsudskiego, Pojezierze",20.51406,53.77004,4,PL
+olsztyn-lubelska-4,olsztyn,"Lubelska, Track",20.54714,53.78146,1,PL
+olsztyn-osiedle-ketrzynskiego,olsztyn,Osiedle Kętrzyńskiego,20.51515,53.78614,3,PL
+olsztyn-budowlana-2,olsztyn,"Budowlana, Zielona Górka",20.52651,53.78758,3,PL
+olsztyn-skladowa,olsztyn,"Składowa, Osiedle Kętrzyńskiego",20.50731,53.78224,3,PL
+olsztyn-wojska-polskiego,olsztyn,"Wojska Polskiego, Ruszajny",20.69738,53.84514,12,PL
+olsztyn-sielska,olsztyn,"Sielska, Dajtki",20.44296,53.77125,11,PL
+olsztyn-olsztynska,olsztyn,"Olsztyńska, Barczewo",20.68324,53.82642,10,PL
+helsinki-hakkilankaari,helsinki,Hakkilankaari,25.09358,60.30348,1,FI
+helsinki-merenkulkijankatu,helsinki,"Merenkulkijankatu, Nordsjön kartano",25.17685,60.21164,9,FI
+helsinki-katriinantie,helsinki,"Katriinantie, Viinikanmetsä",24.91417,60.32025,6,FI
+helsinki-hoegbergintie,helsinki,"Högbergintie, Jussla",25.01996,60.34590,2,FI
+helsinki-pakkalantie,helsinki,"Pakkalantie, Muura",24.94131,60.30021,3,FI
+helsinki-ruosilanmutka,helsinki,"Ruosilanmutka, Konala",24.85567,60.24081,4,FI
+helsinki-vanha-kuninkaalantie,helsinki,"Vanha Kuninkaalantie, Väritehdas",25.04812,60.28880,3,FI
+helsinki-veturitie,helsinki,"Veturitie, Pohjois-Pasila",24.93328,60.21517,2,FI
+helsinki-tyynenmerenkatu,helsinki,"Tyynenmerenkatu, Jätkäsaari",24.92018,60.15505,4,FI
+helsinki-harkkoraudantie,helsinki,"Harkkoraudantie, Tattariharju",25.05495,60.24697,5,FI
+helsinki-metrovarikonkuja,helsinki,"Metrovarikonkuja, Roihupelto",25.06566,60.21078,6,FI
+helsinki-tikkurilantie,helsinki,"Tikkurilantie, Kanerva",25.07596,60.28963,3,FI
+helsinki-puusepaentie,helsinki,"Puusepäntie, Mäkiniittu",24.99223,60.34076,1,FI
+helsinki-ilmakehae,helsinki,"Ilmakehä, Aerola",24.98540,60.30171,1,FI
+helsinki-nuolitie,helsinki,"Nuolitie, Viinikkala",24.90690,60.30238,5,FI
+helsinki-vaeinoe-tannerin-tie,helsinki,"Väinö Tannerin tie, Pakkala",24.95866,60.28979,1,FI
+helsinki-betonitie,helsinki,"Betonitie, Lehtovuori",24.83312,60.25180,5,FI
+helsinki-honkanummentie,helsinki,"Honkanummentie, Hakkila",25.09214,60.29372,3,FI
+helsinki-provianttikatu,helsinki,"Provianttikatu, Niinisaari",25.17511,60.22155,9,FI
+helsinki-varpukalliontie,helsinki,"Varpukalliontie, Viinikanmetsä",24.91742,60.32991,8,FI
+helsinki-kelatie,helsinki,"Kelatie, Vierumäki",25.03785,60.35408,4,FI
+helsinki-pukkivuorentie,helsinki,"Pukkivuorentie, Ylästö",24.91648,60.29152,8,FI
+helsinki-paeivaelaeisentie,helsinki,"Päiväläisentie, Marttila",24.86425,60.23148,4,FI
+helsinki-rahtikuja,helsinki,"Rahtikuja, Aviapolis",24.97410,60.30994,2,FI
+helsinki-hakintie,helsinki,"Hakintie, Hakkila",25.08143,60.29774,6,FI
+helsinki-satamakaari,helsinki,"Satamakaari, Niinisaari",25.16528,60.21686,8,FI
+helsinki-vannekuja,helsinki,"Vannekuja, Suojalka",25.04332,60.34698,3,FI
+helsinki-manttaalitie,helsinki,"Manttaalitie, Veromies",24.97716,60.29772,1,FI
+helsinki-puolukkasuontie,helsinki,"Puolukkasuontie, Veromiehenkylä",24.92800,60.30169,5,FI
+helsinki-huurrekuja,helsinki,"Huurrekuja, Jussla",25.02526,60.34118,2,FI
+turku-telakkakatu,turku,"Telakkakatu, Ankkurikylä",22.12847,60.45243,5,FI
+turku-vaijerikatu,turku,"Vaijerikatu, Saramäki",22.31236,60.51792,3,FI
+turku-liekakatu,turku,"Liekakatu, Halinen",22.32895,60.47914,3,FI
+turku-tahviontie,turku,Tahviontie,22.12479,60.48341,5,FI
+turku-ruopankatu,turku,"Ruopankatu, Urusvuori",22.29183,60.49651,1,FI
+turku-laensikaari,turku,"Länsikaari, Perno",22.17350,60.45773,2,FI
+turku-satamatie,turku,"Satamatie, Naantali",22.03616,60.45977,11,FI
+turku-tuontikatu,turku,"Tuontikatu, Patterinhaka",22.21553,60.44636,4,FI
+turku-harjutie,turku,"Harjutie, Suitturi",22.23092,60.51917,6,FI
+turku-markuntie,turku,"Markuntie, Masku",22.10437,60.55947,3,FI
+turku-haerjaenkurkuntie,turku,"Härjänkurkuntie, Miekelä",22.09199,60.51928,5,FI
+turku-juristinkatu,turku,"Juristinkatu, Länsi-Krossi",22.36717,60.41916,3,FI
+turku-pansion-satamatie,turku,"Pansion satamatie, Artukainen",22.18705,60.44484,4,FI
+turku-kuninkaanvaeylae,turku,"Kuninkaanväylä, Leilikallio",22.23644,60.49966,3,FI
+turku-rautakatu,turku,"Rautakatu, Karvetti",22.05508,60.47792,9,FI
+turku-pansiontie,turku,Pansiontie,22.15135,60.44472,5,FI
+turku-valurinkatu,turku,"Valurinkatu, Aurinkolaakso",22.26359,60.49648,3,FI
+turku-merilinja,turku,"Merilinja, Krookila",22.13565,60.46332,3,FI
+turku-vanha-tampereentie,turku,"Vanha Tampereentie, Oriketo",22.31085,60.48357,2,FI
+turku-kaermekallionkatu,turku,"Kärmekallionkatu, Saramäki",22.30257,60.50641,1,FI
+turku-haerkaemaeentie,turku,"Härkämäentie, Pukkila",22.23525,60.45449,2,FI
+turku-linkkikatu,turku,"Linkkikatu, Luolala",22.06945,60.47112,8,FI
+turku-nuorikkalantie,turku,"Nuorikkalantie, Järämäki",22.13951,60.48237,3,FI
+turku-raisiontie,turku,"Raisiontie, Pirilä",22.13317,60.48713,3,FI
+turku-pansiontie-2,turku,"Pansiontie, Paakarla",22.17100,60.44488,4,FI
+turku-kukolantie,turku,"Kukolantie, Viiala",22.02394,60.45418,12,FI
+turku-teollisuuskaari,turku,"Teollisuuskaari, Masku",22.06648,60.55940,4,FI
+turku-kaviokuja,turku,"Kaviokuja, Metsämäki",22.33858,60.49298,3,FI
+turku-rieskalaehteentie,turku,"Rieskalähteentie, Vätti",22.26216,60.47215,5,FI
+turku-tuotekatu,turku,"Tuotekatu, Hauninen",22.19694,60.49346,2,FI
+tampere-vehmaistenkatu,tampere,"Vehmaistenkatu, Vehmainen",23.90577,61.47630,2,FI
+tampere-aunankorvenkatu,tampere,"Aunankorvenkatu, Lahdesjärvi",23.78460,61.45539,1,FI
+tampere-pinotie,tampere,"Pinotie, Julkujärvi",23.54711,61.55527,2,FI
+tampere-patamaeenkatu,tampere,"Patamäenkatu, Sarankulma",23.73174,61.45362,2,FI
+tampere-koukkujaerventie,tampere,"Koukkujärventie, Halimaa",23.50845,61.51422,5,FI
+tampere-rounionkatu,tampere,"Rounionkatu, Kankaantaan pienteollisuusalue",23.53498,61.49513,2,FI
+tampere-metallitie,tampere,"Metallitie, Huovi",23.63307,61.45079,1,FI
+tampere-naperonpolku,tampere,"Naperonpolku, Hulikankulma",23.80825,61.36160,2,FI
+tampere-kuokkamaantie,tampere,"Kuokkamaantie, Viinikka",23.77720,61.48225,1,FI
+tampere-lentolantie,tampere,Lentolantie,23.98816,61.47427,1,FI
+tampere-ristinarkuntie,tampere,"Ristinarkuntie, Messukylä",23.85293,61.48513,2,FI
+tampere-mestarintie,tampere,"Mestarintie, Soppeenmäki",23.56353,61.53093,3,FI
+tampere-pahvitehtaankatu,tampere,"Pahvitehtaankatu, Lielahti",23.67210,61.51886,5,FI
+tampere-niinikuruntie,tampere,"Niinikuruntie, Multisilta",23.75102,61.43023,2,FI
+tampere-hepolamminkatu,tampere,"Hepolamminkatu, Finninmäki",23.86279,61.45997,2,FI
+tampere-kolmihaarankatu,tampere,"Kolmihaarankatu, Kalkku",23.58460,61.50333,1,FI
+tampere-turkkirata,tampere,"Turkkirata, Katajala",23.60951,61.46512,1,FI
+tampere-kalliontie,tampere,"Kalliontie, Lemponen",23.97589,61.48787,2,FI
+tampere-hulikanperae,tampere,"Hulikanperä, Pajala",23.84073,61.36452,3,FI
+tampere-talvitie,tampere,"Talvitie, Lakalaiva",23.75554,61.46459,3,FI
+tampere-linnakalliontie,tampere,"Linnakalliontie, Linnakorpi",23.68772,61.45635,4,FI
+tampere-ruskonkehae,tampere,"Ruskonkehä, Hervantajärvi",23.88018,61.44174,5,FI
+tampere-aittomaeentie,tampere,"Aittomäentie, Sääksjärvi",23.75936,61.41163,2,FI
+tampere-moisiolammentie,tampere,"Moisiolammentie, Lohikallio",23.76624,61.35593,4,FI
+tampere-yrittaejaenkatu,tampere,"Yrittäjänkatu, Hankkio",23.88366,61.47887,1,FI
+tampere-golfkentaentie,tampere,"Golfkentäntie, Takamaa",23.65391,61.44521,1,FI
+tampere-rajamaeentie,tampere,"Rajamäentie, Hulikankulma",23.81704,61.36972,3,FI
+tampere-menotie,tampere,"Menotie, Soppeenmäki",23.56515,61.55159,3,FI
+tampere-karkaisijankuja,tampere,"Karkaisijankuja, Suorama",24.01081,61.46841,2,FI
+tampere-luottamusmiehentie,tampere,"Luottamusmiehentie, Kangasalan asema",23.99392,61.49158,2,FI
+lahti-lahdentie,lahti,"Lahdentie, Pennala",25.69043,60.88695,5,FI
+lahti-hennalankatu,lahti,"Hennalankatu, Kärpänen",25.60661,60.96963,4,FI
+lahti-liimaajankatu,lahti,"Liimaajankatu, Lotila",25.69670,60.96354,1,FI
+lahti-parikankatu,lahti,"Parikankatu, Rekola",25.72872,60.98594,2,FI
+lahti-syvaeojankatu,lahti,Syväojankatu,25.59409,60.93237,3,FI
+lahti-mukkulankatu,lahti,Mukkulankatu,25.66495,61.01019,5,FI
+lahti-televisiotie,lahti,"Televisiotie, Hollola",25.53501,61.00155,5,FI
+lahti-kouvolantie,lahti,"Kouvolantie, Nastonharju",25.93013,60.94162,3,FI
+lahti-erstaantie,lahti,"Erstaantie, Vanhankartanonpelto",25.83933,60.94698,1,FI
+lahti-kotajaerventie,lahti,"Kotajärventie, Kukonkoivu",25.42233,60.99595,2,FI
+lahti-iso-paavolankatu,lahti,"Iso-Paavolankatu, Saksala",25.67534,60.97412,3,FI
+lahti-makasiinikatu,lahti,"Makasiinikatu, Kujala",25.73053,60.96110,3,FI
+lahti-johtotie,lahti,"Johtotie, Pennala",25.67490,60.89639,5,FI
+lahti-pajakatu,lahti,"Pajakatu, Mustapuro",25.73295,60.99484,3,FI
+lahti-hennalankatu-2,lahti,"Hennalankatu, Männistönrinne",25.58716,60.96815,2,FI
+lahti-reissumiehenkatu,lahti,"Reissumiehenkatu, Metsäkangas",25.59466,60.98071,7,FI
+lahti-ahtialantie,lahti,"Ahtialantie, Rekola",25.73942,60.98974,1,FI
+lahti-kasaajankatu,lahti,"Kasaajankatu, Lotila",25.69820,60.96891,2,FI
+lahti-lemminkaeisenkatu,lahti,"Lemminkäisenkatu, Hörölä",25.69636,60.99861,4,FI
+lahti-kolavankatu,lahti,"Kolavankatu, Kujala",25.75747,60.95642,4,FI
+lahti-puurtajantie,lahti,"Puurtajantie, Vanhatalo",25.49203,60.98459,2,FI
+lahti-tehtaantie,lahti,"Tehtaantie, Herrala",25.46939,60.89107,9,FI
+lahti-jyrkaenmaeentie,lahti,"Jyrkänmäentie, Kukonkoivu",25.41319,60.99194,2,FI
+lahti-saermaeaejaenkatu,lahti,"Särmääjänkatu, Saksala",25.68927,60.97232,3,FI
+lahti-tarmontie,lahti,"Tarmontie, Kartano",25.54037,60.98849,3,FI
+lahti-niemenkatu,lahti,"Niemenkatu, Niemi",25.65325,61.00816,8,FI
+lahti-kukonkuja,lahti,"Kukonkuja, Kukonkoivu",25.41409,60.98602,1,FI
+lahti-ratavartijankatu,lahti,"Ratavartijankatu, Tonttila",25.71761,60.98771,2,FI
+lahti-ravitie,lahti,"Ravitie, Hollola",25.53845,60.99483,4,FI
+lahti-veivikatu,lahti,"Veivikatu, Harjumäki",25.71087,60.99901,3,FI
+jyvaskyla-kankitie,jyvaskyla,"Kankitie, Seppälänkangas",25.78025,62.27597,5,FI
+jyvaskyla-laukaantie,jyvaskyla,"Laukaantie, Palokangas",25.81254,62.29414,8,FI
+jyvaskyla-rautpohjankatu,jyvaskyla,"Rautpohjankatu, Mattilanpelto",25.71809,62.23381,3,FI
+jyvaskyla-punasillantie,jyvaskyla,"Punasillantie, Hautalanmäki",25.67621,62.14781,4,FI
+jyvaskyla-saunatie,jyvaskyla,"Saunatie, Säynätsalo",25.77699,62.13975,12,FI
+jyvaskyla-purukuja,jyvaskyla,"Purukuja, Varaslahti",25.86476,62.23781,5,FI
+jyvaskyla-puuppolantie,jyvaskyla,"Puuppolantie, Terttumäki",25.69811,62.30758,1,FI
+jyvaskyla-norolantie,jyvaskyla,"Norolantie, Heinämäki",25.76134,62.28790,4,FI
+jyvaskyla-sulunperaentie,jyvaskyla,Sulunperäntie,25.84358,62.25556,2,FI
+jyvaskyla-kiilatie,jyvaskyla,"Kiilatie, Palokangas",25.79479,62.28592,7,FI
+jyvaskyla-hyttitie,jyvaskyla,"Hyttitie, Palokangas",25.79334,62.29953,12,FI
+jyvaskyla-vesangantie,jyvaskyla,"Vesangantie, Savela",25.70819,62.24273,4,FI
+jyvaskyla-koivupurontie,jyvaskyla,"Koivupurontie, Palokangas",25.82280,62.28605,8,FI
+jyvaskyla-seenintie,jyvaskyla,"Seenintie, Palokangas",25.80091,62.29131,8,FI
+jyvaskyla-palokankaantie,jyvaskyla,"Palokankaantie, Palokangas",25.81096,62.28776,7,FI
+jyvaskyla-keijonkuja,jyvaskyla,"Keijonkuja, Heinämäki",25.75597,62.28258,4,FI
+jyvaskyla-koillisvaeylae,jyvaskyla,"Koillisväylä, Kangaslampi",25.80389,62.28074,6,FI
+jyvaskyla-laukaantie-2,jyvaskyla,"Laukaantie, Seppälänkangas",25.79399,62.27505,5,FI
+jyvaskyla-jyvaeskylaentie,jyvaskyla,"Jyväskyläntie, Pieleslehto",25.83008,62.30580,11,FI
+jyvaskyla-etelaeportintie,jyvaskyla,"Eteläportintie, Eteläportti",25.68155,62.18506,1,FI
+jyvaskyla-metsaeraivio,jyvaskyla,"Metsäraivio, Kuivaniemi",25.77944,62.21637,5,FI
+jyvaskyla-kavioura,jyvaskyla,"Kavioura, Köhniö",25.66436,62.24903,8,FI
+jyvaskyla-kuukanpaeaentie,jyvaskyla,"Kuukanpääntie, Leppävesi",25.84554,62.34495,11,FI
+jyvaskyla-saarenmaantie,jyvaskyla,"Saarenmaantie, Nuutti",25.67486,62.28865,4,FI
+jyvaskyla-asematie,jyvaskyla,"Asematie, Tölskä",25.88301,62.24944,3,FI
+jyvaskyla-elementtitie,jyvaskyla,"Elementtitie, Liinalampi",25.67277,62.38978,2,FI
+jyvaskyla-salvesenintie,jyvaskyla,"Salvesenintie, Väinölä",25.82080,62.23622,2,FI
+jyvaskyla-sohlberginkatu,jyvaskyla,"Sohlberginkatu, Etelä-Keljo",25.70883,62.19378,1,FI
+jyvaskyla-akselikatu,jyvaskyla,"Akselikatu, Pieleslehto",25.82740,62.31312,13,FI
+jyvaskyla-mestarintie,jyvaskyla,"Mestarintie, Pieleslehto",25.83845,62.31054,12,FI
+kuopio-majurikatu,kuopio,"Majurikatu, Pieni Neulamäki",27.59455,62.84960,3,FI
+kuopio-haapaniementie,kuopio,"Haapaniementie, Haapaniemi",27.67055,62.87950,3,FI
+kuopio-selluntie,kuopio,"Selluntie, Sorsasalo",27.71435,62.94529,4,FI
+kuopio-takojantie,kuopio,"Takojantie, Vuorela",27.71125,62.97864,1,FI
+kuopio-poijutie,kuopio,"Poijutie, Tiihotar",27.70452,62.91101,2,FI
+kuopio-mestarinkatu,kuopio,"Mestarinkatu, Särkilahti",27.62350,62.86973,2,FI
+kuopio-sorsasalontie,kuopio,Sorsasalontie,27.69638,62.96260,1,FI
+kuopio-kylmaemaeentie,kuopio,"Kylmämäentie, Kylmämäki",27.59553,62.83516,2,FI
+kuopio-varastopaikantie,kuopio,"Varastopaikantie, Kylmämäki",27.56166,62.83518,4,FI
+kuopio-kivitie,kuopio,"Kivitie, Vuorela",27.70972,62.96930,2,FI
+kuopio-pienen-neulamaeentie,kuopio,"Pienen Neulamäentie, Pieni Neulamäki",27.59804,62.84328,1,FI
+kuopio-tototie,kuopio,"Tototie, Sorsasalo",27.68092,62.96066,1,FI
+kuopio-oppipojankuja,kuopio,"Oppipojankuja, Levänen",27.62288,62.86345,1,FI
+kuopio-paeivaerannantie,kuopio,"Päivärannantie, Kettulanlahti",27.68891,62.92814,2,FI
+kuopio-timpurintie,kuopio,"Timpurintie, Toivala",27.73705,62.98052,3,FI
+kuopio-kelloniementie,kuopio,"Kelloniementie, Kelloniemi",27.71579,62.92189,3,FI
+kuopio-sorsasalo,kuopio,Sorsasalo,27.70433,62.94712,3,FI
+kuopio-karatie,kuopio,"Karatie, Vuorela",27.71005,62.97499,1,FI
+kuopio-yhdysvaeylae,kuopio,"Yhdysväylä, Toivala",27.71353,62.98343,1,FI
+kuopio-nikkarintie,kuopio,"Nikkarintie, Vuorela",27.71409,62.97208,1,FI
+kuopio-ankkuritie,kuopio,"Ankkuritie, Kelloniemi",27.70797,62.91495,2,FI
+kuopio-varikkokatu,kuopio,"Varikkokatu, Särkiniemi",27.65746,62.87793,2,FI
+kuopio-kullervonkatu,kuopio,"Kullervonkatu, Männistö",27.70554,62.89905,3,FI
+kuopio-levaesentie,kuopio,"Leväsentie, Särkiniemi",27.64011,62.88232,1,FI
+vaasa-stormossvaegen,vaasa,"Stormossvägen, Stormossen",21.76309,63.13280,10,FI
+vaasa-dynamotie,vaasa,Dynamotie,21.67381,63.08211,1,FI
+vaasa-kutterikatu,vaasa,"Kutterikatu, Vaskiluoto",21.57356,63.08152,7,FI
+vaasa-pohjolankatu,vaasa,"Pohjolankatu, Vetokannas",21.62810,63.12044,8,FI
+vaasa-bjoernstigen,vaasa,"Björnstigen, Vikby industriområde",21.75834,63.02729,1,FI
+vaasa-foeretagarvaegen,vaasa,"Företagarvägen, Fågelberget",21.73214,63.12797,9,FI
+vaasa-opistokatu,vaasa,"Opistokatu, Klemettilä",21.63797,63.09674,4,FI
+vaasa-liisanlehdontie,vaasa,"Liisanlehdontie, Liisanlehto",21.70961,63.07408,2,FI
+vaasa-kairatie,vaasa,"Kairatie, Suvilahti",21.66864,63.07249,2,FI
+vaasa-huutoniementie,vaasa,"Huutoniementie, Korkeamäki",21.65250,63.08923,2,FI
+vaasa-energivaegen,vaasa,"Energivägen, Stormossen",21.76782,63.12575,12,FI
+vaasa-reparatoersvaegen,vaasa,"Reparatörsvägen, Fågelberget",21.74630,63.12568,11,FI
+vaasa-bolagsgraenden,vaasa,"Bolagsgränden, Stormossen",21.74784,63.13190,9,FI
+vaasa-kojekuja,vaasa,Kojekuja,21.66370,63.08730,3,FI
+vaasa-silmukkatie,vaasa,"Silmukkatie, Asevelikylä",21.65423,63.09543,3,FI
+vaasa-sahakatu,vaasa,"Sahakatu, Vaskiluoto",21.58030,63.08894,6,FI
+vaasa-tyttytie,vaasa,"Tyttytie, Kolkki",21.94062,63.08153,15,FI
+vaasa-haenninensvaegen,vaasa,"Hänninensvägen, Kvevlax",21.80934,63.15231,11,FI
+vaasa-karperoevaegen,vaasa,"Karperövägen, Korsholm",21.70045,63.13141,7,FI
+vaasa-industrivaegen,vaasa,"Industrivägen, Prostön",21.71296,63.11602,8,FI
+vaasa-pitkaekatu,vaasa,"Pitkäkatu, Pohjoinen Vöyrinkaupunki",21.61378,63.10202,5,FI
+vaasa-meijerinkatu,vaasa,"Meijerinkatu, Kotiranta",21.63260,63.10399,4,FI
+vaasa-gerbyntie,vaasa,"Gerbyntie, Vetokannas",21.61751,63.11691,6,FI
+vaasa-kanavasillantie,vaasa,"Kanavasillantie, Liisanlehto",21.69880,63.07119,1,FI
+vaasa-handelsvaegen,vaasa,"Handelsvägen, Fågelberget",21.73783,63.13044,10,FI
+vaasa-hallvaegen,vaasa,"Hallvägen, Fågelberget",21.73640,63.12556,10,FI
+vaasa-fryserivaegen,vaasa,"Fryserivägen, Fågelberget",21.72728,63.12603,9,FI
+vaasa-itaeinen-ratakatu,vaasa,Itäinen Ratakatu,21.66251,63.08260,3,FI
+vaasa-saehkoetie,vaasa,Sähkötie,21.67071,63.08606,2,FI
+vaasa-virtaviiva,vaasa,Virtaviiva,21.65824,63.08579,3,FI
+oulu-lounamaantie,oulu,"Lounamaantie, Laanila",25.51216,65.02860,1,FI
+oulu-rommakkokatu,oulu,"Rommakkokatu, Hollihaka",25.44587,65.00740,6,FI
+oulu-ruskonselaentie,oulu,"Ruskonseläntie, Ruskonniitty",25.53808,65.05580,5,FI
+oulu-oritkarintie,oulu,"Oritkarintie, Äimärautio",25.45661,64.98431,2,FI
+oulu-uneliuksentie,oulu,"Uneliuksentie, Virtaoja",25.51500,64.93430,3,FI
+oulu-kaskihalmeentie,oulu,"Kaskihalmeentie, Kempele",25.51517,64.89364,3,FI
+oulu-yrityspuistontie,oulu,"Yrityspuistontie, Välikylä",25.63696,65.07174,8,FI
+oulu-kangaskontiontie,oulu,"Kangaskontiontie, Maikkula",25.57189,64.98145,4,FI
+oulu-kaapelitie,oulu,"Kaapelitie, Ruskonselkä",25.58021,65.05419,5,FI
+oulu-poikkimaantie,oulu,"Poikkimaantie, Nuottasaari",25.42320,64.99278,5,FI
+oulu-varastokuja,oulu,"Varastokuja, Kempele",25.50880,64.90777,3,FI
+oulu-saelpaetie,oulu,"Sälpätie, Rusko",25.55009,65.04585,4,FI
+oulu-terminaalitie,oulu,"Terminaalitie, Äimärautio",25.44246,64.98668,3,FI
+oulu-lehmimaantie,oulu,"Lehmimaantie, Asemaperä",25.39986,65.11504,2,FI
+oulu-lentokentaentie,oulu,"Lentokentäntie, Oulunsalo",25.44180,64.94074,4,FI
+oulu-laeaeketehtaantie,oulu,"Lääketehtaantie, Sanginsuu",25.67032,64.96378,11,FI
+oulu-bertel-jungin-tie,oulu,"Bertel Jungin tie, Alppila",25.45595,65.03002,3,FI
+oulu-myyntimiehentie,oulu,"Myyntimiehentie, Kiviniemi",25.50632,64.97398,4,FI
+oulu-pyyryvaeismutka,oulu,"Pyyryväismutka, Välikylä",25.62327,65.07817,9,FI
+oulu-haaransuontie,oulu,"Haaransuontie, Iinatti",25.56445,64.97624,4,FI
+oulu-hakamaantie,oulu,"Hakamaantie, Kempele",25.51475,64.92825,3,FI
+oulu-vesuritie,oulu,"Vesuritie, Asemaperä",25.41276,65.11209,2,FI
+oulu-johdintie,oulu,"Johdintie, Ruskonselkä",25.58878,65.05624,5,FI
+oulu-yrityskaarre,oulu,"Yrityskaarre, Välikylä",25.62759,65.07149,8,FI
+oulu-kipsitie,oulu,"Kipsitie, Rusko",25.55916,65.04684,4,FI
+oulu-maikkulantie,oulu,Maikkulantie,25.56226,64.98169,3,FI
+rovaniemi-rekkatie,rovaniemi,"Rekkatie, Syväsenvaara",25.77459,66.53866,79,FI
+rovaniemi-vasaratie,rovaniemi,"Vasaratie, Teollisuuskylä",25.62637,66.48977,73,FI
+rovaniemi-teollisuustie,rovaniemi,"Teollisuustie, Suosiola",25.68444,66.49155,74,FI
+rovaniemi-maentyvaarantie,rovaniemi,"Mäntyvaarantie, Korkalovaara",25.65633,66.50519,77,FI
+rovaniemi-teollisuustie-2,rovaniemi,"Teollisuustie, Teollisuuskylä",25.65516,66.48986,73,FI
+rovaniemi-jaemytie,rovaniemi,"Jämytie, Syväsenvaara",25.78074,66.54409,80,FI
+rovaniemi-ahjotie,rovaniemi,"Ahjotie, Suosiola",25.66836,66.49250,74,FI
+rovaniemi-korkalovaarantie,rovaniemi,"Korkalovaarantie, Santamäki",25.67738,66.50199,75,FI
+rovaniemi-betonitie,rovaniemi,"Betonitie, Teollisuuskylä",25.63898,66.48597,73,FI
+rovaniemi-harjurinteentie,rovaniemi,"Harjurinteentie, Vennivaara",25.64825,66.54435,82,FI
+rovaniemi-ulakatu,rovaniemi,"Ulakatu, Teollisuuskylä",25.66538,66.48632,73,FI
+rovaniemi-tuiskuntie,rovaniemi,"Tuiskuntie, Länsikangas",25.63945,66.50490,76,FI
+rovaniemi-ratavartijankatu,rovaniemi,"Ratavartijankatu, Länsikangas",25.63121,66.49719,74,FI
+rovaniemi-teollisuustie-3,rovaniemi,"Teollisuustie, Paavalniemi",25.62408,66.48024,71,FI
+rovaniemi-teletie,rovaniemi,"Teletie, Teollisuuskylä",25.65337,66.49649,75,FI
+rovaniemi-suopellontie,rovaniemi,"Suopellontie, Jääskeläinen",25.65342,66.50172,77,FI
+rovaniemi-jaeaeskelaeinen,rovaniemi,Jääskeläinen,25.66042,66.50053,76,FI
+rovaniemi-varikkotie,rovaniemi,"Varikkotie, Jääskeläinen",25.66627,66.50353,76,FI
+rovaniemi-teollisuuskylae,rovaniemi,Teollisuuskylä,25.63623,66.48991,73,FI
+rovaniemi-lampelankatu,rovaniemi,"Lampelankatu, Suosiola",25.68135,66.49469,75,FI
+rovaniemi-isoaavantie,rovaniemi,"Isoaavantie, Teollisuuskylä",25.64762,66.49309,73,FI
+rovaniemi-jaenkaetie,rovaniemi,"Jänkätie, Niemelänkangas",25.68303,66.48754,75,FI
+rovaniemi-uppopuuntie,rovaniemi,"Uppopuuntie, Lapinrinne",25.68110,66.52017,79,FI
+rovaniemi-innokaari,rovaniemi,"Innokaari, Mykkälä",25.82349,66.54762,81,FI

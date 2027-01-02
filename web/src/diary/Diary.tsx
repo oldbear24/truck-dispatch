@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
-import { getLife, type Life, setFlags, type Truck } from '../api';
+import { Fragment, useEffect, useState } from 'react';
+import { getLife, type GreatRoad, type Life, setFlags, type Truck } from '../api';
 import { useCityName } from '../cities';
+import { RoadBadge } from '../collections/RoadBadge';
 import { countryOf } from '../country';
 import { Failed } from '../Failed';
+import { ferryOf } from '../ferry/ferries';
 import { kilometres, money, past, plural } from '../format';
 import { cargoName } from '../freight';
 import { useDecision } from '../hooks/useDecision';
@@ -20,19 +22,20 @@ import { Flag } from './Flag';
 import { bestText, farText, kmText, said, troubleText } from './words';
 
 /** Everything that a vehicle has seen, also of one that is not here any more. */
-export function Diary({ id, truck }: { id: number; /** Undefined after it was sold. */ truck: Truck | undefined }) {
+export function Diary({ id, truck, greatRoads = [] }: { id: number; /** Undefined after it was sold. */ truck: Truck | undefined; greatRoads?: readonly GreatRoad[] }) {
   // Each arrival can change it.
   const { data, error, reload } = useLoaded(() => getLife(id), `${id} ${truck?.trip?.id} ${truck?.own?.showsFlags}`);
   return (
     <div className="scroll plan diary">
       {error && <Trouble what="The diary" isOld={data !== null} error={error} onRetry={reload} />}
       {!data && !error && <p className="hint" role="status">Looking for the diary in the glove box…</p>}
-      {data && <Pages life={data} isHere={truck !== undefined} />}
+      {data && <Pages life={data} isHere={truck !== undefined} greatRoads={greatRoads} />}
     </div>
   );
 }
 
-export function Pages({ life, isHere }: { life: Life; isHere: boolean }) {
+export function Pages({ life, isHere, greatRoads = [] }: { life: Life; isHere: boolean; greatRoads?: readonly GreatRoad[] }) {
+  const own = greatRoads.flatMap((road) => { const won = life.greatRoads?.find(({ id }) => id === road.id); return won ? [{ road, at: won.at }] : []; });
   const cityName = useCityName();
   const { id, name, type, number, plate, since, goneAt, soldFor, meters, isInherited, trips, income, profit, before, first, longest, bestMonth, countries, cities, badges, nextBadge } = life;
   const far = farText(meters);
@@ -59,6 +62,12 @@ export function Pages({ life, isHere }: { life: Life; isHere: boolean }) {
             </ul>
           </section>
         )}
+        {own.length > 0 && (
+          <section>
+            <h3>Great roads that it was the first to drive</h3>
+            <ul className="road-badges">{own.map(({ road, at }) => <li key={road.id}><RoadBadge road={road} /><span>{road.name}</span><small>{past(at)}</small></li>)}</ul>
+          </section>
+        )}
         {trips === 0 ? <p className="hint">The pages are still empty. The first trip is the first line.</p> : (
           <dl className="load">
             <dt>Trips</dt><dd>{trips}</dd>
@@ -67,6 +76,7 @@ export function Pages({ life, isHere }: { life: Life; isHere: boolean }) {
             {bestMonth && <><dt>Best time</dt><dd>{bestText(bestMonth)}</dd></>}
             {first && <><dt>First trip</dt><dd className="diary-trip">{lane(first)}</dd></>}
             {longest && <><dt>Longest trip</dt><dd className="diary-trip">{lane(longest)}</dd></>}
+            {life.ferries?.map((f) => <Fragment key={f.ferry}><dt>At sea</dt><dd className="diary-trip">{plural(f.trips, 'crossing')}{ferryOf(f.ferry) && `, ${ferryOf(f.ferry)!.name}`}<small>The first one {past(f.firstAt)}</small></dd></Fragment>)}
           </dl>
         )}
         {trips > 0 && <p className="hint">{troubleText(life)}</p>}

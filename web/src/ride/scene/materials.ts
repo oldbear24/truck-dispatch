@@ -2,10 +2,11 @@ import { AdditiveBlending, CanvasTexture, Color, DoubleSide, type Material, Mesh
 import { spot } from '../../garage/models/material';
 import type { Light } from '../../yard/light';
 import type { Season, Weather } from '../../yard/outside';
+import type { Air } from '../weather';
 import { upright } from '../mountains';
 
 /** Everything in the ride has flat faces with a colour in each corner. The fourth value of a colour says what it is, see `marks`. */
-export const marks = { land: 0, built: 0.2, light: 0.35, road: 0.5, water: 1 } as const;
+export const marks = { land: 0, built: 0.2, light: 0.35, road: 0.5, /** Beside the lanes, where snow stays. */ edge: 0.65, water: 1 } as const;
 
 /** Metres by which the hills in the distance begin below the land. From above, one would look into the deep, so there they lie right under it. */
 const [farSink, farSinkAbove] = [600, 14];
@@ -71,7 +72,7 @@ const heights: Record<Season, { grass: string; wood: string; snow: number }> = {
 
 /** The materials of one ride, with the light and the weather that they share. */
 export class Materials {
-  private readonly shared = { uSnow: { value: 0 }, uWater: { value: new Color() }, uShine: { value: new Color() }, uFrom: { value: new Vector2() }, uNight: { value: 0 }, uHaze: { value: 0.001 }, uReach: { value: 600 }, uAir: { value: new Color() }, uSink: { value: farSink }, uAbove: { value: 0 }, uMountains: { value: 0 }, uTrees: { value: 700 }, uSnowLine: { value: 760 }, uGrass: { value: new Color() }, uWood: { value: new Color() } };
+  private readonly shared = { uSnow: { value: 0 }, uWater: { value: new Color() }, uShine: { value: new Color() }, uFrom: { value: new Vector2() }, uNight: { value: 0 }, uHaze: { value: 0.001 }, uReach: { value: 600 }, uAir: { value: new Color() }, uSink: { value: farSink }, uAbove: { value: 0 }, uWet: { value: 0 }, uWetSky: { value: new Color() }, uSnowfall: { value: 0 }, uMist: { value: 0 }, uFloor: { value: 0 }, uCloudy: { value: 0 }, uDrift: { value: new Vector2() }, uAwake: { value: 0.4 }, uMountains: { value: 0 }, uTrees: { value: 700 }, uSnowLine: { value: 760 }, uGrass: { value: new Color() }, uWood: { value: new Color() } };
   /** How much of a mountain land is around the truck now. The picture goes there slowly. */
   private mountains = 0;
   private readonly window = paintWindow();
@@ -84,6 +85,8 @@ export class Materials {
   readonly far = this.create({}, true, true);
   readonly road = this.create({ side: DoubleSide }, true);
   readonly things = this.create({});
+  /** For single things, which have no colour of their own beside that of their corners. */
+  readonly finds = this.create({});
   /** Walls with windows, of which some are lit at night. Those of shops have a shop on the ground floor. */
   readonly walls = this.createWalls(false);
   readonly shops = this.createWalls(true);
@@ -128,6 +131,20 @@ export class Materials {
     this.shared.uSink.value = farSink + (farSinkAbove - farSink) * share;
   }
 
+  /** The weather. `floor` is how far the truck is above the bottom of the valley, `clouds` how dark the shadows of clouds are, and `drift` how far they have moved, in metres. */
+  setAir({ rain, snowfall, mist }: Air, horizon: Light['horizon'], floor: number, clouds: number, drift: number, awake: number): void {
+    const { shared } = this;
+    shared.uWet.value = rain;
+    shared.uWetSky.value.setRGB(...(horizon.map((v) => v * 0.9) as [number, number, number]), SRGBColorSpace);
+    shared.uSnowfall.value = snowfall;
+    shared.uMist.value = mist;
+    shared.uFloor.value = floor;
+    shared.uCloudy.value = clouds;
+    shared.uDrift.value.set(-drift * 0.0045, -drift * 0.0016);
+    shared.uAwake.value = awake;
+    this.pool.opacity *= 1 + 0.7 * rain;
+  }
+
   private create(options: MeshLambertMaterialParameters, hasMarks = false, isFar = false): MeshLambertMaterial {
     const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true, ...options });
     material.customProgramCacheKey = () => `ride ${hasMarks} ${isFar}`;
@@ -164,12 +181,15 @@ export class Materials {
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position.xz + uFrom;\nvHigh = position.y;');
       }
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float uSnow;\nuniform vec3 uWater;\nuniform vec3 uShine;\nuniform float uHaze;\nuniform float uReach;\nuniform vec3 uAir;\nuniform float uAbove;\n${hasMarks ? pattern + mountains : 'uniform float uMountains;'}`)
+        .replace('#include <common>', `#include <common>\nuniform float uSnow;\nuniform vec3 uWater;\nuniform vec3 uShine;\nuniform float uHaze;\nuniform float uReach;\nuniform vec3 uAir;\nuniform float uAbove;\nuniform float uWet;\nuniform vec3 uWetSky;\nuniform float uSnowfall;\nuniform float uMist;\nuniform float uFloor;\nuniform float uCloudy;\nuniform vec2 uDrift;\n${hasMarks ? pattern + mountains : 'uniform float uMountains;'}`)
         // The air is never quite clear, so hills become pale and blue one after the other. Between mountains, more haze lies low in the valley.
         .replace('#include <fog_fragment>', /* glsl */ `
-          float over = max(0.0, cameraPosition.y - dot(vViewPosition, viewMatrix[1].xyz));
+          float height = cameraPosition.y - dot(vViewPosition, viewMatrix[1].xyz);
+          float over = max(0.0, height);
           float deep = uMountains * exp(-over / 55.0);
           float thick = 1.0 - exp(-vFogDepth * uHaze * (1.0 + 0.9 * deep * smoothstep(120.0, 900.0, vFogDepth)));
+          // Fog lies at the bottom of the valley. From a mountain, one looks down on it.
+          if (uMist > 0.0) thick = 1.0 - (1.0 - thick) * (1.0 - uMist * 0.9 * exp(-max(0.0, height + uFloor) / 17.0) * (1.0 - exp(-max(0.0, vFogDepth - 45.0) / 210.0)));
           // From above, one sees where the land ends, so it ends in the haze.
           thick = max(thick, uAbove * smoothstep(1100.0, 2200.0, vFogDepth));
           gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, uAir, uMountains * 0.75 * (1.0 - deep) * smoothstep(200.0, 1500.0, vFogDepth) * (1.0 - uAbove * smoothstep(1100.0, 2200.0, vFogDepth))), thick);`)
@@ -179,9 +199,11 @@ export class Materials {
           ${hasMarks ? `if (mark < 0.1) {
             if (uMountains > 0.0) diffuseColor.rgb = onMountain(diffuseColor.rgb, up, vViewPosition.z);
             diffuseColor.rgb *= growth(vLand, vViewPosition.z);
-          }` : ''}
+          }
+          if (uCloudy > 0.0) diffuseColor.rgb *= 1.0 - uCloudy * smoothstep(0.5, 0.7, patches(vLand * 0.0045 + uDrift));
+          if (uWet > 0.0 && mark < 0.75) diffuseColor.rgb *= 1.0 - uWet * (mark > 0.4 ? 0.4 : 0.14);` : ''}
           if (uSnow > 0.0) {
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.77, 0.86), uSnow * smoothstep(0.35, 0.7, up) * (mark > 0.75 ? 0.0 : mark > 0.25 ? 0.12 : 0.92));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.77, 0.86), uSnow * smoothstep(0.35, 0.7, up) * (mark > 0.75 ? 0.0 : mark > 0.58 ? 0.72 : mark > 0.25 ? 0.12 + 0.24 * uSnowfall : 0.92));
           }
           vec3 water = uWater;
           ${hasMarks ? `if (mark > 0.75) {
@@ -192,7 +214,14 @@ export class Materials {
           }` : ''}
           if (mark > 0.75) diffuseColor.rgb = water;`)
         // Water is never quite dark, because it shows the sky.
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (mark > 0.75) totalEmissiveRadiance += water * 0.2;\nif (mark > 0.3 && mark < 0.4) totalEmissiveRadiance += diffuseColor.rgb * 1.6;');
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          if (mark > 0.75) totalEmissiveRadiance += water * 0.2;
+          if (mark > 0.3 && mark < 0.4) totalEmissiveRadiance += diffuseColor.rgb * 1.6;
+          ${hasMarks ? `if (uWet > 0.0 && mark > 0.4 && mark < 0.75 && up > 0.8) {
+            // A wet road shows the sky, most of all far away and in its puddles.
+            float low = 1.0 - abs(dot(normalize(vViewPosition), viewMatrix[1].xyz));
+            totalEmissiveRadiance += uWetSky * uWet * (0.42 * pow(low, 5.0) + 0.16 * low * smoothstep(0.5, 0.68, patches(vLand * vec2(0.31, 0.27))));
+          }` : ''}`);
     };
     return material;
   }
@@ -218,6 +247,7 @@ export class Materials {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', /* glsl */ `#include <common>
           uniform float uNight;
+          uniform float uAwake;
           flat varying float vShade;
           float lot(vec2 p) {
             vec3 q = fract(vec3(p.xyx) * 0.1031 + vShade * 7.31);
@@ -227,7 +257,10 @@ export class Materials {
         .replace('#include <map_fragment>', /* glsl */ `
           vec4 pane = texture2D(map, vMapUv);
           float glass = clamp((0.95 - pane.r) * 1.35, 0.0, 1.0);
-          vec3 shine = vec3(1.0, 0.62, 0.27) * glass * step(0.62, lot(floor(vMapUv)));
+          float room = lot(floor(vMapUv));
+          // Warm lamps in most rooms, and here and there the light of a television
+          vec3 lampLight = room > 0.055 * uAwake ? mix(vec3(1.0, 0.56, 0.2), vec3(1.0, 0.76, 0.42), fract(room * 57.0)) : vec3(0.42, 0.6, 1.0);
+          vec3 shine = lampLight * glass * step(room, uAwake);
           diffuseColor.rgb *= pane.rgb;
           ${hasShop ? shopFront : ''}`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shine * uNight * 1.3;');
@@ -256,7 +289,7 @@ export class Materials {
   }
 
   dispose(): void {
-    const all: Material[] = [this.depth, this.land, this.far, this.road, this.things, this.walls, this.shops, this.pool, this.halo, this.beacon, this.smoke];
+    const all: Material[] = [this.depth, this.land, this.far, this.road, this.things, this.finds, this.walls, this.shops, this.pool, this.halo, this.beacon, this.smoke];
     for (const material of all) material.dispose();
     for (const texture of [this.window, this.glow]) texture.dispose();
   }

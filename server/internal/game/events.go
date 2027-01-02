@@ -46,9 +46,15 @@ func (g *Game) wakeWorker() {
 func (g *Game) Run(ctx context.Context) {
 	var background sync.WaitGroup
 	defer background.Wait()
-	background.Go(func() { g.lookForWays(ctx) })
-	background.Go(func() { g.watchNextLoads(ctx) })
-	background.Go(func() { g.keepRoadMap(ctx) })
+	beside := func(what string, work func(ctx context.Context)) {
+		background.Go(func() { guard(ctx, what, beginsAgain, work) })
+	}
+	beside("ways", g.lookForWays)
+	beside("next loads", g.watchNextLoads)
+	beside("road map", g.keepRoadMap)
+	if g.HasLines() {
+		beside("roads of the lines", g.learnLineRoads)
+	}
 	for first := true; ctx.Err() == nil; first = false {
 		n, err := g.ProcessDue(ctx)
 		if n > 0 {
@@ -61,7 +67,7 @@ func (g *Game) Run(ctx context.Context) {
 		if first {
 			// Not earlier: a market that opens with only one known road would
 			// send all its loads along it.
-			background.Go(func() { g.LearnRoads(ctx); g.keepLookingForStops(ctx) })
+			beside("roads and stops", func(ctx context.Context) { g.LearnRoads(ctx); g.keepLookingForStops(ctx) })
 		}
 		timer := time.NewTimer(g.untilNext(ctx))
 		select {
@@ -102,10 +108,15 @@ func (g *Game) ProcessDue(ctx context.Context) (int, error) {
 // meantime should not find empty cities.
 func (g *Game) processOne(ctx context.Context) (bool, error) {
 	var id, changed int64
-	var owner int64   // of the changed truck, if nobody else may know about the change
-	isPublic := false // something on the roads that everybody sees
-	inYards := false  // something that vehicles count with that leave from there
-	isOnMap := false  // a yard looks different on the map
+	var owner int64     // of the changed truck, if nobody else may know about the change
+	isPublic := false   // something on the roads that everybody sees
+	inYards := false    // something that vehicles count with that leave from there
+	isOnMap := false    // a yard looks different on the map
+	hasNewLand := false // the same for land at a stop of a line
+	hasOpened := false  // a border
+	onLine := int64(0)  // the company for which something has changed on a line
+	withCar := int64(0) // the same for its small car
+	newOffers := false  // of a line, for everybody
 	err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) (err error) {
 		var kind string
 		var payload json.RawMessage
@@ -140,6 +151,9 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			if changed, err = g.endSegment(ctx, tx, p); err == nil && changed != 0 {
 				owner, err = g.movesInSecret(ctx, tx, p)
 			}
+			if err == nil && changed != 0 && g.HasLines() {
+				onLine, err = lineOwnerOf(ctx, tx, p.TripID)
+			}
 		case marketTick:
 			var p marketTickPayload
 			if err := json.Unmarshal(payload, &p); err != nil {
@@ -148,6 +162,13 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			err = g.tickMarket(ctx, tx, p)
 		case newDay:
 			err = g.beginDay(ctx, tx)
+		case borderDue:
+			var p borderStepPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			hasOpened, err = g.stepAtBorder(ctx, tx, p)
+			isPublic = hasOpened
 		case welcome:
 			var p welcomePayload
 			if err := json.Unmarshal(payload, &p); err != nil {
@@ -182,6 +203,12 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			owner, err = g.payDispatcher(ctx, tx, p)
+		case homeWage:
+			var p homeWagePayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			owner, err = g.layWage(ctx, tx, p)
 		case yardReady:
 			var p yardReadyPayload
 			if err := json.Unmarshal(payload, &p); err != nil {
@@ -240,6 +267,9 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			}
 			owner, err = g.billYards(ctx, tx, p)
 			inYards = true
+			if g.HasLines() {
+				onLine = owner // its land is on the same bill
+			}
 		case nextTrouble:
 			err, isPublic = g.beginNextTrouble(ctx, tx), true
 		case nextClosure:
@@ -284,6 +314,18 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			changed, err = g.breakVehicle(ctx, tx, p)
+		case nextStep:
+			var p nextStepPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			changed, err = g.goOnAfterRest(ctx, tx, p.TruckID)
+		case feeFalls:
+			var p feeFallsPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			err = g.tellFees(ctx, p.CompanyID)
 		case nextFinds:
 			err = g.lookForFinds(ctx, tx)
 		case hearOfFind:
@@ -300,6 +342,22 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			changed, owner, err = g.finishStep(ctx, tx, p)
 		case nextAd:
 			err = g.bringAds(ctx, tx)
+		case nextCarrierAd:
+			err = g.bringCarrierAds(ctx, tx)
+		case nextCarrierFinds:
+			err = g.lookForCarrierFinds(ctx, tx)
+		case hearOfCarrierFind:
+			var p hearPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.hearOfCarrierFind(ctx, tx, p.CompanyID)
+		case carrierFindReady:
+			var p barnPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.finishCarrierStep(ctx, tx, p)
 		case nextCheck:
 			err = g.beginNextCheck(ctx, tx)
 		case checkAhead:
@@ -314,6 +372,75 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 				return err
 			}
 			changed, owner, err = g.weigh(ctx, tx, p)
+		case lineOffers:
+			var p lineOffersPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			newOffers, err = g.bringLineOffers(ctx, tx, p)
+		case runwayNews:
+			newOffers = true // everybody looks at the lines again
+		case lineStep:
+			var p lineStepPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.stepOnLine(ctx, tx, p)
+		case lineShed:
+			var p lineShedPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.bringShedOrders(ctx, tx, p)
+		case lineEnergy:
+			var p lineEnergyPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.fillStore(ctx, tx, p)
+		case lineLandReady:
+			var p lineLandPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.finishOnLand(ctx, tx, p)
+			hasNewLand = onLine != 0
+		case carArrives:
+			var p carArrivesPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			withCar, err = g.endCarTrip(ctx, tx, p)
+		case lineGoOn:
+			var p lineGoOnPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.goOnLater(ctx, tx, p)
+		case lineDebt:
+			var p lineLeasePayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.payCarrierDebt(ctx, tx, p)
+		case lineLease:
+			var p lineLeasePayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.payCarrierLease(ctx, tx, p)
+		case lineCrew:
+			var p lineCrewPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.crewNews(ctx, tx, p)
+		case lineTruck:
+			var p lineTruckPayload
+			if err := json.Unmarshal(payload, &p); err != nil {
+				return err
+			}
+			onLine, err = g.arriveHired(ctx, tx, p)
 		default:
 			err = fmt.Errorf("unknown event kind %q", kind)
 		}
@@ -336,29 +463,46 @@ func (g *Game) processOne(ctx context.Context) (bool, error) {
 			id, err.Error(), g.now().Add(retryDelay))
 		return err == nil, err
 	}
-	if isPublic {
-		if err := g.loadTrouble(ctx); err != nil {
-			return true, err
+	// The event is done. Whatever goes wrong now must not stop the server, either.
+	return true, caught(fmt.Sprintf("what follows event %d", id), func() error {
+		if onLine != 0 || newOffers {
+			g.tellLines(onLine)
 		}
-		if _, err := g.loadClosures(ctx); err != nil {
-			return true, err
+		if hasNewLand {
+			g.landsChanged(ctx, onLine)
 		}
-		g.OnTruckChange(0)
-	}
-	if owner != 0 {
-		g.OnNextChange(owner, changed)
-		if inYards {
-			if isOnMap {
-				if err := g.mapHasChanged(ctx); err != nil {
-					return true, err
-				}
+		if withCar != 0 {
+			g.tellCar(withCar)
+		}
+		if hasOpened {
+			if err := g.afterOpening(ctx); err != nil {
+				return err
 			}
-			g.tellYardLoads(ctx, owner)
 		}
-	} else if changed != 0 {
-		g.OnTruckChange(changed)
-	}
-	return true, nil
+		if isPublic {
+			if err := g.loadTrouble(ctx); err != nil {
+				return err
+			}
+			if _, err := g.loadClosures(ctx); err != nil {
+				return err
+			}
+			g.OnTruckChange(0)
+		}
+		if owner != 0 {
+			g.OnNextChange(owner, changed)
+			if inYards {
+				if isOnMap {
+					if err := g.mapHasChanged(ctx); err != nil {
+						return err
+					}
+				}
+				g.tellYardLoads(ctx, owner)
+			}
+		} else if changed != 0 {
+			g.OnTruckChange(changed)
+		}
+		return nil
+	})
 }
 
 // endSegment moves a trip to its next stage, or completes it. It returns the
@@ -447,10 +591,14 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	if err := g.settle(ctx, tx, p.TripID); err != nil {
 		return 0, err
 	}
+	if err := g.bringLineLoad(ctx, tx, companyID, p.TripID, arrived); err != nil {
+		return 0, err
+	}
 	if err := g.countHelp(ctx, tx, p.TripID); err != nil {
 		return 0, err
 	}
-	if err := dogJumpsOut(ctx, tx, truckID); err != nil {
+	dogJumpsOut, err := dogIsHome(ctx, tx, truckID)
+	if err != nil {
 		return 0, err
 	}
 	if !turn.isOnRoad() {
@@ -469,6 +617,11 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 	if err := g.askDispatcher(ctx, tx, companyID, truckID); err != nil {
 		return 0, err
 	}
+	if dogJumpsOut {
+		if err := dogStays(ctx, tx, truckID); err != nil {
+			return 0, err
+		}
+	}
 	if err := endTraining(ctx, tx, companyID); err != nil {
 		return 0, err
 	}
@@ -479,18 +632,19 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 
 // settle books what a finished trip earned and cost.
 func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
-	var companyID, fuel, tolls, wages, upkeep, dispatcher, service, fines, penalty int64
+	var companyID, fuel, tolls, wages, upkeep, dispatcher, service, fines, ferry, penalty int64
 	var reward *int64
 	var isStopped bool
 	var arrived time.Time
 	var due *time.Time
-	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.arrives_at, t.fuel, t.tolls, t.wages, t.upkeep, t.dispatcher, t.service, t.fines, f.reward, f.due_at, t.penalty, t.stopped IS NOT NULL
+	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.arrives_at, t.fuel, t.tolls, t.wages, t.upkeep, t.dispatcher, t.service, t.fines, t.ferry, f.reward, f.due_at, t.penalty, t.stopped IS NOT NULL
 		FROM trip t JOIN truck k ON k.id = t.truck_id LEFT JOIN freight f ON f.id = t.freight_id WHERE t.id = $1`, tripID).
-		Scan(&companyID, &arrived, &fuel, &tolls, &wages, &upkeep, &dispatcher, &service, &fines, &reward, &due, &penalty, &isStopped); err != nil {
+		Scan(&companyID, &arrived, &fuel, &tolls, &wages, &upkeep, &dispatcher, &service, &fines, &ferry, &reward, &due, &penalty, &isStopped); err != nil {
 		return err
 	}
 	var paid sim.Money
-	if reward != nil {
+	isPart := reward != nil && *reward == 0 // of the way of a load for a train. The customer pays in the end.
+	if reward != nil && !isPart {
 		paid = sim.Payment(sim.Money(*reward), lateness(g.clock, arrived, *due))
 		if err := book(ctx, tx, companyID, arrived, "freight", &tripID, entry{"freight", paid}); err != nil {
 			return err
@@ -504,7 +658,7 @@ func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
 	if fuel+tolls+wages+upkeep == 0 {
 		return nil // started before version 0.3.0, or stopped before it left
 	}
-	if !isStopped && paid < sim.Money(fuel+tolls+wages+upkeep+dispatcher+service+fines) {
+	if !isStopped && !isPart && paid < sim.Money(fuel+tolls+wages+upkeep+dispatcher+service+fines+ferry) {
 		if err := send(ctx, tx, companyID, story.FirstLoss, arrived); err != nil {
 			return err
 		}
@@ -518,6 +672,9 @@ func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
 	}
 	if fines > 0 {
 		costs = append(costs, entry{"fines", sim.Money(-fines)})
+	}
+	if ferry > 0 {
+		costs = append(costs, entry{"ferry", sim.Money(-ferry)})
 	}
 	return book(ctx, tx, companyID, arrived, "trip_costs", &tripID, costs...)
 }

@@ -4,7 +4,7 @@ A persistent multiplayer browser game about building a road haulage company, fro
 group that drives in all of Europe. Real map, real roads, and trips that take real hours.
 
 **Status: early technical preview.** Every player inherits a green truck and an old van from their grandfather, and runs
-a company with them. The truck delivers freight between 51 cities in Czechia, Germany, Austria, Slovakia and western
+a company with them. The truck delivers freight between 71 cities in Czechia, Germany, Austria, Slovakia, Finland and
 Poland on real roads, with legal driver breaks and rests at real rest areas. Now and then there is trouble on the road, or a truck
 breaks down, and the driver asks what to do. The van takes small loads in and around a city. Deliveries earn money,
 trips cost fuel, tolls, wages and maintenance, and a bank statement explains every euro. A board shows what each vehicle
@@ -168,14 +168,21 @@ You need Go 1.27 and Node.js 22. Run each command in its own terminal:
     cd server && go run ./cmd/game      # API on http://localhost:8080
     cd web && npm install && npm run dev
 
+The first time, `devdb` needs `POSTGRES_DOWNLOAD=yes`, because it loads PostgreSQL (about 23 MB) from the internet then.
+
 The server also needs Valhalla on port 8002 (`VALHALLA_URL`) and `data/tiles/region.pmtiles`.
 
 After a change in `web/src/garage/catalogue/`, run `npm run catalogue` in `web/`, because the server checks the parts of
 vehicles with the same list.
 
 Tests: `go test ./...` in `server/` and `npm test` in `web/`. The server tests start their own PostgreSQL, which can
-take a minute for each package on Windows. It is quicker to keep one running with `go run ./cmd/testpg` and to set
+take a minute for each package on Windows. If its archive is not in `.tools/postgres`, they stop and say so. With
+`POSTGRES_DOWNLOAD=yes`, they load it from the internet. It is quicker to keep one running with `go run ./cmd/testpg` and to set
 `TEST_POSTGRES=postgres://postgres:postgres@localhost:5434/` for the tests.
+
+A world has other luck if its database sorts texts in another way: in Czech, Chemnitz comes after Cottbus. In the game,
+that is no mistake, because a server keeps its database. A test that compares with something stored must use
+`testdb.Plain`, which sorts in the same way on every computer. `TestAClosedBorderChangesNothing` does that.
 
 ## Map data
 

@@ -1,0 +1,27 @@
+/* The water of a river for one boat */
+.river-panel { --deep: #4da3ff; --just: #ffc53d; --shallow: #ff6b52; }
+.river-panel .scroll { display: grid; align-content: start; gap: 0.875rem; }
+.river-panel .scroll > p { margin: 0; }
+.river-days { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; padding: 0; margin: 0; border: 0; }
+.river-days legend { margin-bottom: 0.375rem; font-weight: 600; }
+.river-days label { display: grid; gap: 0.125rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.625rem; cursor: pointer; }
+.river-days label:has(:checked) { background: var(--raised); border-color: var(--headlight); }
+.river-days label:has(:focus-visible) { outline: 3px solid var(--amber); outline-offset: 2px; }
+.river-panel :is(.river-days span, .river-legend li) { display: flex; gap: 0.5rem; align-items: center; font-size: 0.9375rem; }
+.river-panel :is(.is-deep, .is-just, .is-shallow)::before { content: ''; flex: none; width: 1.5rem; height: 0.3125rem; background: var(--tone); border-radius: 1rem; }
+.river-panel .is-deep { --tone: var(--deep); }
+.river-panel .is-just { --tone: var(--just); }
+.river-panel .is-shallow { --tone: repeating-linear-gradient(90deg, var(--shallow) 0 0.375rem, transparent 0.375rem 0.5625rem); }
+.river-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0; margin: 0; list-style: none; color: var(--haze); }
+.river-boats { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.river-boats a { padding: 0.375rem 0.75rem; border: 1px solid var(--line); border-radius: 2rem; }
+.river-boats a[aria-current] { color: var(--ink); background: var(--headlight); }
+.lock-pin { position: absolute; left: 0; display: grid; justify-items: center; padding: 0.1875rem 0.5rem; font: 600 0.8125rem/1.25 var(--plate); color: var(--headlight); white-space: nowrap; background: color-mix(in srgb, var(--asphalt) 88%, transparent); border: 1px solid var(--haze); border-radius: 0.375rem; translate: -50% 0.5rem; }
+.lock-pin small { font-weight: 500; }
+.lock-pin.is-lock i { display: none; }
+/* From far away, the names would lie over each other, so a lock is only a small gate there. */
+.is-far .lock-pin.is-lock { padding: 0; background: none; border: 0; translate: -50% -50%; }
+.is-far .lock-pin.is-lock span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.is-far .lock-pin.is-lock i { display: block; width: 0.5rem; height: 0.875rem; background: var(--headlight); border: 2px solid #0d141b; border-radius: 0.1875rem; }
+.lock-pin.is-just { border-color: #ffc53d; }
+.lock-pin.is-shallow { border: 2px solid #ff6b52; }

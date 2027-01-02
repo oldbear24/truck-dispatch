@@ -41,13 +41,14 @@ type Plate struct {
 	Text    string `json:"text"`    // "HH TD 2041"
 }
 
-// registration is how the plates of a city begin.
+// registration is how the plates of a city begin. Those of Finland do not show where a vehicle is from.
 var registration = map[string]string{
 	"prague": "A", "brno": "B", "budejovice": "C", "hradec": "H", "jihlava": "J", "liberec": "L", "olomouc": "M", "plzen": "P", "ostrava": "T", "usti": "U",
 	"berlin": "B", "hamburg": "HH", "bremen": "HB", "hanover": "H", "kiel": "KI", "luebeck": "HL", "rostock": "HRO", "stralsund": "HST", "braunschweig": "BS", "goettingen": "GÖ",
 	"magdeburg": "MD", "cottbus": "CB", "frankfurtoder": "FF", "dresden": "DD", "leipzig": "L", "chemnitz": "C", "erfurt": "EF", "jena": "J", "gera": "G",
 	"munich": "M", "nuremberg": "N", "regensburg": "R", "augsburg": "A", "wuerzburg": "WÜ", "passau": "PA",
 	"szczecin": "ZS", "zielonagora": "FZ", "wroclaw": "DW", "opole": "OP", "katowice": "SK",
+	"warsaw": "WA", "lodz": "EL", "poznan": "PO", "gdansk": "GD", "krakow": "KR", "bydgoszcz": "CB", "torun": "CT", "lublin": "LU", "rzeszow": "RZ", "bialystok": "BI", "olsztyn": "NO",
 	"bratislava": "BA", "zilina": "ZA", "kosice": "KE", "banskabystrica": "BB", "poprad": "PP",
 	"vienna": "W", "linz": "L", "salzburg": "S", "graz": "G", "innsbruck": "I", "klagenfurt": "K",
 }
@@ -94,6 +95,9 @@ func usualPlate(rng *rand.Rand, country, city string) Plate {
 			letters = some(plateLetters, 1+rng.IntN(2))
 			numbers = number(5 - len(letters))
 			text = begin + " " + numbers + " " + letters
+		case "FI": // the letters say nothing about the place
+			letters, numbers = some(plateLetters, 3), number(3)
+			text = letters + "-" + numbers
 		default:
 			letters = some(plateLetters, 1+rng.IntN(2))
 			numbers = number(2 + rng.IntN(min(3, 7-len([]rune(begin))-len(letters))))
@@ -101,7 +105,7 @@ func usualPlate(rng *rand.Rand, country, city string) Plate {
 		}
 		// The numbers are looked at in the whole text, because "1A8 8123" has an 88, too.
 		all := plain(text)
-		if !containsAny(begin[len(begin)-1:]+letters, refusedPairs) && !containsAny(all, refusedNumbers) && !containsAny(likeLetters.Replace(all), refusedWords) {
+		if !containsAny(begin[max(len(begin)-1, 0):]+letters, refusedPairs) && !containsAny(all, refusedNumbers) && !containsAny(likeLetters.Replace(all), refusedWords) {
 			return Plate{country, text}
 		}
 	}
@@ -150,6 +154,7 @@ const (
 	PlateOfTruck        PlateOf = "truck" // also of a van
 	PlateOfTrailer      PlateOf = "trailer"
 	PlateOfServiceTruck PlateOf = "service_truck"
+	PlateOfCar          PlateOf = "owner_car"
 )
 
 // plateHome says for each kind whose vehicle x is and in which city it is at home.
@@ -157,6 +162,7 @@ var plateHome = map[PlateOf]string{
 	PlateOfTruck:        `SELECT x.id, c.id AS company, c.home_city AS city FROM truck x JOIN company c ON c.id = x.company_id`,
 	PlateOfTrailer:      `SELECT x.id, c.id AS company, c.home_city AS city FROM trailer x JOIN company c ON c.id = x.company_id`,
 	PlateOfServiceTruck: `SELECT x.id, y.company_id AS company, y.city_id AS city FROM service_truck x JOIN yard y ON y.id = x.yard_id`,
+	PlateOfCar:          `SELECT x.id, c.id AS company, c.home_city AS city FROM owner_car x JOIN company c ON c.id = x.company_id`,
 }
 
 // plateFor is a subquery for the plate of vehicle x, such as "k.id" for a truck.
@@ -185,7 +191,7 @@ func (g *Game) countryOf(city string) string {
 	return ""
 }
 
-func plain(text string) string { return strings.ReplaceAll(text, " ", "") }
+func plain(text string) string { return strings.NewReplacer(" ", "", "-", "").Replace(text) }
 
 // givePlate gives a vehicle that has none its usual plate.
 func (g *Game) givePlate(ctx context.Context, tx pgx.Tx, kind PlateOf, id int64, city string) error {
@@ -205,7 +211,7 @@ func (g *Game) givePlate(ctx context.Context, tx pgx.Tx, kind PlateOf, id int64,
 // givePlates gives one to all vehicles that have none: when the server starts, those from
 // before there were any. With a company, only its own.
 func (g *Game) givePlates(ctx context.Context, tx pgx.Tx, companyID int64) error {
-	for _, kind := range []PlateOf{PlateOfTruck, PlateOfTrailer, PlateOfServiceTruck} {
+	for _, kind := range []PlateOf{PlateOfTruck, PlateOfTrailer, PlateOfServiceTruck, PlateOfCar} {
 		rows, err := tx.Query(ctx, `SELECT id, city FROM (`+plateHome[kind]+`) h WHERE NOT EXISTS (SELECT FROM plate p WHERE p.`+string(kind)+`_id = h.id) AND ($1 = 0 OR company = $1) ORDER BY id`, companyID)
 		if err != nil {
 			return err
@@ -241,7 +247,7 @@ func (g *Game) SetPlate(ctx context.Context, companyID int64, kind PlateOf, id i
 		var city, before string
 		var yard *int64
 		if err := tx.QueryRow(ctx, `SELECT h.city, p.text, (SELECT s.yard_id FROM service_truck s WHERE s.id = p.service_truck_id) FROM (`+plateHome[kind]+`) h JOIN plate p ON p.`+string(kind)+`_id = h.id
-			WHERE h.id = $1 AND company = $2 AND NOT EXISTS (SELECT FROM truck k WHERE k.id = p.truck_id AND k.gone_at IS NOT NULL) AND NOT EXISTS (SELECT FROM trailer r WHERE r.id = p.trailer_id AND r.gone_at IS NOT NULL) FOR UPDATE OF p`,
+			WHERE h.id = $1 AND company = $2 AND NOT EXISTS (SELECT FROM truck k WHERE k.id = p.truck_id AND k.gone_at IS NOT NULL) AND NOT EXISTS (SELECT FROM trailer r WHERE r.id = p.trailer_id AND r.gone_at IS NOT NULL) AND NOT EXISTS (SELECT FROM owner_car o WHERE o.id = p.owner_car_id AND o.gone_at IS NOT NULL) FOR UPDATE OF p`,
 			id, companyID).Scan(&city, &before, &yard); err != nil {
 			return 0, missing("vehicle", err)
 		}
@@ -303,6 +309,10 @@ func (g *Game) plateChanged(ctx context.Context, companyID int64, kind PlateOf, 
 			return
 		}
 	}
+	if kind == PlateOfCar {
+		g.tellCar(companyID)
+		return
+	}
 	if kind == PlateOfServiceTruck {
 		truck = 0
 	}
@@ -324,15 +334,15 @@ type PlateReset struct {
 func (g *Game) ResetPlate(ctx context.Context, text string, also func(tx pgx.Tx, r PlateReset) error) (companyID int64, err error) {
 	var r PlateReset
 	err = pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error {
-		var truck, trailer, service *int64
+		var truck, trailer, service, car *int64
 		var isOwn bool
-		if err := tx.QueryRow(ctx, `SELECT text, is_own, truck_id, trailer_id, service_truck_id FROM plate WHERE plain = $1 FOR UPDATE`, plain(strings.ToUpper(text))).Scan(&r.Before, &isOwn, &truck, &trailer, &service); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT text, is_own, truck_id, trailer_id, service_truck_id, owner_car_id FROM plate WHERE plain = $1 FOR UPDATE`, plain(strings.ToUpper(text))).Scan(&r.Before, &isOwn, &truck, &trailer, &service, &car); err != nil {
 			return missing("number plate", err)
 		}
 		if !isOwn {
 			return Invalid("nobody has chosen this text, it is a usual number plate")
 		}
-		for kind, id := range map[PlateOf]*int64{PlateOfTruck: truck, PlateOfTrailer: trailer, PlateOfServiceTruck: service} {
+		for kind, id := range map[PlateOf]*int64{PlateOfTruck: truck, PlateOfTrailer: trailer, PlateOfServiceTruck: service, PlateOfCar: car} {
 			if id != nil {
 				r.Of, r.ID = kind, *id
 			}

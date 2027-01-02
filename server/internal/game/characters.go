@@ -56,7 +56,7 @@ func dealCharacters(ctx context.Context, tx pgx.Tx, rng *rand.Rand) error {
 // changeCharacters gives a few cities a new character and returns which. The
 // next season will start with it. Offers that are open already stay.
 func (g *Game) changeCharacters(ctx context.Context, tx pgx.Tx, n int) ([]string, error) {
-	rows, err := tx.Query(ctx, `SELECT city_id, sends, needs, loads, pay FROM city_character ORDER BY city_id FOR UPDATE`)
+	rows, err := tx.Query(ctx, `SELECT city_id, sends, needs, loads, pay FROM city_character WHERE city_id <> ALL ($1) ORDER BY city_id FOR UPDATE`, g.citiesBehind())
 	if err != nil {
 		return nil, err
 	}

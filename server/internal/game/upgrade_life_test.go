@@ -26,6 +26,9 @@ func TestWorldWithYardGoesOn(t *testing.T) {
 	if m := w.roadMap(w.ours); m.Meters == 0 || m.Percent.All == 0 || len(m.Lines) == 0 {
 		t.Errorf("the road map of an old company is %+v", m)
 	}
+	if n := w.count(`SELECT count(*) FROM trip WHERE state = 'done' AND great_roads = 0`); n != 0 {
+		t.Errorf("nobody has looked for great roads on %d old trips", n)
+	}
 	w.wantDiaries()
 	w.goOnFor(o.Leased, o.Bought)
 	w.draws()

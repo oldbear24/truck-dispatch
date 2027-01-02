@@ -6,7 +6,7 @@
 set -euo pipefail
 
 : "${EXTRACTS:?space-separated Geofabrik extracts, for example \"czech-republic germany/sachsen\"}"
-: "${BBOX:?west,south,east,north}"
+: "${BBOX:?west,south,east,north, and more of them after a space}"
 : "${MAXZOOM:=12}" # each extra level roughly doubles the size
 : "${ROADS_DIR:?}" "${TILES_DIR:?}" "${DOWNLOAD_DIR:?}"
 : "${KEEP_DOWNLOADS:=0}"
@@ -114,6 +114,16 @@ newest_planet() {
   return 1
 }
 
+# The area of the background map for go-pmtiles: all boxes as one GeoJSON shape.
+area() {
+  local box w s e n shapes=()
+  for box in $BBOX; do
+    IFS=, read -r w s e n <<<"$box"
+    shapes+=("[[[$w,$s],[$e,$s],[$e,$n],[$w,$n],[$w,$s]]]")
+  done
+  (IFS=,; printf '{"type":"MultiPolygon","coordinates":[%s]}\n' "${shapes[*]}")
+}
+
 build_tiles() {
   local out="$TILES_DIR/region.pmtiles" planet
   if up_to_date "$out" "$BBOX z$MAXZOOM"; then
@@ -122,7 +132,8 @@ build_tiles() {
   fi
   planet=$(newest_planet)
   echo "extracting background map from $planet"
-  if ! go-pmtiles extract "$planet" "$out.part" --bbox="$BBOX" --maxzoom="$MAXZOOM" >"$DOWNLOAD_DIR/tiles.log" 2>&1; then
+  area >"$DOWNLOAD_DIR/area.json"
+  if ! go-pmtiles extract "$planet" "$out.part" --region="$DOWNLOAD_DIR/area.json" --maxzoom="$MAXZOOM" >"$DOWNLOAD_DIR/tiles.log" 2>&1; then
     tail -c 2000 "$DOWNLOAD_DIR/tiles.log" >&2
     return 1
   fi

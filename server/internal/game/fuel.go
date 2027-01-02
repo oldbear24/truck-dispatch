@@ -288,7 +288,7 @@ func (g *Game) pumps(p plan, at time.Time) []pump {
 	list := []pump{{sim.Station{Price: prices.in(city)}, inTheCity, city}}
 	if p.fromStop != nil {
 		list = nil
-		if x, ok := stops.ByID(p.fromStop.ID); ok && x.Fuel && !g.hasNoFuel(x.ID, p.departs) {
+		if x, ok := stopByID(p.fromStop.ID); ok && x.Fuel && !g.hasNoFuel(x.ID, p.departs) {
 			list = []pump{{sim.Station{Price: prices.at(x)}, whereItIs, ""}}
 		}
 	}
@@ -298,7 +298,7 @@ func (g *Game) pumps(p plan, at time.Time) []pump {
 	before := int64(0) // metres
 	for i, l := range p.legs {
 		for n, s := range l.Stops {
-			x, ok := stops.ByID(s.ID)
+			x, ok := stopByID(s.ID)
 			if !ok || !x.Fuel || s.In != 0 || s.At <= 0 || s.At >= l.DriveMs || slices.ContainsFunc(list, func(p pump) bool { return p.at == s.ID }) {
 				continue
 			}
@@ -633,10 +633,13 @@ func (g *Game) FuelToday() FuelToday {
 	prices, before := g.pricesOn(day), g.pricesOn(day-1)
 	f := FuelToday{Day: day, Until: g.clock.DayStart(day + 1).UnixMilli(), Usual: prices.Usual, Cities: map[string]CityFuel{}, Stations: map[string]sim.Money{}}
 	for id := range g.atlas {
+		if g.isBehind(id) {
+			continue
+		}
 		f.Cities[id] = CityFuel{prices.in(id), before.in(id)}
 	}
 	for _, s := range stops.All() {
-		if s.Trucks && s.Fuel {
+		if s.Trucks && s.Fuel && !g.IsStopBehind(s.ID) {
 			f.Stations[s.ID] = prices.at(s)
 		}
 	}

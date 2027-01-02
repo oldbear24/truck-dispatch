@@ -53,7 +53,7 @@ func (g *Game) endOwnLoads(ctx context.Context, tx pgx.Tx, y *yard) error {
 	if err := lockMarket(ctx, tx, y.city); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM freight WHERE own_for = $1 AND from_city = $2 AND company_id IS NULL`, y.companyID, y.city); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM freight WHERE own_for = $1 AND from_city = $2 AND company_id IS NULL AND line_load IS NULL`, y.companyID, y.city); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `UPDATE yard SET loads_at = NULL WHERE id = $1`, y.id)
@@ -65,10 +65,10 @@ func (g *Game) endOwnLoads(ctx context.Context, tx pgx.Tx, y *yard) error {
 // one of the two always sees what the other one has done.
 func dropOwnLoads(ctx context.Context, tx pgx.Tx, loads []int64) error {
 	const ours = `FROM yard y JOIN freight f ON f.own_for = y.company_id AND f.from_city = y.city_id WHERE f.id = ANY ($1) AND f.company_id IS NULL AND y.left_at IS NULL`
-	if _, err := tx.Exec(ctx, `SELECT FROM yard WHERE id IN (SELECT y.id `+ours+`) ORDER BY id FOR NO KEY UPDATE`, loads); err != nil {
+	if err := lockYardsOf(ctx, tx, loads); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM freight WHERE id = ANY ($1) AND own_for IS NOT NULL AND company_id IS NULL
+	_, err := tx.Exec(ctx, `DELETE FROM freight WHERE id = ANY ($1) AND own_for IS NOT NULL AND line_load IS NULL AND company_id IS NULL
 		AND id NOT IN (SELECT f.id `+ours+` AND EXISTS (SELECT FROM building b WHERE b.yard_id = y.id AND b.kind = 'warehouse' AND b.level > 0))`, loads)
 	return err
 }
@@ -106,7 +106,7 @@ func (g *Game) bringOwnLoads(ctx context.Context, tx pgx.Tx, p ownLoadsPayload) 
 		return 0, err
 	}
 	var open int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE own_for = $1 AND from_city = $2 AND company_id IS NULL AND expires_at > $3`, companyID, y.city, now).Scan(&open); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE own_for = $1 AND from_city = $2 AND company_id IS NULL AND line_load IS NULL AND expires_at > $3`, companyID, y.city, now).Scan(&open); err != nil {
 		return 0, err
 	}
 	if missing := y.ownLoads() - open; missing > 0 {
@@ -122,7 +122,7 @@ func (g *Game) bringOwnLoads(ctx context.Context, tx pgx.Tx, p ownLoadsPayload) 
 			}
 			l := legs[road]
 			o := sim.NewOffer(g.own, sim.EURules, cargo, g.freightPay()*sim.OwnLoadPay, l.Meters, l.work(&freightOrder{handling: sim.Truck.Handling}))
-			offers = append(offers, invention{Offer: o, to: roads[road].City, road: l, vehicle: sim.Truck.ID, handling: sim.Truck.Handling, trailer: cargo.Trailer, ownFor: &companyID})
+			offers = append(offers, invention{Offer: g.onRoad(o, y.city, l), to: roads[road].City, road: l, vehicle: sim.Truck.ID, handling: sim.Truck.Handling, trailer: cargo.Trailer, ownFor: &companyID})
 		}
 		if err := g.publish(ctx, tx, y.city, now, offers); err != nil {
 			return 0, err

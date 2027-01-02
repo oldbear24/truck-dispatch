@@ -3,6 +3,7 @@ package game
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -54,7 +55,7 @@ func (g *Game) money(s sums) (earns, costs sim.Money) {
 // bills.
 func rate(y *yard, percent yardLevels) (r sums) {
 	for _, b := range y.buildings {
-		t := b.terms()
+		t := percent.of(b.Kind, b.Level)
 		r.earns += int64(t.Earns+b.tickets()) * percent.earnings / 100
 		r.costs += int64(t.Costs) * percent.costs / 100
 	}
@@ -110,7 +111,7 @@ func (g *Game) countYards(ctx context.Context, tx pgx.Tx, companyID int64, yards
 		return err
 	}
 	// From the database, because an admin can have changed them on another server.
-	now, err := readPrices(ctx, tx)
+	now, err := readPrices(ctx, tx, g.usualPrices())
 	if err != nil {
 		return err
 	}
@@ -124,6 +125,9 @@ func (g *Game) countYards(ctx context.Context, tx pgx.Tx, companyID int64, yards
 		if _, err := tx.Exec(ctx, `UPDATE yard SET earns = $2, costs = $3 WHERE id = $1`, y.id, next.earns, next.costs); err != nil {
 			return err
 		}
+	}
+	if err := g.countLands(ctx, tx, companyID, now.yards, ms); err != nil {
+		return err
 	}
 	_, err = tx.Exec(ctx, `UPDATE yard_books SET counted_at = greatest(counted_at, $2) WHERE company_id = $1`, companyID, until)
 	return err
@@ -196,6 +200,14 @@ func (g *Game) billYards(ctx context.Context, tx pgx.Tx, p yardBillPayload) (own
 		e, c := g.money(y.books)
 		earns, costs = earns+e, costs+c
 	}
+	lands, err := g.billedLands(ctx, tx, p.CompanyID)
+	if err != nil {
+		return 0, err
+	}
+	for _, l := range lands {
+		e, c := g.money(l.books)
+		earns, costs = earns+e, costs+c
+	}
 	cash, err := balance(ctx, tx, p.CompanyID)
 	if err != nil {
 		return 0, err
@@ -234,8 +246,17 @@ func (g *Game) billYards(ctx context.Context, tx pgx.Tx, p yardBillPayload) (own
 		if _, err := tx.Exec(ctx, `UPDATE yard SET earns = 0, costs = 0 WHERE company_id = $1 AND (earns > 0 OR costs > 0)`, p.CompanyID); err != nil {
 			return 0, err
 		}
+		for _, l := range lands {
+			if _, err := tx.Exec(ctx, `UPDATE line_land SET earns = 0, costs = 0 WHERE id = $1`, l.id); err != nil {
+				return 0, err
+			}
+		}
 	}
-	if !slices.ContainsFunc(yards, (*yard).isBuilt) {
+	hasLand, err := hasLandBuildings(ctx, tx, p.CompanyID)
+	if err != nil {
+		return 0, err
+	}
+	if !hasLand && !slices.ContainsFunc(yards, (*yard).isBuilt) {
 		_, err := tx.Exec(ctx, `DELETE FROM yard_books WHERE company_id = $1`, p.CompanyID)
 		return p.CompanyID, err
 	}
@@ -297,7 +318,11 @@ func (g *Game) wakeYards(ctx context.Context, tx pgx.Tx, companyID int64) error 
 // PlayerIsHere wakes the yards of a player who was away for long. If their buildings sleep,
 // they look at once whether there is enough money now, and wake up with the bill. The page
 // tells once a minute that somebody is there, so for nearly everybody there is nothing to do.
+// Wages that lie ready are paid now, too.
 func (g *Game) PlayerIsHere(ctx context.Context, companyID int64) error {
+	if err := g.payWages(ctx, companyID); err != nil {
+		slog.Error("the own wage has to wait", "company", companyID, "error", err) // everything else goes on
+	}
 	now := g.now().Truncate(time.Millisecond)
 	const state = `SELECT w.is_asleep, w.is_asleep AND w.next_at > $2, EXISTS (SELECT FROM yard y WHERE y.company_id = w.company_id AND y.is_resting) FROM yard_books w WHERE w.company_id = $1`
 	soon := now.Add(g.clock.Real(askForMoney))

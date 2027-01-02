@@ -170,7 +170,20 @@ func (p WearPart) wear(t VehicleType, s Strain) float64 {
 	if t.ID == Van.ID {
 		usual = usualVanTonnes
 	}
-	return (1-p.byWeight)*float64(s.Meters) + p.byWeight*float64(s.MeterTonnes)/usual
+	return p.wearWith(usual, s)
+}
+
+func (p WearPart) wearWith(usualTonnes float64, s Strain) float64 {
+	return (1-p.byWeight)*float64(s.Meters) + p.byWeight*float64(s.MeterTonnes)/usualTonnes
+}
+
+// conditionWith is the condition for a vehicle that carries so many tonnes on average.
+func (p WearPart) conditionWith(usualTonnes float64, s PartState) float64 {
+	return max(s.From-(100-WornAt)*p.wearWith(usualTonnes, s.Since)/p.life(s.IsCheap), 0)
+}
+
+func (p WearPart) kmLeftAt(condition float64, isCheap bool) int64 {
+	return int64(max((condition-WornAt)/(100-WornAt)*p.life(isCheap), 0) / 1000)
 }
 
 // Condition is between 0 and 100.
@@ -283,10 +296,15 @@ func (w Wear) IsSpared(rng *rand.Rand) bool { return w.Spared > 0 && rng.Float64
 // PickWornBreakdown decides whether a worn part stops a vehicle on a trip where nothing else
 // does, see PickBreakdown. With good parts it never does, and takes nothing from the rng.
 func PickWornBreakdown(rng *rand.Rand, w Wear, drive time.Duration) (b Breakdown, at time.Duration, ok bool) {
+	return PickWornBreakdownIn(rng, w, drive, driveBetweenBreakdowns)
+}
+
+// PickWornBreakdownIn is the same for a world with another number, see PickBreakdownIn.
+func PickWornBreakdownIn(rng *rand.Rand, w Wear, drive, between time.Duration) (b Breakdown, at time.Duration, ok bool) {
 	if w.Risk <= 1 {
 		return b, 0, false
 	}
-	at = time.Duration(rng.Float64() * float64(driveBetweenBreakdowns) / (w.Risk - 1))
+	at = time.Duration(rng.Float64() * float64(between) / (w.Risk - 1))
 	if at <= 0 || at >= drive {
 		return b, 0, false
 	}

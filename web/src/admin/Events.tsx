@@ -7,6 +7,7 @@ import { list } from '../phone/away';
 import { about, realTime } from '../shop/words';
 import { ActionDialog, SubmitButton } from './ActionDialog';
 import { type AdminEvent, endEvent, getEvents, startEvent, stopEvent } from './api';
+import { Borders } from './Borders';
 import { Closures } from './Closures';
 import { useOutcome } from './Outcome';
 import { Troubles } from './Troubles';
@@ -102,6 +103,7 @@ export function Events({ now, speed }: { now: number; speed: number }) {
           </ul>
         </section>
       </div>
+      <Borders say={say} />
       <Troubles now={now} speed={speed} say={say} />
       <Closures now={now} speed={speed} say={say} />
       {changing?.how === 'end' && (

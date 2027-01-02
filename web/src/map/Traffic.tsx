@@ -1,5 +1,5 @@
 import '../stop/stop.css';
-import { type Map as MapLibre, type Marker, Popup } from 'maplibre-gl';
+import { type LngLatLike, type Map as MapLibre, type Marker, Popup } from 'maplibre-gl';
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { City, Place, RoutePoint, Segment, Trip, Truck } from '../api';
@@ -9,11 +9,16 @@ import { rowsOf } from '../fleet';
 import { isCalm } from '../motion';
 import { brokenText, waitsText } from '../road/causes';
 import { troubleOf } from '../text';
+import { leavesOf, pulledAt } from '../ride/company';
+import { vehicleOf } from '../shop/vehicle';
+import { useTrailers } from '../trailers/trailers';
 import { type Roads, lineOf, positionAt, splitRoute, splitTrip, stageAt } from '../progress';
 import { TruckSign } from '../TruckSign';
 import { typeName } from '../vehicles';
 import { type View, middle } from './MapView';
+import { landOf, type OnLand } from './land';
 import { isNear } from './near';
+import { stayOf } from './spotOf';
 import { Pin } from './Pin';
 import { type LngLat, drawRoads } from './style';
 
@@ -51,8 +56,10 @@ export function standOf({ cityId, placeId, trip, at }: Truck, row: number, isNea
  * Those that rest at the same stop stand in a row, and the map counts them.
  */
 function shiftAt(trip: Trip, now: number, isNear: boolean, resting: Map<string, number>): [x: number, y: number] {
-  const { kind, stop }: Partial<Segment> = trip.segments[stageAt(trip.segments, now)] ?? {};
-  if (stop && (kind === 'break' || kind === 'rest' || kind === 'park' || kind === 'refuel')) return rowAt(stop.id, resting);
+  const { kind, stop, leg, endsAt }: Partial<Segment> = trip.segments[stageAt(trip.segments, now)] ?? {};
+  // On board, all of them stand above the sign of their ship.
+  if (kind === 'ferry') { const [x] = rowAt(`ship ${trip.legs[leg!]?.sea?.ferry} ${trip.legs[leg!]?.sea?.from} ${Math.round(endsAt! / 600_000)}`, resting); return [x, -30]; }
+  if (stop && (kind === 'break' || kind === 'harbour' || kind === 'rest' || kind === 'park' || kind === 'refuel')) return rowAt(stop.id, resting);
   return isNear && (kind === 'load' || kind === 'unload' || kind === 'refuel' || kind === 'service' || kind === 'workshop') ? [0, 31] : [0, 0];
 }
 
@@ -62,8 +69,13 @@ function rowAt(stop: string, resting: Map<string, number>): [x: number, y: numbe
   return [row * 38, 0];
 }
 
+/** What a model of a vehicle depends on. */
+const lookOf = ({ model, look, name, trailer, plate, trip }: Truck, stage: number) => JSON.stringify([model, look, name, trailer, plate, trip?.id, stage]);
+
 /** So long after a card has opened, the map makes room for it. */
 const settles = 1500;
+/** From here on in 3D, there is room between the signs of vehicles that stand side by side. */
+const signsApart = 16.6;
 /** A road is drawn again this often while its truck moves. */
 const redrawEvery = 1000;
 
@@ -71,8 +83,9 @@ const redrawEvery = 1000;
 export function Traffic(props: Props) {
   const { map, isShown, trucks, companyId, selected, tick, onSelect } = props;
   const rows = useMemo(() => ({ far: rowsOf(trucks, companyId, false), near: rowsOf(trucks, companyId, true) }), [trucks, companyId]);
-  const latest = useRef({ ...props, rows });
-  latest.current = { ...props, rows };
+  const trailers = useTrailers();
+  const latest = useRef({ ...props, rows, trailers });
+  latest.current = { ...props, rows, trailers };
   const [cities, places] = [useContext(Cities), useContext(Places)];
   const pins = useRef(new Map<number, Marker>());
 
@@ -111,7 +124,9 @@ export function Traffic(props: Props) {
     let litAt = 0;
     const draw = (time: number) => {
       frame = requestAnimationFrame(draw);
-      const { trucks, companyId, roads, rows, selected, now } = latest.current;
+      const { trucks, companyId, roads, rows, trailers, selected, now } = latest.current;
+      const land = landOf(map);
+      const onLand: OnLand[] = [];
       const t = now();
       const isClose = isNear(map);
       const resting = new Map<string, number>();
@@ -120,9 +135,28 @@ export function Traffic(props: Props) {
         if (!pin) continue;
         const onRoad = truck.trip && positionAt(truck.trip, roads, t);
         const stand = truck.at ? { at: [truck.at.stop.lon, truck.at.stop.lat] as LngLat, shift: rowAt(truck.at.stop.id, resting) } : onRoad ? { at: onRoad, shift: shiftAt(truck.trip!, t, isClose, resting) } : standOf(truck, rows[isClose ? 'near' : 'far'].get(truck.id) ?? 0, isClose, cities, places);
-        if (stand) put(pin, stand.at, ...stand.shift);
+        // In 3D one sees the vehicle itself, so its sign stands above it.
+        const isDriving = onRoad && stand?.shift[0] === 0 && stand.shift[1] === 0;
+        // At a ramp, on a parking place or in a yard, its sign is there too. From further away, the signs stand in a row.
+        const isHome = land?.isSeen === true && land.isAtHome(truck.id);
+        const stay = land?.isSeen && !isHome ? stayOf(truck, t) : null;
+        const parked = land?.isSeen && map.getZoom() > signsApart ? land.standAt(truck.id) : null;
+        const hall = land?.isSeen ? (isHome ? land.homeOf(truck.id) : stay ? land.spotAt(stay.spot) : null) : null;
+        if (parked) put(pin, parked, 0, -30);
+        else if (hall && stand) put(pin, hall, ...stand.shift);
+        else if (stand) put(pin, stand.at, stand.shift[0], stand.shift[1] - (land?.isSeen && isDriving ? 30 : 0));
+        const place = onRoad ?? stand?.at;
+        // On a ship one sees only the ship.
+        const isOnBoard = truck.trip?.segments[stageAt(truck.trip.segments, t)]?.kind === 'ferry';
+        if (land?.isSeen && place && !isOnBoard && (onRoad || (hall && !isHome)) && map.getZoom() > 14.5) {
+          const isMine = truck.companyId === companyId;
+          const vehicle = () => vehicleOf(truck);
+          const behind = () => pulledAt(truck, vehicle(), leavesOf(truck, trailers, isMine), t);
+          onLand.push({ id: truck.id, at: (later) => (onRoad && positionAt(truck.trip!, roads, t + later)) || place, isMine, vehicle, trailer: behind, look: lookOf(truck, truck.trip ? stageAt(truck.trip.segments, t) : -1), stay });
+        }
       }
-      if (latest.current.isFollowing && selected !== null && !map.isZooming()) follow(map, pins.current.get(selected), latest.current.free);
+      land?.show(onLand);
+      if (latest.current.isFollowing && selected !== null && !map.isZooming()) follow(map, pins.current.get(selected)?.getLngLat(), latest.current.free);
 
       // The line runs from the start to the destination, to show the direction.
       const road = latest.current.lit === null ? undefined : roads.get(latest.current.lit);
@@ -185,9 +219,10 @@ function makeRoom(map: MapLibre, card: HTMLElement, free: View): void {
 }
 
 /** Keeps a truck in the middle of the free part of the map, and catches up softly. */
-function follow(map: MapLibre, pin: Marker | undefined, free: View): void {
-  if (!pin) return;
-  const at = map.project(pin.getLngLat());
+/** Moves the map a little with each picture, until a place is in the middle of what is free of it. */
+export function follow(map: MapLibre, place: LngLatLike | undefined, free: View): void {
+  if (!place) return;
+  const at = map.project(place);
   const goal = middle(free);
   const step = isCalm() ? 1 : 0.12;
   const { clientWidth, clientHeight } = map.getContainer();

@@ -12,6 +12,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  POSTGRES_DOWNLOAD: "yes" # without that, no test loads anything, see pgarchive
+
 jobs:
   # The server tests in parts that run side by side. Those with a database take most of
   # the time, and the package of the game has the most of them. So its tests are dealt
@@ -23,9 +26,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: game 1 of 3, package: game, part: 0}
-          - {name: game 2 of 3, package: game, part: 1}
-          - {name: game 3 of 3, package: game, part: 2}
+          - {name: game 1 of 5, package: game, part: 0}
+          - {name: game 2 of 5, package: game, part: 1}
+          - {name: game 3 of 5, package: game, part: 2}
+          - {name: game 4 of 5, package: game, part: 3}
+          - {name: game 5 of 5, package: game, part: 4}
           - {name: old worlds, package: store}
           - {name: everything else}
     defaults:
@@ -62,9 +67,9 @@ jobs:
           go test -race -c -o game.test ./internal/game
           cd internal/game
           # Nobody needs a database for the list.
-          tests=$(TEST_POSTGRES=none ../../game.test -test.list '^Test' | grep '^Test' | awk 'NR % 3 == ${{ matrix.part }}')
+          tests=$(TEST_POSTGRES=none ../../game.test -test.list '^Test' | grep '^Test' | awk 'NR % 5 == ${{ matrix.part }}')
           echo "$(wc -l <<<"$tests") tests"
-          ../../game.test -test.timeout 10m -test.run "^($(paste -sd '|' <<<"$tests"))\$"
+          ../../game.test -test.timeout 20m -test.run "^($(paste -sd '|' <<<"$tests"))\$"
 
   # The game rules, and the simulation that checks the balance. It calculates for
   # minutes on all cores, and the race detector would make it many times slower.
@@ -81,10 +86,15 @@ jobs:
           - {name: simulation 3 of 5, part: 2}
           - {name: simulation 4 of 5, part: 3}
           - {name: simulation 5 of 5, part: 4}
+          # Each of these takes as long as one of the others.
+          - {name: the workshop pays, building: workshop}
+          - {name: the warehouse pays, building: warehouse}
+          - {name: the office pays, building: office}
+          - {name: a full yard pays, building: full_yard}
           - {name: everything else}
     env:
       # The tests in which many companies play for months. Add new ones here.
-      SIMULATIONS: TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare|TestDispatcherIsAHelp|TestNobodyBooks|TestTheRoadIs|TestNobodyNeeds|TestAlwaysTooHeavy|TestHelpForAHeavy|TestSpecialTrailersPay|TestTrailersAreNoShortCut|TestClosedStopsAre|TestTheRadioMakes|TestHowOftenTheRadio|TestBuildingsPay|TestYardsAreNoShortCut|TestALookAt|TestCareIsWorth
+      SIMULATIONS: TestGrowth|TestDestinationMatters|TestVanIsWorthIt|TestHelpingInADrought|TestCompaniesShare|TestDispatcherIsAHelp|TestNobodyBooks|TestTheRoadIs|TestNobodyNeeds|TestAlwaysTooHeavy|TestHelpForAHeavy|TestSpecialTrailersPay|TestTrailersAreNoShortCut|TestClosedStopsAre|TestTheRadioMakes|TestHowOftenTheRadio|TestBuildingsPay|TestYardsAreNoShortCut|TestALookAt|TestCareIsWorth|TestABorderOpens|TestMoreNextLoads|TestHomeIsNoAdvantage
     defaults:
       run:
         shell: bash
@@ -99,11 +109,13 @@ jobs:
         run: go test -skip "$SIMULATIONS" ./internal/sim
       - if: matrix.name == 'everything else'
         run: go test -race -skip "$SIMULATIONS" ./internal/sim
-      - if: matrix.name != 'everything else' # 0 would be the same as no part
+      - if: matrix.building != ''
+        run: go test -v -timeout 40m -run '^TestBuildingsPayForThemselves$/^${{ matrix.building }}$' ./internal/sim
+      - if: startsWith(matrix.name, 'simulation') # 0 would be the same as no part
         run: |
           go test -c -o sim.test ./internal/sim
           cd internal/sim
-          tests=$(../../sim.test -test.list "$SIMULATIONS" | grep '^Test' | awk 'NR % 5 == ${{ matrix.part }}')
+          tests=$(../../sim.test -test.list "$SIMULATIONS" | grep '^Test' | grep -v '^TestBuildingsPay' | awk 'NR % 5 == ${{ matrix.part }}')
           echo "$(wc -l <<<"$tests") tests"
           ../../sim.test -test.v -test.timeout 40m -test.run "^($(paste -sd '|' <<<"$tests"))\$"
 
@@ -137,7 +149,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - run: bash .github/check-routes.sh ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-5-routes
+      - run: bash .github/check-routes.sh ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-7-routes
 
   # Starts the real Compose files on a small map and drives one trip.
   compose:

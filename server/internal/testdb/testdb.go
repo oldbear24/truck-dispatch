@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/pgarchive"
 	"github.com/oldbear24/truck-dispatch/server/internal/store"
 )
 
@@ -27,7 +28,7 @@ import (
 // world with only these, because all roads between all cities take most of the time
 // of a test. Every country, all river ports and every kind of cargo are there, and
 // more neighbours than get all roads. See game.Config and TestSmallMap.
-var SmallMap = []string{"prague", "plzen", "ostrava", "dresden", "berlin", "magdeburg", "hamburg", "kiel", "rostock", "wroclaw", "katowice", "bratislava", "vienna", "linz", "regensburg"}
+var SmallMap = []string{"prague", "plzen", "ostrava", "dresden", "berlin", "magdeburg", "hamburg", "kiel", "rostock", "wroclaw", "katowice", "bratislava", "vienna", "linz", "regensburg", "warsaw", "bydgoszcz"}
 
 var (
 	serverURL string
@@ -81,10 +82,11 @@ func (s *stack) pop() (name string, ok bool) {
 // Main runs a package's tests with one PostgreSQL server. Call it from TestMain.
 // It starts its own server, which can take a minute on Windows. To save that
 // time, TEST_POSTGRES can be the address of a running one that is only for tests,
-// such as postgres://postgres@localhost:5434/. See cmd/testpg.
-func Main(m *testing.M) { os.Exit(run(m)) }
+// such as postgres://postgres@localhost:5434/. See cmd/testpg. Without the archive
+// for its own one it stops, see pgarchive.
+func Main(m interface{ Run() int }) { os.Exit(run(m)) }
 
-func run(m *testing.M) int {
+func run(m interface{ Run() int }) int {
 	if url := os.Getenv("TEST_POSTGRES"); url != "" {
 		serverURL = url
 		// Not the server, but only these go away with its tests.
@@ -94,6 +96,11 @@ func run(m *testing.M) int {
 			}
 		}()
 		return m.Run()
+	}
+	_, here, _, _ := runtime.Caller(0)
+	config, err := pgarchive.Config(filepath.Join(filepath.Dir(here), "../../../.tools/postgres"))
+	if err != nil {
+		log.Fatal(err)
 	}
 	dir, err := os.MkdirTemp("", "truck-dispatch-test")
 	if err != nil {
@@ -106,10 +113,7 @@ func run(m *testing.M) int {
 	}
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
-	_, here, _, _ := runtime.Caller(0)
-	db := embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().
-		Version(embeddedpostgres.V17).Port(uint32(port)).
-		CachePath(filepath.Join(filepath.Dir(here), "../../../.tools/postgres")).
+	db := embeddedpostgres.NewDatabase(config.Port(uint32(port)).
 		RuntimePath(filepath.Join(dir, "runtime")).DataPath(filepath.Join(dir, "data")).
 		StartParameters(map[string]string{"fsync": "off"}). // the data is thrown away
 		Logger(nil))
@@ -130,6 +134,9 @@ func admin(ctx context.Context, sql string) error {
 	_, err = conn.Exec(ctx, sql)
 	return err
 }
+
+// Tracer sees all statements of the databases that a package gets from then on. Set it before Main.
+var Tracer pgx.QueryTracer
 
 // New returns an empty, migrated database for one test. An earlier test may have had
 // it, see empty.
@@ -178,6 +185,29 @@ func Bare(t *testing.T) *pgxpool.Pool {
 	return db
 }
 
+// Plain returns a database without any tables, too, in which texts have the same order and times the
+// same zone on every computer. It is for a test that compares with something stored. A test can give
+// it functions that the server takes instead of those of PostgreSQL.
+func Plain(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	name := fmt.Sprintf("test_%d_%d", os.Getpid(), databases.Add(1))
+	for _, sql := range []string{"CREATE DATABASE " + name + " TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'", "ALTER DATABASE " + name + " SET timezone = 'UTC'",
+		"ALTER DATABASE " + name + " SET search_path = public, pg_catalog"} {
+		if err := admin(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db, err := pgxpool.New(t.Context(), serverURL+name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		db.Close()
+		admin(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)") // nobody else may get it
+	})
+	return db
+}
+
 // Copy returns another database with the same content. Nobody may use the first
 // one at the same time.
 func Copy(t *testing.T, db *pgxpool.Pool) *pgxpool.Pool {
@@ -201,6 +231,14 @@ func open(t *testing.T, name string) *pgxpool.Pool {
 	db, err := store.Open(t.Context(), serverURL+name)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if Tracer != nil {
+		config := db.Config()
+		db.Close()
+		config.ConnConfig.Tracer = Tracer
+		if db, err = pgxpool.NewWithConfig(t.Context(), config); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Cleanup(func() { // another test can have it now
 		err := empty(context.Background(), db)

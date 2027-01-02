@@ -38,6 +38,36 @@ func inTurn(f func()) func() {
 	}
 }
 
+// onLand are the cities of the world: those on the mainland, or those behind the sea with
+// LAND=finland. No road leads from one land to another, so they have nothing to do with each other.
+// landRates are the costs there.
+var onLand, landRates = func() (list []game.StartCity, rates sim.Rates) {
+	hasTolls := os.Getenv("LAND") != "finland"
+	for _, c := range game.StartCities {
+		if (c.Country == "FI") != hasTolls {
+			list = append(list, c)
+		}
+	}
+	rates = sim.StandardRates
+	if !hasTolls {
+		rates.TollPerKm = 0
+	}
+	return list, rates
+}()
+
+// placesOnLand are the places of these cities.
+var placesOnLand = slices.DeleteFunc(slices.Clone(places.All()), func(p places.Place) bool {
+	return !slices.ContainsFunc(onLand, func(c game.StartCity) bool { return c.ID == p.City })
+})
+
+// here is an offer on a road of this land.
+func here(o sim.Offer, meters int64) sim.Offer {
+	if landRates.TollPerKm == 0 {
+		return o.WithoutTolls(meters, 1)
+	}
+	return o
+}
+
 type city struct {
 	game.City
 	sim.Character
@@ -60,10 +90,11 @@ func (c city) specialGoods(s sim.Season) []sim.Good {
 // world without seasons.
 type calendar struct {
 	season  func(now time.Duration) sim.Season
-	isDry   bool // a drought that never ends
-	isPlain bool // no special loads, no heavy ones and no weight checks, as before there were trailers
-	noTanks bool // fuel costs the same everywhere, and nobody has to fill up, as before there were tanks
-	isOpen  bool // no stop ever closes
+	isDry   bool     // a drought that never ends
+	border  []string // cities that send for building material, nil for most worlds
+	isPlain bool     // no special loads, no heavy ones and no weight checks, as before there were trailers
+	noTanks bool     // fuel costs the same everywhere, and nobody has to fill up, as before there were tanks
+	isOpen  bool     // no stop ever closes
 }
 
 func only(s sim.Season) calendar {
@@ -76,7 +107,7 @@ func rules(p places.Place) sim.Place { return sim.Place{ID: p.ID, Kind: sim.Plac
 
 // flavours returns what is public about the cities.
 func flavours() (list []sim.Flavour) {
-	for _, c := range game.StartCities {
+	for _, c := range onLand {
 		list = append(list, c.Flavour)
 	}
 	return list
@@ -93,7 +124,7 @@ func randomWorld(seed uint64) (cities []city) {
 		}
 	}
 	for i, c := range characters {
-		cities = append(cities, city{game.StartCities[i].City, c, game.StartCities[i].Seasonal, game.StartCities[i].Special()})
+		cities = append(cities, city{onLand[i].City, c, onLand[i].Seasonal, onLand[i].Special()})
 	}
 	return cities
 }
@@ -119,6 +150,7 @@ type market struct {
 	fuel    *fuelMarket
 
 	closings *rand.Rand // for closed stops and the radio
+	gates    *rand.Rand // for a border
 	moved    int        // drivers who had to fill up somewhere else
 }
 
@@ -144,8 +176,8 @@ type road struct {
 // between has the roads from place to place.
 var between = func() map[[2]string]road {
 	all := map[[2]string]road{}
-	for _, a := range places.All() {
-		for _, b := range places.All() {
+	for _, a := range placesOnLand {
+		for _, b := range placesOnLand {
 			all[[2]string{a.ID, b.ID}] = estimate(a, b)
 		}
 	}
@@ -177,19 +209,19 @@ const near = 8
 // learned them.
 var roadsFrom = func() map[string][]sim.Road {
 	roads := map[string][]sim.Road{}
-	for _, c := range game.StartCities {
+	for _, c := range onLand {
 		distance := func(o game.StartCity) float64 {
 			return math.Hypot((o.Lon-c.Lon)*math.Cos(c.Lat*math.Pi/180), o.Lat-c.Lat)
 		}
-		others := slices.Clone(game.StartCities)
+		others := slices.Clone(onLand)
 		slices.SortFunc(others, func(a, b game.StartCity) int { return cmp.Compare(distance(a), distance(b)) })
 		isFar := map[string]bool{}
 		for _, o := range others[min(near+1, len(others)):] { // the first one is the city itself
 			isFar[o.ID] = true
 		}
 		served := map[string]bool{} // cargo and far city
-		for _, a := range places.All() {
-			for _, b := range places.All() {
+		for _, a := range placesOnLand {
+			for _, b := range placesOnLand {
 				r := sim.Road{From: rules(a), To: rules(b), City: b.City}
 				carries := func(id string) bool { return sim.CargoByID(id).Carries(r.From, r.To) }
 				if a.City == c.ID && isFar[b.City] {
@@ -230,7 +262,7 @@ func startOf(c city) string {
 }
 
 func openMarket(cities []city, seed uint64, when calendar) *market {
-	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities)), looked: make([]time.Duration, len(cities)), extras: rand.New(rand.NewPCG(seed, 19)), worn: rand.New(rand.NewPCG(seed, 37)), fates: rand.New(rand.NewPCG(seed, 13)), fuel: openPumps(seed), closings: rand.New(rand.NewPCG(seed, 29))}
+	m := &market{calendar: when, rng: rand.New(rand.NewPCG(seed, 1)), cities: cities, open: make([][]offer, len(cities)), looked: make([]time.Duration, len(cities)), extras: rand.New(rand.NewPCG(seed, 19)), worn: rand.New(rand.NewPCG(seed, 37)), fates: rand.New(rand.NewPCG(seed, 13)), fuel: openPumps(seed), closings: rand.New(rand.NewPCG(seed, 29)), gates: rand.New(rand.NewPCG(seed, 41))}
 	for from := range cities {
 		var others, buyers []sim.City
 		for to, c := range cities {
@@ -280,6 +312,11 @@ func (m *market) tick(city int) {
 	if m.isDry && isRiverPort(c) {
 		for range sim.Restock(m.rng, c.Character, m.count(city, aid)) {
 			m.addAid(city)
+		}
+	}
+	if m.border != nil {
+		for range sim.RestockBorder(m.gates, m.count(city, aid)) {
+			m.addForBorder(city)
 		}
 	}
 	if !m.isPlain {
@@ -355,6 +392,22 @@ func (m *market) addAid(from int) {
 	m.put(m.rng, from, sim.AidSender, sim.AidGoods, m.others[from], roads, true, false)
 }
 
+// addForBorder does the same as the game, where not every city has a road for it.
+func (m *market) addForBorder(from int) {
+	var towns []sim.City
+	for _, id := range m.border {
+		if id != m.cities[from].ID {
+			towns = append(towns, sim.City{ID: id, Character: sim.Ordinary})
+		}
+	}
+	roads := slices.DeleteFunc(slices.Clone(m.roads[from]), func(r sim.Road) bool {
+		return !slices.ContainsFunc(towns, func(c sim.City) bool { return c.ID == r.City }) || !slices.ContainsFunc(sim.BorderGoods, func(g sim.Good) bool { return g.Carries(r.From, r.To) })
+	})
+	if len(roads) > 0 {
+		m.put(m.gates, from, sim.BorderPay(m.cities[from].Character), sim.BorderGoods, towns, roads, true, false)
+	}
+}
+
 func (m *market) put(rng *rand.Rand, from int, sender sim.Character, goods []sim.Good, others []sim.City, roads []sim.Road, isAid, canBeHeavy bool) {
 	c, ok := sim.PickLoad(rng, goods, others, roads)
 	if !ok {
@@ -363,7 +416,7 @@ func (m *market) put(rng *rand.Rand, from int, sender sim.Character, goods []sim
 	to := slices.IndexFunc(m.cities, func(other city) bool { return other.ID == c.To.ID })
 	at, end := roads[c.Road].From.ID, roads[c.Road].To.ID
 	r := between[[2]string{at, end}]
-	o := sim.NewOffer(rng, sim.EURules, c.Cargo, sim.PayFactor(sender, c.To.Character), r.meters, r.work)
+	o := here(sim.NewOffer(rng, sim.EURules, c.Cargo, sim.PayFactor(sender, c.To.Character), r.meters, r.work), r.meters)
 	if canBeHeavy && !m.isPlain {
 		o = sim.Overload(m.extras, o)
 	}
@@ -409,8 +462,12 @@ func (n notes) add(city int, open []offer) {
 	}
 }
 
+// usual is what a player expects from a city, and from any for -1.
 func (n notes) usual(city int) float64 {
-	seen := n[city]
+	seen := struct{ sum, offers float64 }{}
+	if city >= 0 {
+		seen = n[city]
+	}
 	if seen.offers == 0 { // never been there, so expect the average
 		for _, c := range n {
 			seen.sum, seen.offers = seen.sum+c.sum, seen.offers+c.offers
@@ -479,7 +536,7 @@ func play(m *market, home int, points strategy) (c career) {
 			short := between[[2]string{at, o.at}]
 			legs, meters = []sim.Leg{short.work, o.road.work}, []int64{short.meters, o.road.meters}
 			alone, _ := sim.PlanTrip(sim.EURules, sim.DriverHours{}, short.work)
-			c.add(career{short: 1, shortMeters: short.meters, shortCosts: sim.CostOf(sim.StandardRates, short.meters, alone).Total()})
+			c.add(career{short: 1, shortMeters: short.meters, shortCosts: sim.CostOf(landRates, short.meters, alone).Total()})
 		}
 		legs = m.road(legs, m.fate(legs, o.road), noAnswer, o.Tonnes)
 		segments, after, costs, left, _ := m.drive(tour{Crew: truck, tank: tank, hours: hours.AfterIdle(sim.EURules, monday.Add(free), monday.Add(departs)), from: m.cities[city].City,
@@ -537,7 +594,7 @@ func margin(cities []city, seed uint64, when calendar) (percent, losses float64)
 					continue
 				}
 				segments, _ := sim.PlanTrip(sim.EURules, sim.DriverHours{}, o.road.work)
-				cost := sim.CostOf(sim.StandardRates, o.road.meters, segments).Total()
+				cost := sim.CostOf(landRates, o.road.meters, segments).Total()
 				income, costs, n = income+o.Reward, costs+cost, n+1
 				if o.Reward < cost {
 					lost++
@@ -680,14 +737,14 @@ func TestHelpingInADroughtIsNeitherATrapNorAGoldMine(t *testing.T) {
 		total[i%len(players)].add(c)
 	}
 	perCompany := func(c career) float64 {
-		return float64(c.profit/sim.Euro) / float64(worlds*len(game.StartCities))
+		return float64(c.profit/sim.Euro) / float64(worlds*len(onLand))
 	}
 	usual, simple, clever, helper := perCompany(total[0]), perCompany(total[1]), perCompany(total[2]), perCompany(total[3])
 	if clever > 1.10*usual || clever < 0.95*usual || helper > 1.05*usual || helper < 0.80*usual || helper < simple {
 		t.Errorf("a player who thinks earns %.0f EUR without and %.0f EUR during a drought, one who only helps %.0f EUR, and one who never thinks %.0f EUR", usual, clever, helper, simple)
 	}
 	// Whoever helps can bring much more than his part of the goal.
-	tenDays := float64(worlds*len(game.StartCities)) * playTime.Hours() / 240
+	tenDays := float64(worlds*len(onLand)) * playTime.Hours() / 240
 	casual, eager := total[2].aid/tenDays, total[3].aid/tenDays
 	if goal := float64(sim.DroughtGoal(100)) / 100; eager < 2*goal {
 		t.Errorf("the goal is %.0f t for each company, but one that only helps brings %.0f t in ten game days", goal, eager)
@@ -756,7 +813,7 @@ func TestDestinationIsNothingWithoutCharacters(t *testing.T) {
 	average := 0.0
 	const worlds = 4
 	for _, r := range inWorlds(worlds, calendar{}, func(uint64) (alike []city) {
-		for _, c := range game.StartCities {
+		for _, c := range onLand {
 			alike = append(alike, city{c.City, sim.Ordinary, c.Seasonal, c.Special()})
 		}
 		return alike

@@ -1,6 +1,6 @@
 // Mirrors the package admin and the admin files of the package game on the
 // server. Money is in euro cents, and times are Unix milliseconds.
-import { type City, type Closure, type Look, type News, type PublicYard, type Stop, type TrailerKind, type Trouble, type VehicleType, type World, request } from '../api';
+import { type Border, type City, type Closure, type Look, type News, type PublicYard, type Stop, type TrailerKind, type Trouble, type VehicleType, type World, request } from '../api';
 import type { VehicleId } from '../garage/catalogue/vehicles';
 
 export interface Place { id: string; name: string; kind: string }
@@ -243,6 +243,11 @@ export const getEvents = () => request<AdminEvent[]>('/api/admin/events');
 export const startEvent = (event: { kind: string; hasWarning: boolean; days: number | null }, reason: string, key: string) =>
   request<AdminEvent[]>('/api/admin/events', { ...event, reason, key });
 export const endEvent = (id: number, endsAt: number, reason: string) => request<AdminEvent[]>(`/api/admin/events/${id}/end`, { endsAt, reason });
+export const getAdminBorders = () => request<Border[]>('/api/admin/borders');
+/** The cities send for material at once. */
+export const startBorder = (region: string, reason: string) => request<Border[]>(`/api/admin/borders/${region}/start`, { reason });
+export const setBorderGoal = (region: string, goalTonnes: number, reason: string) => request<Border[]>(`/api/admin/borders/${region}/goal`, { goalTonnes, reason });
+export const openBorder = (region: string, reason: string) => request<Border[]>(`/api/admin/borders/${region}/open`, { reason });
 export const stopEvent = (id: number, reason: string) => request<AdminEvent[]>(`/api/admin/events/${id}/stop`, { reason });
 
 /** Something on a road. */

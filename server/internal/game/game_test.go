@@ -18,7 +18,21 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/testdb"
 )
 
-func TestMain(m *testing.M) { testdb.Main(m) }
+func TestMain(m *testing.M) {
+	testdb.Tracer = locks
+	testdb.Main(watched{m})
+}
+
+// watched also fails if somebody has taken locks in the wrong order.
+type watched struct{ *testing.M }
+
+func (m watched) Run() int {
+	result := m.M.Run()
+	if locks.report() && result == 0 {
+		result = 1
+	}
+	return result
+}
 
 // fakeRouter knows two kinds of roads: from city to city, and short ones within
 // a city.
@@ -61,6 +75,9 @@ func TestSmallMap(t *testing.T) {
 	var cities []StartCity
 	countries, cargo := map[string]bool{}, map[string]bool{}
 	for _, c := range StartCities {
+		if landOf(c.ID) != "" {
+			continue // the tests about a land behind the sea have a world of their own, see newFinland
+		}
 		in := slices.Contains(testdb.SmallMap, c.ID)
 		if in {
 			cities = append(cities, c)
@@ -181,7 +198,8 @@ func (w *world) knowRoads() {
 		_, err := tx.Exec(w.t.Context(), `INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points)
 		SELECT a.city_id, b.city_id, a.id, b.id, 'artic40', CASE WHEN a.city_id = b.city_id THEN $1::bigint ELSE 650000 END,
 			CASE WHEN a.city_id = b.city_id THEN $2::bigint ELSE $3 END, '[]' FROM place a, place b
-		WHERE a.id <> b.id AND (a.city_id = b.city_id OR a.kind NOT IN ('town', 'customer', 'special') AND b.kind NOT IN ('town', 'customer', 'special')) ON CONFLICT DO NOTHING`,
+		WHERE a.id <> b.id AND (a.city_id = b.city_id OR a.kind NOT IN ('town', 'customer', 'special') AND b.kind NOT IN ('town', 'customer', 'special'))
+			AND ((SELECT country FROM city WHERE id = a.city_id) = 'FI') = ((SELECT country FROM city WHERE id = b.city_id) = 'FI') ON CONFLICT DO NOTHING`,
 			shortMeters, shortDrive.Milliseconds(), drive.Milliseconds())
 		return err
 	}); err != nil {

@@ -76,6 +76,7 @@
 .part.is-work { height: 55%; background: var(--work); }
 .part.is-break { height: 30%; background: var(--haze); }
 .part.is-rest { height: 15%; background: var(--haze); }
+.part.is-sea { height: 30%; background: #4f9fb8; }
 .part.is-trouble { height: 45%; background: var(--warn); }
 .legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-top: 0.5rem; font-size: 0.875rem; color: var(--haze); }
 .legend li { display: flex; gap: 0.375rem; align-items: flex-end; }
@@ -84,6 +85,7 @@
 .legend .is-work { height: 0.4375rem; }
 .legend .is-break { height: 0.25rem; }
 .legend .is-rest { height: 0.125rem; }
+.legend .is-sea { height: 0.25rem; }
 .legend .is-trouble { height: 0.3125rem; }
 
 .free { position: absolute; top: 0; bottom: 0; right: 0; display: flex; align-items: center; pointer-events: none; }
@@ -182,3 +184,10 @@
   .office-person > div { display: contents; }
   .office-person p { grid-column: 1 / -1; }
 }
+.free .plan-day { display: inline-flex; gap: 0.3125rem; align-items: center; margin-top: 0.125rem; color: var(--headlight); text-decoration: underline; text-underline-offset: 0.2em; white-space: nowrap; pointer-events: auto; }
+.free span { display: grid; }
+.free .plan-day .icon { width: 1.125rem; height: 1.125rem; }
+.free .plan-day::after { content: ''; position: absolute; inset: -0.25rem -0.5rem; }
+.free .plan-day { position: relative; }
+/* The driver rests there by plan. */
+.rest-gap { position: absolute; top: 0.5rem; bottom: 0.5rem; background: repeating-linear-gradient(-45deg, rgb(159 178 196 / 0.16) 0 6px, transparent 6px 12px); border: 1px solid var(--worn); border-radius: 0.5rem; }

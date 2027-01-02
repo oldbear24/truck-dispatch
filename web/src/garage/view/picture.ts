@@ -1,3 +1,5 @@
+import type { CarLook } from '../cars/look';
+import type { CarrierLook } from '../carriers/look';
 import type { Vehicle } from '../catalogue/vehicles';
 import { limitLook, type Look, project, type Size, start } from './camera';
 import { recallLevel } from './device';
@@ -31,6 +33,12 @@ const mostKnown = 200;
  */
 export const vehiclePicture = (vehicle: Vehicle, options: PictureOptions = {}): Promise<string> => once(JSON.stringify([vehicle, options]), () => draw(vehicle, options));
 
+/** The same for a locomotive, a plane or a boat. */
+export const carrierPicture = (look: CarrierLook, options: Omit<PictureOptions, 'trailer'> = {}): Promise<string> => once(JSON.stringify(['carrier', look, options]), () => draw({ own: look }, options));
+
+/** The same for the small car of the owner. */
+export const carPicture = (look: CarLook, options: Omit<PictureOptions, 'trailer'> = {}): Promise<string> => once(JSON.stringify(['car', look, options]), () => draw({ own: look }, options));
+
 /**
  * The photo in the ad of a used truck, as if its seller had taken it with an old phone. The same ad always has the same one. Only what one
  * can see from outside is on it, so it says nothing about the engine or the brakes, even if they are told here. Give it a `plate` from the
@@ -39,8 +47,12 @@ export const vehiclePicture = (vehicle: Vehicle, options: PictureOptions = {}): 
 export const usedPicture = (vehicle: Vehicle, ad: number, size: Size = { width: 480, height: 320 }): Promise<string> =>
   once(JSON.stringify(['ad', ad, vehicle, size]), () => takePhoto(vehicle, ad, size));
 
+/** The same for a used train, plane or boat. */
+export const usedCarrierPicture = (look: CarrierLook, ad: number, size: Size): Promise<string> =>
+  once(JSON.stringify(['carrier ad', ad, look, size]), () => takeCarrierPhoto(look, ad, size));
+
 /** A postcard: the van in front of a special place, see `sights`. */
-export const postcardPicture = (vehicle: Vehicle, place: string, size: Size): Promise<string> =>
+export const postcardPicture = (vehicle: Vehicle | { car: CarLook }, place: string, size: Size): Promise<string> =>
   once(JSON.stringify(['card', place, vehicle, size]), () => takePostcard(vehicle, place, size));
 
 function once(key: string, make: () => Promise<string>): Promise<string> {
@@ -56,14 +68,16 @@ function once(key: string, make: () => Promise<string>): Promise<string> {
   return picture;
 }
 
-async function draw(vehicle: Vehicle, { trailer, width = 320, height = 200, look: wish, hasFloor = false, areLampsOn = true }: PictureOptions): Promise<string> {
+async function draw(what: Vehicle | { own: CarrierLook | CarLook }, { trailer, width = 320, height = 200, look: wish, hasFloor = false, areLampsOn = true }: PictureOptions): Promise<string> {
   const look = limitLook({ ...start, ...wish });
   const canvas = document.createElement('canvas');
   Object.assign(canvas, { width, height });
   try {
     if (recallLevel() === 'still') throw new Error('This device draws without 3D.');
+    const made = 'own' in what ? (await import('../own')).createOwn(what.own) : null;
     const current = await openStage();
-    current.show(vehicle, trailer);
+    if (made) current.put(made);
+    else current.show(what as Vehicle, trailer);
     current.setFloor(hasFloor);
     current.model!.setLamps(areLampsOn ? 1 : 0);
     current.resize({ width, height }, 1);
@@ -72,8 +86,8 @@ async function draw(vehicle: Vehicle, { trailer, width = 320, height = 200, look
     timer = setTimeout(close, keepFor);
   } catch {
     close();
-    const [{ createFlatModel }, { paintFlat }] = await Promise.all([import('../models/flatModel'), import('./flat')]);
-    const { shape } = createFlatModel(vehicle, trailer);
+    const [{ createFlatModel, flatOf }, { paintFlat }] = await Promise.all([import('../models/flatModel'), import('./flat')]);
+    const { shape } = 'own' in what ? flatOf((await import('../own')).buildOwn(what.own)) : createFlatModel(what, trailer);
     paintFlat(canvas, shape, look, { width, height });
     shape.dispose();
   }
@@ -101,6 +115,21 @@ export async function blanketPicture(vehicle: Vehicle, size: Size): Promise<stri
   for (const [x, y] of hull(corners.map(([x, y]) => [x, y]))) pen.lineTo(x, y);
   pen.clip();
   pen.drawImage(current.renderer.domElement, 0, 0);
+  timer = setTimeout(close, keepFor);
+  return canvas.toDataURL('image/webp', 0.9);
+}
+
+/** The same for a great find: only its cloth, seen from where the view begins. */
+export async function coverPicture(carrier: CarrierLook, size: Size, look: Look): Promise<string | null> {
+  if (recallLevel() === 'still') return null;
+  const [current, { createCover }] = await Promise.all([openStage(), import('../carriers/build')]);
+  current.put(createCover(carrier));
+  current.setFloor(false);
+  current.model!.setLamps(0);
+  current.resize(size, 1);
+  current.draw({ look });
+  const canvas = Object.assign(document.createElement('canvas'), size);
+  canvas.getContext('2d')!.drawImage(current.renderer.domElement, 0, 0);
   timer = setTimeout(close, keepFor);
   return canvas.toDataURL('image/webp', 0.9);
 }
@@ -137,8 +166,23 @@ async function takePhoto(vehicle: Vehicle, ad: number, size: Size): Promise<stri
   return canvas.toDataURL('image/webp', 0.72);
 }
 
-async function takePostcard(vehicle: Vehicle, place: string, size: Size): Promise<string> {
+async function takeCarrierPhoto(look: CarrierLook, ad: number, size: Size): Promise<string> {
+  const { paintCarrierPhoto } = await import('../carriers/photo');
+  const canvas = document.createElement('canvas');
+  try {
+    if (recallLevel() === 'still') throw new Error('This device draws without 3D.');
+    paintCarrierPhoto(canvas, await openStage(), look, ad, size);
+    timer = setTimeout(close, keepFor);
+  } catch {
+    close();
+    paintCarrierPhoto(canvas, null, look, ad, size);
+  }
+  return canvas.toDataURL('image/webp', 0.72);
+}
+
+async function takePostcard(given: Vehicle | { car: CarLook }, place: string, size: Size): Promise<string> {
   const { paintPostcard } = await import('./postcard');
+  const vehicle = 'car' in given ? { look: given.car, build: await import('../own') } : given;
   const canvas = document.createElement('canvas');
   try {
     if (recallLevel() === 'still') throw new Error('This device draws without 3D.');

@@ -23,20 +23,36 @@ type prices struct {
 }
 
 // yardLevels are for all land and all buildings, in percent of what the code says.
-type yardLevels struct{ prices, costs, earnings, calls int64 }
+type yardLevels struct {
+	prices, costs, earnings, calls int64
+
+	isBeforePoland bool // no admin can change that, see usualPrices
+}
 
 func (l yardLevels) price(m sim.Money) sim.Money { return m * sim.Money(l.prices) / 100 }
 
+// of returns what a level of a building does in this world. Ask it wherever it matters what the
+// building earns. The first bill after the opening has the new number for its whole week, also for
+// the days before. That is at most 20 EUR for a workshop, once, and to count those days apart would
+// lock all yards while the border opens.
+func (l yardLevels) of(k sim.BuildingKind, level int) sim.BuildingLevel {
+	t := k.Level(level)
+	if l.isBeforePoland && k == sim.Workshop && level == 2 {
+		t.Earns = sim.WorkshopBefore
+	}
+	return t
+}
+
 // fuelLevels say what fuel costs in each country, in percent of the usual price.
-type fuelLevels struct{ germany, czechia, poland, slovakia, austria int64 }
+type fuelLevels struct{ germany, czechia, poland, slovakia, austria, finland int64 }
 
 func (l fuelLevels) byCountry() map[string]int64 {
-	return map[string]int64{"DE": l.germany, "CZ": l.czechia, "PL": l.poland, "SK": l.slovakia, "AT": l.austria}
+	return map[string]int64{"DE": l.germany, "CZ": l.czechia, "PL": l.poland, "SK": l.slovakia, "AT": l.austria, "FI": l.finland}
 }
 
 var standardPrices = prices{rates: sim.StandardRates, freightPay: 100,
-	fuel:  fuelLevels{sim.FuelCountries["DE"], sim.FuelCountries["CZ"], sim.FuelCountries["PL"], sim.FuelCountries["SK"], sim.FuelCountries["AT"]},
-	yards: yardLevels{100, 100, 100, 100}}
+	fuel:  fuelLevels{sim.FuelCountries["DE"], sim.FuelCountries["CZ"], sim.FuelCountries["PL"], sim.FuelCountries["SK"], sim.FuelCountries["AT"], sim.FuelCountries["FI"]},
+	yards: yardLevels{prices: 100, costs: 100, earnings: 100, calls: 100}}
 
 type priceRule struct {
 	name, unit string
@@ -56,6 +72,7 @@ var priceRules = []priceRule{
 	{"fuelPoland", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.poland }},
 	{"fuelSlovakia", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.slovakia }},
 	{"fuelAustria", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.austria }},
+	{"fuelFinland", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.finland }},
 	{"yardPrices", "percent", 25, 400, func(p *prices) *int64 { return &p.yards.prices }},
 	{"yardCosts", "percent", 0, 400, func(p *prices) *int64 { return &p.yards.costs }},
 	{"yardEarnings", "percent", 0, 400, func(p *prices) *int64 { return &p.yards.earnings }},
@@ -69,13 +86,22 @@ type priceList struct {
 }
 
 func (g *Game) loadPrices(ctx context.Context) error {
-	p, err := readPrices(ctx, g.db)
+	p, err := readPrices(ctx, g.db, g.usualPrices())
 	g.prices.now.Store(&p)
 	return err
 }
 
-func readPrices(ctx context.Context, q querier) (prices, error) {
+// usualPrices are those that nobody has changed.
+func (g *Game) usualPrices() prices {
 	p := standardPrices
+	if g.isBeforePoland() {
+		p.fuel.poland = sim.FuelInPolandBefore
+		p.yards.isBeforePoland = true
+	}
+	return p
+}
+
+func readPrices(ctx context.Context, q querier, p prices) (prices, error) {
 	rows, err := q.Query(ctx, `SELECT name, value FROM price`)
 	if err != nil {
 		return p, err
@@ -104,6 +130,49 @@ func (g *Game) safeOffer(rng *rand.Rand, r sim.HoursRules, c sim.Cargo, pay floa
 	return sim.SafeOffer(rng, r, *g.rates(), c, pay, meters, w)
 }
 
+// tollFree are the lands in which trucks pay no tolls, see growth.
+var tollFree = []string{"finland"}
+
+func (g *Game) isTollFree(city string) bool {
+	t := g.atlas[city]
+	return t != nil && slices.Contains(tollFree, t.land)
+}
+
+// withoutTolls is how many metres of a trip cost no tolls. Like the fuel, they count evenly on each leg.
+func (g *Game) withoutTolls(p plan) (sum int64) {
+	isFree, all := g.isTollFree(p.from), true
+	for i, l := range p.legs {
+		until := l.DriveMs
+		if p.turn != nil && p.turn.Leg == i && p.turn.UntilMs >= 0 {
+			until = p.turn.UntilMs
+		}
+		from := int64(0)
+		if all = all && isFree; l.Sea != nil && until > l.Sea.AtMs { // it gets to the other side
+			if from = l.metersTo(l.Sea.AtMs); isFree {
+				sum += from
+			}
+			f, ok := sim.FerryByID(l.Sea.Ferry)
+			isFree = ok && slices.Contains(tollFree, f.Ports[1-l.Sea.From].Land)
+			all = all && isFree
+		}
+		if isFree {
+			sum += l.metersTo(until) - from
+		}
+	}
+	if all {
+		return p.meters() // with every detour
+	}
+	return sum
+}
+
+// onRoad is an offer for a big truck as it is worth on a road that begins in a city.
+func (g *Game) onRoad(o sim.Offer, from string, road leg) sim.Offer {
+	if free := g.withoutTolls(plan{from: from, legs: []leg{road}}); free > 0 {
+		return o.WithoutTolls(free, g.freightPay())
+	}
+	return o
+}
+
 // Price is a value that an admin can change.
 type Price struct {
 	Name    string `json:"name"`
@@ -116,7 +185,7 @@ type Price struct {
 
 // Prices returns all values that an admin can change.
 func (g *Game) Prices() []Price {
-	now, standard := *g.prices.now.Load(), standardPrices
+	now, standard := *g.prices.now.Load(), g.usualPrices()
 	list := make([]Price, len(priceRules))
 	for i, r := range priceRules {
 		list[i] = Price{r.name, r.unit, *r.of(&now), *r.of(&standard), r.min, r.max}
@@ -146,12 +215,12 @@ func (g *Game) ChangePrices(ctx context.Context, changes map[string]*int64, also
 		if _, err := tx.Exec(ctx, `LOCK TABLE price IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 			return err
 		}
-		now, err := readPrices(ctx, tx)
+		now, err := readPrices(ctx, tx, g.usualPrices())
 		if err != nil {
 			return err
 		}
 		next = now
-		standard := standardPrices
+		standard := g.usualPrices()
 		before, after := map[string]int64{}, map[string]int64{}
 		for _, r := range priceRules {
 			value, asked := changes[r.name]

@@ -1,11 +1,14 @@
 import { type CSSProperties, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react';
 import type { Address } from '../address';
-import type { Dispatcher, Freight, Truck } from '../api';
+import type { Dispatcher, Draft, Freight, Truck } from '../api';
 import { useNames } from '../cities';
 import { canFetchFor, canTake, emptyFrom, endOf, fitOf, trailerAfter } from '../fleet';
-import { clock, duration } from '../format';
+import { ferries } from '../ferry/ferries';
+import { clock, duration, plural } from '../format';
 import { useSize } from '../hooks/useSize';
 import { Icon } from '../Icon';
+import { type Lines } from '../lines/api';
+import { BoardRow, freeAt } from '../lines/BoardRow';
 import { Link } from '../Link';
 import { tripEnds } from '../names';
 import { isWithoutDriver } from '../people/crew';
@@ -14,12 +17,16 @@ import { PullsMark } from '../trailers/Tags';
 import { hasSpecial, useTrailers } from '../trailers/trailers';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { type Axis, axisFor, marksOf, timeAt, widthOf, xOf } from './axis';
-import { type Block, blocksOf, roomFor } from './blocks';
+import { type Block, blocksOf, restsOf, roomFor } from './blocks';
 import { breakdownName, troubleName } from '../road/causes';
 import { blockText, freeText, planState } from './words';
 
 interface Props {
   fleet: Truck[];
+  /** Own trains, planes and boats. They stand below the trucks, and take no loads from the market. */
+  lines?: Lines | null;
+  /** What the player thinks about for each vehicle. */
+  drafts: ReadonlyMap<number, Draft>;
   now: number;
   /** The width of an hour in pixels. */
   perHour: number;
@@ -39,11 +46,12 @@ interface Props {
 const nowWidth = 40;
 
 /** One row for each vehicle, with everything that is planned, on one time axis. */
-export function Timeline({ fleet, now, perHour, address, person, picked, over, onPick, ref }: Props) {
+export function Timeline({ fleet, lines = null, drafts, now, perHour, address, person, picked, over, onPick, ref }: Props) {
   const box = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => box.current!);
   const width = useSize(box)?.width;
-  const axis = axisFor(fleet.map((t) => endOf(t).at), now, perHour);
+  const own = lines?.lines.flatMap((line) => line.carriers.map((carrier) => ({ line, carrier }))) ?? [];
+  const axis = axisFor([...fleet.map((t) => Math.max(endOf(t).at, drafts.get(t.id)?.sum.endsAt ?? 0)), ...own.map((c) => freeAt(c.carrier))], now, perHour);
   useSteady(box, axis);
   const marks = useMemo(() => marksOf(axis), [axis.start, axis.end, axis.perHour]);
 
@@ -69,8 +77,9 @@ export function Timeline({ fleet, now, perHour, address, person, picked, over, o
         </div>
         <ul aria-label="Your vehicles and their plans">
           {fleet.map((t) => (
-            <Row key={t.id} truck={t} now={now} axis={axis} person={person} picked={picked} isOver={over === t.id} isChosen={offer === undefined && chosen === t.id} block={chosen === t.id ? address.block : undefined} onPick={onPick} />
+            <Row key={t.id} truck={t} draft={drafts.get(t.id)} now={now} axis={axis} person={person} picked={picked} isOver={over === t.id} isChosen={offer === undefined && chosen === t.id} block={chosen === t.id ? address.block : undefined} onPick={onPick} />
           ))}
+          {!picked && own.map(({ line, carrier }) => <BoardRow key={`c${carrier.id}`} line={line} carrier={carrier} axis={axis} now={now} />)}
         </ul>
       </div>
     </div>
@@ -91,6 +100,7 @@ function useSteady(box: { current: HTMLDivElement | null }, axis: Axis) {
 
 interface RowProps extends Pick<Props, 'now' | 'person' | 'picked' | 'onPick'> {
   truck: Truck;
+  draft: Draft | undefined;
   axis: Axis;
   isOver: boolean;
   isChosen: boolean;
@@ -98,9 +108,10 @@ interface RowProps extends Pick<Props, 'now' | 'person' | 'picked' | 'onPick'> {
   block: Address['block'];
 }
 
-function Row({ truck, now, axis, person, picked, isOver, isChosen, block, onPick }: RowProps) {
+function Row({ truck, draft, now, axis, person, picked, isOver, isChosen, block, onPick }: RowProps) {
   const names = useNames();
   const free = freeText(truck, names, now);
+  const drafted = (draft?.steps ?? []).flatMap((s, n) => (s.plan ? [{ n, plan: s.plan, isLate: (s.time?.spareMs ?? 0) < 0 }] : []));
   const plan = planState(truck, person, now);
   const trailers = useTrailers();
   const after = trailerAfter(truck);
@@ -124,10 +135,14 @@ function Row({ truck, now, axis, person, picked, isOver, isChosen, block, onPick
         {plan && <span className={plan.isBad ? 'plan-state is-bad' : 'plan-state'} title={plan.text}><Icon name="dispatcher" /><span aria-hidden="true">{plan.short}</span><span className="sr-only">Dispatcher: {plan.text}</span></span>}
       </div>
       <div className="track" style={{ width: xOf(axis, axis.end) }} inert={fit !== null}>
+        {restsOf(truck, now).map((r) => <span key={r.startsAt} className="rest-gap" title={`Rests until ${clock(r.endsAt)}`} style={{ left: xOf(axis, Math.max(axis.start, r.startsAt)), width: widthOf(axis, r.endsAt - Math.max(axis.start, r.startsAt)) }} />)}
         <ol>
           {blocksOf(truck).map((b) => <BlockLink key={b.id} truck={truck} block={b} axis={axis} now={now} isOpen={b.id === block} />)}
         </ol>
-        <p className={free.isBad ? 'free is-bad' : 'free'} style={{ left: xOf(axis, Math.max(axis.start, free.at)) }}><span>{free.text}</span></p>
+        {drafted.map(({ n, plan: p, isLate }) => <span key={n} className={isLate ? 'block is-draft is-late' : 'block is-draft'} style={{ left: xOf(axis, p.departsAt), width: widthOf(axis, p.arrivesAt - p.departsAt) }} title={`Only a draft: to ${tripEnds(names, p).to.name}, ${clock(p.departsAt)} to ${clock(p.arrivesAt)}`} />)}
+        <p className={free.isBad ? 'free is-bad' : 'free'} style={{ left: xOf(axis, Math.max(axis.start, free.at, draft?.sum.endsAt && drafted.length ? draft.sum.endsAt : 0)) }}>
+          <span>{drafted.length === 0 && free.text}{truck.steps && <Link to={{ panel: 'board', truck: truck.id, isPlan: true }} className="plan-day" data-choice={`plan-${truck.id}`} aria-label={`Plan the day of ${truck.name}${draft?.steps.length ? `, a draft with ${plural(draft.steps.length, 'step')}` : ''}`}><Icon name="plan" />{draft?.steps.length ? `Draft: ${plural(draft.steps.length, 'step')}` : 'Plan the day'}</Link>}</span>
+        </p>
       </div>
       {fit && <p className="fit"><span>{isFit ? <Icon name={isEmptyFirst ? 'out' : 'done'} /> : <Icon name="close" />}{fits}</span></p>}
     </li>
@@ -177,6 +192,7 @@ export const Legend = () => (
     <li><i className="part is-work" />Loading, filling up, service</li>
     <li><i className="part is-break" />Break</li>
     <li><i className="part is-rest" />Daily rest</li>
+    {ferries().length > 0 && <li><i className="part is-sea" />At sea</li>}
     <li><i className="part is-trouble" />Trouble</li>
   </ul>
 );

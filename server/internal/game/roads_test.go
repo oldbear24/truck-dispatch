@@ -128,8 +128,10 @@ func (c countingRouter) Route(ctx context.Context, from, to routing.LonLat, clas
 // road for each, and all of them after 10 roads for each, a few minutes in all. The
 // rest comes in the background. Each step of the map makes that longer, because
 // every city has a road to every other one. The plan asks for two roads at the same
-// time, see TestTheServerAsksForTwoRoadsAtOnce. So with 51 cities, it takes 56 minutes,
-// and otherwise it would be 113.
+// time, see TestTheServerAsksForTwoRoadsAtOnce. So with 62 cities, it takes 77 minutes,
+// and otherwise it would be 155. The limit was 75 minutes with 51 cities. Nobody waits for
+// the last roads, so what a player feels has limits of its own: the first load in every city,
+// and full markets.
 func TestFirstLoadsComeSoon(t *testing.T) {
 	const perRoad = time.Second / 2
 	w := newEarth(t)
@@ -173,16 +175,23 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 	}
 	whole := count() * perRoad / learnAtOnce
 	t.Logf("at %v for each of %d roads: a load in every city after %v, full markets after %v, all roads after %v", perRoad, len(asked)/2, first, full, whole)
-	if first == 0 || first > time.Duration(len(StartCities))*perRoad || full == 0 || full > time.Duration(10*len(StartCities))*perRoad || whole > 75*time.Minute {
+	if first == 0 || first > time.Duration(len(StartCities))*perRoad || full == 0 || full > time.Duration(10*len(StartCities))*perRoad || whole > 90*time.Minute {
 		t.Error("that takes too long")
+	}
+	if first > time.Minute || full > 5*time.Minute {
+		t.Error("players wait too long for loads")
 	}
 	w.wantFullMarkets()
 	w.wantSuitablePlaces()
 	if n := w.count(`SELECT count(*) FROM route_cache r JOIN place p ON p.id IN (r.from_place, r.to_place) WHERE p.kind = 'town' AND r.vehicle_class = 'artic40'`); n != 0 {
 		t.Errorf("%d roads for trucks lead to a town", n)
 	}
-	if n := w.count(`SELECT count(DISTINCT (from_city, to_city)) FROM route_cache WHERE from_city <> to_city`); n != len(StartCities)*(len(StartCities)-1) {
-		t.Errorf("%d pairs of cities have a road, want all", n)
+	pairs := 0
+	for _, c := range StartCities {
+		pairs += len(w.othersOf(c.ID)) // of the same land
+	}
+	if n := w.count(`SELECT count(DISTINCT (from_city, to_city)) FROM route_cache WHERE from_city <> to_city AND sea IS NULL`); n != pairs || pairs != 62*61+9*8 {
+		t.Errorf("%d pairs of cities have a road, want all %d", n, pairs)
 	}
 	for _, c := range StartCities { // whatever a city sends can go everywhere, and trucks can reach it
 		l, err := w.lanesFrom(t.Context(), w.db, c.ID)
@@ -199,7 +208,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 					}
 				}
 			}
-			if len(reached) != len(StartCities)-1 {
+			if len(reached) != len(w.othersOf(c.ID)) || len(reached) != 8 && len(reached) != 61 {
 				t.Errorf("%s from %s can go to %d cities", id, c.Name, len(reached))
 			}
 		}
@@ -231,7 +240,7 @@ func TestFarCitiesGetFewRoads(t *testing.T) {
 		}
 	}
 	for city, c := range w.atlas {
-		for i, other := range c.others {
+		for i, other := range w.othersOf(city) {
 			ways, all := planned[[2]string{city, other}], 0
 			for _, from := range c.places {
 				for _, to := range w.atlas[other].places {
@@ -426,6 +435,7 @@ func TestBrokenRoadDoesNotStopThePlan(t *testing.T) {
 // away from the others.
 func TestBrokenRoadsLeaveTimeForOthers(t *testing.T) {
 	w := newWholeWorld(t)
+	w.knowSeaRoads()
 	w.knowVanRoads()
 	w.exec(`DELETE FROM route_cache WHERE from_place = 'prague-malesice' AND to_place = 'usti-predlice' OR from_place = 'usti-predlice' AND to_place = 'prague-malesice'`)
 	w.router = mapRouter{routing.ErrUnavailable}
@@ -545,7 +555,7 @@ func TestWorldShowsPlaces(t *testing.T) {
 	for _, c := range v.Cities {
 		names = append(names, c.Name)
 	}
-	if got := strings.Join(names[:6], ", ") + ", ..., " + strings.Join(names[len(names)-3:], ", "); got != "Augsburg, Banská Bystrica, Berlin, Bratislava, Braunschweig, Bremen, ..., Würzburg, Zielona Góra, Žilina" {
+	if got := strings.Join(names[:6], ", ") + ", ..., " + strings.Join(names[len(names)-3:], ", "); got != "Augsburg, Banská Bystrica, Berlin, Białystok, Bratislava, Braunschweig, ..., Würzburg, Zielona Góra, Žilina" {
 		t.Errorf("the cities are in the order %s", got)
 	}
 	for _, c := range v.Cities {
@@ -632,9 +642,10 @@ func TestOlderWorldGetsMoreCities(t *testing.T) {
 	}
 
 	// An hour of the game passes with every 40 roads. Nothing disappears from an
-	// old market before its time.
+	// old market before its time. All markets are full after ten roads for each city, as in
+	// TestFirstLoadsComeSoon.
 	plan := w.plan()
-	for steps := 1; steps <= 480; steps++ {
+	for steps := 1; steps <= 10*len(StartCities); steps++ {
 		if _, err := plan.step(t.Context()); err != nil {
 			t.Fatal(err)
 		}

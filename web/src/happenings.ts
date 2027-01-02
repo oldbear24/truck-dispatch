@@ -1,6 +1,6 @@
 // What the messages say about the player's vehicles.
-import type { Driver, How, NextLoad, Offered, OfferedTrailer, Order, Trailer, Trip, TripReport, TripSummary, Truck } from './api';
-import { endOf, isAtLoad, nextLoads, placeOf } from './fleet';
+import type { Driver, How, Offered, OfferedTrailer, Order, Trailer, Trip, TripReport, TripSummary, Truck } from './api';
+import { endOf, isAtLoad, nextLoads, placeOf, type Planned, stepsOf } from './fleet';
 import { clock, money, plural, roundChange } from './format';
 import type { Message } from './Messages';
 import { isWithoutDriver } from './people/crew';
@@ -12,7 +12,7 @@ import { stopText } from './road/stops';
 import { endsAt } from './text';
 import { calledIn, kindText, titleOf } from './trailers/words';
 
-type Text = Omit<Message, 'id'>;
+export type Text = Omit<Message, 'id'>;
 
 /** Trailers have numbers of their own. Only the latest message about a vehicle is shown, and a trailer must not hide one of a truck. */
 const apartFrom = (id: number) => -1 - id;
@@ -73,20 +73,22 @@ export function orderedText(order: Order, truck: Truck, isNext: boolean, names: 
     : start ? ` It fetches the load ${isOutside(start) ? standsAt(names, freight.from, start.id).at : `at ${start.name}`} first.` : '';
   if (isNext) {
     return {
-      truck: id, title: `${name} has ${truck.next ? 'two next loads' : 'a next load'}`,
-      detail: `It goes on to ${goal} by itself, right after ${truck.next ? `it arrives ${endsAt(truck, names)}` : 'this trip'}.${first}`, links,
+      truck: id, title: `${name} has ${['a next load', 'two next loads', 'three next loads'][nextLoads(truck).length] ?? 'a next load'}`,
+      detail: `It goes on to ${goal} by itself, right after ${stepsOf(truck).length ? `it arrives ${endsAt(truck, names)}` : 'this trip'}.${first}`, links,
     };
   }
   return { truck: id, title: `${name} is off to ${goal}`, detail: `The freight pays ${money(freight.reward)} on delivery.${first}`, links };
 }
 
-/** @param truck As it was before. Those after the load are cancelled, too. */
-export function cancelledText(truck: Truck, load: NextLoad, names: Names): Text {
-  const before = nextLoads(truck).findIndex((l) => l.freightId === load.freightId);
-  const goals = nextLoads(truck).slice(Math.max(0, before)).map((l) => tripEnds(names, l).to.name);
+/** @param truck As it was before. Those after the step are cancelled, too. */
+export function cancelledText(truck: Truck, load: Pick<Planned, 'step' | 'freightId' | 'cancelFee'>, names: Names): Text {
+  const all = stepsOf(truck);
+  const at = Math.max(0, all.findIndex((s) => (s.step ? s.step === load.step : s.freightId === load.freightId)));
+  const before = all.slice(0, at).filter((s) => s.kind === 'load').length;
+  const goals = all.slice(at).filter((s) => s.kind === 'load').map((l) => tripEnds(names, l).to.name);
   return {
     truck: truck.id, title: `${truck.name} has ${before > 0 ? `only ${plural(before, 'next load')}` : 'no next load'} now`, ...(load.cancelFee && { amount: roundChange(-load.cancelFee) }),
-    detail: `${goals.length > 1 ? `The loads to ${listText(goals)} are back on the market if their offers are` : `The load to ${goals[0]} is back on the market if its offer is`} still open.${truck.own?.isPlanned ? ' Your dispatcher leaves this truck to you for a while.' : ''}`,
+    detail: `${goals.length === 0 ? 'The empty drive is out of its plan. That is free.' : goals.length > 1 ? `The loads to ${listText(goals)} are back on the market if their offers are still open.` : `The load to ${goals[0]} is back on the market if its offer is still open.`}${truck.own?.isPlanned ? ' Your dispatcher leaves this truck to you for a while.' : ''}`,
   };
 }
 

@@ -1,5 +1,6 @@
 import type { Truck } from '../api';
 import { useCityName } from '../cities';
+import { waitsForStep } from '../fleet';
 import { past, roundChange } from '../format';
 import { Link } from '../Link';
 import { awayFor, list, tripsText } from './away';
@@ -10,7 +11,7 @@ import type { Absence } from './useAway';
 export function AwayCard({ absence: { away, onDone }, fleet }: { absence: Absence; fleet: Truck[] }) {
   const cityName = useCityName();
   if (!away) return null;
-  const waiting = fleet.filter((t) => !t.trip);
+  const waiting = fleet.filter((t) => !t.trip && !waitsForStep(t));
   return (
     <section className="card away" aria-labelledby="away">
       <h2 id="away">While you were away</h2>

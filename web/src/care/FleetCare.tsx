@@ -5,6 +5,10 @@ import { careParts } from '../garage/catalogue/maintenance';
 import { money, plural } from '../format';
 import { useDecision } from '../hooks/useDecision';
 import { useLoaded } from '../hooks/useLoaded';
+import type { Lines } from '../lines/api';
+import { CarrierSign } from '../lines/CarrierSign';
+import { partOf } from '../lines/careWords';
+import { nameOf } from '../lines/words';
 import { Link } from '../Link';
 import { Trouble } from '../panels/Trouble';
 import { amount, Bill, missing } from '../shop/Bill';
@@ -12,12 +16,12 @@ import { Confirm } from '../shop/Confirm';
 import { TruckSign, VehicleName } from '../TruckSign';
 import './care.css';
 import { StateMark } from './Wear';
-import { leftText, perKmText, ruleCost, stateOf, wayName } from './words';
+import { leftText, perKmText, ruleCost, stateName, stateOf, wayName } from './words';
 
 const why = { price: 'It costs more than your rule may pay.', place: 'It has not been in a city with your workshop.' } as const;
 
 /** One rule for all vehicles, and below it only those that need the player. */
-export function FleetCare({ fleet, balance }: { fleet: readonly Truck[]; balance: number | null }) {
+export function FleetCare({ fleet, lines = null, balance }: { fleet: readonly Truck[]; lines?: Lines | null; balance: number | null }) {
   const { data: loaded, error, reload } = useLoaded(async () => {
     const care = await getFleetCare();
     // What a rule costs is not the same for all models, so one vehicle is the example.
@@ -28,7 +32,11 @@ export function FleetCare({ fleet, balance }: { fleet: readonly Truck[]; balance
   const data = loaded?.care ?? null;
   const example = loaded?.example;
   const waiting = data?.vehicles.filter((v) => v.due.length > 0) ?? [];
-  const calm = (data?.vehicles.length ?? 0) - waiting.length;
+  // Trains, planes and boats have rules of their own, each on its page, but they need the player at the same place.
+  const carriers = lines?.lines.flatMap((line) => line.carriers.filter((c) => c.parts).map((c) => ({ line, c }))) ?? [];
+  const worn = carriers.filter(({ c }) => c.due?.length);
+  const needs = waiting.length + worn.length;
+  const calm = (data?.vehicles.length ?? 0) + carriers.length - needs;
   return (
     <div className="scroll fleet-care">
       <h2>Care for all vehicles</h2>
@@ -37,7 +45,7 @@ export function FleetCare({ fleet, balance }: { fleet: readonly Truck[]; balance
       {data && (
         <>
           <section>
-            <h3>{waiting.length ? `${plural(waiting.length, 'vehicle needs', 'vehicles need')} you` : 'No vehicle needs you now'}</h3>
+            <h3>{needs ? `${plural(needs, 'vehicle needs', 'vehicles need')} you` : 'No vehicle needs you now'}</h3>
             <ul className="care-needs">
               {waiting.map((v) => {
                 const truck = fleet.find((t) => t.id === v.id);
@@ -50,6 +58,13 @@ export function FleetCare({ fleet, balance }: { fleet: readonly Truck[]; balance
                   </li>
                 );
               })}
+              {worn.map(({ line, c }) => (
+                <li key={`carrier-${c.id}`}>
+                  <CarrierSign kind={line.kind} number={c.number} /><b>{nameOf(line.kind, c)}</b>
+                  <Link to={{ panel: 'trucks', line: line.id, carrier: c.id, isCare: true }} className="plain">Look after it</Link>
+                  <p>{c.due!.slice(0, 3).map((p) => <span key={p}><StateMark state={p === 'check' ? 'soon' : stateOf(c.parts?.[p] ?? 100)} />{p === 'check' ? 'The check is late' : `${partOf(line.kind, p, c.model).name}, ${stateName[stateOf(c.parts?.[p] ?? 100)].toLowerCase()}`}</span>)}</p>
+                </li>
+              ))}
             </ul>
             {calm > 0 && <p className="hint">{plural(calm, 'vehicle is', 'vehicles are')} fine without you.</p>}
           </section>
@@ -60,6 +75,7 @@ export function FleetCare({ fleet, balance }: { fleet: readonly Truck[]; balance
             <ul className="fleet-ways">
               {data.vehicles.map((v) => { const truck = fleet.find((t) => t.id === v.id); return truck && <li key={v.id}><TruckSign number={truck.number} type={truck.type} /><Link to={{ panel: 'trucks', truck: v.id, isCare: true }}><VehicleName vehicle={truck} /></Link><span>{wayName[v.way]}</span></li>; })}
             </ul>
+            {carriers.length > 0 && <ul className="fleet-ways" aria-label="Trains, planes and boats">{carriers.map(({ line, c }) => <li key={c.id}><CarrierSign kind={line.kind} number={c.number} /><Link to={{ panel: 'trucks', line: line.id, carrier: c.id, isCare: true }}>{nameOf(line.kind, c)}</Link></li>)}</ul>}
           </section>
         </>
       )}

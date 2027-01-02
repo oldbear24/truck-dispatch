@@ -139,7 +139,7 @@ func (g *Game) loadsChanged() {
 func (g *Game) refreshPrices(ctx context.Context) error {
 	g.prices.change.Lock()
 	defer g.prices.change.Unlock()
-	p, err := readPrices(ctx, g.db)
+	p, err := readPrices(ctx, g.db, g.usualPrices())
 	if err == nil {
 		g.prices.now.Store(&p)
 	}

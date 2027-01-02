@@ -49,12 +49,12 @@ describe('something from a barn', () => {
   });
 
   it('is in the list of vehicles from the purchase until it drives', () => {
-    const list = renderToStaticMarkup(<BarnList finds={finds} chosen={undefined} />);
+    const list = renderToStaticMarkup(<BarnList finds={finds} chosen={null} />);
     expect(list).toContain('Nobody has looked under it yet');
     expect(list).toContain('1 of 5 steps are done');
     expect(list).toContain('Your mechanics repair it: engine');
     expect(list.match(/<li>/g)).toHaveLength(finds.filter((f) => f.state !== 'heard' && f.truckId === null).length);
-    expect(renderToStaticMarkup(<BarnList finds={[heard, done]} chosen={undefined} />)).toBe('');
+    expect(renderToStaticMarkup(<BarnList finds={[heard, done]} chosen={null} />)).toBe('');
   });
 
   it('is asked for again when a step should be finished, and not for ever', () => {

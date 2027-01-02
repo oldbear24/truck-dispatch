@@ -16,8 +16,8 @@ export interface Light {
   lamps: number;
 }
 
-const sunrise = 5.5;
-const sunset = 20.5;
+/** Hours of a day in spring. */
+export const [sunrise, sunset] = [5.5, 20.5];
 const moon: Light['from'] = [-0.45, 0.72, 0.53];
 
 type Colours = 'sun' | 'sky' | 'horizon' | 'above' | 'below';

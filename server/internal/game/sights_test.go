@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/catalogue"
 	"github.com/oldbear24/truck-dispatch/server/internal/places"
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
@@ -105,7 +106,7 @@ func TestVanBringsSomethingToASight(t *testing.T) {
 	}
 	card := w.postcards(w.ours).Cards
 	if len(card) != 1 || card[0].Place != "hallstatt" || card[0].Words != story.SightByID("hallstatt").Words || card[0].Driver.Name != v.Driver.Name ||
-		card[0].Van.Model != v.Model || card[0].Van.Plate == nil || *card[0].Van.Plate != *v.Plate || card[0].Van.Look.Parts == nil || card[0].At <= taken.UnixMilli() || card[0].At > w.clock.now().UnixMilli() {
+		card[0].Van.Model != v.Model || card[0].Van.Plate == nil || *card[0].Van.Plate != *v.Plate || card[0].Van.Look.(catalogue.Look).Parts == nil || card[0].At <= taken.UnixMilli() || card[0].At > w.clock.now().UnixMilli() {
 		t.Errorf("card = %+v", card)
 	}
 	if p := w.postcards(w.rival); len(p.Cards) != 0 {

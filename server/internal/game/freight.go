@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -42,8 +43,9 @@ type freightOrder struct {
 
 // inSight is a condition for freight that the company in $1 may know about: a
 // truck of its own stands in the city, is on its way there or will come with one
-// of its next loads. Giving a next load back costs a fee, so nobody books one
-// only to look, see sim.CancelFee. Nobody sees the training trip of another
+// of its first next loads. Giving a next load back costs a fee, so nobody books one
+// only to look, see sim.CancelFee. An empty drive is free to give back, so it shows
+// nothing before the truck leaves. Nobody sees the training trip of another
 // company.
 var inSight = `(CASE WHEN own_for IS NOT NULL THEN own_for = $1 ELSE (training_for IS NULL OR training_for = $1) AND from_city IN (
 	SELECT k.city_id FROM truck k WHERE k.company_id = $1
@@ -52,7 +54,7 @@ var inSight = `(CASE WHEN own_for IS NOT NULL THEN own_for = $1 ELSE (training_f
 	WHERE k.company_id = $1
 	UNION ALL
 	SELECT nf.to_city FROM truck k JOIN booking b ON b.truck_id = k.id AND b.state = 'waiting' JOIN freight nf ON nf.id = b.freight_id
-	WHERE k.company_id = $1
+	WHERE k.company_id = $1 AND (SELECT count(*) FROM booking x WHERE x.truck_id = b.truck_id AND x.state = 'waiting' AND x.freight_id IS NOT NULL AND x.seq <= b.seq) <= ` + strconv.Itoa(sim.MarketsAhead) + `
 	UNION ALL
 	` + officeSees + `) END)`
 
@@ -78,7 +80,7 @@ func (g *Game) take(ctx context.Context, tx pgx.Tx, companyID int64, p plan) err
 	if err := lockMarket(ctx, tx, p.freight.from); err != nil {
 		return err
 	}
-	tag, err := tx.Exec(ctx, `UPDATE freight SET company_id = $2 WHERE id = $1 AND company_id IS NULL AND expires_at > $3`,
+	tag, err := tx.Exec(ctx, `UPDATE freight SET company_id = $2, old_fee = false WHERE id = $1 AND company_id IS NULL AND expires_at > $3`,
 		p.freight.id, companyID, p.ordered)
 	if err != nil {
 		return err
@@ -119,6 +121,10 @@ type Freight struct {
 	TooHeavy float64          `json:"tooHeavy"` // tonnes above the limit, 0 for most
 
 	IsOwn bool `json:"isOwn"` // from the own warehouse, so nobody else can take it
+
+	LineLoad *int64 `json:"lineLoad,omitempty"` // for an own train, or from it
+
+	Ferry *string `json:"ferry,omitempty"` // that its road takes
 }
 
 // Market returns the open offers that a company may know about.
@@ -127,16 +133,20 @@ func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
 			(SELECT r.public_id::text FROM route_cache r WHERE r.id = coalesce(freight.road_id, (SELECT c.id FROM route_cache c
 				WHERE c.from_place = freight.from_place AND c.to_place = freight.to_place AND c.vehicle_class = $3::jsonb->>freight.vehicle AND NOT c.is_replaced))),
 			expires_at, due_at, (SELECT e.kind FROM world_event e WHERE e.id = freight.event_id),
-			CASE WHEN vehicle = 'truck' THEN trailer END, own_for IS NOT NULL
-		FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 ORDER BY from_city, reward DESC, id`,
-		companyID, g.now(), roadClass)
+			CASE WHEN vehicle = 'truck' THEN trailer END, own_for IS NOT NULL, line_load, (SELECT r.sea->>'ferry' FROM route_cache r WHERE r.id = freight.road_id)
+		FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2
+			-- Of a whole boat of loads, only the next ones.
+			AND (line_load IS NULL OR (SELECT o.loads <= $4 OR $5 > (SELECT count(*) FROM line_load b JOIN freight h ON h.id = b.freight_id AND h.company_id IS NULL WHERE b.order_id = l.order_id AND b.state = l.state AND b.id < l.id)
+				FROM line_load l JOIN line_order o ON o.id = l.order_id WHERE l.id = freight.line_load))
+		ORDER BY from_city, reward DESC, id`,
+		companyID, g.now(), roadClass, smallLineOrder, lineLoadsShown)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (f Freight, err error) {
 		var expires, due time.Time
 		var reward int64
-		err = row.Scan(&f.ID, &f.Vehicle, &f.Training, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due, &f.Event, &f.Trailer, &f.IsOwn)
+		err = row.Scan(&f.ID, &f.Vehicle, &f.Training, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due, &f.Event, &f.Trailer, &f.IsOwn, &f.LineLoad, &f.Ferry)
 		f.TooHeavy = sim.TooHeavy(f.Tonnes)
 		f.Reward, f.ExpiresAt, f.DueAt = sim.Money(reward), expires.UnixMilli(), due.UnixMilli()
 		return f, err
@@ -158,8 +168,11 @@ type Transaction struct {
 
 	Trailer *sim.TrailerKind `json:"trailer"` // that was bought, leased or sold, otherwise null
 
-	Yard *string `json:"yard"` // city of the yard that it is about, otherwise null
-	What *string `json:"what"` // in that yard, such as "Workshop, level 2"
+	Yard *string `json:"yard"`           // city of the yard that it is about, otherwise null
+	What *string `json:"what"`           // in that yard or on that land, such as "Workshop, level 2"
+	Land *string `json:"land,omitempty"` // the stop of a line where the land is that it is about. Not there for all others.
+
+	Line *string `json:"line,omitempty"` // of an own train, plane or boat, and of what belongs to it. Not there for all others.
 }
 
 type Finance struct {
@@ -176,7 +189,9 @@ func (g *Game) Finance(ctx context.Context, companyID int64) (Finance, error) {
 			SELECT t.id, t.at, t.kind, p.from_city, p.to_city, c.amount,
 				(sum(c.amount) OVER (ORDER BY t.id))::bigint,
 				(SELECT json_object_agg(e.account, -e.amount) FROM ledger_entry e WHERE e.transaction_id = t.id AND e.account <> 'cash'), k.name, t.reason,
-				(SELECT r.kind FROM trailer r WHERE r.id = t.trailer_id), (SELECT y.city_id FROM yard y WHERE y.id = t.yard_id), t.what
+				(SELECT r.kind FROM trailer r WHERE r.id = t.trailer_id), (SELECT y.city_id FROM yard y WHERE y.id = t.yard_id), t.what,
+				coalesce((SELECT x.line FROM carrier x WHERE x.id = t.carrier_id), (SELECT x.line FROM line_order x WHERE x.id = t.line_order), (SELECT x.line FROM line_land x WHERE x.id = t.land_id)),
+				(SELECT x.stop FROM line_land x WHERE x.id = t.land_id)
 			FROM money_transaction t
 			JOIN ledger_entry c ON c.transaction_id = t.id AND c.account = 'cash'
 			LEFT JOIN trip p ON p.id = t.trip_id
@@ -189,7 +204,11 @@ func (g *Game) Finance(ctx context.Context, companyID int64) (Finance, error) {
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (t Transaction, err error) {
 		var at time.Time
 		var amount, after int64
-		err = row.Scan(&t.ID, &at, &t.Kind, &t.From, &t.To, &amount, &after, &t.Parts, &t.Vehicle, &t.Reason, &t.Trailer, &t.Yard, &t.What)
+		var stop *string
+		err = row.Scan(&t.ID, &at, &t.Kind, &t.From, &t.To, &amount, &after, &t.Parts, &t.Vehicle, &t.Reason, &t.Trailer, &t.Yard, &t.What, &t.Line, &stop)
+		if stop != nil {
+			t.Land = new(g.placeOf(*stop).Name)
+		}
 		t.At, t.Amount, t.Balance = at.UnixMilli(), sim.Money(amount), sim.Money(after)
 		return t, err
 	})

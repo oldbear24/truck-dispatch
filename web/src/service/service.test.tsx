@@ -100,5 +100,5 @@ it('compares a building with one more truck, quietly', () => {
 it('names the lines of the bank about yards', () => {
   const name = (kind: Parameters<typeof lineName>[0]['kind'], amount: number, yard: string | null = null) => lineName({ kind, amount, yard });
   expect([name('service_job', 4_300, 'prague'), name('land', -5), name('land', 5), name('building', -5), name('building', 5), name('decoration', -5), name('decoration', -5, 'prague'), name('yard', 5)]).toEqual(
-    ['Work of your service truck', 'Land for a yard', 'Money back for a yard', 'Building in the yard', 'Money back for a building', 'Parts and paint', 'Decoration of the yard', 'Bill of your yards']);
+    ['Work of your service truck', 'Land for a yard', 'Money back for a yard', 'Building in the yard', 'Money back for a building', 'Parts and paint', 'Decoration of the yard', 'Bill for your buildings']);
 });

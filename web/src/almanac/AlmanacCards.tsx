@@ -4,8 +4,9 @@ import { clock } from '../format';
 import { Icon } from '../Icon';
 import { list } from '../phone/away';
 import './almanac.css';
-import { disasterIn, droughtText, forecastDay, forecastText, progressOf, regionOf, signIn, wantedText, weatherIcon, weatherText } from './almanac';
+import { disasterIn, droughtText, forecastDay, forecastText, regionOf, signIn, wantedText, weatherIcon, weatherText } from './almanac';
 import { nextSeasonText } from './calendar';
+import { HelpBar } from './HelpBar';
 
 /** The weather at home and for the next two days of the game. The other regions are one click away. */
 export function WeatherCard({ almanac, homeCity }: { almanac: Almanac | null; homeCity: string }) {
@@ -51,29 +52,10 @@ function DisasterCard({ disaster: e }: { disaster: Disaster }) {
     <section className="card disaster" aria-labelledby={`disaster-${e.id}`}>
       <h2 id={`disaster-${e.id}`}><Icon name={e.kind} /> {title}</h2>
       <p>{text}</p>
-      {e.state === 'warning' ? <p className="hint">It starts at {clock(e.startsAt)}.</p> : <Help disaster={e} />}
+      {e.state === 'warning' ? <p className="hint">It starts at {clock(e.startsAt)}.</p> : <HelpBar help={e} hint="Loads with a drop count." />}
     </section>
   );
 }
-
-function Help({ disaster: e }: { disaster: Disaster }) {
-  const share = progressOf(e);
-  return (
-    <>
-      <div className="help-bar" role="progressbar" aria-label="Help of all companies" aria-valuemin={0} aria-valuemax={e.goalTonnes} aria-valuenow={Math.min(e.tonnes, e.goalTonnes)}
-        aria-valuetext={`${tonnesText(e.tonnes)} of ${tonnesText(e.goalTonnes)}`}><i style={{ transform: `scaleX(${share})` }} /></div>
-      <p><b>{tonnesText(e.tonnes)}</b> of {tonnesText(e.goalTonnes)} delivered{share === 1 && ', the goal is reached'}. {e.ownTonnes > 0 ? `You brought ${tonnesText(e.ownTonnes)}.` : 'Loads with a drop count.'}</p>
-      {e.helpers.length > 0 && <Helpers disaster={e} />}
-    </>
-  );
-}
-
-const Helpers = ({ disaster: { helpers } }: { disaster: Disaster }) => (
-  <ol className="helpers" aria-label="Who helps most">{helpers.map((h) => <li key={h.company}><span>{h.company}</span> <b>{tonnesText(h.tonnes)}</b></li>)}</ol>
-);
-
-const whole = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
-const tonnesText = (t: number) => `${whole.format(t)} t`;
 
 /** What a city on the map has to say about the weather, a disaster, and those who helped in the last one. */
 export function CityWeather({ almanac, city }: { almanac: Almanac | null; city: string }) {

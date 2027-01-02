@@ -8,6 +8,8 @@ import type { RideStage } from './stages';
 
 /** Whether a truck is on its way, so that somebody can come along. While it stands on the way, one can look at that, too. */
 export const canRideAlong = ({ trip }: Pick<Truck, 'trip'>, now: number): boolean => trip !== null && now >= trip.departedAt && now < trip.arrivesAt;
+/** The same for the link to it: one can also look at a truck that rests beside the road. */
+export const hasRide = (truck: Pick<Truck, 'trip' | 'at'>, now: number): boolean => canRideAlong(truck, now) || !!truck.at?.routeId;
 
 /** Whether two ways are the same. A plan is worked out again when something happens, and mostly the road stays. Then the ride goes on. */
 export const isSameWay = (a: readonly RoutePoint[], b: readonly RoutePoint[]): boolean =>

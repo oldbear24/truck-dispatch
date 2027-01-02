@@ -80,7 +80,7 @@ function bare(branches: number): BufferGeometry {
   return join(parts);
 }
 
-export type Shape = Thing | 'roof' | 'flatRoof' | 'car' | 'pool';
+export type Shape = Exclude<Thing, 'spot' | 'wagon'> | 'roof' | 'flatRoof' | 'car' | 'pool' | 'beam';
 
 /** The shape of a thing from near by, and a simpler one from further away. */
 export function createShape(shape: Shape, isNear: boolean, isBare: boolean): BufferGeometry {
@@ -140,6 +140,8 @@ export function createShape(shape: Shape, isNear: boolean, isBare: boolean): Buf
       ]),
       [box(0.04, 0.14, 1.5, [2.09, 0.7, 0]), '#f3f1e4'], [box(0.04, 0.13, 1.5, [-2.09, 0.72, 0]), '#a3261d'],
     ]);
+    // The light in front of a car on the road
+    case 'beam': return new PlaneGeometry(17, 6.5).rotateX(-Math.PI / 2).translate(10.6, 0.09, 0);
     // The light of a lamp on the ground
     case 'pool': return new PlaneGeometry(17, 17).rotateX(-Math.PI / 2).translate(0, 0.07, -2);
   }

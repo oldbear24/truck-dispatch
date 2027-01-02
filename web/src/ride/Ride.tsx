@@ -1,12 +1,18 @@
 import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef } from 'react';
 import type { Almanac, City, Driver, RoutePoint, ServiceTruck, Truck, YardOnMap } from '../api';
+import { useBorders } from '../border/borders';
 import { useNames } from '../cities';
+import { stick } from '../collections/foundOnTheWay';
+import { recallLevel } from '../garage/view/device';
+import { AtSea } from '../ferry/AtSea';
 import { Broken, Guard } from '../Guard';
 import { useRoads } from '../hooks/useRoads';
 import { useSwitch } from '../hooks/useSwitch';
 import { positionAt, roadIdsOf } from '../progress';
 import { vehicleOf } from '../shop/vehicle';
 import { truckState } from '../text';
+import { hourOf } from '../yard/light';
+import { northOf } from '../yard/north';
 import type { Season } from '../yard/outside';
 import { useTrailers } from '../trailers/trailers';
 import { canRideAlong, driverOf, helpOf, isSameWay, leavesOf, pulledAt, weatherAt, withHelp } from './company';
@@ -19,6 +25,29 @@ const load = () => import('./RideView');
 export const orLost = <P extends { onClose: () => void }>(part: Promise<ComponentType<P>>): Promise<{ default: ComponentType<P> }> =>
   part.then((view) => ({ default: view }), () => ({ default: ({ onClose }: P) => <Broken text={lostText} onClose={onClose} /> }));
 const RideView = lazy(() => orLost(load().then((m) => m.RideView)));
+
+/** So long somebody looks at a truck before its ride is prepared, in milliseconds. */
+const looks = 500;
+
+/** Somebody looks at a truck on the map and may ride along with the next click. So its land is begun already. It shows nothing itself. */
+export function WarmRide({ truck, isMine, roads, cities, speed, now }: Pick<Props, 'truck' | 'isMine' | 'cities' | 'speed' | 'now'> & { roads: ReadonlyMap<string, RoutePoint[]> }) {
+  const { trip } = truck;
+  const leaves = leavesOf(truck, useTrailers(), isMine);
+  const leg = trip?.segments.find((s) => now() < s.endsAt)?.leg;
+  const isReady = trip !== null && canRideAlong(truck, now()) && roadIdsOf(trip).every((id) => roads.has(id));
+  useEffect(() => {
+    if (!isReady || recallLevel() === 'still') return;
+    const timer = window.setTimeout(() => {
+      const plan = planOf(trip!, roads, now(), speed, leaves);
+      const place = positionAt(trip!, roads, now());
+      if (!plan || !place) return;
+      void Promise.all([import('./warm'), load().then((m) => m.loadScene())])
+        .then(([{ warmRide }]) => warmRide(plan.route, place, cities, `${location.origin}/tiles/region.pmtiles`, `${location.origin}/heights`)).catch(() => {});
+    }, looks);
+    return () => window.clearTimeout(timer);
+  }, [truck.id, trip?.id, leg, isReady]);
+  return null;
+}
 
 interface Props {
   truck: Truck;
@@ -54,8 +83,11 @@ export function Ride({ truck, isMine, isPhone = false, crew, helpers = [], yards
   const leaves = leavesOf(truck, useTrailers(), isMine);
   const roads = useRoads(trip ? roadIdsOf(trip) : []);
   const isLoaded = trip !== null && roadIdsOf(trip).every((id) => roads.has(id));
-  const leg = trip?.segments.find((s) => tick < s.endsAt)?.leg;
-  const plan = useMemo(() => (trip && isLoaded ? planOf(trip, roads, now(), speed, leaves) : null), [trip?.id, trip?.segments, leg, isLoaded, speed, leaves]);
+  const stage = trip?.segments.find((s) => tick < s.endsAt);
+  const leg = stage?.leg;
+  const isAtSea = stage?.kind === 'ferry';
+  const hasLanded = trip?.segments.some((s) => s.kind === 'ferry' && s.leg === leg && s.endsAt <= tick) === true;
+  const plan = useMemo(() => (trip && isLoaded && !isAtSea ? planOf(trip, roads, now(), speed, leaves) : null), [trip?.id, trip?.segments, leg, hasLanded, isAtSea, isLoaded, speed, leaves]);
   const help = helpOf(truck, helpers, yards);
   const stages = useMemo(() => withHelp(plan?.stages ?? [], help), [plan, JSON.stringify(help)]);
   // A new list would begin the ride again.
@@ -68,7 +100,14 @@ export function Ride({ truck, isMine, isPhone = false, crew, helpers = [], yards
   const [hasMap, showMap] = useSwitch('truck-dispatch-ride-map', !isPhone);
   const place = trip && isLoaded ? positionAt(trip, roads, tick) : undefined;
   const weather = weatherAt(almanac, cities, place);
-  const outside = useMemo(() => ({ season, ...weather }), [season, weather]);
+  const { lat } = northOf(place?.[1]);
+  const outside = useMemo(() => ({ season, ...weather, ...northOf(lat) }), [season, weather, lat]);
+  const borders = useBorders();
+  const opened = useMemo(() => borders.flatMap(({ line, sign, cities: behind }) => {
+    const there = cities.filter((c) => behind.includes(c.id));
+    const mean = (of: (c: City) => number) => there.reduce((sum, c) => sum + of(c), 0) / there.length;
+    return sign && there.length ? [{ line, words: sign, middle: [mean((c) => c.lon), mean((c) => c.lat)] as const }] : [];
+  }), [borders, cities]);
   if (!isOnTheWay) return null;
   const name = isMine ? truck.name : truck.companyName;
   const waits = (
@@ -78,6 +117,13 @@ export function Ride({ truck, isMine, isPhone = false, crew, helpers = [], yards
       <div className="ride-tools"><button type="button" className="plain" onClick={onClose}>Close</button></div>
     </>
   );
+  if (isAtSea) {
+    return (
+      <div className="ride-along">
+        <AtSea stage={stage} sea={trip!.legs[stage.leg]?.sea} vehicle={vehicle} hasTrailer={trailer !== null} name={name} state={truckState(truck, tick, names)} now={tick} hour={hourOf(gameTimeAt(tick))} onClose={onClose} />
+      </div>
+    );
+  }
   return (
     <div className="ride-along">
       {!(plan && way.current) ? waits : (
@@ -88,7 +134,7 @@ export function Ride({ truck, isMine, isPhone = false, crew, helpers = [], yards
               const wide = Math.round(isPhone ? Math.min(150, width * 0.4) : Math.min(380, Math.max(210, width * 0.2)));
               return <RideMap trip={trip!} roads={roads} cities={cities} number={truck.number} type={truck.type} isMine={isMine} tick={tick} width={wide} height={Math.round(wide * 0.72)} />;
             } }}
-            onClose={onClose} />
+            borders={opened} isOther={!isMine} onFound={(sticker) => stick(sticker, truck.id)} onClose={onClose} />
         </Suspense></Guard>
       )}
     </div>

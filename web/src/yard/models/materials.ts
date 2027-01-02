@@ -65,7 +65,10 @@ const weather = /* glsl */ `
       // People and wheels have pressed the snow down in the street and in the yard, so that it is darker there.
       float inStreet = step(lane, ${glsl(streetHalf - (street.z - street.near))});
       float inYard = step(uYard.x, vPlace.x) * step(vPlace.x, ${glsl(right - 0.4)}) * step(uYard.y, vPlace.z) * step(vPlace.z, ${glsl(front - 0.4)});
-      float pressed = max(0.8 * inYard, inStreet);
+      // The land of a line has neither a street nor a gate at these places, see setGround.
+      float hasStreet = step(uYard.x, 5000.0);
+      tracks *= hasStreet;
+      float pressed = max(0.8 * inYard, inStreet) * hasStreet;
       white = mix(white, vec3(0.37, 0.42, 0.5) * (0.85 + 0.3 * patches), pressed);
       snow *= 1.0 - tracks * (0.8 - 0.25 * patches) - 0.12 * pressed;
     }
@@ -205,8 +208,30 @@ export function setWeather(snow: number, wet: number, sky: Rgb): void {
   flakes.color.copy(outdoors.uSky.value).lerp(new Color('#ffffff'), 0.8);
 }
 
-/** Tells the snow how far the yard reaches. */
-export const setGround = ({ left, back }: YardPlan): void => void outdoors.uYard.value.set(left + 0.4, back + 0.4);
+/** Light and weather at another place, such as the map in 3D. */
+export interface Outdoors { lamps: number; snow: number; wet: number; sky: Rgb }
+/** Draws something under another light and another weather. All pictures share these materials, so everything is as before afterwards. */
+export function under({ lamps: amount, snow, wet, sky }: Outdoors, draw: () => void): void {
+  const { uSnow, uWet, uSky } = outdoors;
+  const [oldLamps, oldMuseum, oldSnow, oldWet, oldSky, oldPool] = [lamps.value, museumLight.value, uSnow.value, uWet.value, uSky.value.clone(), pool.color.clone()];
+  const lights = [halo, pool].map(({ opacity, visible }) => ({ opacity, visible }));
+  setLamps(amount);
+  uSnow.value = snow;
+  uWet.value = wet;
+  uSky.value.setRGB(...sky, SRGBColorSpace);
+  pool.color.setScalar(1 - 0.4 * snow);
+  try {
+    draw();
+  } finally {
+    [lamps.value, museumLight.value, uSnow.value, uWet.value] = [oldLamps, oldMuseum, oldSnow, oldWet];
+    uSky.value.copy(oldSky);
+    pool.color.copy(oldPool);
+    [halo, pool].forEach((material, i) => Object.assign(material, lights[i]));
+  }
+}
+
+/** Tells the snow how far the yard reaches. Null for the land of a line, where nobody has driven through the snow. */
+export const setGround = (plan: Pick<YardPlan, 'left' | 'back'> | null): void => void (plan ? outdoors.uYard.value.set(plan.left + 0.4, plan.back + 0.4) : outdoors.uYard.value.set(1e4, 1e4));
 
 /** Frees what the materials hold on the graphics card. They can be used again afterwards. */
 export function freeMaterials(): void {

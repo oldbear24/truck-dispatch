@@ -69,6 +69,16 @@ func CleanYard(look YardLook, sizes []string, isHome bool) (YardLook, error) {
 	return clean, nil
 }
 
+// CleanLand is the same for land at a stop of a line. It has neither a gate nor a street in front of it.
+func CleanLand(look YardLook, sizes []string) (YardLook, error) {
+	for _, slot := range slices.Sorted(maps.Keys(look)) {
+		if slices.ContainsFunc(yard.Places, func(p yardPlace) bool { return p.ID == slot && (p.Kind == "gate" || p.Kind == "front") }) {
+			return nil, fmt.Errorf("there is no such place on this land: %.40q", slot)
+		}
+	}
+	return CleanYard(look, sizes, false)
+}
+
 func yardItemByID(id string) (yardItem, bool) {
 	i := slices.IndexFunc(yard.Items, func(x yardItem) bool { return x.ID == id })
 	if i < 0 {
@@ -81,8 +91,12 @@ func yardItemByID(id string) (yardItem, bool) {
 // things already, and what he has afterwards. Whatever was bought once can be put away
 // and taken out again.
 func (l YardLook) Buy(owned map[string]int) (euros int64, has map[string]int) {
+	return buy(l, owned, func(id string) int64 { item, _ := yardItemByID(id); return item.Price })
+}
+
+func buy(look map[string]string, owned map[string]int, priceOf func(id string) int64) (euros int64, has map[string]int) {
 	used := map[string]int{}
-	for _, id := range l {
+	for _, id := range look {
 		used[id]++
 	}
 	has = maps.Clone(owned)
@@ -90,8 +104,8 @@ func (l YardLook) Buy(owned map[string]int) (euros int64, has map[string]int) {
 		has = map[string]int{}
 	}
 	for id, n := range used {
-		if item, _ := yardItemByID(id); item.Price > 0 && n > has[id] {
-			euros += int64(n-has[id]) * item.Price
+		if price := priceOf(id); price > 0 && n > has[id] {
+			euros += int64(n-has[id]) * price
 			has[id] = n
 		}
 	}

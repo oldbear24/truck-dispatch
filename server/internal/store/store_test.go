@@ -25,6 +25,17 @@ func TestMain(m *testing.M) { testdb.Main(m) }
 // migrations, filled with some rows, and that this version then opened.
 func upgraded(t *testing.T, known int, rows string) *pgxpool.Pool {
 	t.Helper()
+	files, err := filepath.Glob("migrations/*.sql")
+	if err != nil || len(files) <= known {
+		t.Fatalf("migrations = %v, %v", files, err)
+	}
+	return upgradedFrom(t, files[:known], rows)
+}
+
+// upgradedFrom is the same for a world that has just these migrations. That of a branch can have a later
+// one before an earlier one of another branch.
+func upgradedFrom(t *testing.T, files []string, rows string) *pgxpool.Pool {
+	t.Helper()
 	db := testdb.Bare(t)
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -33,11 +44,7 @@ func upgraded(t *testing.T, known int, rows string) *pgxpool.Pool {
 		}
 	}
 	exec(`CREATE TABLE schema_migration (name text PRIMARY KEY)`)
-	files, err := filepath.Glob("migrations/*.sql")
-	if err != nil || len(files) <= known {
-		t.Fatalf("migrations = %v, %v", files, err)
-	}
-	for _, file := range files[:known] {
+	for _, file := range files {
 		sql, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
@@ -276,8 +283,19 @@ func TestCharactersComeToExistingWorlds(t *testing.T) {
 				(SELECT count(*) FROM game_event WHERE attempts > 0)`, now).Scan(&cities, &failed); err != nil {
 				t.Fatal(err)
 			}
-			if cities != len(game.StartCities) || failed != 0 {
-				t.Errorf("%d cities have offers and %d events failed, want all %d and none", cities, failed, len(game.StartCities))
+			// Those behind a border that is still closed wait. Only a new world has all of them.
+			world, err := g.World(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			open := 0
+			for _, c := range world.Cities {
+				if c.IsOpen {
+					open++
+				}
+			}
+			if cities != open || open < 51 || failed != 0 {
+				t.Errorf("%d cities have offers and %d events failed, want all %d and none", cities, failed, open)
 			}
 			var newcomer int64
 			if err := g.FoundCompany(ctx, "Newcomer", "kiel", func(_ pgx.Tx, id int64) error { newcomer = id; return nil }); err != nil {

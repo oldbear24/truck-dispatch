@@ -146,7 +146,7 @@ func TestServiceAvoidsBreakdowns(t *testing.T) {
 		return all
 	}
 	usual := planned(0)
-	if n := len(usual); n < 280 || n > 460 { // 9 of 75 hours
+	if n := len(usual); n < 280 || n > 460 { // 9 of 85 hours
 		t.Fatalf("%d of 3000 trips break down", n)
 	}
 	for level, l := range sim.Workshop.Levels() {
@@ -628,6 +628,7 @@ func TestSecondDispatcher(t *testing.T) {
 // In a large office, a load costs less. What was booked before stays as it was.
 func TestLargeOfficeSavesMoney(t *testing.T) {
 	w := newWorld(t)
+	w.quiet() // or the dispatcher may choose another load, and the truck never comes back to Prague
 	w.hire(1)
 	w.rules(0, 0)
 	w.offer("prague", "hamburg", 1_500*sim.Euro, 9*day, 19*day)

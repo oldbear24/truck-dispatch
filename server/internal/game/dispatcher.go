@@ -128,10 +128,10 @@ func (g *Game) Dispatcher(ctx context.Context, companyID int64, desk int) (Dispa
 	var p DispatcherPerson
 	var hired, next time.Time
 	var isHere bool
-	err = g.db.QueryRow(ctx, `SELECT d.name, d.age, d.face, d.hired_at, d.next_at, d.left_at IS NULL, d.min_per_km, d.max_empty_km,
+	err = g.db.QueryRow(ctx, `SELECT d.name, d.age, d.face, d.hired_at, d.next_at, d.left_at IS NULL, d.min_per_km, d.max_empty_km, d.over_sea,
 			CASE WHEN `+works+` THEN 'works' WHEN d.is_unpaid THEN 'unpaid' ELSE 'waits' END
 		FROM dispatcher d WHERE d.company_id = $2 AND d.desk = $3`, g.seenSince(), companyID, desk).
-		Scan(&p.Name, &p.Age, &p.Face, &hired, &next, &isHere, &v.Rules.MinPerKm, &v.Rules.MaxEmptyKm, &p.State)
+		Scan(&p.Name, &p.Age, &p.Face, &hired, &next, &isHere, &v.Rules.MinPerKm, &v.Rules.MaxEmptyKm, &v.Rules.OverSea, &p.State)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return v, err
 	}
@@ -269,7 +269,7 @@ func (g *Game) SetDispatchRules(ctx context.Context, companyID int64, desk int, 
 		if err := lockFleet(ctx, tx, companyID); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE dispatcher SET min_per_km = $2, max_empty_km = $3 WHERE company_id = $1 AND desk = $4 AND left_at IS NULL`, companyID, int64(r.MinPerKm), r.MaxEmptyKm, desk)
+		tag, err := tx.Exec(ctx, `UPDATE dispatcher SET min_per_km = $2, max_empty_km = $3, over_sea = $5 WHERE company_id = $1 AND desk = $4 AND left_at IS NULL`, companyID, int64(r.MinPerKm), r.MaxEmptyKm, desk, r.OverSea)
 		if err != nil {
 			return err
 		}
@@ -441,7 +441,7 @@ func (g *Game) planTruck(ctx context.Context, tx pgx.Tx, truckID int64) (changed
 	}
 	w, err := g.available(ctx, tx, companyID, Order{TruckID: truckID, Next: true})
 	switch {
-	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNextBooked), errors.Is(err, ErrLeaves), errors.Is(err, ErrNoDriver), errors.Is(err, ErrPaused), errors.Is(err, ErrStopsSoon), errors.Is(err, ErrInMuseum):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNextBooked), errors.Is(err, ErrManySteps), errors.Is(err, ErrLeaves), errors.Is(err, ErrNoDriver), errors.Is(err, ErrPaused), errors.Is(err, ErrStopsSoon), errors.Is(err, ErrInMuseum):
 		return 0, 0, nil // it needs nothing from the dispatcher
 	case err != nil:
 		return 0, 0, err
@@ -464,9 +464,9 @@ func (g *Game) planTruck(ctx context.Context, tx pgx.Tx, truckID int64) (changed
 	var rules sim.DispatchRules
 	var before *string
 	now := g.now()
-	err = tx.QueryRow(ctx, `SELECT d.min_per_km, d.max_empty_km, k.plan_note FROM truck k JOIN dispatcher d ON d.company_id = k.company_id AND d.desk = k.desk
+	err = tx.QueryRow(ctx, `SELECT d.min_per_km, d.max_empty_km, d.over_sea, k.plan_note FROM truck k JOIN dispatcher d ON d.company_id = k.company_id AND d.desk = k.desk
 		WHERE `+works+` AND k.id = $2 AND k.is_planned AND (k.hands_off_until IS NULL OR k.hands_off_until <= $3)`, g.seenSince(), truckID, now).
-		Scan(&rules.MinPerKm, &rules.MaxEmptyKm, &before)
+		Scan(&rules.MinPerKm, &rules.MaxEmptyKm, &rules.OverSea, &before)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, 0, nil
 	} else if err != nil {
@@ -482,6 +482,7 @@ func (g *Game) planTruck(ctx context.Context, tx pgx.Tx, truckID int64) (changed
 		if g.isAway(p) {
 			trips[i].Empty = p.legs[0].Meters
 		}
+		trips[i].Hours, trips[i].SeaPays = p.segments[len(p.segments)-1].End.Hours(), min(seaPays(p.legs), trips[i].Income)
 	}
 	best := rules.Choose(trips)
 	if best < 0 {
@@ -523,12 +524,12 @@ func (g *Game) possible(ctx context.Context, tx pgx.Tx, companyID int64, w where
 	}
 	rows, err := tx.Query(ctx, `SELECT f.id, f.vehicle, f.handling_ms, f.from_city, f.to_city, f.from_place, f.to_place, f.reward, f.due_at, f.tonnes, f.trailer,
 			(SELECT json_agg(`+planLegJSON+`r.id = main.id) ORDER BY r.id = main.id) FROM route_cache r WHERE r.id IN (approach.id, main.id))
-		FROM (SELECT * FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 AND vehicle = $3 AND training_for IS NULL AND trailer = $8 AND tonnes <= $9) f
+		FROM (SELECT * FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2 AND vehicle = $3 AND training_for IS NULL AND line_load IS NULL AND trailer = $8 AND tonnes <= $9) f
 		JOIN route_cache main ON main.id = coalesce(f.road_id, (SELECT c.id FROM route_cache c
 			WHERE c.from_place = f.from_place AND c.to_place = f.to_place AND c.vehicle_class = $4 AND NOT c.is_replaced))
-		LEFT JOIN route_cache approach ON approach.from_place = $5 AND approach.to_place = f.from_place AND approach.vehicle_class = $4 AND NOT approach.is_replaced
-		WHERE f.from_place = $5 OR f.from_city = $6 AND approach.id IS NOT NULL OR approach.meters <= $7 ORDER BY f.id`,
-		companyID, now, w.vehicle.ID, roadClass[w.vehicle.ID], w.place, w.city, r.MaxEmptyKm*1000, w.trailer.Kind, sim.MaxTonnes)
+		LEFT JOIN route_cache approach ON approach.from_place = $5 AND approach.to_place = f.from_place AND approach.vehicle_class = $4 AND NOT approach.is_replaced AND approach.sea IS NULL
+		WHERE (main.sea IS NULL OR $10) AND (f.from_place = $5 OR f.from_city = $6 AND approach.id IS NOT NULL OR approach.meters <= $7) ORDER BY f.id`,
+		companyID, now, w.vehicle.ID, roadClass[w.vehicle.ID], w.place, w.city, r.MaxEmptyKm*1000, w.trailer.Kind, sim.MaxTonnes, r.OverSea)
 	if err != nil {
 		return nil, err
 	}

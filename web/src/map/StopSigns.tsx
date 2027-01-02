@@ -1,12 +1,13 @@
 import { type GeoJSONSource, type Map as MapLibre, type MapLayerMouseEvent, Popup } from 'maplibre-gl';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { type Stop, type StopKind, getStops } from '../api';
+import type { Stop, StopKind } from '../api';
 import { useFuel } from '../fuel/fuel';
 import { levelText, perLitre } from '../fuel/words';
 import { paths } from '../Icon';
 import { stopLines } from '../road/stops';
 import '../road/road.css';
+import { allStops } from './stopList';
 
 const layer = 'stops';
 /** From here on there are few enough of them in sight. A little earlier they are loaded. */
@@ -15,7 +16,7 @@ const loadFrom = 8.5;
 /** From here on, there is room for the prices. The map looks at the picture of a sign only at full numbers. */
 const pricesFrom = 10;
 /** Where there is no room for all signs, the first ones stay. */
-const kinds: StopKind[] = ['services', 'rest_area', 'parking', 'fuel'];
+const kinds: StopKind[] = ['services', 'rest_area', 'parking', 'fuel', 'port'];
 
 /** In pixels of the page. */
 const size = 20;
@@ -105,7 +106,7 @@ export function StopSigns({ map, isShown, hasPrices, closed }: Props) {
       if (isLoading || map.getZoom() < loadFrom) return;
       isLoading = true;
       // After a failure, the next move of the map tries it again.
-      getStops().then((list) => { if (!isGone) setStops(list); }, () => {}).finally(() => { isLoading = false; });
+      allStops().then((list) => { if (!isGone) setStops(list); }, () => {}).finally(() => { isLoading = false; });
     };
     map.on('moveend', look);
     look();

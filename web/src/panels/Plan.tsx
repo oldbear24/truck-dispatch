@@ -2,8 +2,8 @@ import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Freight, Order, TrailerKind, Truck } from '../api';
 import { useCityName, useNames } from '../cities';
-import { type Fit, bestTruck, canTake, emptyFrom, fitOf } from '../fleet';
-import { clock, duration, kilometres, money, perKm } from '../format';
+import { type Fit, bestTruck, canTake, emptyFrom, fitOf, waitsForStep } from '../fleet';
+import { clock, duration, money, perKm, roadText } from '../format';
 import { FuelPart } from '../fuel/FuelPart';
 import { goodsText, payPerKm, warnings } from '../freight';
 import { useOrder } from '../hooks/useOrder';
@@ -26,6 +26,7 @@ import { calledIn } from '../trailers/words';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
 import { ServiceChoice } from '../yards/ServicePart';
+import { Far } from '../ferry/Far';
 import { Breakdown, Due, isAnytime, resultName } from './Money';
 import { Seen } from './Notebook';
 import { Approach, Ends } from './Places';
@@ -84,7 +85,7 @@ export function Plan(props: Props) {
   const sign = (
     <div className="sign">
       <h2>{ends?.to.name ?? cityName(to)}</h2>
-      {freight && <p className="distance">{kilometres(freight.meters)}</p>}
+      {freight && <Far meters={freight.meters} hasFerry={!!freight.ferry} />}
       <p className="detail">{[ends ? `from ${ends.from.name}` : stop ? `from ${stopText(stop)}` : from && `from ${standsAt(names, from, truck.placeId).name}`, freight ? `for a ${freight.vehicle}` : `in a ${truck.type}`, !freight && (order.fetch ? `to fetch ${calledIn(order.fetch)}` : 'without a load')].filter(Boolean).join(', ')}</p>
     </div>
   );
@@ -179,10 +180,11 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
       <div className="plan-facts">
         {isNext && (
           <p className="by-itself">
-            {truck.name} {truck.next ? 'already has a next load' : 'is still on the road'}. This trip starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after the {truck.type} arrives {endsAt(truck, names)}. You do not have to be here.
+            {truck.name} {truck.next ? 'already has a next load' : waitsForStep(truck) ? 'has a plan already' : 'is still on the road'}. This trip starts by itself {quote ? <>at <b>{clock(quote.departsAt)}</b></> : 'later'}, right after the {truck.type} arrives {endsAt(truck, names)}. You do not have to be here.
           </p>
         )}
         {fit.kind === 'now' && truck.driver && truck.driver.readyAt > Date.now() && <p className="by-itself">{truck.driver.name} can start at <b>{clock(truck.driver.readyAt)}</b>.</p>}
+        {freight?.lineLoad !== undefined && <p className="by-itself">This load belongs to an order for your {freight.vehicle === 'van' ? 'plane' : 'train'}. It pays nothing itself, so this trip shows a loss. The order pays for all of it when its last load is delivered.</p>}
         {!isRefused && quote && <HeavyNote quote={quote} />}
         {quote?.fetches ? <Steps quote={quote} load={freight} /> : !isRefused && quote && <Swap trailer={quote.trailer} city={quote.from} />}
         {!quote?.fetches && <Approach legs={legs}>The load waits there. {isFar ? 'Nobody pays for this drive, but it costs as much as any other. The numbers below include it.' : 'Nobody pays for this short drive, so the trip costs a little more.'}</Approach>}
@@ -195,7 +197,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
           <Ends legs={legs} />
           {quote && (
             <>
-              {!freight && <><dt>Distance</dt><dd>{kilometres(mainMeters(quote.legs))}</dd></>}
+              {!freight && <><dt>Distance</dt><dd>{roadText(mainMeters(quote.legs), !!quote.ferries?.length)}</dd></>}
               <dt>Takes</dt><dd>{duration(quote.arrivesAt - quote.departsAt)} with all stops</dd>
               {stops.length > 0 && <><dt>{stops.length === 1 ? 'Stop' : 'Stops'}</dt><dd>{listText(stops.map(stopText))}</dd></>}
               <dt>Arrives</dt><dd>{clock(quote.arrivesAt)}</dd>

@@ -55,7 +55,7 @@ export function drivenAt(stages: readonly RideStage[], now: number): number {
 }
 
 export const kinds: Record<StageKind, Doing> = {
-  drive: 'driving', break: 'break', rest: 'rest', wait: 'trouble', repair: 'repair', check: 'check', unload_rest: 'check', load: 'loading', swap: 'swap', unload: 'unloading', refuel: 'refuel', service: 'service', workshop: 'service', park: 'rest',
+  drive: 'driving', harbour: 'break', ferry: 'rest', break: 'break', rest: 'rest', wait: 'trouble', repair: 'repair', check: 'check', unload_rest: 'check', load: 'loading', swap: 'swap', unload: 'unloading', refuel: 'refuel', service: 'service', workshop: 'service', park: 'rest',
 };
 
 /** Minutes in the game to repair something when the service truck is there, see trouble.go. */
@@ -91,7 +91,7 @@ export function planOf({ legs, segments, detours, trailer, tonnes }: Pick<Trip, 
   const stages: RideStage[] = [];
   const cargoAt = (time: number) => (segments.some((s) => s.kind === 'unload_rest' && s.endsAt <= time) ? Math.min(mostCargo, tonnes ?? 0) : tonnes ?? 0);
   let last: { segment: Segment; shift: number } | null = null;
-  const own = segments.filter((s) => s.leg === current);
+  const own = onThisSide(segments.filter((s) => s.leg === current), now);
   for (const [i, segment] of own.entries()) {
     const { kind, startsAt, endsAt, cause, driveFrom, driveTo } = segment;
     const here = stages.at(-1)?.to ?? 0;
@@ -128,6 +128,12 @@ export function planOf({ legs, segments, detours, trailer, tonnes }: Pick<Trip, 
   // It has not begun to drive yet, so the road is the one that comes.
   const road = roads.get(legs[current]?.routeId ?? '');
   return road ? { route: [...road], stages } : null;
+}
+
+/** A leg over the sea has two roads that do not touch. On the way to the port one sees the first one, and after the landing the second one. */
+export function onThisSide(stages: readonly Segment[], now: number): readonly Segment[] {
+  const sea = stages.findIndex((s) => s.kind === 'ferry');
+  return sea < 0 ? stages : now < stages[sea]!.endsAt ? stages.slice(0, sea) : stages.slice(sea + 1);
 }
 
 /** Whether a drive goes on where another one has ended, on the same road. */

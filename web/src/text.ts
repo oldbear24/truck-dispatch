@@ -1,12 +1,13 @@
 import type { PanelId } from './address';
 import type { Order, Segment, StageKind, Trip, Truck, VehicleType } from './api';
-import { type Fit, cityOf, isAtLoad, nextLoads, placeOf } from './fleet';
+import { type Fit, cityOf, isAtLoad, nextLoads, placeOf, stepsOf, waitsForStep } from './fleet';
 import { clock, kilometres, money, plural } from './format';
 import { goodsText } from './freight';
 import { hereStation, ownStation, placeText } from './fuel/words';
 import { type Drive, isFetching, isGivenUp } from './legs';
 import { isOutside, type Names, listText, standsAt, tripEnds } from './names';
 import { isWithoutDriver } from './people/crew';
+import { toward } from './ferry/words';
 import { stageAt } from './progress';
 import { brokenText, waitsText } from './road/causes';
 import { type Spot, spotAt, stopText, wayOf } from './road/stops';
@@ -19,7 +20,7 @@ export const panelName: Record<PanelId, string> = {
   home: 'Home', freight: 'Freight', board: 'Board', trucks: 'Vehicles', map: 'Map', people: 'People', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
 };
 
-export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading', wait: 'Waiting', repair: 'Broken down', swap: 'Changing the trailer', check: 'Weight check', unload_rest: 'Waiting', refuel: 'Filling up', service: 'Service', park: 'Waiting', workshop: 'New parts' };
+export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading', wait: 'Waiting', repair: 'Broken down', swap: 'Changing the trailer', check: 'Weight check', unload_rest: 'Waiting', refuel: 'Filling up', service: 'Service', park: 'Waiting', workshop: 'New parts', harbour: 'Waiting for the ferry', ferry: 'At sea' };
 
 /** What a vehicle carries. Empty trips have no cargo. */
 export const loadText = (t: { cargo: string | null; tonnes: number | null }) => (t.cargo === null ? 'Empty' : goodsText(t.cargo, t.tonnes ?? 0));
@@ -40,6 +41,8 @@ export function stageText(segments: Segment[], i: number, legs: Drive[], placeNa
     case 'swap': return stageName.swap;
     case 'park': return `Waiting for you${stop ? ` at ${stopText(stop)}` : ''}`;
     case 'refuel': return `${stageName.refuel} at ${stop ? stopText(stop) : fuel?.stop?.at === 'yard' ? ownStation : fuel?.stop?.at === 'here' ? hereStation : 'the station in the city'}`;
+    case 'harbour': return `Waiting for ${toward(legs[leg]?.sea)}`;
+    case 'ferry': return `At sea on ${toward(legs[leg]?.sea)}`;
     case 'service': return `${stageName.service} in the workshop`;
     case 'workshop': return `${stageName.workshop} in the workshop`;
     case 'check': return stageName.check + (stop ? ` at ${stopText(stop)}` : '');
@@ -73,9 +76,12 @@ function standText({ id, trip, own }: Truck, now: number, names: Names): string 
   const s = trip!.segments[i];
   if (!s) return null;
   const { kind, cause } = s;
+  const sea = trip!.legs[s.leg]?.sea;
   const near = names.near?.(id, cause ?? '') ?? s.stop?.near;
   switch (kind) {
     case 'swap': return 'Changes the trailer';
+    case 'harbour': return `Waits in the port for ${toward(sea)}, which leaves at ${clock(s.endsAt)}`;
+    case 'ferry': return `At sea on ${toward(sea)}, which lands at ${clock(s.endsAt)}`;
     case 'park': return `Waits${s.stop ? ` at ${stopText(s.stop)}` : ' on the road'} because you stopped it`;
     case 'workshop': return 'Gets new parts in a workshop';
     case 'service': return `Gets a service in ${own ? 'your' : 'its own'} workshop`;
@@ -95,6 +101,8 @@ export function truckState(truck: Truck, now: number, names: Names): string {
   if (truck.isShown) return `Stands in the museum in ${names.city(cityId!)}`;
   if (truck.at) return `Waits at ${stopText(truck.at.stop)}${truck.at.load ? `, with a load for ${names.city(truck.at.load.to)}` : ''}`;
   if (!trip && truck.own?.busy && truck.own.busy.until > now) return truck.own.busy.with === 'workshop' ? `Gets new parts in a workshop in ${names.city(cityId!)}` : `Changes its trailer ${standsAt(names, cityId!, placeId).at}`;
+  const step = waitsForStep(truck);
+  if (step && step.departsAt > now) return `Waits ${standsAt(names, cityId!, placeId).at} until ${clock(step.departsAt)}, then to ${tripEnds(names, step).to.name}`;
   if (!trip) return `Waits ${standsAt(names, cityId!, placeId).at}${isWithoutDriver(truck) ? ', without a driver' : ''}`;
   const goal = tripEnds(names, trip).to.name;
   // The driver still sits in the train. Nobody knows the drivers of other companies.
@@ -114,6 +122,8 @@ export function whenReady(t: Truck, now: number): string {
   if (t.isShown) return 'Museum';
   if (t.trip) return clock(t.trip.stopsAt?.at ?? t.trip.arrivesAt);
   if (isWithoutDriver(t)) return 'No driver';
+  const step = waitsForStep(t);
+  if (step && step.departsAt > now) return clock(step.departsAt);
   const readyAt = Math.max(t.driver?.readyAt ?? 0, t.own?.busy?.until ?? 0);
   return readyAt > now ? clock(readyAt) : 'Ready';
 }
@@ -122,38 +132,43 @@ export function whenReady(t: Truck, now: number): string {
 export function standsText(truck: Truck, { place: placeOfId }: Pick<Names, 'place'>): string {
   if (truck.isShown) return 'Visitors look at it';
   if (truck.at) return 'Give it something to do';
+  const step = waitsForStep(truck);
+  if (step) return `Next: ${loadText(step).toLowerCase()}`;
   const place = placeOfId(placeOf(truck));
   return !place || place.kind === 'special' ? 'No load' : `At ${place.name}`;
 }
 
-/** Where the next loads go: "Kiel and Brno". */
-export const goalsText = (truck: Truck, names: Names) => listText(nextLoads(truck).map((l) => tripEnds(names, l).to.name));
+/** Where the next steps go: "Kiel and Brno". */
+export const goalsText = (truck: Truck, names: Names) => listText(stepsOf(truck).map((l) => tripEnds(names, l).to.name));
 
 /** Where a truck arrives when it has done everything that is planned, such as "in Kiel". */
 export function endsAt(truck: Truck, names: Names): string {
-  const last = nextLoads(truck).at(-1) ?? truck.trip;
+  const last = stepsOf(truck).at(-1) ?? truck.trip;
   if (!last && truck.at) return `at ${stopText(truck.at.stop)}`;
   return last ? tripEnds(names, last).to.at : standsAt(names, truck.cityId!, truck.placeId).at;
 }
 
 /** Where a truck can take its next load. */
 export function whereNext(truck: Truck, names: Names): string {
-  const { trip, next } = truck;
+  const { trip } = truck;
+  const goesOn = stepsOf(truck).length > 0;
   if (truck.at) return truckState(truck, 0, names);
   const spot = standsAt(names, cityOf(truck)!, placeOf(truck)).at;
   const place = names.place(placeOf(truck));
   const detail = place && !isOutside(place) ? `, at ${place.name}` : '';
-  if (!trip) return `${isWithoutDriver(truck) ? 'Without a driver' : 'Ready'} ${spot}${detail}`;
-  return `Arrives ${spot}, ${clock(trip.arrivesAt)}${next ? `, and goes on to ${goalsText(truck, names)}` : detail}`;
+  if (!trip) return goesOn ? `Waits ${spot} until ${clock(stepsOf(truck)[0]!.departsAt)}, and goes on to ${goalsText(truck, names)}` : `${isWithoutDriver(truck) ? 'Without a driver' : 'Ready'} ${spot}${detail}`;
+  return `Arrives ${spot}, ${clock(trip.arrivesAt)}${goesOn ? `, and goes on to ${goalsText(truck, names)}` : detail}`;
 }
 
 /** A link to the loads for a vehicle. */
 export const findText = (offers: number, type: VehicleType, city: string) =>
   (offers > 0 ? `Choose from ${plural(offers, `${type} load`)} in ${city}` : `Find ${type} loads in ${city}`);
 
-/** The button that gives next loads back. */
+/** The button that gives next steps back. Without a load, it is only an empty drive. */
 export const cancelText = (loads: number, fee: number) =>
-  `Cancel ${loads > 1 ? (loads === 2 ? 'both loads' : `all ${loads} loads`) : 'this load'}${fee > 0 ? `, costs ${money(fee)}` : ', costs nothing'}`;
+  `Cancel ${loads === 0 ? 'this drive' : loads > 1 ? (loads === 2 ? 'both loads' : `all ${loads} loads`) : 'this load'}${fee > 0 ? `, costs ${money(fee)}` : ', costs nothing'}`;
+
+const countOf = (n: number) => ['no', 'one', 'two', 'three'][n] ?? String(n);
 
 /** What a truck can do with an order, in a few words. */
 export function fitText(fit: Fit, truck: Truck, order: Order, names: Names): string {
@@ -166,7 +181,8 @@ export function fitText(fit: Fit, truck: Truck, order: Order, names: Names): str
     case 'away': return truck.at ? `Waits ${spot}` : `Waits in ${cityName(fit.city)}`;
     case 'elsewhere': return `Drives to ${cityName(fit.city)}`;
     case 'loaded': return `Waits ${spot} with a load. It has to deliver that first`;
-    case 'taken': return `Has two next loads already, to ${goalsText(truck, names)}`;
+    case 'waits': return `Waits for the next step of its plan, until ${clock(fit.until)}`;
+    case 'taken': return `Has ${countOf(nextLoads(truck).length)} next loads already, to ${goalsText(truck, names)}`;
     case 'onRoad': return `On the road until ${clock(fit.until)}`;
     case 'there': return 'to' in order && names.place(order.to)?.kind === 'special' ? 'Is already there' : `Is already in ${cityName(cityOf(truck)!)}`;
     case 'noTrailer': return lacksText(fit, cityName);

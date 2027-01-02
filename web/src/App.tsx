@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { knowFerries } from './ferry/ferries';
 import { type Me, type Place, type World, getMe, getWorld } from './api';
-import { Cities, isNotOpen, Places } from './cities';
+import { Cities, isNotOpen, Places, withCities } from './cities';
 import { Entrance } from './Entrance';
 import { Game } from './Game';
 
@@ -18,6 +19,7 @@ export function App() {
     Promise.all([getWorld(), getMe()]).then(([w, m]) => {
       if (!current) return;
       setMe(m);
+      knowFerries(w.ferries ?? []);
       setWorld(w);
     }, (e) => current && setFailure(e instanceof Error ? e.message : String(e)));
     return () => { current = false; };
@@ -27,7 +29,7 @@ export function App() {
   const isWaiting = world?.cities.some(isNotOpen) === true;
   useEffect(() => {
     if (!isWaiting) return;
-    const timer = setInterval(() => { getWorld().then(({ cities, specialPlaces }) => setWorld((old) => old && { ...old, cities, specialPlaces }), () => {}); }, asksAgain);
+    const timer = setInterval(() => { getWorld().then(({ cities, specialPlaces, ferries }) => { knowFerries(ferries ?? []); setWorld((old) => old && withCities(old, { cities, specialPlaces })); }, () => {}); }, asksAgain);
     return () => clearInterval(timer);
   }, [isWaiting]);
 
