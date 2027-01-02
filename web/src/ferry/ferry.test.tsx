@@ -124,6 +124,13 @@ describe('the danger of missing a ferry', () => {
     expect(part(crossing({ planned: now - hour }), { isOver: true })).toContain('It missed the ferry at 11:00, and took the next one.');
     expect(part(crossing({ planned: now + hour }))).toContain('It misses the ferry at 13:00, and takes the next one.');
   });
+  it('does not say that a vehicle is in the port before it has left, also when the trip begins there', () => {
+    const beside = crossing({ inPortAt: now - 1, inHandMs: 12 * min, missed });
+    expect(part(beside, { isPlan: true })).toContain('There are only 12 min in hand before the port closes. If it misses this ferry');
+    expect(part(beside, { isPlan: true })).not.toContain('already');
+    expect(renderToStaticMarkup(<FerryPart ferries={[beside]} income={300_000} profit={60_000} hasLoad isPlan now={now} />)).toContain('is-high');
+    expect(part(beside)).toContain('It is in the port already, and waits for it.');
+  });
   it('is not known for the trips of others, and a new ferry has no name here', () => {
     expect(part(crossing({ inHandMs: null, price: null, missed: undefined }), { income: null })).toBe('Ferry from Travemünde to Helsinki It leaves at 14:00 and lands at 22:00, after 8 h at sea.');
     expect(part(crossing({ ferry: 'new' }))).toContain('By ferry It leaves');
