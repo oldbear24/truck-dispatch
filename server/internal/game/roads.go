@@ -156,11 +156,11 @@ func (g *Game) ask(ctx context.Context, a, b routing.LonLat, class string) (rout
 	return found, err
 }
 
-// askWay does the same for a way between places of cities. There is no road from one land to another,
-// and the routing engine is not asked for it.
+// askWay does the same for a way between places of cities. From one land to another, a ferry is a part of it, and
+// there is none without one.
 func (g *Game) askWay(ctx context.Context, w way, a, b routing.LonLat) (routing.Route, error) {
 	if from, to := g.atlas[g.atlas.cityOf(w.from)], g.atlas[g.atlas.cityOf(w.to)]; from != nil && to != nil && from.land != to.land {
-		return routing.Route{}, routing.ErrNoRoute
+		return g.overSea(ctx, a, b, from.land, to.land, w.class)
 	}
 	return g.ask(ctx, a, b, w.class)
 }
@@ -271,7 +271,7 @@ func (t *town) allGoods() []goods {
 func (g *Game) waysTo(city, other string, list []goods) (ways []way) {
 	a := g.atlas
 	turn := turnOf(other)
-	if other == g.othersOf(city)[0] {
+	if others := g.othersOf(city); len(others) > 0 && other == others[0] {
 		turn = 0 // the first truck of a new company goes there, and it stands at the main place
 	}
 	var served [][2]Place
@@ -382,7 +382,7 @@ func (p *roadPlan) isReady(city string) bool {
 // missing lists the roads to learn: first those that the markets need, one
 // after the other for each city, until all are open and then to every other
 // city. After them come the short ones within the cities, so that every load can
-// be reached, then those for the vans, and then the rest, which brings variety and
+// be reached, then those for the vans, then those over the sea, and then the rest, which brings variety and
 // the freight of the seasons and events. A van can work in every city soon after the first truck.
 // The last ones are those to the sights, so that all others come as if there were none.
 func (p *roadPlan) missing() (queue []way) {
@@ -414,17 +414,6 @@ func (p *roadPlan) missing() (queue []way) {
 			}
 		}
 	}
-	for i, more := 0, true; more; i++ { // those over the sea, for nearly all worlds none
-		more = false
-		for _, city := range p.cities {
-			if partners := p.g.overSeaFrom(city); i < len(partners) {
-				more = true
-				for _, w := range p.g.waysTo(city, partners[i], usualGoods(a[city].sends)) {
-					add(w)
-				}
-			}
-		}
-	}
 	for _, city := range p.cities {
 		there, back := p.g.trainingWays(city)
 		for _, w := range slices.Concat(there, back) {
@@ -441,6 +430,21 @@ func (p *roadPlan) missing() (queue []way) {
 	for _, city := range p.cities {
 		for _, w := range p.g.vanWays(city) {
 			add(w)
+		}
+	}
+	over := map[string][]string{} // those over the sea, for most worlds none
+	longest := 0
+	for _, city := range p.cities {
+		over[city], _ = p.g.overSeaFrom(city)
+		longest = max(longest, len(over[city]))
+	}
+	for i := range longest {
+		for _, city := range p.cities {
+			if i < len(over[city]) {
+				for _, w := range p.g.waysTo(city, over[city][i], usualGoods(a[city].sends)) {
+					add(w)
+				}
+			}
 		}
 	}
 	others := map[string][]string{}

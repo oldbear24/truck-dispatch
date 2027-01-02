@@ -73,14 +73,6 @@ func (g *Game) landAt(at routing.LonLat) (land string) {
 	return land
 }
 
-// askWay asks for the road between two places, also over the sea.
-func (g *Game) askWay(ctx context.Context, w way, a, b routing.LonLat) (routing.Route, error) {
-	if from, to := g.atlas[g.atlas.cityOf(w.from)], g.atlas[g.atlas.cityOf(w.to)]; from != nil && to != nil && from.land != to.land {
-		return g.overSea(ctx, a, b, from.land, to.land, w.class)
-	}
-	return g.ask(ctx, a, b, w.class)
-}
-
 // half is a road to or from a port. Very many ways over the sea share them.
 type half struct {
 	from, to routing.LonLat
@@ -153,56 +145,64 @@ func joinedBySea(f sim.Ferry, side int, first, last routing.Route) routing.Route
 	return r
 }
 
-// overSeaFrom returns the cities to which a city sends loads over the sea, the nearest ones to the port first. Only those
-// near a port do that, or there would be very many roads.
-func (g *Game) overSeaFrom(city string) []string {
-	if len(g.atlas) == 0 || !slices.ContainsFunc(sim.Ferries, g.sails) {
-		return nil
-	}
-	nearest := func(p sim.FerryPort, n int) []string {
-		var list []string
-		for id, t := range g.atlas {
-			if t.land == p.Land && len(t.places) > 0 && g.isOpen(id) {
-				list = append(list, id)
-			}
+// nextTo returns the open cities nearest to a port, on its side of the sea.
+func (g *Game) nextTo(p sim.FerryPort, n int) (list []string) {
+	for id, t := range g.atlas {
+		if t.land == p.Land && len(t.places) > 0 && g.isOpen(id) {
+			list = append(list, id)
 		}
-		slices.SortFunc(list, func(x, y string) int {
-			far := func(id string) float64 {
-				return routing.Distance(portAt(p), routing.LonLat{Lon: g.atlas[id].lon, Lat: g.atlas[id].lat})
-			}
-			return cmp.Or(cmp.Compare(far(x), far(y)), cmp.Compare(x, y))
-		})
-		return list[:min(n, len(list))]
 	}
-	var others []string
+	far := func(id string) float64 {
+		return routing.Distance(portAt(p), routing.LonLat{Lon: g.atlas[id].lon, Lat: g.atlas[id].lat})
+	}
+	slices.SortFunc(list, func(x, y string) int { return cmp.Or(cmp.Compare(far(x), far(y)), cmp.Compare(x, y)) })
+	return list[:min(n, len(list))]
+}
+
+// overSeaFrom returns the cities to which a city sends loads over the sea, and how many wait there at most. The nearest
+// ones to the port come first, then a few far away. All others send none, or there would be very many roads.
+func (g *Game) overSeaFrom(city string) (others []string, loads int) {
+	t := g.atlas[city]
+	if t == nil || !g.isOpen(city) {
+		return nil, 0
+	}
 	for _, f := range sim.Ferries {
 		if !g.sails(f) {
 			continue
 		}
-		for i := range f.Ports {
-			if f.Ports[i].Land == g.atlas[city].land && slices.Contains(nearest(f.Ports[i], f.Near[i]), city) {
-				for _, id := range nearest(f.Ports[1-i], f.Near[1-i]) {
-					if !slices.Contains(others, id) {
-						others = append(others, id)
-					}
+		for i, p := range f.Ports {
+			switch {
+			case p.Land != t.land:
+				continue
+			case slices.Contains(g.nextTo(p, f.Near[i]), city):
+				loads = max(loads, sim.SeaLoads)
+			case slices.Contains(f.Far[i], city):
+				loads = max(loads, sim.FarSeaLoads)
+			default:
+				continue
+			}
+			for _, id := range slices.Concat(g.nextTo(f.Ports[1-i], f.Near[1-i]), f.Far[1-i]) {
+				if o := g.atlas[id]; o != nil && o.land == f.Ports[1-i].Land && g.isOpen(id) && !slices.Contains(others, id) {
+					others = append(others, id)
 				}
 			}
 		}
 	}
-	return others
+	return others, loads
 }
 
 // offerOverSea puts loads over the sea on the market of a city, on top of all others. They have luck of their own, so
 // the usual market does not notice them. The caller has locked the market.
 func (g *Game) offerOverSea(ctx context.Context, tx pgx.Tx, city string, now time.Time) error {
-	if len(g.overSeaFrom(city)) == 0 {
+	_, most := g.overSeaFrom(city)
+	if most == 0 {
 		return nil
 	}
 	var open int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE over_sea AND from_city = $1 AND company_id IS NULL AND expires_at > $2`, city, now).Scan(&open); err != nil {
 		return err
 	}
-	n := sim.RestockSea(g.seas, open)
+	n := sim.RestockSea(g.seas, open, most)
 	if n == 0 {
 		return nil
 	}

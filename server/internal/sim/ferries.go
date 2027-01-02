@@ -37,7 +37,8 @@ type Ferry struct {
 	Closes time.Duration
 	Way    [][2]float64 // of the ship, lon and lat, from the first port to the second one without both
 
-	Near [2]int // so many cities next to each port send loads over the sea, and get some
+	Near [2]int      // so many cities next to each port send loads over the sea, and get some
+	Far  [2][]string // and so do these, which are far away from it
 
 	Base, PerMetre Money // what a vehicle pays, by its length
 	Pays           Money // what a customer adds for a load, for the ferry and for the time
@@ -62,16 +63,20 @@ var Ferries = []Ferry{{
 		{25.1960, 60.1152}, {25.1999, 60.1249}, {25.2176, 60.1808}, {25.2232, 60.1983}, {25.2208, 60.2027}, {25.2114, 60.2084}, {25.2061, 60.2139},
 	},
 	Near: [2]int{12, 9},
+	Far:  [2][]string{{"prague", "vienna", "munich", "bratislava", "warsaw"}, nil}, // so that players everywhere hear of it
 	Base: 150 * Euro, PerMetre: 55 * Euro, Pays: 2_200 * Euro,
 }}
 
-// SeaLoads are how many loads over the sea wait in a city at most that sends any, on top of the usual ones. One is
-// nearly always there: whoever drives over the sea wants to come home again.
-const SeaLoads = 2
+// SeaLoads and FarSeaLoads are how many loads over the sea wait in a city at most, next to a port and far away from it,
+// on top of the usual ones. One is nearly always there: whoever drives over the sea wants to come home again.
+const (
+	SeaLoads    = 2
+	FarSeaLoads = 1
+)
 
 // RestockSea says how many new ones come to a market in an hour.
-func RestockSea(rng *rand.Rand, open int) (n int) {
-	for range SeaLoads - open {
+func RestockSea(rng *rand.Rand, open, most int) (n int) {
+	for range most - open {
 		if open+n == 0 || rng.Float64() < restockChance {
 			n++
 		}

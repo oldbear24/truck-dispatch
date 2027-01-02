@@ -264,12 +264,14 @@ func TestNoFerryWithoutTheOtherSide(t *testing.T) {
 // The cities near a port always have a load over the sea, also for the way home, and the usual market does not change.
 func TestLoadsOverTheSea(t *testing.T) {
 	w := overTheSea(t)
-	others := w.overSeaFrom("prague")
-	if !slices.Equal(others, []string{"hamburg"}) || len(w.overSeaFrom("hamburg")) < 2 {
-		t.Fatalf("from Prague over the sea: %v, and from Hamburg %v", others, w.overSeaFrom("hamburg"))
+	others, _ := w.overSeaFrom("prague")
+	back, loads := w.overSeaFrom("hamburg")
+	if !slices.Equal(others, []string{"hamburg"}) || len(back) < 2 || loads != sim.SeaLoads {
+		t.Fatalf("from Prague over the sea: %v, and from Hamburg %v", others, back)
 	}
 	for _, city := range []string{"prague", "hamburg"} {
-		for _, other := range w.overSeaFrom(city) {
+		others, _ := w.overSeaFrom(city)
+		for _, other := range others {
 			for _, x := range w.waysTo(city, other, usualGoods(w.atlas[city].sends)) {
 				_, err := w.road(t.Context(), x)
 				must(t, err)
