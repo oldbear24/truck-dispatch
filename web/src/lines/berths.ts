@@ -25,9 +25,9 @@ export function berthsOf(lines: readonly (Pick<Line, 'id' | 'kind' | 'points' | 
 }
 
 /** From the stop of an own piece of land along the track, the river or the taxiway, where the land looks for its ground. Null for a stop that no line has. */
-export function wayBeside(line: Pick<Line, 'kind' | 'points' | 'meters' | 'stops'>, stop: string): LngLat[] | null {
+export function wayBeside(line: Pick<Line, 'id' | 'kind' | 'points' | 'meters' | 'stops'>, stop: string): LngLat[] | null {
   if (line.kind === 'plane') {
-    const way = wayOutOf(stop);
+    const way = wayOutOf(stop, line.id);
     return way && firstPart(way, false);
   }
   const isBack = line.stops.at(-1)?.id === stop;

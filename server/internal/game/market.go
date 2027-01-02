@@ -151,7 +151,7 @@ func openOffers(ctx context.Context, tx pgx.Tx, city string, until time.Time) (n
 // The caller has locked the market.
 func (g *Game) offerSpecial(ctx context.Context, tx pgx.Tx, city string, c sim.Character, now time.Time) error {
 	var open int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE from_city = $1 AND vehicle = 'truck' AND trailer <> $3 AND company_id IS NULL AND expires_at > $2`,
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE from_city = $1 AND vehicle = 'truck' AND trailer <> $3 AND NOT over_sea AND company_id IS NULL AND expires_at > $2`,
 		city, now, sim.Curtain).Scan(&open); err != nil {
 		return err
 	}

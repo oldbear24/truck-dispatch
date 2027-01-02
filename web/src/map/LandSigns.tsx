@@ -17,14 +17,14 @@ export function LandSigns({ map, lines, company: { main, second } }: { map: MapL
   const { zoom } = useView(map);
   usePlaced(map);
   const ground = landOf(map);
-  return ownLands(lines).map(({ stop, land }) => {
+  return ownLands(lines).map(({ line, stop, land }) => {
     const isBuilding = land.growsUntil !== null || land.places.some((p) => p.site);
     const text = `Your land at ${stop.name}. ${sizeOfLand[land.size]}${isBuilding ? '. Something is built there' : ''}`;
     // The land finds free ground near its stop, and from near by, the sign stands on it.
     const at = zoom >= placeFrom && ground?.isSeen ? ground.landAt(String(land.id)) : null;
     return (
       <Pin key={land.id} map={map} at={at ?? stop.at} layer={2}>
-        <button type="button" className={`yard-pin is-own${at ? '' : ' is-below'}`} data-choice={`land-${land.id}`} aria-label={text} title={text} onClick={() => go(landHome(stop.id))}><YardSign size={land.size} colours={[main, second]} isBuilding={isBuilding} /></button>
+        <button type="button" className={`yard-pin is-own${at ? '' : ' is-below'}`} data-choice={`land-${land.id}`} aria-label={text} title={text} onClick={() => go(landHome(stop.id, line.id))}><YardSign size={land.size} colours={[main, second]} isBuilding={isBuilding} /></button>
       </Pin>
     );
   });

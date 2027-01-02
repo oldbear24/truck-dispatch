@@ -141,7 +141,7 @@ export function Game({ world, me, onLeave }: { world: World; me: Me; onLeave: (h
   const yardNews = useYardNews(grown);
   const homeOf = (id: YardKey): Address => {
     const land = ownLands(lines?.lines).find((o) => grownOf(o).id === id);
-    return land ? landHome(land.stop.id) : { panel: 'home', ...(typeof id === 'number' && !yards?.find((y) => y.id === id)?.isHome && { yard: id }) };
+    return land ? landHome(land.stop.id, land.line.id) : { panel: 'home', ...(typeof id === 'number' && !yards?.find((y) => y.id === id)?.isHome && { yard: id }) };
   };
   // On Home, the workers say it themselves.
   const told = useRef(new Set<string>());

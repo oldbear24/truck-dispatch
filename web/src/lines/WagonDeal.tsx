@@ -111,9 +111,9 @@ export function WagonDeal({ all, balance, onSay }: Pick<Props, 'balance' | 'onSa
   const [count, setCount] = useState(1);
   const [places] = useState(() => all.toSorted((a, b) => Number(b.line.carriers.length > 0) - Number(a.line.carriers.length > 0)).map((w) => w.line.id));
   const sorted = all.toSorted((a, b) => places.indexOf(a.line.id) - places.indexOf(b.line.id));
-  const [stop, setStop] = useState(sorted[0]!.line.stops[0].id);
-  // The place where they shall stand says on which line they go.
-  const { line, wagons: w } = sorted.find((x) => x.line.stops.some((s) => s.id === stop)) ?? sorted[0]!;
+  // The place where they shall stand says on which line they go. Two lines can share it.
+  const [[on, stop], setPlace] = useState<readonly [line: string, stop: string]>(() => [sorted[0]!.line.id, sorted[0]!.line.stops[0].id]);
+  const { line, wagons: w } = sorted.find((x) => x.line.id === on) ?? sorted[0]!;
   const { run, isBusy, failure, clear } = useDecision('dealer-wagons');
   const field = useId();
   const own = ownIn(all);
@@ -161,7 +161,7 @@ export function WagonDeal({ all, balance, onSay }: Pick<Props, 'balance' | 'onSa
               {sorted.map((x) => (
                 <Fragment key={x.line.id}>
                   {sorted.length > 1 && <p className="stop-line">{laneOf(x.line, names)}</p>}
-                  {x.line.stops.map((s) => <label key={s.id}><input type="radio" name={`${field}-stop`} className="sr-only" checked={s.id === stop} onChange={() => { setStop(s.id); clear(); }} /><b>{names.city(s.city)}</b><span>{s.name}</span></label>)}
+                  {x.line.stops.map((s) => <label key={s.id}><input type="radio" name={`${field}-stop`} className="sr-only" checked={x.line.id === line.id && s.id === stop} onChange={() => { setPlace([x.line.id, s.id]); clear(); }} /><b>{names.city(s.city)}</b><span>{s.name}</span></label>)}
                 </Fragment>
               ))}
             </fieldset>
