@@ -150,3 +150,100 @@ func TestFerriesMakeSense(t *testing.T) {
 		t.Logf("%s: %d EUR for a truck, %d without its trailer, %d for a van and %d for a small car", f.Name, f.Fare(Truck.Length(true))/Euro, f.Fare(Truck.Length(false))/Euro, f.Fare(Van.Length(false))/Euro, f.Fare(CarLength)/Euro)
 	}
 }
+
+// The driver sleeps on board, so a ferry cuts a trip into two. Until the port, it is like a trip that ends there, and after
+// it like one that begins. That both are legal says replay, which knows nothing of the planner.
+func TestTheSeaCutsATripInTwo(t *testing.T) {
+	rng := rand.New(rand.NewPCG(5, 6))
+	waited := 0
+	for i := range 20_000 {
+		start, before := randomTrip(rng)
+		_, after := randomTrip(rng)
+		n := len(before) - 1
+		a, b := &before[n], &after[0]
+		a.Unload, b.Load = 0, 0
+		a.Holds = slices.DeleteFunc(a.Holds, func(x Hold) bool { return x.At > a.Drive })
+		for k, s := range a.Stops {
+			if s.At >= a.Drive || s.Back > a.Drive {
+				a.Stops[k] = Stop{At: -1, Back: -1}
+			}
+		}
+		if len(a.Stops) == 0 || len(b.Stops) == 0 { // one leg has stops that somebody has looked for, or none
+			a.Stops, a.Pumps, a.Shut, b.Stops = nil, nil, nil, nil
+		}
+		for k := range after { // nothing that happens at some time of the day, or only once on a trip
+			l := &after[k]
+			l.Refuel, l.Pumps, l.Shut = 0, nil, nil
+			for m := range l.Holds {
+				l.Holds[m].From, l.Holds[m].Until = 0, 0
+			}
+		}
+		if !a.Around.leadsSomewhere(*a) {
+			a.Around = nil
+		} else {
+			b.Around = nil
+		}
+		sea := Crossing{At: a.Drive, First: time.Duration(rng.IntN(48)-24) * h, Every: 24 * h, Closes: 90 * time.Minute, Takes: time.Duration(11+rng.IntN(25)) * h}
+
+		landed := a.Drive + Landed
+		both := *a
+		both.Drive, both.Unload, both.Sea = landed+b.Drive, b.Unload, &sea
+		both.Stops, both.Holds = slices.Clone(a.Stops), slices.Clone(a.Holds)
+		for _, s := range b.Stops {
+			s.At, s.Back = s.At+landed, s.Back+landed
+			both.Stops = append(both.Stops, s)
+		}
+		for _, x := range b.Holds {
+			x.At += landed
+			both.Holds = append(both.Holds, x)
+		}
+		if b.Around != nil {
+			x := *b.Around
+			x.At, x.Back = x.At+landed, x.Back+landed
+			both.Around = &x
+		}
+		legs := slices.Concat(before[:n], []Leg{both}, after[1:])
+
+		want, inPort := PlanTrip(EURules, start, before...)
+		if err := replay(start, inPort, before, want); err != nil {
+			t.Fatalf("case %d, until the port: %v", i, err)
+		}
+		rested := DriverHours{ExtensionsLeft: inPort.ExtensionsLeft}
+		then, end := PlanTrip(EURules, rested, after...)
+		if err := replay(rested, end, after, then); err != nil {
+			t.Fatalf("case %d, after the sea: %v", i, err)
+		}
+		came := want[len(want)-1].End
+		leaves := sea.Leaves(came)
+		if leaves < came+sea.Closes || leaves >= came+sea.Closes+sea.Every || (leaves-sea.First)%sea.Every != 0 {
+			t.Fatalf("case %d: it comes at %v, and the ferry leaves at %v", i, came, leaves)
+		}
+		if leaves > came {
+			waited++
+			want = append(want, Segment{Kind: Harbour, Leg: n, Start: came, End: leaves, DriveFrom: a.Drive, DriveTo: a.Drive})
+		}
+		want = append(want, Segment{Kind: AtSea, Leg: n, Start: leaves, End: leaves + sea.Takes, DriveFrom: a.Drive, DriveTo: landed})
+		for _, s := range then {
+			if s.Leg == 0 {
+				if s.Way == Main {
+					s.DriveFrom, s.DriveTo = s.DriveFrom+landed, s.DriveTo+landed
+				}
+				if s.Stop > 0 {
+					s.Stop += len(a.Stops)
+				}
+				if s.Hold > 0 {
+					s.Hold += len(a.Holds)
+				}
+			}
+			s.Start, s.End, s.Leg = s.Start+leaves+sea.Takes, s.End+leaves+sea.Takes, s.Leg+n
+			want = append(want, s)
+		}
+		got, gotEnd := PlanTrip(EURules, start, legs...)
+		if !slices.Equal(got, want) || gotEnd != end {
+			t.Fatalf("case %d: another plan over the sea\nhours %+v, in the end %+v, want %+v\nlegs %+v%s\nwant%s", i, start, gotEnd, end, legs, list(got), list(want))
+		}
+	}
+	if waited < 10_000 {
+		t.Errorf("only %d of them wait for a ferry", waited)
+	}
+}
