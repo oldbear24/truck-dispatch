@@ -15,9 +15,20 @@ import (
 func overTheSea(t *testing.T) *world {
 	t.Helper()
 	w := newWorld(t)
+	w.router = sameIsNoRoad{w.router}
 	w.atlas["hamburg"].land = "finland"
 	w.exec(`DELETE FROM route_cache WHERE (from_city = 'hamburg') <> (to_city = 'hamburg')`)
 	return w
+}
+
+// sameIsNoRoad answers like the real route planner: from a point to itself, there is no road.
+type sameIsNoRoad struct{ next Router }
+
+func (r sameIsNoRoad) Route(ctx context.Context, from, to routing.LonLat, class string) (routing.Route, error) {
+	if routing.Distance(from, to) < 200 {
+		return routing.Route{}, routing.ErrNoRoute
+	}
+	return r.next.Route(ctx, from, to, class)
 }
 
 func (w *world) toHamburg(reward sim.Money) Quote {
@@ -192,6 +203,7 @@ func TestStopAtThePorts(t *testing.T) {
 				if has := len(back.Ferries) == 1; has != (tc.at == "ferry") {
 					t.Errorf("the way home = %+v", back)
 				}
+				w.fromThePort(tc.at == "ferry")
 				return
 			}
 			// It goes on with the next ferry, and nothing of before changes.
@@ -391,4 +403,71 @@ func TestNoWayOutOfAPortByAShip(t *testing.T) {
 	if _, err := w.overSea(t.Context(), from, to, w.atlas["hamburg"].land, w.atlas["prague"].land, routing.Artic40); !errors.Is(err, routing.ErrNoRoute) {
 		t.Errorf("a way with a real ship in it: %v, want ErrNoRoute", err)
 	}
+}
+
+// fromThePort lets the empty truck of TestStopAtThePorts go on from the port where it stands: over the sea from this side,
+// or home again from the other one.
+func (w *world) fromThePort(isOver bool) {
+	w.t.Helper()
+	port, goal, near := sim.Ferries[0].Ports[0].ID, "hamburg", "prague"
+	if isOver {
+		port, goal, near = sim.Ferries[0].Ports[1].ID, "prague", "hamburg"
+	}
+	if q := w.quote(Order{TruckID: 1, To: near}); len(q.Ferries) != 0 || q.Meters <= 0 {
+		w.t.Errorf("from the port to the city on the same side: %+v", q)
+	}
+	q := w.quote(Order{TruckID: 1, To: goal})
+	if len(q.Ferries) != 1 || q.Costs.Ferry == 0 || len(q.Legs) != 1 || q.Legs[0].Sea == nil || q.Ferries[0].InPortAt-q.DepartsAt > time.Minute.Milliseconds() {
+		w.t.Fatalf("over the sea from the port: %+v", q)
+	}
+	must(w.t, w.Dispatch(w.t.Context(), w.ours, Order{TruckID: 1, To: goal}, key(10)))
+	// The next step begins where it lands, and goes back over the sea.
+	load := w.offer(goal, near, 4_000*sim.Euro, 100*time.Hour, 200*time.Hour)
+	w.book(load, key(11))
+	w.clock.advance(time.UnixMilli(q.Ferries[0].InPortAt+q.Ferries[0].LeavesAt).Sub(time.UnixMilli(0))/2 - w.clock.now().Sub(time.UnixMilli(0)))
+	w.events()
+	if sq, err := w.StopQuote(w.t.Context(), w.ours, 1); err != nil || !sq.CanStop || sq.Stop == nil || sq.Stop.ID != port {
+		w.t.Errorf("it cannot stop in the port again: %+v, %v", sq, err)
+	}
+	w.arrive()
+	if k := w.truck(); k.Trip == nil || k.Trip.To != near || len(k.Trip.Ferries) != 1 {
+		w.t.Fatalf("the next step = %+v", k.Trip)
+	}
+	w.arrive()
+	w.wantIn(near)
+	if n := w.count(`SELECT count(*) FROM trip WHERE state = 'done' AND ferry > 0`); n < 2 {
+		w.t.Errorf("it has paid for %d ferries", n)
+	}
+	w.wantBooksInOrder()
+}
+
+// The small car can stand in a port, go on board from there, and land where somebody wants to stay in the port.
+func TestTheCarInThePorts(t *testing.T) {
+	w := newFinland(t)
+	w.ours = w.found("Ours", "luebeck")
+	w.quiet()
+	w.gift(w.ours, 50_000*sim.Euro)
+	w.router = sameIsNoRoad{straightRoads{asked: new(int)}}
+	w.buysCar(1)
+	f := sim.Ferries[0]
+	here, there := f.Ports[0], f.Ports[1]
+	goTo := func(k int, lon, lat float64, ferries int) {
+		t.Helper()
+		q, err := w.QuoteCar(t.Context(), w.ours, lon, lat)
+		w.ok(err)
+		if q.Why != nil || len(q.Ferries) != ferries || q.Cost.Ferry != f.Fare(sim.CarLength)*sim.Money(ferries) {
+			t.Fatalf("quote to %v, %v = %+v", lon, lat, q)
+		}
+		w.ok(w.DriveCar(t.Context(), w.ours, q.ID, q.Cost.Sum, key(k)))
+		w.clock.advance(time.UnixMilli(q.ArrivesAt).Sub(w.clock.now()) + time.Second)
+		w.events()
+		if c := w.car(); c.At == nil || asTheCrowFlies(c.At.position(), routing.LonLat{Lon: lon, Lat: lat}) > 100 {
+			t.Fatalf("the car = %+v", c)
+		}
+	}
+	goTo(2, here.Lon, here.Lat, 0)
+	goTo(3, there.Lon, there.Lat, 1)
+	goTo(4, here.Lon, here.Lat, 1)
+	goTo(5, w.atlas["helsinki"].lon, w.atlas["helsinki"].lat, 1)
+	w.wantBooksInOrder()
 }

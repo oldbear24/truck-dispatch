@@ -80,14 +80,33 @@ type half struct {
 	class    string
 }
 
+const (
+	inThePort  = 100.0            // metres. Nobody asks for a road there.
+	besidePort = 300.0            // Here, both can be at the same point of a road, which is no road for the route planner.
+	onTheQuay  = 24 * time.Second // that it takes to drive on board from there, or off
+	quayMeters = 100
+)
+
+// onQuay is the way of a vehicle that stands in the port already, or stays there.
+func (h half) onQuay() routing.Route {
+	return routing.Route{Meters: quayMeters, Drive: onTheQuay, Points: []routing.Point{{LonLat: h.from}, {LonLat: h.to, Drive: onTheQuay}}}
+}
+
 // toPort asks for such a road only once. Nobody needs it again after all roads are known, and the next server asks again.
 func (g *Game) toPort(ctx context.Context, h half) (routing.Route, error) {
+	far := routing.Distance(h.from, h.to)
+	if far < inThePort {
+		return h.onQuay(), nil
+	}
 	if r, ok := g.halves.Load(h); ok {
 		return r.(routing.Route), nil
 	}
 	r, err := g.ask(ctx, h.from, h.to, h.class)
 	if err == nil && (len(r.Points) < 2 || r.Drive <= 0) {
 		err = routing.ErrNoRoute
+	}
+	if errors.Is(err, routing.ErrNoRoute) && far < besidePort {
+		return h.onQuay(), nil
 	}
 	if err == nil && r.HasFerry { // a real ship, over the sea and back, because no road leads away from this point
 		slog.Warn("no road leads to or from a port, so nobody can use its ferry", "from", h.from, "to", h.to, "vehicle", h.class, "km", r.Meters/1000)
