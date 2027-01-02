@@ -26,6 +26,7 @@ var citiesOfAllLines = append(slices.Clone(testdb.SmallMap), "nuremberg", "munic
 var (
 	firstLines = []string{"rail", "air", "river"}
 	sixLines   = append(slices.Clone(firstLines), "rail-2", "air-2", "river-2")
+	nineLines  = append(slices.Clone(sixLines), "rail-3", "air-3", "river-3")
 )
 
 // Two worlds are the same, and only one of them has the newer lines as well. A company with a train, a plane and a boat
@@ -39,10 +40,17 @@ func TestNewLinesDisturbNobody(t *testing.T) {
 		newLinesDisturbNobody(t, sixLines, []string{"-3"}, []string{"leipzig", "bratislava"},
 			[]CarrierPurchase{{Model: "river_1", How: "buy", Stop: magdeburg}, {Model: "rail_1", How: "buy", Stop: "nuremberg-hafen"}, {Model: "air_1", How: "buy", Stop: "berlin-airport"}})
 	})
+	t.Run("all nine, before there were ships", func(t *testing.T) {
+		newLinesDisturbNobody(t, nineLines, []string{"sea-1"}, []string{"nobody"},
+			[]CarrierPurchase{{Model: "river_1", How: "buy", Stop: magdeburg, Line: "river-3"}, {Model: "rail_1", How: "buy", Stop: "rostock-seehafen"}, {Model: "air_1", How: "buy", Stop: "leipzig-airport"}})
+	})
 }
 
 func newLinesDisturbNobody(t *testing.T, older, newer, airports []string, buys []CarrierPurchase) {
 	isNew := "-[" + strings.Join(newer, "") + "]$" // such as -[-2-3]$
+	if newer[0] == "sea-1" {
+		isNew = "^sea"
+	}
 	plays := func(t *testing.T, only ...string) (log []string) {
 		w, lucks := worldWithSeed(t, 11, only...)
 		w.real()

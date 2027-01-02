@@ -34,20 +34,27 @@ func TestLinesAtRandom(t *testing.T) {
 	}
 	first := number("FIRST", 0)
 	for seed := range number("SEEDS", 2) {
-		t.Run(fmt.Sprint(seed+first), func(t *testing.T) { linesAtRandom(t, uint64(seed+first), number("ROUNDS", 60)) })
+		t.Run(fmt.Sprint(seed+first), func(t *testing.T) { linesAtRandom(t, uint64(seed+first), number("ROUNDS", 60), false) })
 	}
 }
 
-func linesAtRandom(t *testing.T, seed uint64, rounds int) {
+// The same with ships beside the first line of each other kind, so that everybody has enough to do with them.
+func TestShipsAtRandom(t *testing.T) { linesAtRandom(t, 3, 90, true) }
+
+func linesAtRandom(t *testing.T, seed uint64, rounds int, withShips bool) {
 	cities := testdb.SmallMap
 	if seed%2 == 1 { // with all lines
-		cities = append(slices.Clone(citiesOfAllLines), "luebeck", "helsinki", "lahti")
+		cities = citiesOfAllLines
+	}
+	var only []string
+	if withShips {
+		cities, only = append(slices.Clone(testdb.SmallMap), "luebeck", "helsinki", "lahti"), append(slices.Clone(firstLines), "sea-1")
 	}
 	w := withCompanies(begin(t, cities))
 	w.addStops(25 * time.Minute)
 	ctx := t.Context()
 	open := func(n uint64) *Game {
-		g, err := New(ctx, w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Chances: true, Cities: w.cities, Lines: LinesOn, Luck: rand.New(&locked{src: rand.NewPCG(seed, n)})})
+		g, err := New(ctx, w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Chances: true, Cities: w.cities, Lines: LinesOn, OnlyLines: only, Luck: rand.New(&locked{src: rand.NewPCG(seed, n)})})
 		must(t, err)
 		return g
 	}
@@ -516,6 +523,9 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	t.Logf("done: %v", did)
 	for x, n := range bad {
 		t.Errorf("%d times: %s", n, x)
+	}
+	if withShips && (did["get sea-1"] == 0 || did["plan sea-1"] == 0) {
+		t.Error("nobody has had a ship")
 	}
 	for _, what := range []string{"get rail", "get air", "get river", "take", "hire, far false", "hire, far true", "plan rail", "plan air", "plan river", "work", "set care", "cancel", "used buy", "wagons buy", "wagons sell", "load for a truck", "load for a van",
 		"crew advert", "crew hire", "crew seat", "crew dismiss", "land buy", "land build"} {

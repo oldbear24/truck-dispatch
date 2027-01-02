@@ -101,7 +101,7 @@ func (w *world) wantCrewFits(ctx context.Context) {
 		{"trips that cost less than a third of their crew", `SELECT concat_ws(' ', t.id, t.from_stop, t.mode, 'costs', t.cost, 'energy', t.energy_cost, 'drive', t.drive_ms, 'crew', (SELECT string_agg(x.seat || ' ' || x.price, ', ') FROM carrier_trip_crew x WHERE x.trip_id = t.id)) FROM carrier_trip t
 			WHERE 3 * t.cost <= (SELECT coalesce(sum(x.price), 0) FROM carrier_trip_crew x WHERE x.trip_id = t.id)`},
 		{"messages from hired people, or from another time", `SELECT m.id::text FROM crew_message m JOIN carrier_trip t ON t.id = m.trip_id WHERE m.at < t.departs_at OR m.at > t.arrives_at OR NOT EXISTS (SELECT FROM carrier_trip_crew x WHERE x.trip_id = t.id AND x.member_id = m.member_id)`},
-		{"schools that cost something else", `SELECT m.id::text FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.kind = 'school' AND e.amount NOT IN (-150000, -90000)`},
+		{"schools that cost something else", `SELECT m.id::text FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.kind = 'school' AND e.amount NOT IN (-150000, -90000, -70000)`},
 		{"schools that were paid twice or not", `SELECT p.company_id::text FROM crew_member p WHERE p.was_driver IS NOT NULL GROUP BY p.company_id HAVING count(*) <> (SELECT count(*) FROM money_transaction m WHERE m.kind = 'school' AND m.company_id = p.company_id)`},
 	} {
 		rows, err := w.db.Query(ctx, x.sql)

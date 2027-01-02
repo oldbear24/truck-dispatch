@@ -324,6 +324,7 @@ func TestNoShipIsLaterThanItsPlanSays(t *testing.T) {
 	w := newSea(t, LinesOn)
 	id := w.buysShip(skandinavienkai, 1)
 	w.gift(w.ours, 2_000_000*sim.Euro)
+	w.exec(`UPDATE carrier SET care = 'self'`) // parts and checks have nothing to do with the weather
 	rng := rand.New(rand.NewPCG(7, 8))
 	skies := []sim.Sky{sim.Clear, sim.Clouds, sim.Rain, sim.Storm, sim.Storm, sim.Fog, sim.Heat}
 	n, changed, stormy := 24, 0, 0

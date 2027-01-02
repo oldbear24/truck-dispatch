@@ -147,3 +147,55 @@ func TestPaces(t *testing.T) {
 		}
 	}
 }
+
+// The other ships and the ferry make somebody wait now and then, and never for long.
+func TestOthersAtSea(t *testing.T) {
+	k := Ship.On(LuebeckHelsinki)
+	meters, stops := lines.WayOf("sea-1").Meters, [2]string{"luebeck-skandinavienkai", "helsinki-vuosaari"}
+	sea := k.Way.River(meters, stops, k.Closes, k.Unload, func(day, way int) *rand.Rand { return rand.New(rand.NewPCG(uint64(day), uint64(way))) })
+	const days = 60
+	all, ferries, cells := 0, 0, map[Slot]string{}
+	for d := range days {
+		for _, o := range sea.On(d) {
+			if all++; o.Kind == "ferry" {
+				ferries++
+			}
+			for _, s := range o.Slots {
+				if who := cells[s]; who != "" {
+					t.Fatalf("%s and %s share %+v", who, o.ID, s)
+				}
+				cells[s] = o.ID
+			}
+		}
+	}
+	if ferries != 2*days || all < 15*days || all > 30*days {
+		t.Errorf("%d ships in %d days, %d of them ferries", all, days, ferries)
+	}
+	// Another one, because the first has forgotten its first days
+	sea = k.Way.River(meters, stops, k.Closes, k.Unload, func(day, way int) *rand.Rand { return rand.New(rand.NewPCG(uint64(day), uint64(way))) })
+	voyage := seaway(false, false, StormBehind, sameSea(35, 242)).Sail()
+	n, full, waits, most, forFerry := 0, 0, time.Duration(0), time.Duration(0), 0
+	for h := 24; h < days*24; h += 5 {
+		run := Run{Starts: Moment(h)*Moment(time.Hour) + Moment(h%7)*Moment(8*time.Minute), Moves: voyage.Moves, Pace: voyage.Pace, IsBack: h%2 == 0, Meters: meters, From: stops[0], To: stops[1], Loads: k.Closes, Unload: k.Unload}
+		if run.IsBack {
+			run.From, run.To = stops[1], stops[0]
+		}
+		f := k.Way.PlanRiver(run, RiverStops{}, func(s Slot) *Who { return sea.Taken(s, s.Starts().Day()+1) })
+		if n++; !f.IsOk {
+			full++
+			continue
+		}
+		sum := time.Duration(0)
+		for _, s := range f.Stays {
+			sum += s.Takes
+			if s.By != nil && s.By.Kind == "ferry" {
+				forFerry++
+			}
+		}
+		waits, most = waits+sum, max(most, sum)
+	}
+	t.Logf("%.1f ships a day, and %d of %d trips have no place. The others wait %s on average and %s at most, %d of them for the ferry", float64(all)/days, full, n, waits/time.Duration(max(n-full, 1)), most, forFerry)
+	if full > n/20 || most > voyage.Moves/4+2*time.Hour {
+		t.Errorf("%d of %d trips have no place, and somebody waits %s", full, n, most)
+	}
+}
