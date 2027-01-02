@@ -1,6 +1,5 @@
 import { LngLatBounds, Map as MapLibre, addProtocol, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-import { Protocol } from 'pmtiles';
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { type City, type PlaceKind, type StopKind, isMapReady } from '../api';
 import { Icon } from '../Icon';
@@ -12,10 +11,11 @@ import { berthsOf } from '../lines/berths';
 import { type Air, type SpotOnLand, type LandOnMap, type YardOnLand, chooseLand, landOf, setLand, useRenewed, wantsLand } from './land';
 import { isNear } from './near';
 import { placesOfOpen } from './start';
-import { type LngLat, addRoads, drawnOn, styleFor } from './style';
+import { patientTiles } from './patientTiles';
+import { type LngLat, addRoads, drawnOn, styleFor, tiles } from './style';
 
 setWorkerUrl(workerUrl);
-addProtocol('pmtiles', new Protocol().tile);
+addProtocol('pmtiles', patientTiles(tiles));
 
 /** A part of the map in pixels from its top left corner. */
 export interface View { left: number; top: number; right: number; bottom: number }
