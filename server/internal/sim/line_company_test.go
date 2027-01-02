@@ -354,7 +354,7 @@ func (l *ownLine) visit(now time.Duration) (costs sim.Money) {
 	if l.kind.Air != nil {
 		needs = int(float64(needs) * (1 + l.longer)) // it burns fuel in its circles, too
 	}
-	care := sim.Money(float64(l.kind.Machine.PerKm)*float64(l.meters)/1000) + l.kind.Machine.CheckPrice*sim.Money(l.meters)/sim.Money(l.kind.Machine.CheckEvery)
+	care := sim.Money(float64(l.kind.Machine.PerKm)*l.kind.Machine.Wears(l.meters)/1000) + l.kind.Machine.CheckPrice*sim.Money(l.meters)/sim.Money(l.kind.Machine.CheckEvery)
 	care -= care * l.does(l.at, sim.Works).PartsOff / 100 // where it has arrived
 	energy := l.kind.Machine.Energy.Costs(needs, l.kind.Machine.Energy.Price)
 	energy -= energy * sim.Money(l.does(l.at, sim.EnergyStore).PercentOff) / 100

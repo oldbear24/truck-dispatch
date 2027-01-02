@@ -180,6 +180,9 @@ func (g *Game) planRunways(ctx context.Context, tx pgx.Tx, today int) error {
 				return nil
 			}
 			hasTwo := len(runways) > 1
+			if !hasTwo && l.kind.Way.Airports[stop].IsAlone {
+				continue
+			}
 			if c, ok := sim.MaintenanceOn(g.dayLuck(l, "maintenance "+stop, int64(today+1)), today+1, hasTwo); ok {
 				if err := plan(c); err != nil {
 					return err

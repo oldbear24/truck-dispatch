@@ -150,8 +150,14 @@ func (d AirDay) At(time time.Duration) Air {
 	return a
 }
 
+// windOf is how strong the wind in the middle is in each weather, in km/h.
+var windOf = map[Sky]float64{Clear: 30, Clouds: 45, Rain: 60, Storm: 100, Heat: 15, Fog: 5, Frost: 25, Snow: 45}
+
 // The wind turns to the right on the way up. These are degrees from the one in the middle.
 const atTheGround, highUp = -28, 22
+
+// UsualWind is the one in the middle on most days, for a time that is not for a certain day.
+var UsualWind = middleWind(Clouds, AirLuck{0.5, 0.5})
 
 // middleWind mostly comes from the west.
 func middleWind(kind Sky, luck AirLuck) Wind {

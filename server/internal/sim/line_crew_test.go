@@ -92,7 +92,7 @@ func TestCrewRulesFitTogether(t *testing.T) {
 // back fits only on a shorter line, so own engine drivers from Rostock rest in Brno. Only the old locomotive from the shed
 // is so slow there that both of them work for more than 11 hours, when it is full.
 func TestEachLineFitsTheCrew(t *testing.T) {
-	for id, k := range map[string]LineKind{"rail": Train.On(PragueHamburg), "rail-2": Train.On(NurembergVienna), "rail-3": Train.On(RostockBrno), "air": Plane.On(PragueVienna), "air-2": Plane.On(BerlinMunich), "air-3": Plane.On(LeipzigBratislava)} {
+	for id, k := range map[string]LineKind{"rail": Train.On(PragueHamburg), "rail-2": Train.On(NurembergVienna), "rail-3": Train.On(RostockBrno), "rail-4": Train.On(HelsinkiOulu), "air-4": Plane.On(HelsinkiRovaniemi), "air": Plane.On(PragueVienna), "air-2": Plane.On(BerlinMunich), "air-3": Plane.On(LeipzigBratislava)} {
 		meters := float64(lines.WayOf(id).Meters)
 		for _, m := range k.Models {
 			moves := time.Duration(meters / 1000 / m.Speed(m.MaxTonnes) * float64(time.Hour))

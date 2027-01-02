@@ -466,20 +466,22 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	}
 	// How long it moves without the habits of anybody.
 	var water river
-	usual, wind := game, 0.0
+	usual, flown := game, sim.Flown{}
 	if kind.Air != nil {
 		if err := g.planRunwaysOf(ctx, q, &p); err != nil {
 			return p, err
 		}
-		if slices.Contains(p.line.stops[:], p.from) {
-			sky, err := g.outlook(ctx, q, p.line, p.from, p.departs)
-			if err != nil {
-				return p, err
-			}
-			wind = g.windOn(&p, sky.Kind) * mode.Wind
+		air, views, err := g.airAlong(ctx, q, &p)
+		if err != nil {
+			return p, err
 		}
-		p.Way.Wind = new(int(math.Round(wind)))
-		usual = mode.Climbs + sim.AirRules{Kmh: kind.Air.Kmh + wind, UpAndDown: kind.Air.UpAndDown}.Flight(p.meters())
+		flown = kind.Air.Fly(air, mode.High, course(p.line.position(p.from), p.line.position(p.to)))
+		p.Way.Air, p.Way.Wind, p.Way.StormMs = views, new(int(math.Round(flown.Wind))), g.clock.Real(flown.Storms).Milliseconds()
+		if price := flown.Price(*kind.Air); price > 0 {
+			p.Way.Ice = &IcePlan{int64(math.Round(flown.Meters)), price}
+			p.Cost += price
+		}
+		usual = mode.Climbs + flown.Takes(*kind.Air, p.meters())
 	} else if kind.Water != nil {
 		if water, err = g.riverOn(ctx, q, p.line, g.clock.Day(now)); err != nil {
 			return p, err
@@ -526,7 +528,7 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		if stops, err = g.staysOn(ctx, q, &p, mode, time.Duration(float64(flies)*p.Crew.factors.Time), cargo); err != nil {
 			return p, err
 		}
-		game = g.planFlight(&p, c, mode, wind, g.gameTime(circles(stops)), wish, less, (1+worn.Energy)*p.Crew.factors.Energy*(1+tips), hinder)
+		game = g.planFlight(&p, c, mode, flown, g.gameTime(circles(stops)), wish, less, (1+worn.Energy)*p.Crew.factors.Energy*(1+tips), hinder)
 	} else {
 		e, hours := kind.Machine.Energy, time.Duration(float64(p.line.way.Meters)/1000/speed*float64(time.Hour))
 		needs := e.Needs(p.line.way.Meters, p.Tonnes, hours, (1+worn.Energy)*p.Crew.factors.Energy*mode.Energy)
@@ -675,7 +677,7 @@ func (p CarrierPlan) result(kind sim.LineKind, pays sim.Money, tonnes []float64)
 		return nil
 	}
 	e, meters := p.Energy, p.line.way.Meters
-	r := &TripResult{Wear: sim.Money(float64(kind.Machine.PerKm)*float64(meters)/1000) / sim.Euro * sim.Euro}
+	r := &TripResult{Wear: sim.Money(float64(kind.Machine.PerKm)*kind.Machine.Wears(meters)/1000) / sim.Euro * sim.Euro}
 	r.Earns = pays + p.Bonus - p.GoOn.Price - r.Wear - (p.Cost - e.Price + e.costs(kind.Machine.Energy, e.Needs))
 	if r.Earns >= 0 {
 		return r

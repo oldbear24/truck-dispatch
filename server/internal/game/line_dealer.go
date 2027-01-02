@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -39,6 +40,7 @@ type CarrierOffer struct {
 
 	Half   HalfView    `json:"half"`   // half now, and the rest later
 	Advice *AdviceView `json:"advice"` // null for most
+	Dear   *DearView   `json:"dear"`   // it does not fit to this line, null for most
 
 	Line           string       `json:"line"`
 	Name           string       `json:"name"`
@@ -58,6 +60,41 @@ type CarrierOffer struct {
 	Paint  sim.Money       `json:"paint"`
 }
 
+// DearView warns about a plane that earns little on a line, because its loads cost much more than those of the best one
+// there.
+type DearView struct {
+	Loads int `json:"loads"` // about so many fit into it, together with the fuel for this way
+	More  int `json:"more"`  // percent that each of them costs more
+}
+
+// tooDear is how much more a load may cost than in the best plane of the line before the dealer warns.
+const tooDear = 1.25
+
+// dearOn is that warning for all planes at the dealer, by their model. It counts a full flight without any wind, in the
+// middle of both directions.
+func (l line) dearOn() map[string]*DearView {
+	if l.kind.Air == nil {
+		return nil
+	}
+	type full struct{ loads, each float64 }
+	all, best := map[string]full{}, math.Inf(1)
+	for _, m := range l.kind.Models {
+		var x full
+		for _, stop := range l.stops {
+			loads, each := l.kind.With(m.ID).FullFlight(l.way.Meters, straight(l.position(stop), l.position(l.alternate.ID)))
+			x.loads, x.each = x.loads+loads/2, x.each+float64(each)/2
+		}
+		all[m.ID], best = x, min(best, x.each)
+	}
+	list := map[string]*DearView{}
+	for id, x := range all {
+		if x.each > tooDear*best {
+			list[id] = &DearView{int(math.Round(x.loads)), int(math.Round(100 * (x.each/best - 1)))}
+		}
+	}
+	return list
+}
+
 type EnergyAmount struct {
 	Amount int    `json:"amount"`
 	Unit   string `json:"unit"`
@@ -70,9 +107,10 @@ func (g *Game) CarrierDealer() (CarrierDealer, error) {
 		return d, ErrNotFound
 	}
 	for _, l := range g.openNow() {
+		dear := l.dearOn()
 		for _, m := range l.kind.Models {
 			k := l.kind.With(m.ID)
-			o := CarrierOffer{ID: m.ID, Type: k.ID, Price: m.Price, ValueAfterYear: m.Value(m.Price, sim.GameYear, k.YearOfUse()), UpkeepPerKm: float64(k.Machine.PerKm), Half: halfView(m),
+			o := CarrierOffer{ID: m.ID, Type: k.ID, Price: m.Price, ValueAfterYear: m.Value(m.Price, sim.GameYear, k.YearOfUse()), UpkeepPerKm: math.Round(10*float64(k.Machine.PerKm)/line{way: l.way, kind: k}.kmForWear()) / 10, Half: halfView(m), Dear: dear[m.ID],
 				Line: l.id, Name: m.Name, EnergyPer100Km: EnergyAmount{k.EnergyPer100Km(), k.Machine.Energy.Unit}, MaxLoads: m.MaxLoads, MaxTonnes: k.Carries(), SlowKmh: m.Slow, FastKmh: m.Fast, Stops: l.stops[:],
 				Usual: k.Look.Usual, Extras: k.Look.Extras, Paint: k.Look.Paint}
 			if t := m.Terms; t != nil {

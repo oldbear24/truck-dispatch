@@ -15,7 +15,8 @@ import (
 type LineView struct {
 	ID        string     `json:"id"`
 	Kind      string     `json:"kind"`
-	Vehicle   string     `json:"vehicle"` // for the first and the last kilometres
+	Vehicle   string     `json:"vehicle"`           // for the first and the last kilometres
+	GaugeMm   *int       `json:"gaugeMm,omitempty"` // between the rails, if it is another one than usual. Trains never leave such a line.
 	Stops     []LineStop `json:"stops"`
 	Alternate *LineStop  `json:"alternate"` // where one can land beside the line, null on the ground
 
@@ -123,7 +124,7 @@ type LastTrip struct {
 	From   string  `json:"from"`
 	To     string  `json:"to"`
 	EndsAt string  `json:"endsAt"` // where it has landed, or from where it never left
-	Why    *string `json:"why"`    // it has not come to its goal: fog, storm, engineFire, stormAtStart or lowWaterAtStart
+	Why    *string `json:"why"`    // it has not come to its goal: fog, storm, snow, broken, engineFire, stormAtStart or lowWaterAtStart
 	At     int64   `json:"at"`
 }
 
@@ -156,6 +157,8 @@ type CarrierTripView struct {
 	Wagons []WagonPlan `json:"wagons"` // that go along, null for planes and boats
 
 	OwnCrane *OwnCrane `json:"ownCrane"` // as in its plan
+
+	High *int `json:"high"` // metres, the height that somebody has chosen for a flight. Null for all but planes.
 }
 
 // HoldView is a plane that waits over its goal. Nobody knows when the weather gets better, only when the
@@ -285,6 +288,9 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 			}
 			if a := l.alternate; a != nil {
 				v.Alternate = &LineStop{a.ID, a.ID, a.City, a.Name, [2]float64{a.Lon, a.Lat}}
+			}
+			if mm := l.kind.Way.GaugeMm; mm != 0 {
+				v.GaugeMm = &mm
 			}
 			v.ClosedRunways = []ClosedRunway{}
 			if l.kind.Air != nil {
@@ -447,6 +453,10 @@ func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrier
 	v := &CarrierTripView{ID: t.id, From: t.from, To: t.to, State: t.state, Mode: t.mode, GoOn: t.bringsOn, DepartsAt: t.departs.UnixMilli(), ArrivesAt: t.arrives.UnixMilli(), Tonnes: t.tonnes, Cost: t.cost, OwnCrane: ownCrane(t.cranes)}
 	if err := q.QueryRow(ctx, `SELECT coalesce(array_agg(id ORDER BY place), '{}') FROM line_load WHERE trip_id = $1`, t.id).Scan(&v.Loads); err != nil {
 		return nil, err
+	}
+	if l.kind.Air != nil {
+		m, _ := l.kind.Way.Mode(t.mode)
+		v.High = new(int(m.High))
 	}
 	var err error
 	if v.Crew, err = g.crewOnTrip(ctx, q, l, t); err != nil {

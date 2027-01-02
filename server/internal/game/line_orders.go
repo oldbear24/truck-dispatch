@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"time"
@@ -85,7 +86,16 @@ func (g *Game) bringLineOffers(ctx context.Context, tx pgx.Tx, p lineOffersPaylo
 	next := g.inGameTime(l.kind.Orders.NewAfter)
 	luck := g.orderLuck(l, p.Stop, now.UnixMilli())
 	for ; open < l.kind.Orders.Open; open++ {
-		o, from, to, ok := g.inventLineOrder(luck, l, p.Stop, first, last, !hasEasy)
+		a, b := first, last
+		if l.kind.Way.TakeTurns {
+			if a, b, err = g.inTurn(ctx, tx, l, p.Stop, first, last); err != nil {
+				return false, err
+			}
+		}
+		o, from, to, ok := g.inventLineOrder(luck, l, p.Stop, a, b, !hasEasy)
+		if !ok { // those whose turn it is have nothing for each other
+			o, from, to, ok = g.inventLineOrder(luck, l, p.Stop, first, last, !hasEasy)
+		}
 		if !ok {
 			next = now.Add(retryDelay) // the roads are not known yet
 			break
@@ -96,6 +106,28 @@ func (g *Game) bringLineOffers(ctx context.Context, tx pgx.Tx, p lineOffersPaylo
 		hasEasy, hasNew = true, true
 	}
 	return hasNew, schedule(ctx, tx, next, lineOffers, p)
+}
+
+// inTurn leaves only those customers at both ends who had the fewest of the last orders. Otherwise, one of three would
+// have four of six at the same time on every third day.
+func (g *Game) inTurn(ctx context.Context, q querier, l line, stop string, first, last []lineRoad) (a, b []lineRoad, err error) {
+	rows, err := q.Query(ctx, `SELECT from_place, to_place FROM line_order WHERE line = $1 AND from_stop = $2 AND own_for IS NULL ORDER BY id DESC LIMIT $3`, l.id, stop, l.kind.Orders.Open)
+	if err != nil {
+		return nil, nil, err
+	}
+	had := map[string]int{}
+	var from, to string
+	if _, err := pgx.ForEachRow(rows, []any{&from, &to}, func() error { had[from]++; had[to]++; return nil }); err != nil {
+		return nil, nil, err
+	}
+	fewest := func(list []lineRoad) []lineRoad {
+		least := math.MaxInt
+		for _, r := range list {
+			least = min(least, had[r.place.ID])
+		}
+		return slices.DeleteFunc(slices.Clone(list), func(r lineRoad) bool { return had[r.place.ID] > least })
+	}
+	return fewest(first), fewest(last), nil
 }
 
 // addLineOffer puts an order into the list at a stop: for everybody, or for one company only.

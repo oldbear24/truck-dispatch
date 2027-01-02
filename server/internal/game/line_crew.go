@@ -377,7 +377,7 @@ func (g *Game) writeFromLine(ctx context.Context, tx pgx.Tx, t carrierTrip, p cr
 		kind = "arrived"
 	case lowWater:
 		kind = "shallow"
-	case string(sim.Fog), string(sim.Storm), sim.StaySeaStorm, sim.StayIcebreaker:
+	case string(sim.Fog), string(sim.Storm), sim.SnowClear, sim.BrokenPlane, sim.StaySeaStorm, sim.StayIcebreaker:
 		kind = "hold"
 	case "change", "night", "arrived":
 	default:

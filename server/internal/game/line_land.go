@@ -626,7 +626,9 @@ type LandPriceTerms struct {
 // counts for a stop that two of them share. Without it, it is the first one.
 func (g *Game) LandCatalogue(ctx context.Context, companyID int64, lineID, stop string) (LandCatalogue, error) {
 	known := g.openNow()
-	i := slices.IndexFunc(known, func(l line) bool { return slices.Contains(l.stops[:], stop) && (lineID == "" || l.id == lineID) })
+	i := slices.IndexFunc(known, func(l line) bool {
+		return slices.Contains(l.stops[:], stop) && (lineID == "" && l.kind.Sea == nil || l.id == lineID)
+	})
 	if i < 0 {
 		return LandCatalogue{}, fmt.Errorf("stop: %w", ErrNotFound)
 	}
