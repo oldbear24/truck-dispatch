@@ -441,7 +441,7 @@ func (p *roadPlan) missing() (queue []way) {
 	for i := range longest {
 		for _, city := range p.cities {
 			if i < len(over[city]) {
-				for _, w := range p.g.waysTo(city, over[city][i], usualGoods(a[city].sends)) {
+				for _, w := range p.g.waysTo(city, over[city][i], p.g.seaGoods(city)) {
 					add(w)
 				}
 			}
