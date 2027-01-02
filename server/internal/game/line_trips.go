@@ -248,7 +248,6 @@ type CarrierPlan struct {
 	kmh    float64
 	pace   sim.Pace
 	storms []sim.SeaStand
-	convoy bool
 
 	atAnchor bool
 	loads    []lineLoad // in the order of the player

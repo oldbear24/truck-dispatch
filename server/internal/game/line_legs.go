@@ -34,8 +34,6 @@ type tripLeg struct {
 	// time, and Pace turns them into parts of its way.
 	Pace sim.Pace `json:"pace,omitempty"`
 	Kmh  float64  `json:"kmh,omitempty"`
-	// It follows the icebreaker where it is in the ice.
-	Convoy bool `json:"convoy,omitempty"`
 }
 
 // legCut is where a leg has ended because something has happened.
@@ -160,7 +158,7 @@ func (g *Game) goesOnFrom(l line, t carrierTrip, last tripLeg, at time.Time, mov
 // goesOnWith is the same for a ship, for which the weather can have changed.
 func (g *Game) goesOnWith(l line, t carrierTrip, last tripLeg, at time.Time, moves time.Duration, pace sim.Pace, storms []sim.SeaStand, why string, taken sim.Taken) (x tripLeg, slots []sim.Slot) {
 	l = l.on(t)
-	x = tripLeg{Pace: pace, Kmh: last.Kmh, Convoy: last.Convoy, At: at.UnixMilli(), From: last.Cut.Meters, To: last.To, Ends: t.to, Why: why, Stays: []tripStay{}}
+	x = tripLeg{Pace: pace, Kmh: last.Kmh, At: at.UnixMilli(), From: last.Cut.Meters, To: last.To, Ends: t.to, Why: why, Stays: []tripStay{}}
 	if last.Off != nil {
 		x.Off = &OffLine{From: last.Cut.Point, To: last.Off.To}
 	}
@@ -667,7 +665,7 @@ func (g *Game) afterComing(l line, leg tripLeg, from, to time.Time) (parts []Lin
 // firstLeg is a whole trip as it is planned.
 func (g *Game) firstLeg(p CarrierPlan) tripLeg {
 	l := p.line
-	x := tripLeg{At: p.departs.UnixMilli(), To: l.way.Meters, Ms: p.drive.Milliseconds(), Stays: listed(p.stays), Ends: p.to, Pace: p.pace, Kmh: p.shipKmh(), Convoy: p.convoy, Starts: l.comesTo(p.slots, p.from), Comes: l.comesTo(p.slots, p.to)}
+	x := tripLeg{At: p.departs.UnixMilli(), To: l.way.Meters, Ms: p.drive.Milliseconds(), Stays: listed(p.stays), Ends: p.to, Pace: p.pace, Kmh: p.shipKmh(), Starts: l.comesTo(p.slots, p.from), Comes: l.comesTo(p.slots, p.to)}
 	if p.from == l.stops[1] {
 		x.From, x.To = x.To, x.From
 	}

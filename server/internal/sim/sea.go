@@ -53,7 +53,8 @@ const StaySeaStorm = "seaStorm"
 const (
 	PhasePilot       = "pilot"       // slowly through the narrow water of a port
 	PhaseSlowInStorm = "slowInStorm" // through a storm
-	PhaseInIce       = "inIce"
+	PhaseInIce       = "inIce"       // thin enough to go through it alone
+	PhaseInConvoy    = "behindBreaker"
 )
 
 // SeaMark is an island or a coast, so that people can say where a ship is.
@@ -383,7 +384,7 @@ func (v Voyage) Sail() (s Sailed) {
 							continue // it can be another day by then
 						}
 					}
-					kmh, s.Convoy = min(v.Kmh, convoyKmh), true
+					kmh, phase, s.Convoy = min(v.Kmh, convoyKmh), PhaseInConvoy, true
 				}
 			}
 			if middle < v.Rules.PilotMeters || middle > v.Meters-v.Rules.PilotMeters {

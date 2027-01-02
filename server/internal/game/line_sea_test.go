@@ -337,7 +337,7 @@ func noShipIsLater(t *testing.T, day int) {
 		skies, degrees = []sim.Sky{sim.Clear, sim.Clouds, sim.Frost, sim.Storm, sim.Storm, sim.Fog, sim.Snow}, [2]int{-16, 5}
 	}
 	temperature := func() int { return degrees[0] + rng.IntN(degrees[1]-degrees[0]) }
-	n, changed, stormy, icy := 14, 0, 0, 0
+	n, changed, stormy, icy, phases := 14, 0, 0, 0, map[string]bool{}
 	if x, err := strconv.Atoi(os.Getenv("SHIPS")); err == nil {
 		n = x
 	}
@@ -380,6 +380,7 @@ func noShipIsLater(t *testing.T, day int) {
 			}
 			w.wantParts(x)
 			for _, part := range x.Parts {
+				phases[part.Phase] = true
 				if now := w.clock.now().UnixMilli(); part.StartsAt <= now && now < part.EndsAt {
 					at := float64(part.FromMeters) + float64(part.ToMeters-part.FromMeters)*float64(now-part.StartsAt)/float64(part.EndsAt-part.StartsAt)
 					if x.From == vuosaari {
@@ -405,6 +406,9 @@ func noShipIsLater(t *testing.T, day int) {
 		w.wantSlotsFit()
 	}
 	t.Logf("%d trips, %d of them with a storm that everybody knew of, %d through ice, and %d had other weather than in the plan", n, stormy, icy, changed)
+	if (day > 0) != phases[sim.PhaseInConvoy] || phases[sim.StayIcebreaker] && !phases[sim.PhaseInConvoy] {
+		t.Errorf("phases %v", phases)
+	}
 	if (day > 0) != (icy > n/3) {
 		t.Errorf("%d of %d trips went through ice", icy, n)
 	}

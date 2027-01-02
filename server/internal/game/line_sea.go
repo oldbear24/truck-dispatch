@@ -349,7 +349,6 @@ func (g *Game) planSea(p *CarrierPlan, kmh float64) time.Duration {
 			}
 		}
 	}
-	p.convoy = s.Convoy
 	return s.Moves
 }
 
@@ -550,12 +549,14 @@ func (g *Game) sailsOn(ctx context.Context, q querier, l line, t carrierTrip, la
 		return sim.Sailed{}, nil
 	}
 	// Behind the icebreaker, it stays there.
-	if x := last; x.Cut == nil {
-		r := g.runs(t, x)
-		v.InConvoy = x.Convoy && x.Pace.PhaseAt(float64(r.movedAt(at))/float64(max(r.moves(), 1))) == sim.PhaseInIce
+	part := 0.0
+	if last.Cut != nil {
+		part = last.Cut.Part
 	} else {
-		v.InConvoy = x.Convoy && x.Pace.PhaseAt(x.Cut.Part) == sim.PhaseInIce
+		r := g.runs(t, last)
+		part = float64(r.movedAt(at)) / float64(max(r.moves(), 1))
 	}
+	v.InConvoy = last.Pace.PhaseAt(part) == sim.PhaseInConvoy
 	now := at.UnixMilli()
 	for _, x := range t.legs {
 		for _, s := range x.Stays {
@@ -573,9 +574,7 @@ func (g *Game) sailsOn(ctx context.Context, q querier, l line, t carrierTrip, la
 
 // sailsFrom is the leg to the goal after another one was cut, through the weather of now.
 func (g *Game) sailsFrom(l line, t carrierTrip, last tripLeg, at time.Time, s sim.Sailed, why string, taken sim.Taken) (x tripLeg, slots []sim.Slot) {
-	x, slots = g.goesOnWith(l, t, last, at, g.clock.Real(s.Moves).Truncate(time.Millisecond), s.Pace, s.Stands, why, taken)
-	x.Convoy = s.Convoy
-	return x, slots
+	return g.goesOnWith(l, t, last, at, g.clock.Real(s.Moves).Truncate(time.Millisecond), s.Pace, s.Stands, why, taken)
 }
 
 func (t carrierTrip) stormRule() string {
