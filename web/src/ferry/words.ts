@@ -51,9 +51,9 @@ export function missedText(f: FerryTrip, income: number, profit: number, hasLoad
 export const plannedText = ({ planned }: Pick<FerryTrip, 'planned'>, isOnBoard = false): string | null =>
   (planned === null || planned === undefined ? null : isOnBoard ? `It missed the ferry at ${clock(planned)}, and took the next one.` : `It misses the ferry at ${clock(planned)}, and takes the next one.`);
 
-/** Loads over the sea come only for the normal trailer. So whoever goes away with another one may find none for the way home. */
+/** For a special trailer, there is about one load over the sea at a time on each side, and somebody else can be quicker. So whoever goes away with one may wait for the way home. */
 export const trailerWarning = (kind: TrailerKind | null | undefined): string | null =>
-  (!kind || kind === 'curtain' ? null : `On the other side, there are no loads over the sea for a ${kindText(kind)}. It may have to come back empty, and pay the ferry again.`);
+  (!kind || kind === 'curtain' ? null : `Only few loads come back over the sea for a ${kindText(kind)}, and the next one can be in another city. It may have to wait, or come home empty and pay the ferry again.`);
 
 /** Beside the button that sends a vehicle, and only if the danger is real. */
 export function ferryWarnings({ ferries, income, profit }: { ferries?: FerryTrip[] | null; income: number; profit: number }): string[] {

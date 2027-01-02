@@ -136,17 +136,17 @@ describe('the danger of missing a ferry', () => {
     expect(renderToStaticMarkup(<FerryPart ferries={[beside]} income={300_000} profit={60_000} hasLoad isPlan now={now} />)).toContain('is-high');
     expect(part(beside)).toContain('It is in the port already, and waits for it.');
   });
-  it('tells who goes away with a special trailer that there may be nothing for the way home', () => {
+  it('tells who goes away with a special trailer that few loads come back', () => {
     const country = { luebeck: 'DE', helsinki: 'FI' } as Record<string, string>;
     const cities = new Map(Object.entries(country).map(([id, c]) => [id, { id, country: c } as City]));
     const quote = (from: 0 | 1, trailer: 'tipper' | 'curtain' | null, isPlan = true) => text(renderToStaticMarkup(<Cities value={cities}><FerryPart ferries={[crossing({ from })]} income={1} hasLoad isPlan={isPlan} trailer={trailer} now={now} /></Cities>));
-    const words = 'there are no loads over the sea for a tipper. It may have to come back empty, and pay the ferry again.';
+    const words = 'Only few loads come back over the sea for a tipper, and the next one can be in another city. It may have to wait, or come home empty and pay the ferry again.';
     knowHome({ country: 'CZ', lon: 14.4, lat: 50.1 });
     expect(quote(0, 'tipper')).toContain(words);
     // On the way home it does not matter, and neither does it after the start.
     expect(quote(1, 'tipper')).not.toContain('tipper');
     expect(quote(0, 'tipper', false)).not.toContain('tipper');
-    for (const other of ['curtain', null] as const) expect(quote(0, other)).not.toContain('On the other side');
+    for (const other of ['curtain', null] as const) expect(quote(0, other)).not.toContain('Only few loads');
     knowHome({ country: 'FI', lon: 25, lat: 65 });
     expect([quote(0, 'tipper').includes(words), quote(1, 'tipper').includes(words)]).toEqual([false, true]);
     // Half way between both ports, nobody knows, so it is said in any case.
