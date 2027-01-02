@@ -42,6 +42,7 @@ if [[ $lines == same ]]; then
 fi
 [[ $lines == second ]] && export LINE_SECOND=1
 [[ $lines == third ]] && export LINE_SECOND=3
+[[ $lines == fourth ]] && export LINE_SECOND=4 # rail or air, in Finland
 export LINE_ONLY=$kind LINE_YEAR=$who-$size LINE_SEED=$seed LINE_WORLDS=3
 go test -count=1 -parallel 4 -timeout 300m ./internal/game -run '^TestAYearOnTheLines$' -v 2>&1 | grep -v " INFO \|=== " | cut -c1-900 | tee ../result.txt || true
 grep -q "^--- PASS" ../result.txt
