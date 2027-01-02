@@ -9,7 +9,7 @@ import { isSpot, lookOf } from '../map3d/footprints';
 import { allStops } from './stopList';
 import { getLines } from '../lines/api';
 import { berthsOf } from '../lines/berths';
-import { type Air, type SpotOnLand, type LandOnMap, type YardOnLand, chooseLand, landOf, setLand, wantsLand } from './land';
+import { type Air, type SpotOnLand, type LandOnMap, type YardOnLand, chooseLand, landOf, setLand, useRenewed, wantsLand } from './land';
 import { isNear } from './near';
 import { placesOfOpen } from './start';
 import { type LngLat, addRoads, drawnOn, styleFor } from './style';
@@ -132,6 +132,7 @@ function useLand(map: MapLibre | null, cities: City[], airAt: Props['airAt'], ya
   /** The land leaves room for each yard, so it is made again when there is a new one or when one has moved. */
   const places = [...yards.map(({ id, at, size }) => `${id} ${at.join()} ${size}`), ...lands.map(({ id, size }) => `${id} ${size}`)].join();
   const isThere = map !== null && hasLand && airAt !== undefined;
+  const renewed = useRenewed(map);
   /** The trees and the fields are made for one season. */
   const season = isThere ? airAt(centreOf(map)).outside.season : undefined;
   useEffect(() => {
@@ -153,7 +154,7 @@ function useLand(map: MapLibre | null, cities: City[], airAt: Props['airAt'], ya
       landOf(map)?.dispose();
       setLand(map, null);
     };
-  }, [isThere, map, cities, season, places]);
+  }, [isThere, map, cities, season, places, renewed]);
   useEffect(() => { if (map) landOf(map)?.yards(yards); }, [map, yards]);
   useEffect(() => { if (map) landOf(map)?.lands(lands); }, [map, lands]);
   return [hasLand, (isOn) => { chooseLand(isOn); setHasLand(isOn); }];
