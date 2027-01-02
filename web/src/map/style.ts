@@ -7,7 +7,8 @@ import { night } from './nightMap';
 export type LngLat = [number, number];
 
 const assets = 'https://protomaps.github.io/basemaps-assets';
-const tiles = `${location.origin}/tiles/region.pmtiles`;
+/** The file of the map in the background. */
+export const tiles = `${location.origin}/tiles/region.pmtiles`;
 const credit =
   '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> ' +
   '<a href="https://protomaps.com" target="_blank" rel="noreferrer">Protomaps</a>';
