@@ -26,3 +26,12 @@
 }
 @keyframes sea-moves { to { transform: translateX(-200px); } }
 @keyframes sea-rocks { 0%, 100% { transform: rotate(-0.5deg) translateY(0); } 50% { transform: rotate(0.6deg) translateY(5px); } }
+
+/* The ships and their ports on the map */
+.ferry-pin { display: flex; gap: 0.25rem; align-items: center; padding: 0.1875rem; white-space: nowrap; color: #0d2733; background: #bfe3ee; border: 2px solid #0d141b; border-radius: 50%; }
+.ferry-pin .icon { width: 1.125rem; height: 1.125rem; }
+button.ferry-pin { cursor: pointer; }
+button.ferry-pin:hover { background: var(--headlight); }
+.ferry-pin.is-port { padding: 0.125rem 0.4375rem 0.125rem 0.25rem; font: 600 0.875rem/1.3 var(--plate); border-radius: 0.5rem; }
+.ferry-board { margin: 0.25rem 0; }
+.ferry-board a { font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; }
