@@ -18,7 +18,7 @@ if [[ $1 == lines-* || $1 == crews-* || $1 == land-* || $1 == all-* ]]; then # t
   exit
 fi
 if [[ $1 == finland-* ]]; then # the simulation with the cities of one land: finland-sea-growth for Finland, finland-main-growth for all others
-  git checkout -q origin/finland -- server; git log -1 --oneline origin/finland
+  git checkout -q origin/finland -- server docs web/src web/public tools README.md; git log -1 --oneline origin/finland
   IFS=- read -r _ where what <<<"$1"; [[ $where == sea ]] && export LAND=finland
   if [[ $where == tests ]]; then # finland-tests-0 to -5: all server tests with a database, dealt out in turn. finland-tests-rest: all others
     cd server
