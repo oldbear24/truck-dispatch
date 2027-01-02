@@ -53,6 +53,9 @@ type Run struct {
 	// IsFirst is for a plane with a fire on board. All others make room for it, and only those of players keep their slots.
 	IsFirst bool
 
+	// Pace is how fast it goes on each part of its way, or of the rest of it. Nil is always as fast.
+	Pace Pace
+
 	// After is when it has moved and waited for so long, for a boat that rests in the nights. Nil goes on all the time.
 	After func(start Moment, moved time.Duration) Moment
 }
@@ -109,7 +112,7 @@ func (k LineKind) WaitsAgain(moves, unload time.Duration, m WayMode) time.Durati
 		return 0
 	case k.Air != nil:
 		return planeAgain
-	case k.Water != nil:
+	case k.Water != nil, k.Sea != nil:
 		return boatAgain
 	case m.Passes == 0:
 		return trackAgain
@@ -119,7 +122,7 @@ func (k LineKind) WaitsAgain(moves, unload time.Duration, m WayMode) time.Durati
 
 // gone is how long it has moved when it comes to a place.
 func (r Run) gone(meters int64) time.Duration {
-	return time.Duration(float64(r.Moves) * (r.Part(meters) - r.Behind) / max(1-r.Behind, 1e-9))
+	return time.Duration(float64(r.Moves) * r.Pace.TimeAt((r.Part(meters)-r.Behind)/max(1-r.Behind, 1e-9)))
 }
 
 // Part is how much of the way is behind it at a place.
@@ -134,7 +137,7 @@ func (r Run) Part(meters int64) float64 {
 func (r Run) inOrder(spots []WaySpot) []WaySpot {
 	list := make([]WaySpot, 0, len(spots))
 	for _, s := range spots {
-		if s = s.on(r.IsBack); !r.IsUnderway || r.Part(s.Meters) > r.Behind {
+		if s = s.on(r.IsBack); !r.IsUnderway || r.Part(s.Meters) > r.Behind || (s.Name == StaySeaStorm || s.Name == StayIcebreaker) && r.Part(s.Meters) > r.Behind-1e-9 {
 			list = append(list, s)
 		}
 	}
@@ -348,8 +351,11 @@ func (w LineWay) PlanAir(r Run, ice *Stay, taken Taken) (f Found) {
 	return f
 }
 
-// RiverStops are those that follow from the water.
-type RiverStops struct{ Bridge, Lock bool }
+// RiverStops are those that follow from the water, and on the sea from the weather.
+type RiverStops struct {
+	Bridge, Lock bool
+	Storms       []SeaStand // in a storm, until a midnight
+}
 
 // PlanRiver finds the way of a boat. Others can come towards it at the narrow places.
 func (w LineWay) PlanRiver(r Run, needs RiverStops, taken Taken) (f Found) {
@@ -394,8 +400,19 @@ func (w LineWay) PlanRiver(r Run, needs RiverStops, taken Taken) (f Found) {
 	if needs.Lock && w.Lock.Name != "" {
 		spots = append(slices.Clone(spots), w.Lock)
 	}
+	if len(needs.Storms) > 0 {
+		spots = slices.Clone(spots)
+		for _, s := range needs.Storms {
+			spots = append(spots, WaySpot{Name: s.Kind, Meters: s.Meters})
+		}
+		slices.SortStableFunc(spots, func(a, b WaySpot) int { return int(a.Meters - b.Meters) })
+	}
 	for _, s := range r.inOrder(spots) {
-		if s.Name == w.Lock.Name {
+		if i := slices.IndexFunc(needs.Storms, func(x SeaStand) bool { return s.Name == x.Kind && x.Meters == s.Meters }); i >= 0 {
+			stands(s.Name, s, needs.Storms[i].Takes*time.Duration(max(w.Quick, 1)))
+			continue
+		}
+		if s.Name == w.Lock.Name && s.Name != "" {
 			stands(StayLock, s, lockTakes)
 			continue
 		}

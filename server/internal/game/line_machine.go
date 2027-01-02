@@ -77,12 +77,18 @@ func (x condition) canFail() bool {
 }
 
 // standingRisk is the emergency of a carrier that stands still then, until somebody has helped.
-func (g *Game) standingRisk(p *CarrierPlan) Risk {
-	e := p.line.kind.Emergency
-	r := Risk{Kind: e.Kind, Chance: int(math.Ceil(100 * p.chance))}
-	for _, c := range p.line.choices(carrierTrip{from: p.from, to: p.to, isWorn: p.hasWorn}) {
+func (g *Game) standingRisk(p *CarrierPlan) Risk { return g.riskOf(p, p.line.kind.Emergency, p.chance) }
+
+func (g *Game) riskOf(p *CarrierPlan, e sim.LineEmergency, chance float64) Risk {
+	r, l := Risk{Kind: e.Kind, Chance: int(math.Ceil(100*chance - 1e-9))}, p.line
+	l.kind.Emergency = e
+	for _, c := range l.choices(carrierTrip{from: p.from, to: p.to, isWorn: p.hasWorn}) {
 		r.CostsAtMost = max(r.CostsAtMost, c.Price)
-		r.LateAtMost = max(r.LateAtMost, g.later(p, g.asksFor(e)+g.clock.Real(c.Takes)).Milliseconds())
+		stands := g.asksFor(e) + g.clock.Real(c.Takes)
+		if l.kind.Sea != nil && c.Slow > 0 {
+			stands += time.Duration(float64(p.drive) * (c.Slow - 1))
+		}
+		r.LateAtMost = max(r.LateAtMost, g.later(p, stands).Milliseconds())
 	}
 	return r
 }
@@ -262,6 +268,9 @@ func (g *Game) noteMachine(ctx context.Context, tx pgx.Tx, l line, t carrierTrip
 	switch {
 	case t.needs != nil:
 		burnt = int(math.Round(float64(*t.needs) * float64(moved) / float64(t.drive-t.stands())))
+		if l.kind.Sea != nil { // nobody pays for weather that came after the plan
+			burnt = *t.needs
+		}
 	case l.kind.Air != nil:
 		burnt = int(moved.Minutes() * g.clock.Speed * l.kind.Air.KgPerMinute)
 	}
@@ -456,6 +465,11 @@ type CarrierBookEntry struct {
 
 const carrierBookShown = 50
 
+// kmForWear is how many km a carrier goes on its line for each one that wears its parts. 1 for all but long flights.
+func (l line) kmForWear() float64 {
+	return float64(l.way.Meters) / l.kind.Machine.Wears(l.way.Meters)
+}
+
 // whyNoCare says why nobody can work on a carrier now, or nothing.
 func whyNoCare(ctx context.Context, q querier, l line, c carrier) (string, error) {
 	var hasTrip bool
@@ -506,7 +520,8 @@ func (g *Game) CareOfCarrier(ctx context.Context, companyID, carrierID int64) (v
 			s := now.states[i]
 			original, takes := by.repair(c.Defect, m, p, false)
 			cheap, _ := by.repair(c.Defect, m, p, true)
-			v.Parts = append(v.Parts, CarrierPartView{p.ID, int(math.Floor(now.list[i])), m.KmLeft(p, s), quality(s.IsCheap), p.Does, lasts(takes), original, cheap, p.LifeKm(false), p.LifeKm(true)})
+			km := func(worn int64) int64 { return int64(math.Floor(float64(worn) * l.kmForWear())) }
+			v.Parts = append(v.Parts, CarrierPartView{p.ID, int(math.Floor(now.list[i])), km(m.KmLeft(p, s)), quality(s.IsCheap), p.Does, lasts(takes), original, cheap, km(p.LifeKm(false)), km(p.LifeKm(true))})
 		}
 		why, err := whyNoCare(ctx, tx, l, c)
 		if err != nil {

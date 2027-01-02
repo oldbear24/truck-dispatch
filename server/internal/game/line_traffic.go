@@ -341,7 +341,7 @@ func (g *Game) findPlace(l line, run sim.Run, m sim.WayMode, fixed fixedStops, t
 		if fixed.ice != nil {
 			list = append(list, *fixed.ice)
 		}
-		if fixed.river != (sim.RiverStops{}) && len(w.Spots) > 0 || w.HasLocks() {
+		if r := fixed.river; (r.Bridge || r.Lock) && len(w.Spots) > 0 || len(r.Storms) > 0 || w.HasLocks() {
 			return w.PlanRiver(run, fixed.river, func(sim.Slot) *sim.Who { return nil })
 		}
 		if run.IsBack {
@@ -352,7 +352,7 @@ func (g *Game) findPlace(l line, run sim.Run, m sim.WayMode, fixed fixedStops, t
 	switch {
 	case l.kind.Air != nil:
 		return w.PlanAir(run, fixed.ice, taken)
-	case l.kind.Water != nil:
+	case l.kind.Water != nil, l.kind.Sea != nil:
 		return w.PlanRiver(run, fixed.river, taken)
 	}
 	return w.PlanRail(run, g.trainsAround(l, run.Starts.Day()), m, fixed.rail, taken)
@@ -405,7 +405,9 @@ func (l line) staysOf(g *Game, run sim.Run, found sim.Found) (list []tripStay) {
 		if run.IsUnderway { // the stops of a leg count from its beginning
 			part = max(0, (part-run.Behind)/max(1-run.Behind, 1e-9))
 		}
-		x.Part = part
+		if x.Part = run.Pace.TimeAt(part); isWeather(s.Kind) {
+			x.Where = l.seaMark(s.Spot.Meters)
+		}
 		list = append(list, x)
 	}
 	slices.SortStableFunc(list, func(a, b tripStay) int {

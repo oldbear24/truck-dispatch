@@ -26,12 +26,22 @@ type Route struct {
 	Lake    int64                    // metres of still water above a lock, 0 if it goes on to the lock before. See Reaches.
 	Beds    []Bed                    // how much deeper than at the shallow place it is, where no lock holds the water back
 	Boats   struct{ Day, Night int } // how many of 100 half hours have another boat that leaves, at each end
+
+	Waters    []SeaWater             // the parts of the sea, along the line
+	Marks     []SeaMark              // names near it
+	Kmh       [2]float64             // of the others, on the way there and back. 0 is as on a river.
+	Ferry     string                 // the id of the one that goes the same way, so that nobody lies in its way
+	AlsoFrom  map[string][]PlaceKind // see LineOrders
+	TakeTurns bool                   // there are so few customers that one of them would come again and again
+	GaugeMm   int                    // between the rails, if it is another one than usual. So its trains never leave the line.
+	Back      []string               // the same
 }
 
 // AirTraffic is how much the others use an airport.
 type AirTraffic struct {
 	Usual    Movements
 	Diverted Movements // so many more use a runway while the other one is closed
+	IsAlone  bool      // it has only one runway, and nobody else is near. So that is never closed for work.
 }
 
 // Movements are how many take off or land in an hour.
@@ -65,7 +75,7 @@ type Bed struct {
 
 // On returns the rules of a kind on one line.
 func (k LineKind) On(r Route) LineKind {
-	k.Way.Route, k.Orders.Share = r, r.Pays
+	k.Way.Route, k.Orders.Share, k.Orders.AlsoFrom, k.Orders.Back = r, r.Pays, r.AlsoFrom, r.Back
 	if k.Water != nil && r.Stream != nil {
 		w := *k.Water
 		w.Stream = *r.Stream
@@ -92,8 +102,8 @@ var PragueHamburg = Route{
 // PragueVienna is the way of the planes, with Brno beside it.
 var PragueVienna = Route{
 	Airports: map[string]AirTraffic{
-		"prague-airport": {Movements{4, 16, 1}, Movements{3, 5, 1}},
-		"vienna-airport": {Movements{8, 22, 2}, Movements{4, 3, 1}},
+		"prague-airport": {Usual: Movements{4, 16, 1}, Diverted: Movements{3, 5, 1}},
+		"vienna-airport": {Usual: Movements{8, 22, 2}, Diverted: Movements{4, 3, 1}},
 		"brno-airport":   {Usual: Movements{1, 4, 0}},
 	},
 	Elsewhere: "brno",
@@ -153,13 +163,13 @@ var NurembergVienna = Route{Pays: 1.03}.fromMap("rail-2")
 // BerlinMunich is the way of the planes, with Leipzig beside it. At night, more planes land there than by day.
 var BerlinMunich = Route{
 	Airports: map[string]AirTraffic{
-		"berlin-airport":  {Movements{7, 20, 1}, Movements{4, 4, 1}},
-		"munich-airport":  {Movements{9, 22, 1}, Movements{4, 3, 1}},
-		"leipzig-airport": {Movements{2, 4, 9}, Movements{2, 2, 4}},
+		"berlin-airport":  {Usual: Movements{7, 20, 1}, Diverted: Movements{4, 4, 1}},
+		"munich-airport":  {Usual: Movements{9, 22, 1}, Diverted: Movements{4, 3, 1}},
+		"leipzig-airport": {Usual: Movements{2, 4, 9}, Diverted: Movements{2, 2, 4}},
 	},
 	Elsewhere: "elsewhere",
 	Tanks:     map[string]int{"air_0": 900, "air_old": 1_700},
-	Pays:      1.2, // it is a longer flight, with more fuel and fewer loads
+	Pays:      1.15, // it is a longer flight, with more fuel and fewer loads. So each plane earns within 15% of what it does on the first line
 }.fromMap("air-2")
 
 // LinzBratislava is the way of the boats on the Danube, through seven locks. They take time, but the water is always deep
@@ -180,12 +190,12 @@ var RostockBrno = Route{Pays: 0.985}.fromMap("rail-3")
 var LeipzigBratislava = Route{
 	Airports: map[string]AirTraffic{
 		"leipzig-airport":    BerlinMunich.Airports["leipzig-airport"],
-		"bratislava-airport": {Movements{2, 7, 1}, Movements{2, 2, 1}},
+		"bratislava-airport": {Usual: Movements{2, 7, 1}, Diverted: Movements{2, 2, 1}},
 		"prague-airport":     PragueVienna.Airports["prague-airport"],
 	},
 	Elsewhere: "elsewhere",
 	Tanks:     map[string]int{"air_0": 900, "air_old": 1_700},
-	Pays:      1.2, // a first number, as on the line to Munich. It is measured together with the winds.
+	Pays:      1.13, // as on the line to Munich
 }.fromMap("air-3")
 
 // MagdeburgHamburg is the way of the boats on the Elbe below the first line, with one lock that is always there. Its water
@@ -199,3 +209,24 @@ var MagdeburgHamburg = Route{
 	// Invented, but the water of the Havel comes before Wittenberge, and the one below the lock has the tide.
 	Beds: []Bed{{0, 10}, {60_000, 15}, {120_000, 20}, {175_000, 10}, {188_000, 0}, {202_000, 10}, {258_559, 150}},
 }.fromMap("river-3")
+
+// HelsinkiOulu is the way of the trains through Finland, over Tampere and the ridge of Suomenselkä, where the snow lies.
+// There are only few customers in Oulu, and no other terminal near them. So containers also come from a warehouse there.
+var HelsinkiOulu = Route{
+	TakeTurns: true,
+	GaugeMm:   1_524,
+	AlsoFrom:  map[string][]PlaceKind{"containers": {Warehouse, Industrial}},
+}.fromMap("rail-4")
+
+// HelsinkiRovaniemi is the way of the planes to the Arctic Circle, with Oulu beside it. It is the longest flight, so it
+// takes more fuel and more care. Only Helsinki has a second runway.
+var HelsinkiRovaniemi = Route{
+	Airports: map[string]AirTraffic{
+		"helsinki-airport":  {Usual: Movements{6, 18, 2}, Diverted: Movements{4, 4, 1}},
+		"rovaniemi-airport": {Usual: Movements{1, 2, 0}, IsAlone: true},
+		"oulu-airport":      {Usual: Movements{1, 3, 0}, IsAlone: true},
+	},
+	Elsewhere: "elsewhere",
+	Tanks:     map[string]int{"air_0": 1_100, "air_old": 2_200},
+	Pays:      1.35, // not measured yet
+}.fromMap("air-4")

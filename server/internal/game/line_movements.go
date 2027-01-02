@@ -16,14 +16,17 @@ import (
 
 // Movement is something that moves on a line.
 type Movement struct {
-	ID       string     `json:"id"`
-	Kind     string     `json:"kind"`  // train, plane or boat
-	Model    string     `json:"model"` // what it is: passenger, freight, airliner or barge, or the model of a carrier
-	Look     int        `json:"look"`  // a number for its colours
-	Way      string     `json:"way"`   // the line
-	IsBack   bool       `json:"isBack"`
-	IsPlayer bool       `json:"isPlayer"`
-	Parts    []LinePart `json:"parts"`
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`  // train, plane or boat
+	Model    string `json:"model"` // what it is: passenger, freight, airliner or barge, or the model of a carrier
+	Look     int    `json:"look"`  // a number for its colours
+	Way      string `json:"way"`   // the line
+	IsBack   bool   `json:"isBack"`
+	IsPlayer bool   `json:"isPlayer"`
+
+	IsSheltered bool `json:"isSheltered,omitempty"` // a ship behind the islands, and its metres are those of that way
+
+	Parts []LinePart `json:"parts"`
 
 	Company   *string `json:"company,omitempty"`   // whose it is, as on its sign. Only for a carrier of a company.
 	ArrivesAt *int64  `json:"arrivesAt,omitempty"` // when it is at its goal on this line. Not for a plane of others that flies away.
@@ -102,7 +105,7 @@ func (g *Game) Traffic(ctx context.Context, companyID int64, lineID string, from
 			}
 			if parts = partsBetween(parts[i:], from, to); len(parts) > 0 {
 				name := names[t.companyID]
-				v.Movements = append(v.Movements, Movement{ID: playerID(t.id), Kind: l.kind.ID, Model: t.model, Look: int(t.carrierID % 1000), Way: l.id, IsBack: t.from == l.stops[1], IsPlayer: true, Parts: parts, Company: &name, ArrivesAt: arrives})
+				v.Movements = append(v.Movements, Movement{ID: playerID(t.id), Kind: l.kind.ID, Model: t.model, Look: int(t.carrierID % 1000), Way: l.id, IsBack: t.from == l.stops[1], IsPlayer: true, IsSheltered: of.isBehind, Parts: parts, Company: &name, ArrivesAt: arrives})
 			}
 		}
 		return nil
@@ -177,11 +180,14 @@ func (g *Game) othersBetween(l line, from, to time.Time, slots lineSlots) (list 
 				}
 			}
 		}
-	case l.kind.Water != nil:
+	case l.kind.Water != nil, l.kind.Sea != nil:
 		for d := max(a.Day()-boatsLast, 0); d <= b.Day()+1; d++ {
 			var boats []sim.Other
 			g.onRiver(l, func(r *sim.River) { boats = slices.Clone(r.On(d)) })
 			for _, o := range boats {
+				if o.Kind == "ferry" {
+					continue // the map has it already, with its own timetable
+				}
 				add(o, g.partsOfOther(l, o, sim.Berth))
 			}
 		}
@@ -392,6 +398,10 @@ func (g *Game) busyOn(l line, now time.Time, taken sim.Taken) (list []BusyHour) 
 							count(space.Slots(s.Name, n+1, at, time.Hour))
 						}
 					}
+				}
+			case l.kind.Sea != nil:
+				for n := range sim.Berth.Count {
+					count(sim.Berth.Slots(stop, n+1, at, time.Hour))
 				}
 			default:
 				for n := range sim.Track.Count {

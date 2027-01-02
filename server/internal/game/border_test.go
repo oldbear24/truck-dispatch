@@ -780,14 +780,17 @@ func (w *world) hasLines(first, then LinesMode) {
 	must(w.t, err)
 	must(w.t, w.openLines(ctx, first))
 	w.vanRoads()
-	for _, l := range w.Game.lines {
+	for _, l := range w.openNow() {
 		for _, stop := range l.stops {
 			must(w.t, pgx.BeginFunc(ctx, w.db, func(tx pgx.Tx) error { _, err := w.bringLineOffers(ctx, tx, lineOffersPayload{l.id, stop}); return err }))
 		}
 	}
 	want, airports := 0, 0
-	for _, l := range w.Game.lines {
-		want, airports = want+2*l.kind.Orders.Open, airports+len(l.own)
+	for _, l := range w.openNow() {
+		want += 2 * l.kind.Orders.Open
+	}
+	for _, l := range w.Game.lines { // also those behind a closed border, whose cities are on the map, too
+		airports += len(l.own)
 	}
 	if n := w.count(`SELECT count(*) FROM line_order`); n != want || w.count(`SELECT count(*) FROM place WHERE kind = 'airport'`) != airports {
 		w.t.Errorf("there are %d orders, want %d, or the airports are not %d", n, want, airports)

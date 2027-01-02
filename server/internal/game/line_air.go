@@ -96,12 +96,12 @@ func (g *Game) outlook(ctx context.Context, q querier, l line, stop string, at t
 
 // planFlight works out the fuel and the weight of a plan, and returns how long the flight takes in game
 // time.
-func (g *Game) planFlight(p *CarrierPlan, c carrier, mode sim.WayMode, wind float64, circles time.Duration, wish *int, less, more float64, hinder func(error)) time.Duration {
+func (g *Game) planFlight(p *CarrierPlan, c carrier, mode sim.WayMode, flown sim.Flown, circles time.Duration, wish *int, less, more float64, hinder func(error)) time.Duration {
 	a, freight := *p.line.kind.Air, p.Tonnes
-	a.Kmh, a.UpAndDown, more = a.Kmh+wind, a.UpAndDown+mode.Climbs, more*mode.Energy
+	a.UpAndDown, more = a.UpAndDown+mode.Climbs, more*mode.Energy
 	way := p.meters()
 	f := &FuelPlan{MostKg: a.Most(freight, less), KgPerMinute: a.KgPerMinute * g.clock.Speed * more}
-	f.WayKg, f.ReserveKg = a.Fuel(way, straight(p.line.position(p.to), p.line.position(p.line.fallback())), more)
+	f.WayKg, f.ReserveKg = flown.Fuel(a, way, straight(p.line.position(p.to), p.line.position(p.line.fallback())), more)
 	f.WayKg += a.Kg(circles.Minutes() * a.KgPerMinute * more)
 	f.LeastKg = f.WayKg + f.ReserveKg
 	g.planEnergy(p, c, f.WayKg, f.LeastKg, f.MostKg, wish, hinder)
@@ -112,11 +112,11 @@ func (g *Game) planFlight(p *CarrierPlan, c carrier, mode sim.WayMode, wind floa
 	if f.Kg > f.MostKg {
 		hinder(Invalid(fmt.Sprintf("this is %.2f tonnes, and it can take off with %.1f", p.Weight.Tonnes, p.Weight.Most)))
 	}
-	return a.Flight(way)
+	return flown.Takes(a, way)
 }
 
 // addRisks tells everything that can happen on a flight, with the order of each load. All four things are
-// always there, also if one of them cannot happen today.
+// always there, also if one of them cannot happen today, and two more at an airport with only one runway.
 func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []lineOrder, hinder func(error)) error {
 	a, e := p.line.kind.Air, p.line.kind.Emergency
 	var w SkyPlan
@@ -140,11 +140,11 @@ func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []
 	hop := func(from string) time.Duration {
 		return g.clock.Real(a.Flight(straight(p.line.position(from), p.line.position(p.line.fallback()))))
 	}
-	for _, sky := range []sim.Sky{sim.Fog, sim.Storm} {
-		waits := time.Duration(math.Round(float64(p.wait) * g.clock.Speed))
-		r := Risk{Kind: string(sky), Chance: sim.SkyChance(sky, w.Goal.Kind, w.Goal.ahead, w.Goal.season), Lands: new(sim.Lands(sky, waits))}
-		if *r.Lands == 100 {
-			r.LateAtMost = g.later(p, g.clock.Real(sim.LongestClosed(sky))).Milliseconds()
+	waits := time.Duration(math.Round(float64(p.wait) * g.clock.Speed))
+	closed := func(kind string, chance, lands int, longest time.Duration) {
+		r := Risk{Kind: kind, Chance: chance, Lands: &lands}
+		if lands == 100 {
+			r.LateAtMost = g.later(p, g.clock.Real(longest)).Milliseconds()
 		} else {
 			r.CostsAtMost = a.LandElsewhere + vans
 			r.LateAtMost = g.later(p, p.wait+hop(p.to)+later).Milliseconds()
@@ -154,6 +154,9 @@ func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []
 			}
 		}
 		p.Risks = append(p.Risks, r)
+	}
+	for _, sky := range []sim.Sky{sim.Fog, sim.Storm} {
+		closed(string(sky), sim.SkyChance(sky, w.Goal.Kind, w.Goal.ahead, w.Goal.season), sim.Lands(sky, waits), sim.LongestClosed(sky))
 	}
 	// Nobody takes off on the day of a storm.
 	nextDay := g.clock.DayStart(g.clock.Day(p.departs) + 1)
@@ -178,6 +181,11 @@ func (g *Game) addRisks(ctx context.Context, q querier, p *CarrierPlan, loads []
 		fire.CostsAtMost, fire.LateAtMost = max(fire.CostsAtMost, costs), max(fire.LateAtMost, late.Milliseconds())
 	}
 	p.Risks = append(p.Risks, fire)
+	if p.line.kind.Way.Airports[p.to].IsAlone { // and only there, something can be on the only runway
+		for _, r := range sim.LonelyKinds(sim.SkyChance(sim.Snow, w.Goal.Kind, w.Goal.ahead, w.Goal.season)) {
+			closed(r.Kind, r.Chance, r.Lands(waits), r.Longest())
+		}
+	}
 	return nil
 }
 
@@ -192,8 +200,12 @@ func (g *Game) nearCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierTri
 	if err != nil {
 		return err
 	}
-	if closed := sim.ClosedBy(g.luck, sky); closed > 0 && !isFirst { // the first one in a test game has enough to do with the fire
-		t.hold, t.clears = new(string(sky)), new(at.Add(g.clock.Real(closed)).Truncate(time.Millisecond))
+	why, closed := string(sky), sim.ClosedBy(g.luck, sky)
+	if closed == 0 && l.kind.Way.Airports[t.to].IsAlone {
+		why, closed = sim.LonelyWait(g.luck, sky)
+	}
+	if closed > 0 && !isFirst { // the first one in a test game has enough to do with the fire
+		t.hold, t.clears = &why, new(at.Add(g.clock.Real(closed)).Truncate(time.Millisecond))
 		if t.legs != nil {
 			g.cut(l, t, at)
 			if err := g.freeSlots(ctx, tx, *t, at); err != nil {

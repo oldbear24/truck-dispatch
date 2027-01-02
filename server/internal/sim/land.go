@@ -118,7 +118,7 @@ func (k LineKind) Filling() int {
 // CraneLess is how many percent less time it takes to load and to unload with a crane of this level. A boat is not any
 // quicker: somebody who leaves it without thinking would only go more often with fewer loads. It has its own berth.
 func (k LineKind) CraneLess(level int) int {
-	if k.Water != nil {
+	if k.Water != nil || k.Sea != nil {
 		return 0
 	}
 	return Crane.Level(level).Quicker

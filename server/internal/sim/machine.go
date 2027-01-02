@@ -27,6 +27,10 @@ type Machine struct {
 	WashPrice  Money
 	WashTakes  time.Duration
 	DirtyAfter int64 // metres, until it cannot get any dirtier
+
+	// EasyAfter is the length of a trip, in metres, after which each more km wears only half as much. Taking off and
+	// landing is hard for a plane, and the time high up is not. 0 if each km is the same.
+	EasyAfter int64
 }
 
 // Energy is what moves it.
@@ -75,6 +79,7 @@ const (
 	wornCosts   = 1.5 // times as much for an emergency, if the part that fails was worn
 	PatchedTo   = 40  // the condition after a repair on the way
 	badDayWears = 1.2
+	easyWears   = 0.5
 )
 
 func part(id string, km int64, share float64, hours float64, byWeight float64, does string, much float64, risk float64) CarrierPart {
@@ -107,7 +112,7 @@ var (
 			part("instruments", 24_000, 10, 2, 0, LongerStop, 1, 0),
 			part("hull", 30_000, 12, 6, 0.2, MoreEnergy, 0.4, 0),
 		},
-		CheckEvery: 4_000_000, CheckPrice: 450 * Euro, CheckTakes: 2 * time.Hour, WashPrice: 120 * Euro, WashTakes: time.Hour, DirtyAfter: 8_000_000,
+		CheckEvery: 4_000_000, CheckPrice: 450 * Euro, CheckTakes: 2 * time.Hour, WashPrice: 120 * Euro, WashTakes: time.Hour, DirtyAfter: 8_000_000, EasyAfter: 300_000,
 	}
 	boatMachine = Machine{
 		Energy: Energy{Unit: "l", Tank: 5_000, New: 1_700, PerHour: 30, PerTonneHr: 0.02, Price: 29_75},
@@ -136,9 +141,17 @@ func (m Machine) Part(id string) (CarrierPart, bool) {
 	return m.Parts[i], true
 }
 
+// Wears is how many metres of a trip count for the parts.
+func (m Machine) Wears(meters int64) float64 {
+	if m.EasyAfter == 0 || meters <= m.EasyAfter {
+		return float64(meters)
+	}
+	return float64(m.EasyAfter) + easyWears*float64(meters-m.EasyAfter)
+}
+
 // Strain is that of one trip, which counts more on a bad day or with a crew that is hard on things.
 func (m Machine) Strain(meters int64, tonnes float64, hard float64) Strain {
-	w := float64(meters) * hard
+	w := m.Wears(meters) * hard
 	return Strain{int64(math.Round(w)), int64(math.Round(w * tonnes))}
 }
 

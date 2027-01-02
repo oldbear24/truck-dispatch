@@ -51,9 +51,17 @@ func (g *Game) tripTimesOf(l line, model string, water *LineWater) map[string]Tr
 	moves := func(isBack bool) time.Duration {
 		switch {
 		case k.Air != nil:
-			return k.Air.Flight(float64(l.way.Meters))
+			a, from, to := *k.Air, l.position(l.stops[0]), l.position(l.stops[1])
+			if isBack {
+				from, to = to, from
+			}
+			a.Kmh += min(0, sim.UsualWind.Along(course(from, to))) // to the west, there mostly is one from the front
+			return a.Flight(float64(l.way.Meters))
 		case k.Water != nil:
 			return time.Duration(km/k.Water.Speed(water.Today.Cm, !isBack)*float64(time.Hour)) + k.Way.InLocks()
+		}
+		if k.Sea != nil {
+			return time.Duration(km / float64(m.Slow) * float64(time.Hour) * 110 / 100) // with the usual waves, and both ports
 		}
 		return time.Duration(km / m.Speed(m.MaxTonnes) * float64(time.Hour))
 	}

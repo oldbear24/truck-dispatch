@@ -28,6 +28,10 @@ import (
 //   - splits: as the sensible one, and if there is room left, he takes one more order, loads what fits, and brings
 //     the rest with the next trip from here, as long as that is in time. He takes those orders first that pay best for
 //     what runs out, which is mostly the weight, and if it is a bit too heavy then, he leaves a load here
+//   - best: as splits, and he lets each plane fly at the height that the plan calls the best one
+//
+// Ships only come along with LINE_ONLY=sea. LINE_DAY says how often somebody looks in: once, in the evening, or twice, in
+// the morning, too. LINE_MODE is the speed, and LINE_COUNT how many of them the company has.
 func TestAYearOnTheLines(t *testing.T) {
 	if os.Getenv("LINE_YEAR") == "" {
 		t.Skip("only if somebody asks for it: LINE_YEAR=sensible")
@@ -104,7 +108,10 @@ func worldWithSeed(t *testing.T, seed uint64, only ...string) (*world, yearLucks
 func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int)) {
 	who, size, _ := strings.Cut(os.Getenv("LINE_YEAR"), "-") // with -0 or -2 for the small or the large models
 	size = cmp.Or(size, "1")[:1]                             // what follows is only the name of a job
-	thinks := who != "naive"
+	thinks, name := who != "naive", who
+	if who == "best" {
+		who = "splits"
+	}
 	var w *world
 	var lucks yearLucks
 	if seed > 0 {
@@ -118,12 +125,16 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 	w.realRoads()
 	ctx := t.Context()
 	w.gift(w.ours, 1_500_000*sim.Euro)
+	if os.Getenv("LINE_ONLY") == "sea" {
+		w.gift(w.ours, 2_500_000*sim.Euro) // for three large ones
+	}
 	w.exec(`DELETE FROM line_order`) // from before the real roads
 	w.exec(`UPDATE game_event SET run_at = $1 WHERE kind = 'line_offers' AND done_at IS NULL`, w.clock.now())
 	w.events()
 	k := 10_000
 	next := func() string { k++; return key(k) }
-	// With LINE_SECOND, they are on the second line of each kind, and with LINE_SECOND=3 on the third one.
+	// With LINE_SECOND, they are on the second line of each kind, with LINE_SECOND=3 on the third one, and with
+	// LINE_SECOND=4 on the two inside Finland, which has none for boats.
 	lineIDs, start := []string{"rail", "air", "river"}, map[string]string{"river": dresden, "rail": uhrineves, "air": "prague-airport"}
 	switch os.Getenv("LINE_SECOND") {
 	case "":
@@ -132,13 +143,28 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 	default:
 		lineIDs, start = []string{"rail-2", "air-2", "river-2"}, map[string]string{"river": "linz-stadthafen", "rail": "nuremberg-hafen", "air": "berlin-airport"}
 	}
-	for i, kind := range []string{"river", "rail", "air"} {
-		in := CarrierPurchase{Model: kind + "_" + size, How: "buy", Stop: start[kind], Line: lineIDs[(i+2)%3]}
+	kinds := []string{"river", "rail", "air"}
+	if os.Getenv("LINE_SECOND") == "4" {
+		kinds, lineIDs, start = []string{"rail", "air"}, []string{"rail-4", "air-4"}, map[string]string{"rail": vuosaari, "air": "helsinki-airport"}
+	}
+	if os.Getenv("LINE_ONLY") == "sea" {
+		kinds, lineIDs, start = []string{"sea"}, []string{"sea-1"}, map[string]string{"sea": skandinavienkai}
+	}
+	count, _ := strconv.Atoi(os.Getenv("LINE_COUNT"))
+	for i, kind := range kinds {
+		in := CarrierPurchase{Model: kind + "_" + size, How: "buy", Stop: start[kind], Line: lineIDs[(i+2)%len(lineIDs)]}
 		if !strings.HasPrefix(in.Model, os.Getenv("LINE_ONLY")) { // such as river, for a question about one of them
 			continue
 		}
-		_, err := w.AcquireCarrier(ctx, w.ours, in, w.offerOf(in.Model).Price, next())
-		w.ok(err)
+		for n := range max(count, 1) { // every second one begins at the other end
+			if l, err := w.line(in.Line); err == nil && n%2 == 1 {
+				in.Stop = l.other(start[kind])
+			} else {
+				in.Stop = start[kind]
+			}
+			_, err := w.AcquireCarrier(ctx, w.ours, in, w.offerOf(in.Model).Price, next())
+			w.ok(err)
+		}
 	}
 	if who == "wagons" {
 		for kind, n := range map[sim.WagonKind]int{sim.ClosedWagon: 12, sim.OpenWagon: 10, sim.ContainerWagon: 4, sim.CooledWagon: 4} {
@@ -164,10 +190,15 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 		splits, tooLate, left       int     // orders that went in two parts, and that could not because of the time, and loads that stayed here
 		tooMuch                     int     // orders whose rest would not fit into the next trip
 		most                        float64 // tonnes that it could take, together
+		heights                     map[string]int
+		wind                        int       // km/h on all flights together
+		iced                        int       // flights with ice
+		ice                         sim.Money // for that
+		storms                      int64     // ms round them
 	}
 	by := map[string]*sums{}
 	for _, l := range w.Game.lines {
-		by[l.id] = &sums{}
+		by[l.id] = &sums{heights: map[string]int{}}
 	}
 	for _, l := range w.Game.lines {
 		for i, stop := range l.stops {
@@ -179,6 +210,12 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 	}
 	// At 7:00, 12:30, 17:00, 20:00 and 22:30.
 	looks := []time.Duration{330 * time.Minute, 270 * time.Minute, 180 * time.Minute, 150 * time.Minute, 510 * time.Minute}
+	switch os.Getenv("LINE_DAY") {
+	case "once":
+		looks = []time.Duration{24 * time.Hour}
+	case "twice": // at 7:00 and 20:00
+		looks = []time.Duration{13 * time.Hour, 11 * time.Hour}
+	}
 	w.clock.advance(time.Duration(31-w.clock.now().UTC().Hour()) % 24 * time.Hour)
 	w.events()
 	steps := int(sim.GameYear/(sim.DefaultSpeed*24*time.Hour)) * len(looks)
@@ -213,6 +250,9 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 				}
 			}
 			for _, c := range v.Carriers {
+				if count > 1 { // the one before it has taken some orders and loads
+					v = w.lineOf(v.ID, w.ours)
+				}
 				if x := c.Last; x != nil && last[c.ID] != x.At {
 					last[c.ID] = x.At
 					if x.Why != nil {
@@ -372,7 +412,7 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 						loads, tonnes = append(loads, waiting...), tonnes+float64(len(waiting))*(o.Tonnes+m.EmptyTonnes)
 					}
 				}
-				order := CarrierOrder{Loads: loads}
+				order := CarrierOrder{Loads: loads, Mode: os.Getenv("LINE_MODE")}
 				if v.Alternate != nil && *c.Stop == v.Alternate.ID {
 					order.To = v.Stops[1].ID
 				}
@@ -402,8 +442,22 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 					}
 					continue
 				}
+				if best := p.Way.Best; name == "best" && best != nil && best.Mode != p.Way.Mode {
+					order.Mode = best.Mode
+					p, err = w.QuoteCarrier(ctx, w.ours, c.ID, order)
+					w.ok(err)
+					if p.Why != nil {
+						t.Fatalf("the best height is not possible: %s, %s", *p.Why, asJSON(p.Way))
+					}
+				}
 				if p.Way.Slower != nil {
 					s.slower++
+				}
+				if x := by[v.ID]; p.Way.Wind != nil {
+					x.heights[p.Way.Mode]++
+					if x.wind, x.storms = x.wind+*p.Way.Wind, x.storms+p.Way.StormMs; p.Way.Ice != nil {
+						x.iced, x.ice = x.iced+1, x.ice+p.Way.Ice.Price
+					}
 				}
 				if p.Water != nil && p.Water.Start.Cm > sim.DresdenMagdeburg.Stream.FloodCm { // on the day when it leaves
 					t.Errorf("it leaves in a flood with %d cm", p.Water.Start.Cm)
@@ -467,9 +521,12 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 		var each, tonnes, first, last float64
 		w.ok(w.db.QueryRow(ctx, `SELECT coalesce(avg(pay / loads), 0) / 100, coalesce(avg(tonnes), 0), coalesce(avg(first_meters), 0) / 1000, coalesce(avg(last_meters), 0) / 1000 FROM line_order WHERE company_id = $1 AND line = $2`, w.ours, id).Scan(&each, &tonnes, &first, &last))
 		t.Logf("%s %s: EUR %.0f in a real day, %.1f trips a day with %.1f loads, %d of them empty, %d looks without leaving, %d of %d orders late, a load pays %.0f and has %.2f t, %.0f and %.0f km by truck, and it can take %.0f t. In EUR: %s",
-			who+" "+size, id, float64(all)/100/days, float64(x.trips)/days, float64(x.loads)/float64(max(x.trips, 1)), x.empty, x.waited, late, done, each, tonnes, first, last, x.most/float64(max(x.trips, 1)), strings.Join(texts, ", "))
+			name+" "+size, id, float64(all)/100/days, float64(x.trips)/days, float64(x.loads)/float64(max(x.trips, 1)), x.empty, x.waited, late, done, each, tonnes, first, last, x.most/float64(max(x.trips, 1)), strings.Join(texts, ", "))
 	}
 	for id, x := range by {
+		if n := x.heights["low"] + x.heights[sim.UsualMode] + x.heights["high"]; n > 0 {
+			t.Logf("the air on %s: %v flights at each height, %.1f km/h of wind on average, ice on %d of them for EUR %d, and %.1f minutes of the game round storms for each", id, x.heights, float64(x.wind)/float64(n), x.iced, x.ice/sim.Euro, float64(x.storms)*w.Game.clock.Speed/60_000/float64(n))
+		}
 		if who == "splits" {
 			t.Logf("orders in two trips on %s: %d, and %d not because it would be too late, and %d because the rest is too much for one trip. %d loads stayed here because of the weight", id, x.splits, x.tooLate, x.tooMuch, x.left)
 		}
@@ -482,6 +539,17 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 	w.ok(err)
 	var late string
 	_, err = pgx.ForEachRow(lates, []any{&late}, func() error { t.Logf("orders on %s", late); return nil })
+	w.ok(err)
+	// What has happened on the trips of ships that were late, to see whether it was the weather. Hours are those of the game.
+	why, err := w.db.Query(ctx, `SELECT format('a late order with %s loads, taken %s h before its end. Its trips: %s', o.loads, round((extract(epoch FROM o.ended_at - o.due_at) / 900 + o.due_ms / 900000.0)::numeric),
+			(SELECT string_agg(format('sailed %s h with %s h of storm, %s h for the icebreaker and %s new time tables%s', round((extract(epoch FROM t.arrives_at - t.departs_at) / 900)::numeric),
+					(SELECT round((coalesce(sum((y->>'ms')::float8) FILTER (WHERE y->>'kind' = 'seaStorm'), 0) / 900000)::numeric) FROM jsonb_array_elements(t.legs::jsonb) x CROSS JOIN LATERAL jsonb_array_elements(x->'stays') y),
+					(SELECT round((coalesce(sum((y->>'ms')::float8) FILTER (WHERE y->>'kind' = 'icebreaker'), 0) / 900000)::numeric) FROM jsonb_array_elements(t.legs::jsonb) x CROSS JOIN LATERAL jsonb_array_elements(x->'stays') y),
+					(SELECT count(*) FROM jsonb_array_elements(t.legs::jsonb) x WHERE x->>'why' = 'weather'), coalesce(', and ' || t.choice, '')), '; ' ORDER BY t.id)
+				FROM carrier_trip t WHERE t.carrier_id IN (SELECT id FROM carrier WHERE company_id = $1) AND t.state = 'done' AND t.departs_at > o.due_at - o.due_ms * interval '1 millisecond' AND t.departs_at < o.ended_at))
+		FROM line_order o WHERE o.company_id = $1 AND o.line LIKE 'sea%' AND o.state = 'done' AND o.ended_at > o.due_at ORDER BY o.id LIMIT 20`, w.ours)
+	w.ok(err)
+	_, err = pgx.ForEachRow(why, []any{&late}, func() error { t.Log(late); return nil })
 	w.ok(err)
 	// Where the time of the trips goes, in hours of the game for each one.
 	rows, err := w.db.Query(ctx, `SELECT c.line, x.what, x.n, x.hours FROM (SELECT DISTINCT line FROM carrier WHERE company_id = $1) c CROSS JOIN LATERAL (

@@ -117,10 +117,39 @@ var fromTheLine = map[string][]string{
 		"The engine is {tired|quiet}, near <place>. We lie at anchor and {look at it|it looks at us}. A tug, or do we repair it here?",
 		"No engine, near <place>. {The swans are faster than we are|A man with a fishing rod gives us advice}. What do we do?",
 	},
+	"shipEngine": {
+		"The engine has stopped, out here on the sea. It is {very quiet|so quiet that I hear the gulls}. We are all well. A tug, or do we repair it?",
+		"No engine, and water on all sides. {The engineer talks to it in a friendly voice|The engineer has asked for more light and less advice}. What do we do?",
+	},
+	"looseLoad": {
+		"A container has come loose in the waves. It {knocks on all the others|wants to see the sea}. Nobody is hurt. Do we turn into the wind and tie it down, or go on slowly?",
+		"One of our containers {dances|has started to walk}. We hold on to it, and it holds on to nothing. What do we do?",
+	},
+	"illPerson": {
+		"Somebody of us is ill and needs a doctor. {He still makes jokes, so it cannot be too bad|We have put her to bed with a lot of tea}. A helicopter, or the next port?",
+		"One of us has a bad stomach, and it was not the soup. {The captain holds his hand|The ship's cat keeps watch}. A helicopter, or do we go to the next port?",
+	},
 	// Weather and water
+	"icebreaker": {
+		"Ice, as far as one can see. We wait for the icebreaker, {the strongest ship that I know|and it is never late}. Then we follow it like ducklings.",
+		"The sea is white here. {Somebody has built a snowman on deck|It cracks and sings all around us}. The icebreaker comes and takes us along.",
+	},
+	"seaStorm": {
+		"Nobody has told us about this storm! We stand with the bow into the wind and wait until midnight. {The soup stays in the pot|Everything that can roll, rolls}.",
+		"The sea has become very high. {My coffee has left without me|Even the gulls walk}. We hold the bow into the wind and go on when it gets better.",
+	},
 	"fog": {
 		"I cannot see the runway. {I cannot see my own wing, either|It is somewhere down there}. We fly in circles and wait.",
 		"Fog over the goal. {It looks like milk|Somebody has put a blanket on the airport}. We stay up here for a while.",
+	},
+	// An airport with only one runway
+	"snow": {
+		"They clear the snow from the runway, and it is the only one. {From up here, the ploughs look like toys|We have a very good view of it}. We fly in circles until they are done.",
+		"The runway has disappeared under the snow. {Somebody is looking for it with a big plough|They say that it was there this morning}. We wait up here.",
+	},
+	"broken": {
+		"A plane stands on the only runway and does not want to go. {It blinks at us|Six people push it}. We fly in circles until it is away.",
+		"The only runway is taken by somebody with a flat tyre. {I have sent him my best wishes|He waves}. We wait up here.",
 	},
 	"storm": {
 		"A storm stands right over the goal. We {stay away from it|let it go first} and fly in circles.",

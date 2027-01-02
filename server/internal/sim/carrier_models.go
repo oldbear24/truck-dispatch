@@ -23,10 +23,10 @@ var trainModels = []CarrierModel{
 
 var planeModels = []CarrierModel{
 	{ID: "air_0", Name: "Air 0", Price: 85_000 * Euro, MaxLoads: 3, MaxTonnes: 4.4, Fast: 260, Slow: 260, shares: modelShares{0.67, 1, 0.12},
-		air: &AirRules{MostTonnes: 4.4, EmptyTonnes: 2.1, TankKg: 700, KgPerMinute: 2.5, Kmh: 260, UpAndDown: 10 * time.Minute, Reserve: 30 * time.Minute, LandElsewhere: 250 * Euro, NightFee: 90 * Euro}, newTank: 420},
+		air: &AirRules{MostTonnes: 4.4, EmptyTonnes: 2.1, TankKg: 700, KgPerMinute: 2.5, Kmh: 260, UpAndDown: 10 * time.Minute, Reserve: 30 * time.Minute, LandElsewhere: 250 * Euro, NightFee: 90 * Euro, Ice: 17 * Euro}, newTank: 420},
 	{ID: "air_1", Name: "Air 1", Price: 180_000 * Euro, Terms: &Lease{41_000 * Euro, 2_250 * Euro, 7}, MaxLoads: 8, MaxTonnes: 8.6, Fast: 370, Slow: 370, shares: usualShares},
 	{ID: "air_2", Name: "Air 2", Price: 380_000 * Euro, Terms: &Lease{87_000 * Euro, 4_500 * Euro, 7}, MaxLoads: 14, MaxTonnes: 15.4, Fast: 470, Slow: 470, shares: modelShares{1.7, 1, 1.7},
-		air: &AirRules{MostTonnes: 15.4, EmptyTonnes: 8.9, TankKg: 2_600, KgPerMinute: 8, Kmh: 470, UpAndDown: 10 * time.Minute, Reserve: 30 * time.Minute, LandElsewhere: 900 * Euro, NightFee: 600 * Euro}, newTank: 900},
+		air: &AirRules{MostTonnes: 15.4, EmptyTonnes: 8.9, TankKg: 2_600, KgPerMinute: 8, Kmh: 470, UpAndDown: 10 * time.Minute, Reserve: 30 * time.Minute, LandElsewhere: 900 * Euro, NightFee: 600 * Euro, Ice: 42 * Euro}, newTank: 900},
 }
 
 var boatModels = []CarrierModel{
@@ -64,6 +64,11 @@ func (k LineKind) With(id string) LineKind {
 			air.TankKg = kg
 		}
 		k.Air, e.Tank = &air, air.TankKg
+	}
+	if m.waves > 0 {
+		sea := *k.Sea
+		sea.MostWaves, sea.MostIce, e.Tank = m.waves, m.ice, m.tank
+		k.Sea = &sea
 	}
 	if m.kmh > 0 {
 		w := *k.Water
@@ -104,6 +109,8 @@ func (k LineKind) YearOfUse() int64 {
 		return 80_000_000
 	case k.Water != nil:
 		return 20_000_000
+	case k.Sea != nil:
+		return 32_000_000
 	}
 	return 120_000_000
 }

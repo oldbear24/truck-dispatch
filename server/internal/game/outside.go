@@ -197,6 +197,10 @@ type Outside struct {
 	Wanted       []string        `json:"wanted"` // cargo of which there is more in this season
 	Regions      []RegionWeather `json:"regions"`
 	Events       []WorldEvent    `json:"events"`
+
+	// AirLuck are the two numbers of the wind for today, tomorrow and the day after it, see sim.AirDay. They are the
+	// same everywhere, and say nothing about the weather of a day.
+	AirLuck []sim.AirLuck `json:"airLuck"`
 }
 
 type RegionWeather struct {
@@ -239,8 +243,19 @@ func (g *Game) Outside(ctx context.Context, companyID int64) (Outside, error) {
 			return o, err
 		}
 	}
+	for d := range 1 + forecastDays {
+		o.AirLuck = append(o.AirLuck, g.airLuck(day+d))
+	}
 	o.Events, err = g.worldEvents(ctx, companyID, now)
 	return o, err
+}
+
+// airLuck is that of the winds on a day, for planes, ships and every picture of the sky. It follows from the day alone,
+// and from a secret number, so nobody can work out a later one.
+func (g *Game) airLuck(day int) sim.AirLuck {
+	const fine = 10_000
+	rng := g.lineLuck("air", int64(day))
+	return sim.AirLuck{float64(rng.IntN(fine)) / fine, float64(rng.IntN(fine)) / fine}
 }
 
 // weather reads the real weather of one day and only the forecasts of the next

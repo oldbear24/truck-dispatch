@@ -101,13 +101,18 @@ type carrierTrip struct {
 	keelCm    int    // that had to stay free below it then
 
 	elsewhere *string // where it lands if it cannot land at its goal, nil for the alternate
+
+	way   *string // of a ship: sheltered, or nil for the usual one
+	storm *string // what its company has chosen for a storm, nil for all others
+
+	trouble *string // the kind of its emergency, nil for that of its line. Secret until asked is there.
 }
 
-const carrierTripRow = `t.id, t.carrier_id, c.company_id, c.line, c.model, t.from_stop, t.to_stop, t.state, t.departs_at, t.drive_ms, t.unload_ms, t.arrives_at, t.tonnes, t.cost, t.strikes_at, t.asked_at, t.decide_until, t.choice, t.goes_on_at, t.ends_at, t.why, t.fuel_kg, t.wait_ms, t.near_at, t.hold_kind, t.clears_at, t.is_clear, t.needs, t.bought, t.energy_cost, t.part, t.is_worn, t.mode, t.stays, t.at_anchor, t.stood_ms, t.goes_on, t.legs, t.crane_from, t.crane_to, coalesce(t.way_meters, 0), t.keel_cm, t.elsewhere`
+const carrierTripRow = `t.id, t.carrier_id, c.company_id, c.line, c.model, t.from_stop, t.to_stop, t.state, t.departs_at, t.drive_ms, t.unload_ms, t.arrives_at, t.tonnes, t.cost, t.strikes_at, t.asked_at, t.decide_until, t.choice, t.goes_on_at, t.ends_at, t.why, t.fuel_kg, t.wait_ms, t.near_at, t.hold_kind, t.clears_at, t.is_clear, t.needs, t.bought, t.energy_cost, t.part, t.is_worn, t.mode, t.stays, t.at_anchor, t.stood_ms, t.goes_on, t.legs, t.crane_from, t.crane_to, coalesce(t.way_meters, 0), t.keel_cm, t.elsewhere, t.way, t.storm, t.trouble`
 
 func scanCarrierTrip(row pgx.CollectableRow) (t carrierTrip, err error) {
 	var drive, unload, cost, wait, energy, stood int64
-	err = row.Scan(&t.id, &t.carrierID, &t.companyID, &t.line, &t.model, &t.from, &t.to, &t.state, &t.departs, &drive, &unload, &t.arrives, &t.tonnes, &cost, &t.strikes, &t.asked, &t.until, &t.choice, &t.goesOn, &t.endsAt, &t.why, &t.fuel, &wait, &t.near, &t.hold, &t.clears, &t.isClear, &t.needs, &t.bought, &energy, &t.part, &t.isWorn, &t.mode, &t.stays, &t.atAnchor, &stood, &t.bringsOn, &t.legs, &t.cranes[0], &t.cranes[1], &t.wayMeters, &t.keelCm, &t.elsewhere)
+	err = row.Scan(&t.id, &t.carrierID, &t.companyID, &t.line, &t.model, &t.from, &t.to, &t.state, &t.departs, &drive, &unload, &t.arrives, &t.tonnes, &cost, &t.strikes, &t.asked, &t.until, &t.choice, &t.goesOn, &t.endsAt, &t.why, &t.fuel, &wait, &t.near, &t.hold, &t.clears, &t.isClear, &t.needs, &t.bought, &energy, &t.part, &t.isWorn, &t.mode, &t.stays, &t.atAnchor, &stood, &t.bringsOn, &t.legs, &t.cranes[0], &t.cranes[1], &t.wayMeters, &t.keelCm, &t.elsewhere, &t.way, &t.storm, &t.trouble)
 	t.drive, t.unload, t.cost, t.wait = ms(drive), ms(unload), sim.Money(cost), ms(wait)
 	t.energyCost, t.stood = sim.Money(energy), ms(stood)
 	if len(t.legs) == 0 {
@@ -173,6 +178,7 @@ type CarrierOrder struct {
 	To         string  `json:"to"`         // only from a place beside the line, where both stops are possible
 	GoOn       *bool   `json:"goOn"`       // hired trucks go on by themselves at the goal, null for as the last time
 	IsArranged bool    `json:"isArranged"` // the loads of a plane stand in this order, from the front to the back. Otherwise they stand where they are best.
+	Storm      string  `json:"storm"`      // only for a ship: wait, behind or slow. Empty for behind.
 	AtAnchor   bool    `json:"atAnchor"`   // only for a boat: it rests in the nights instead of hiring a second crew
 	ArrivesAt  *int64  `json:"arrivesAt"`  // what the player has seen. If others were quicker and it would be much later now, nothing happens.
 }
@@ -198,6 +204,7 @@ type CarrierPlan struct {
 	Weather *SkyPlan    `json:"weather"`
 
 	Water *WaterPlan `json:"water"` // only for a boat
+	Sea   *SeaPlan   `json:"sea"`   // only for a ship
 	Way   WayPlan    `json:"way"`
 	Risks []Risk     `json:"risks"`
 
@@ -237,6 +244,11 @@ type CarrierPlan struct {
 	stays   []tripStay
 	startCm int // the water at the departure
 
+	sea    sea // only for a ship
+	kmh    float64
+	pace   sim.Pace
+	storms []sim.SeaStand
+
 	atAnchor bool
 	loads    []lineLoad // in the order of the player
 	departs  time.Time
@@ -267,6 +279,9 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	}
 	if order.AtAnchor && kind.Water == nil {
 		return p, Invalid("only a boat can lie at anchor")
+	}
+	if order.Storm != "" && kind.Sea == nil {
+		return p, Invalid("only a ship can choose what to do in a storm")
 	}
 	if wish != nil && kind.Machine.Energy.Tank == 0 {
 		return p, Invalid("this one has no tank")
@@ -367,6 +382,13 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		}
 	}
 
+	if kind.Sea != nil {
+		m := kind.Usual()
+		if err := g.planStorm(ctx, q, &p, order, float64(m.Fast+m.Slow)/2*mode.Speed*(1-worn.Slower)); err != nil {
+			return p, err
+		}
+	}
+
 	// Loads of others count as if they did not exist.
 	closes := p.departs.Add(-g.clock.Real(kind.Closes))
 	rows, err := q.Query(ctx, `SELECT `+lineOrderRow+`, x.loads, x.waiting, x.coming, x.gone
@@ -425,7 +447,7 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	if len(ids) > m.MaxLoads {
 		hinder(Invalid(fmt.Sprintf("this one takes at most %d loads", m.MaxLoads)))
 	}
-	p.Tonnes, p.Cost = math.Round(m.Weight(tonnes)*100)/100, kind.Cost(p.line.way.Meters, len(known))
+	p.Tonnes, p.Cost = math.Round(m.Weight(tonnes)*100)/100, p.Cost+kind.Cost(p.line.way.Meters, len(known))
 	if p.Wagons, err = wagonsFor(ctx, q, companyID, p.line, p.from, wagons); err != nil {
 		return p, err
 	}
@@ -444,20 +466,22 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	}
 	// How long it moves without the habits of anybody.
 	var water river
-	usual, wind := game, 0.0
+	usual, flown := game, sim.Flown{}
 	if kind.Air != nil {
 		if err := g.planRunwaysOf(ctx, q, &p); err != nil {
 			return p, err
 		}
-		if slices.Contains(p.line.stops[:], p.from) {
-			sky, err := g.outlook(ctx, q, p.line, p.from, p.departs)
-			if err != nil {
-				return p, err
-			}
-			wind = g.windOn(&p, sky.Kind) * mode.Wind
+		air, views, err := g.airAlong(ctx, q, &p)
+		if err != nil {
+			return p, err
 		}
-		p.Way.Wind = new(int(math.Round(wind)))
-		usual = mode.Climbs + sim.AirRules{Kmh: kind.Air.Kmh + wind, UpAndDown: kind.Air.UpAndDown}.Flight(p.meters())
+		flown = kind.Air.Fly(air, mode.High, course(p.line.position(p.from), p.line.position(p.to)))
+		p.Way.Air, p.Way.Wind, p.Way.StormMs = views, new(int(math.Round(flown.Wind))), g.clock.Real(flown.Storms).Milliseconds()
+		if price := flown.Price(*kind.Air); price > 0 {
+			p.Way.Ice = &IcePlan{int64(math.Round(flown.Meters)), price}
+			p.Cost += price
+		}
+		usual = mode.Climbs + flown.Takes(*kind.Air, p.meters())
 	} else if kind.Water != nil {
 		if water, err = g.riverOn(ctx, q, p.line, g.clock.Day(now)); err != nil {
 			return p, err
@@ -473,6 +497,15 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		speed, game = g.planWater(water, &p, mode.Speed*share*(1-worn.Slower), hinder)
 		usual = game
 	}
+	quick := 1.0 // how many times as fast it goes in a test game
+	if kind.Sea != nil {
+		usual = g.planSea(&p, speed*mode.Speed)
+		if g.isLineTest {
+			quick = quickTestBoats
+		}
+		game = usual
+		speed = float64(p.line.way.Meters) / 1000 / usual.Hours() / quick
+	}
 	// Who goes along follows from the hours, and they have all stops in them that are known.
 	var cargo []string
 	for _, o := range parts {
@@ -484,7 +517,7 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 	}
 	flies := usual
 	usual += g.gameTime(carrierTrip{stays: stops}.stands())
-	if g.isLineTest && kind.Water != nil {
+	if g.isLineTest && (kind.Water != nil || kind.Sea != nil) {
 		usual *= quickTestBoats
 	}
 	if p.Crew, err = g.planCrew(ctx, q, p.line, c.ID, p.departs, usual, order.AtAnchor); err != nil {
@@ -495,7 +528,7 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		if stops, err = g.staysOn(ctx, q, &p, mode, time.Duration(float64(flies)*p.Crew.factors.Time), cargo); err != nil {
 			return p, err
 		}
-		game = g.planFlight(&p, c, mode, wind, g.gameTime(circles(stops)), wish, less, (1+worn.Energy)*p.Crew.factors.Energy*(1+tips), hinder)
+		game = g.planFlight(&p, c, mode, flown, g.gameTime(circles(stops)), wish, less, (1+worn.Energy)*p.Crew.factors.Energy*(1+tips), hinder)
 	} else {
 		e, hours := kind.Machine.Energy, time.Duration(float64(p.line.way.Meters)/1000/speed*float64(time.Hour))
 		needs := e.Needs(p.line.way.Meters, p.Tonnes, hours, (1+worn.Energy)*p.Crew.factors.Energy*mode.Energy)
@@ -577,6 +610,8 @@ func (g *Game) planOne(ctx context.Context, q querier, companyID, carrierID int6
 		}
 	} else if kind.Water != nil {
 		g.addWaterRisks(water, &p)
+	} else if kind.Sea != nil {
+		g.addSeaRisks(&p)
 	} else {
 		p.Risks = []Risk{g.standingRisk(&p)}
 	}
@@ -642,7 +677,7 @@ func (p CarrierPlan) result(kind sim.LineKind, pays sim.Money, tonnes []float64)
 		return nil
 	}
 	e, meters := p.Energy, p.line.way.Meters
-	r := &TripResult{Wear: sim.Money(float64(kind.Machine.PerKm)*float64(meters)/1000) / sim.Euro * sim.Euro}
+	r := &TripResult{Wear: sim.Money(float64(kind.Machine.PerKm)*kind.Machine.Wears(meters)/1000) / sim.Euro * sim.Euro}
 	r.Earns = pays + p.Bonus - p.GoOn.Price - r.Wear - (p.Cost - e.Price + e.costs(kind.Machine.Energy, e.Needs))
 	if r.Earns >= 0 {
 		return r
@@ -707,8 +742,8 @@ func (g *Game) PlanCarrierTrip(ctx context.Context, companyID, carrierID int64, 
 		if p.Fuel != nil {
 			fuel = &p.Fuel.Kg
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO carrier_trip (carrier_id, from_stop, to_stop, departs_at, drive_ms, unload_ms, arrives_at, tonnes, cost, fuel_kg, wait_ms, needs, bought, energy_cost, mode, stays, at_anchor, goes_on, legs, crane_from, crane_to, way_meters, keel_cm, elsewhere)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, nullif($24, '')) RETURNING id`, carrierID, p.from, p.to, p.departs, p.drive.Milliseconds(), p.unload.Milliseconds(), p.arrives, p.Tonnes, int64(p.Cost), fuel, p.wait.Milliseconds(), p.Energy.Needs, p.Energy.Buys, int64(p.Energy.Price), p.Way.Mode, listed(p.stays), o.AtAnchor, p.GoOn.IsOn, []tripLeg{g.firstLeg(p)}, p.cranes[0], p.cranes[1], p.line.way.Meters, p.line.keelCm(), p.line.elsewhere).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO carrier_trip (carrier_id, from_stop, to_stop, departs_at, drive_ms, unload_ms, arrives_at, tonnes, cost, fuel_kg, wait_ms, needs, bought, energy_cost, mode, stays, at_anchor, goes_on, legs, crane_from, crane_to, way_meters, keel_cm, elsewhere, way, storm)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, nullif($24, ''), nullif($25, ''), nullif($26, '')) RETURNING id`, carrierID, p.from, p.to, p.departs, p.drive.Milliseconds(), p.unload.Milliseconds(), p.arrives, p.Tonnes, int64(p.Cost), fuel, p.wait.Milliseconds(), p.Energy.Needs, p.Energy.Buys, int64(p.Energy.Price), p.Way.Mode, listed(p.stays), o.AtAnchor, p.GoOn.IsOn, []tripLeg{g.firstLeg(p)}, p.cranes[0], p.cranes[1], p.line.way.Meters, p.line.keelCm(), p.line.elsewhere, p.wayID(), p.stormID()).Scan(&id); err != nil {
 			return 0, err
 		}
 		if err := keepSlots(ctx, tx, p.line, id, p.from, p.slots); err != nil {
@@ -809,7 +844,7 @@ func (t carrierTrip) holds() bool { return t.hold != nil && !t.isClear && t.ends
 func (g *Game) nextLineStep(ctx context.Context, tx pgx.Tx, l line, t carrierTrip) error {
 	what, at := stepArrives, t.arrives
 	x := g.timeTable(l, t)
-	sees := (l.kind.Air != nil || l.kind.Water != nil) && t.near == nil && t.endsAt == nil
+	sees := (l.kind.Air != nil || l.kind.Water != nil) && t.near == nil && t.endsAt == nil || l.kind.Sea != nil && !x.near.IsZero()
 	switch {
 	case t.state == "planned":
 		what, at = stepDeparts, t.departs
@@ -849,6 +884,9 @@ func (g *Game) stepOnLine(ctx context.Context, tx pgx.Tx, p lineStepPayload) (in
 	if err != nil {
 		return 0, err
 	}
+	if err := g.noticesOpening(ctx, t.line); err != nil {
+		return 0, err
+	}
 	l, err := g.lineOn(t)
 	if err != nil {
 		return 0, nil // it goes on when the line is there again, see openLines
@@ -870,8 +908,10 @@ func (g *Game) stepOnLine(ctx context.Context, tx pgx.Tx, p lineStepPayload) (in
 		err = g.askCarrier(ctx, tx, l, &t)
 	case p.What == stepDecides && underway && t.asks() && is(t.until):
 		err = g.decideCarrier(ctx, tx, l, &t, l.safe(t), *t.until)
-	case p.What == stepNears && underway && !t.asks() && t.near == nil && t.endsAt == nil && is(&x.near):
-		if l.kind.Water != nil {
+	case p.What == stepNears && underway && !t.asks() && (t.near == nil || l.kind.Sea != nil) && t.endsAt == nil && is(&x.near):
+		if l.kind.Sea != nil {
+			err = g.lookAtSea(ctx, tx, l, &t, x.near)
+		} else if l.kind.Water != nil {
 			err = g.crossShallow(ctx, tx, l, &t, x.near)
 		} else {
 			err = g.nearCarrier(ctx, tx, l, &t, x.near)
@@ -894,8 +934,8 @@ func (g *Game) stepOnLine(ctx context.Context, tx pgx.Tx, p lineStepPayload) (in
 // saveLineTrip stores what has changed on the way.
 func (g *Game) saveLineTrip(ctx context.Context, tx pgx.Tx, l line, t *carrierTrip) error {
 	t.arrives = g.timeTable(l, *t).arrives
-	_, err := tx.Exec(ctx, `UPDATE carrier_trip SET state = $2, arrives_at = $3, strikes_at = $4, asked_at = $5, decide_until = $6, choice = $7, goes_on_at = $8, ends_at = $9, why = $10, near_at = $11, hold_kind = $12, clears_at = $13, is_clear = $14, part = $15, is_worn = $16, legs = $17 WHERE id = $1`,
-		t.id, t.state, t.arrives, t.strikes, t.asked, t.until, t.choice, t.goesOn, t.endsAt, t.why, t.near, t.hold, t.clears, t.isClear, t.part, t.isWorn, t.legs)
+	_, err := tx.Exec(ctx, `UPDATE carrier_trip SET state = $2, arrives_at = $3, strikes_at = $4, asked_at = $5, decide_until = $6, choice = $7, goes_on_at = $8, ends_at = $9, why = $10, near_at = $11, hold_kind = $12, clears_at = $13, is_clear = $14, part = $15, is_worn = $16, legs = $17, trouble = $18 WHERE id = $1`,
+		t.id, t.state, t.arrives, t.strikes, t.asked, t.until, t.choice, t.goesOn, t.endsAt, t.why, t.near, t.hold, t.clears, t.isClear, t.part, t.isWorn, t.legs, t.trouble)
 	return err
 }
 
@@ -946,6 +986,14 @@ func (g *Game) departCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierT
 	if _, err := tx.Exec(ctx, `UPDATE line_load SET trip_id = NULL, place = NULL WHERE trip_id = $1 AND state <> 'aboard'`, t.id); err != nil {
 		return err
 	}
+	if l.kind.Sea != nil && t.strikes == nil {
+		if err := g.mayLoosen(ctx, tx, l, t); err != nil {
+			return err
+		}
+		if t.strikes == nil {
+			g.mayFallIll(t)
+		}
+	}
 	t.state = "underway"
 	if err := g.saveLineTrip(ctx, tx, l, t); err != nil {
 		return err
@@ -983,7 +1031,24 @@ func (g *Game) decideCarrier(ctx context.Context, tx pgx.Tx, l line, t *carrierT
 		t.endsAt, t.why = new(l.end(*t, c.Ends)), &l.kind.Emergency.Kind
 	}
 	if t.legs != nil {
+		var s sim.Sailed
+		if l.kind.Sea != nil { // it goes on through the weather that people know of now
+			last := t.legs[len(t.legs)-1]
+			if c.Slow > 0 {
+				last.Kmh /= c.Slow
+			}
+			var err error
+			if s, err = g.sailsOn(ctx, tx, l.on(*t), *t, last, *t.goesOn, g.clock.Day(at), last.Cut.Meters); err != nil {
+				return err
+			}
+		}
 		if err := g.nextLeg(ctx, tx, l, t, func(last tripLeg, taken sim.Taken) (tripLeg, []sim.Slot) {
+			if l.kind.Sea != nil && s.Moves > 0 {
+				if c.Slow > 0 {
+					last.Kmh /= c.Slow
+				}
+				return g.sailsFrom(l, *t, last, *t.goesOn, s, l.kind.Emergency.Kind, taken)
+			}
 			return g.legAfterChoice(l, *t, last, c, *t.goesOn, taken)
 		}); err != nil {
 			return err
@@ -1008,6 +1073,7 @@ func (g *Game) ChooseForCarrier(ctx context.Context, companyID, carrierID int64,
 			return 0, err
 		}
 		t, err := openTripOf(ctx, tx, carrierID)
+		l = l.on(t)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && (t.asked == nil || t.choice != nil || !g.now().Before(*t.until)) {
 			return 0, ErrNoQuestion
 		} else if err != nil {
