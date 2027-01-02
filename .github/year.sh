@@ -24,7 +24,7 @@ if [[ $lines == check ]]; then
 		go test -skip "$(sed -n 's/^ *SIMULATIONS: //p' ../.github/workflows/ci.yml)" ./internal/sim
 		;;
 	store) go test -race ./internal/store ;;
-	one) go test -race -v -timeout 40m -run "^$who\$" ./internal/game 2>&1 | grep -v " INFO " | cut -c1-2000 ;;
+	one) go test -race -v -timeout 40m -run "^$who\$" ./internal/game 2>&1 | grep -v " INFO " ;;
 	game)
 		go test -race -c -o game.test ./internal/game
 		cd internal/game
