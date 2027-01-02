@@ -116,8 +116,17 @@ func TestEachHeightIsTheBestOneSometimes(t *testing.T) {
 			share := func(x int) float64 { return 100 * float64(x) / float64(n) }
 			text := fmt.Sprintf("%-5s %s: best low %.0f%%, usual %.0f%%, high %.0f%%. Energy and ice EUR %.0f, %.0f in calm air, and with the best height %.0f less", ways[i].line.id, model, share(best[0]), share(best[1]), share(best[2]), usual/float64(n), calm/float64(n), (usual-chosen)/float64(n))
 			t.Log(text)
-			if share(slices.Min(best[:])) < 10 {
+			// Climbing costs its time once, and the lower use of fuel counts for the whole way. So long flights go high, as
+			// real ones do, and there a low one is the best less often.
+			least := 10.0
+			if ways[i].meters() > 600_000 {
+				least = 5
+			}
+			if share(slices.Min(best[:])) < least {
 				t.Errorf("one height hardly ever is the best: %s", text)
+			}
+			if share(slices.Max(best[:])) > 70 {
+				t.Errorf("one height nearly always is the best: %s", text)
 			}
 		}
 	}
