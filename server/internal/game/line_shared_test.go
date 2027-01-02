@@ -202,3 +202,30 @@ func TestOneQuayForTwoRivers(t *testing.T) {
 		t.Errorf("at %+v, one line sees %+v and the other one %+v", s, a, b)
 	}
 }
+
+// Whoever buys a boat in a port of two lines says for which one. Without that, it is the one that had the port first, as
+// for every page from before.
+func TestBuyAtASharedStop(t *testing.T) {
+	w := newLinesThatShare(t)
+	ctx, price := t.Context(), w.offerOf("river_1").Price
+	for i, tc := range []struct{ line, want string }{{"", "river"}, {"river", "river"}, {"river-3", "river-3"}} {
+		id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: "river_1", How: "buy", Stop: magdeburg, Line: tc.line}, price, key(20+i))
+		w.ok(err)
+		var line string
+		w.scan(&line, `SELECT line FROM carrier WHERE id = $1`, id)
+		if line != tc.want {
+			t.Errorf("with the line %q, the boat is on %s", tc.line, line)
+		}
+	}
+	for _, line := range []string{"rail", "river-2", "river-9"} {
+		if _, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: "river_1", How: "buy", Stop: magdeburg, Line: line}, price, key(30)); err == nil {
+			t.Errorf("a boat in Magdeburg for the line %s", line)
+		}
+	}
+	if a, err := w.LandCatalogue(ctx, w.ours, "river-3", magdeburg); err != nil || len(a.Buildings) == 0 {
+		t.Errorf("the land for the other line: %v, %v", a, err)
+	}
+	if _, err := w.LandCatalogue(ctx, w.ours, "river-2", magdeburg); err == nil {
+		t.Error("land in Magdeburg for a line that does not go there")
+	}
+}
