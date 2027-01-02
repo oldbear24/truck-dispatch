@@ -56,6 +56,9 @@ func (g *Game) lineRoads(ctx context.Context, q querier, l line, stop string, to
 // bringLineOffers fills the list of orders at a stop. One of them is always easy, so that everybody
 // can try it.
 func (g *Game) bringLineOffers(ctx context.Context, tx pgx.Tx, p lineOffersPayload) (hasNew bool, err error) {
+	if err := g.noticesOpening(ctx, p.Line); err != nil {
+		return false, err
+	}
 	l, err := g.line(p.Line)
 	if err != nil {
 		return false, nil // it begins again with the lines, see openLines
