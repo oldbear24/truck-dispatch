@@ -644,7 +644,7 @@ func (p CarrierPlan) result(kind sim.LineKind, pays sim.Money, tonnes []float64)
 		return nil
 	}
 	e, meters := p.Energy, p.line.way.Meters
-	r := &TripResult{Wear: sim.Money(float64(kind.Machine.PerKm)*float64(meters)/1000) / sim.Euro * sim.Euro}
+	r := &TripResult{Wear: sim.Money(float64(kind.Machine.PerKm)*kind.Machine.Wears(meters)/1000) / sim.Euro * sim.Euro}
 	r.Earns = pays + p.Bonus - p.GoOn.Price - r.Wear - (p.Cost - e.Price + e.costs(kind.Machine.Energy, e.Needs))
 	if r.Earns >= 0 {
 		return r
