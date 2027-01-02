@@ -51,13 +51,15 @@ const planes: Partial<Record<CarrierModelId, { hull: Fuselage; nose: number; lam
 const planeOf = ({ kind, model }: CarrierLook) => planes[modelIn(kind, model)] ?? planes.air_1!;
 
 /** And for a boat: the top of the pole at its stern, lamps along the deck, horns on the wheelhouse, a sign at the bow, and boxes for flowers. */
-interface BoatPlaces { size: number; pole: Vec; lamps: { xs: readonly number[]; y: number; z: number }; horn: (look: CarrierLook) => Vec; sign: Vec; flowers: readonly (readonly [at: Vec, long: number])[] }
+interface BoatPlaces { size: number; pole: Vec; lamps: { xs: readonly number[]; y: number; z: number }; horn: (look: CarrierLook) => Vec; /** Missing where the sign takes the place of the painted name, see seaMore.ts. */ sign?: Vec; flowers: readonly (readonly [at: Vec, long: number])[] }
 const boats: Partial<Record<CarrierModelId, BoatPlaces>> = {
   river_old: { size: 0.6, pole: [-12.5, 3.1, 0], lamps: { xs: [-9, -6], y: 1.25, z: 2.75 }, horn: () => [3.0, 4.87, 0.9], sign: [7.6, 2.1, 2.62], flowers: [[[-3.4, 2.7, 1.5], 1.2]] },
   river_0: { size: 0.62, pole: [-19.35, 3.25, 0], lamps: { xs: [-8, 0, 8], y: 1.35, z: 2.52 }, horn: () => [-14.2, 3.58, 0.5], sign: [15.1, 1.92, 2.52], flowers: [[[-11.9, 2.6, 1.85], 1.6]] },
   river_1: { size: 1, pole: [-40.15, sheer(-39.6) + 2.2, 0], lamps: { xs: [-24, -12, 0, 12, 24], y: deck, z: half }, horn: (look) => [-30.6, bridgeTop(look), -0.1], sign: [32.2, sheer(32) + 0.34, 4.63], flowers: [[[-35.2, deck + 2.06, 3.6], 2.4], [[-31.2, deck + 2.06, 3.6], 1.8]] },
   river_2: { size: 1.2, pole: [-55.2, 4.75, 0], lamps: { xs: [-36, -20, -4, 12, 28], y: 2.05, z: 5.7 }, horn: (look) => [-43.9, 6.74 + (look.loads?.length ? 2.2 : 0.6), 0], sign: [45.4, 2.62, 5.55], flowers: [[[-48.6, 4.51, 4.7], 2.4], [[-44.6, 4.51, 4.7], 2.4]] },
+  sea_0: { size: 1.3, pole: [-38.4, 7.2, 0], lamps: { xs: [-9, 2, 13, 24], y: 3.9, z: 6.85 }, horn: () => [-22.6, 11.7, 1.4], flowers: [[[-21, 6.6, 5.9], 2], [[-26, 6.6, 5.9], 2]] },
   sea_1: { size: 1.7, pole: [-58.2, 8.4, 0], lamps: { xs: [-28, -12, 6, 24], y: 5.4, z: 8.9 }, horn: () => [-45, 21.9, 3], sign: [43.4, 7.6, 7.6], flowers: [[[-40, 8.3, 7.4], 2.4]] },
+  sea_2: { size: 2, pole: [-75.4, 10.4, 0], lamps: { xs: [-40, -20, 0, 20], y: 7.6, z: 13.6 }, horn: () => [48.4, 24.4, 3], flowers: [[[41.6, 10.4, 11.2], 3]] },
 };
 const boatOf = ({ kind, model }: CarrierLook) => boats[modelIn(kind, model)] ?? boats.river_1!;
 
@@ -82,7 +84,7 @@ const extras: Record<CarrierLook['kind'], Record<string, (b: Kit, look: CarrierL
     'flag-stern': (b, look) => { const { pole, size } = boatOf(look); flag(b, pole, [1.5 * size, 0.95 * size], look); },
     'lamps-deck': (b, look) => { const { lamps: { xs, y, z } } = boatOf(look); b.mirrored(() => { for (const x of xs) { b.rod(0.035, 1.5, [x, y + 0.75, z - 0.1], 'y', bright, chrome, 8); b.block([0.2, 0.1, 0.3], [x, y + 1.5, z - 0.2], '#dfe5e8', plastic, 0.02); b.box([0.16, 0.02, 0.24], [x, y + 1.48, z - 0.2], bright, white); b.lamp([x, y + 1.44, z - 0.2], 0.9, '#ffe6b0'); } }); },
     'horn-deep': (b, look) => { const { horn, size } = boatOf(look); horns(b, horn(look), size < 0.8 ? [0.8, 0.6] : [1.25, 1.0, 0.8]); },
-    'sign-bow': (b, look) => { const { sign, size } = boatOf(look); b.mirrored(() => b.picture({ kind: 'text', text: look.name || look.company, style: 'plate', colours: ['#f3efe4', '#22313d'] }, [3.5 * size, 0.62 * size], sign, [1, 0.02, -0.1], [0, 1, 0])); },
+    'sign-bow': (b, look) => { const { sign, size } = boatOf(look); if (sign) b.mirrored(() => b.picture({ kind: 'text', text: look.name || look.company, style: 'plate', colours: ['#f3efe4', '#22313d'] }, [3.5 * size, 0.62 * size], sign, [1, 0.02, -0.1], [0, 1, 0])); },
     flowers: (b, look) => b.fine(() => {
       const tones = ['#e0523f', '#f2c14b', '#ffffff', '#d868a8'];
       const row = ([x, y, z]: Vec, long: number) => { b.block([long, 0.26, 0.4], [x, y, z], '#8a5a34', plastic, 0.03); for (let i = 0; i < long / 0.26 - 1; i++) { b.ball([0.3, 0.24, 0.3], [x - long / 2 + 0.25 + i * 0.26, y + 0.3, z], '#3f7d3a', { gloss: 0.1 }); b.ball([0.19, 0.17, 0.19], [x - long / 2 + 0.25 + i * 0.26, y + 0.44, z + (i % 2 ? 0.07 : -0.07)], tones[i % 4]!, { gloss: 0.2 }); } };
