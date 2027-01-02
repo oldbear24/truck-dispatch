@@ -24,6 +24,8 @@ type LegView struct {
 	Meters    int64   `json:"meters"`
 	Loaded    bool    `json:"loaded"` // carries freight
 
+	Sea *routing.Sea `json:"sea,omitempty"` // missing for nearly all
+
 	UntilMs *int64 `json:"untilMs,omitempty"` // the driving time where the trip has left it, null at its end
 }
 
@@ -52,6 +54,11 @@ func (l leg) work(f *freightOrder) sim.Leg {
 		}
 		w.Stops = append(w.Stops, stop)
 	}
+	if l.Sea != nil { // as for an offer, which fits every ferry. A trip knows more, see setSail.
+		if f, ok := sim.FerryByID(l.Sea.Ferry); ok {
+			w.Sea = f.Crossing(l.Sea.From, ms(l.Sea.AtMs), 0, sim.Truck.Length(true))
+		}
+	}
 	return w
 }
 
@@ -63,7 +70,7 @@ const (
 	legJSON     = `json_build_object(` + legColumns
 	planLegJSON = `json_build_object('stops', r.stops, ` + legColumns
 	legColumns  = `'fromPlace', r.from_place, 'toPlace', r.to_place, 'routeId', r.public_id, 'meters', r.meters,
-	'roadId', r.id, 'driveMs', r.drive_ms, 'loaded', `
+	'roadId', r.id, 'driveMs', r.drive_ms, 'sea', r.sea, 'loaded', `
 )
 
 // way is a road that somebody may need, between two places and for one class of
@@ -76,9 +83,9 @@ var roadClass = map[string]string{sim.Truck.ID: routing.Artic40, sim.Van.ID: rou
 // knownRoad reads a stored road. Without one, it returns pgx.ErrNoRows.
 func knownRoad(ctx context.Context, q querier, w way) (leg, error) {
 	l := leg{LegView: LegView{FromPlace: &w.from, ToPlace: &w.to}}
-	err := q.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms, stops FROM route_cache
+	err := q.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms, stops, sea FROM route_cache
 		WHERE from_place = $1 AND to_place = $2 AND vehicle_class = $3 AND NOT is_replaced`, w.from, w.to, w.class).
-		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs, &l.Stops)
+		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs, &l.Stops, &l.Sea)
 	return l, err
 }
 
@@ -89,8 +96,8 @@ func (g *Game) offerRoad(ctx context.Context, f *freightOrder, class string) (le
 		return g.road(ctx, way{f.fromPlace, f.toPlace, class})
 	}
 	l := leg{LegView: LegView{FromPlace: &f.fromPlace, ToPlace: &f.toPlace}}
-	err := g.db.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms, stops FROM route_cache WHERE id = $1`, *f.road).
-		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs, &l.Stops)
+	err := g.db.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms, stops, sea FROM route_cache WHERE id = $1`, *f.road).
+		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs, &l.Stops, &l.Sea)
 	return l, err
 }
 
@@ -149,11 +156,11 @@ func (g *Game) ask(ctx context.Context, a, b routing.LonLat, class string) (rout
 	return found, err
 }
 
-// askWay does the same for a way between places of cities. There is no road from one land to another,
-// and the routing engine is not asked for it.
+// askWay does the same for a way between places of cities. From one land to another, a ferry is a part of it, and
+// there is none without one.
 func (g *Game) askWay(ctx context.Context, w way, a, b routing.LonLat) (routing.Route, error) {
 	if from, to := g.atlas[g.atlas.cityOf(w.from)], g.atlas[g.atlas.cityOf(w.to)]; from != nil && to != nil && from.land != to.land {
-		return routing.Route{}, routing.ErrNoRoute
+		return g.overSea(ctx, a, b, from.land, to.land, w.class)
 	}
 	return g.ask(ctx, a, b, w.class)
 }
@@ -166,9 +173,9 @@ type executor interface {
 // there is one already.
 func (g *Game) storeRoad(ctx context.Context, q executor, w way, found routing.Route) error {
 	list, ids := stopsAtRoad(found.Points, w.class)
-	_, err := q.Exec(ctx, `INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points, stops, stop_ids, has_looked, map_level)
-		VALUES ((SELECT city_id FROM place WHERE id = $1), (SELECT city_id FROM place WHERE id = $2), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
-		w.from, w.to, w.class, found.Meters, found.Drive.Milliseconds(), found.Points, list, ids, !hasLongGap(found.Points, w.class, list), g.mapLevel.Load())
+	_, err := q.Exec(ctx, `INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points, stops, stop_ids, has_looked, map_level, sea)
+		VALUES ((SELECT city_id FROM place WHERE id = $1), (SELECT city_id FROM place WHERE id = $2), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING`,
+		w.from, w.to, w.class, found.Meters, found.Drive.Milliseconds(), found.Points, list, ids, !hasLongGap(found.Points, w.class, list), g.mapLevel.Load(), found.Sea)
 	return err
 }
 
@@ -264,7 +271,7 @@ func (t *town) allGoods() []goods {
 func (g *Game) waysTo(city, other string, list []goods) (ways []way) {
 	a := g.atlas
 	turn := turnOf(other)
-	if other == g.othersOf(city)[0] {
+	if others := g.othersOf(city); len(others) > 0 && other == others[0] {
 		turn = 0 // the first truck of a new company goes there, and it stands at the main place
 	}
 	var served [][2]Place
@@ -375,7 +382,7 @@ func (p *roadPlan) isReady(city string) bool {
 // missing lists the roads to learn: first those that the markets need, one
 // after the other for each city, until all are open and then to every other
 // city. After them come the short ones within the cities, so that every load can
-// be reached, then those for the vans, and then the rest, which brings variety and
+// be reached, then those for the vans, then those over the sea, and then the rest, which brings variety and
 // the freight of the seasons and events. A van can work in every city soon after the first truck.
 // The last ones are those to the sights, so that all others come as if there were none.
 func (p *roadPlan) missing() (queue []way) {
@@ -423,6 +430,21 @@ func (p *roadPlan) missing() (queue []way) {
 	for _, city := range p.cities {
 		for _, w := range p.g.vanWays(city) {
 			add(w)
+		}
+	}
+	over := map[string][]string{} // those over the sea, for most worlds none
+	longest := 0
+	for _, city := range p.cities {
+		over[city], _ = p.g.overSeaFrom(city)
+		longest = max(longest, len(over[city]))
+	}
+	for i := range longest {
+		for _, city := range p.cities {
+			if i < len(over[city]) {
+				for _, w := range p.g.waysTo(city, over[city][i], usualGoods(a[city].sends)) {
+					add(w)
+				}
+			}
 		}
 	}
 	others := map[string][]string{}

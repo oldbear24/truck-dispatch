@@ -190,7 +190,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 	for _, c := range StartCities {
 		pairs += len(w.othersOf(c.ID)) // of the same land
 	}
-	if n := w.count(`SELECT count(DISTINCT (from_city, to_city)) FROM route_cache WHERE from_city <> to_city`); n != pairs || pairs != 62*61+9*8 {
+	if n := w.count(`SELECT count(DISTINCT (from_city, to_city)) FROM route_cache WHERE from_city <> to_city AND sea IS NULL`); n != pairs || pairs != 62*61+9*8 {
 		t.Errorf("%d pairs of cities have a road, want all %d", n, pairs)
 	}
 	for _, c := range StartCities { // whatever a city sends can go everywhere, and trucks can reach it

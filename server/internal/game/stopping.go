@@ -86,6 +86,8 @@ type parking struct {
 	Leg    int   `json:"leg"`
 	StopNo int   `json:"stopNo"` // counted from 1 in the stops of the leg
 	ForMs  int64 `json:"forMs"`  // game time
+
+	WaitedMs int64 `json:"waitedMs,omitempty"` // before that, in a port for the ferry
 }
 
 // turning is where and how a trip leaves its plan because the player wants that.
@@ -102,6 +104,8 @@ type turning struct {
 	Penalty  sim.Money `json:"penalty"`            // the same
 	JustLeft bool      `json:"justLeft,omitempty"` // it has driven for less than lookAfter
 	FreeMs   int64     `json:"freeMs"`             // game time from the departure since when the driver is free, if that was before the end. Otherwise 0.
+
+	WaitedMs int64 `json:"waitedMs,omitempty"` // game time in a port, until the player wanted something else
 }
 
 // isOnRoad reports whether the vehicle stands at a stop in the end.
@@ -113,7 +117,7 @@ func (t *turning) isWait() bool { return t != nil && t.Choice == later }
 // drive lets the planner work out the stages of a trip.
 func (p plan) drive(work []sim.Leg) plan {
 	for _, x := range p.parks {
-		work[x.Leg].Parks = append(work[x.Leg].Parks, sim.Parking{Stop: x.StopNo, For: ms(x.ForMs)})
+		work[x.Leg].Parks = append(work[x.Leg].Parks, sim.Parking{Stop: x.StopNo, For: ms(x.ForMs), Before: ms(x.WaitedMs)})
 	}
 	t := p.turn
 	if t == nil {
@@ -125,7 +129,7 @@ func (p plan) drive(work []sim.Leg) plan {
 		p.segments, p.hoursAfter, p.freeSince = sim.PlanTripUntil(sim.EURules, p.hours, ms(t.CutMs), work...)
 		return p
 	}
-	turn := &sim.Turn{Stop: t.StopNo, AtOnce: t.Choice == stopHere}
+	turn := &sim.Turn{Stop: t.StopNo, AtOnce: t.Choice == stopHere, Before: ms(t.WaitedMs)}
 	if t.Then != nil { // its work is the last one, see calculate
 		turn.Then, work = work[t.Leg+1:], work[:t.Leg+1]
 		turn.Then[0].Load = 0 // that is on board
@@ -287,6 +291,13 @@ func (g *Game) whereToStop(p plan, fromStop *standing, now time.Time) (t turning
 			return from(t, at), isLoaded, nil
 		}
 	}
+	// In a port, until the ferry leaves.
+	if s.Kind == sim.Harbour && s.Stop > 0 && at < s.End {
+		if t = atStop(s.Stop, p.legs[s.Leg].Stops[s.Stop-1].At); t.Stop != nil {
+			t.WaitedMs = (at - s.Start).Milliseconds()
+			return from(t, at), isLoaded, nil
+		}
+	}
 	// The next stop right at the road that is open then.
 	leg := s.Leg
 	for _, x := range p.segments[i:] {
@@ -295,6 +306,14 @@ func (g *Game) whereToStop(p plan, fromStop *standing, now time.Time) (t turning
 				return turning{Leg: leg, City: g.atlas.cityOf(*to), Place: *to, UntilMs: -1}, false, nil
 			}
 			break
+		}
+		if x.Kind == sim.AtSea {
+			// Nobody can turn round at sea, so that is the port on the other side.
+			if n := slices.IndexFunc(p.legs[leg].Stops, func(stop roadStop) bool { return ms(stop.At) == x.DriveTo }); n >= 0 {
+				if t = atStop(n+1, x.DriveTo.Milliseconds()); t.Stop != nil {
+					return from(t, x.End), isLoaded, nil
+				}
+			}
 		}
 		if x.Kind != sim.Drive || x.Way != sim.Main {
 			continue
@@ -366,8 +385,8 @@ func (g *Game) nearestCities(s StopRef) []string {
 func (g *Game) roadFromStop(ctx context.Context, from StopRef, to, class string) (leg, error) {
 	known := func() (leg, error) {
 		l := leg{LegView: LegView{ToPlace: &to}, fromStop: from.ID}
-		err := g.db.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms, stops FROM route_cache WHERE from_stop = $1 AND to_place = $2 AND vehicle_class = $3`, from.ID, to, class).
-			Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs, &l.Stops)
+		err := g.db.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms, stops, sea FROM route_cache WHERE from_stop = $1 AND to_place = $2 AND vehicle_class = $3`, from.ID, to, class).
+			Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs, &l.Stops, &l.Sea)
 		return l, err
 	}
 	if l, err := known(); !errors.Is(err, pgx.ErrNoRows) {
@@ -380,7 +399,14 @@ func (g *Game) roadFromStop(ctx context.Context, from StopRef, to, class string)
 	if !g.isOpen(g.atlas.cityOf(to)) {
 		return leg{}, routing.ErrNoRoute // the route planner may know one, but nobody may go there yet
 	}
-	found, err := g.ask(ctx, routing.LonLat{Lon: from.Lon, Lat: from.Lat}, place.position(), class)
+	here := routing.LonLat{Lon: from.Lon, Lat: from.Lat}
+	var found routing.Route
+	var err error
+	if a, b := g.landAt(here), g.atlas[g.atlas.cityOf(to)].land; a != b {
+		found, err = g.overSea(ctx, here, place.position(), a, b, class)
+	} else {
+		found, err = g.ask(ctx, here, place.position(), class)
+	}
 	if err != nil {
 		return leg{}, err
 	}
@@ -388,9 +414,9 @@ func (g *Game) roadFromStop(ctx context.Context, from StopRef, to, class string)
 		return leg{}, routing.ErrNoRoute
 	}
 	list, ids := stopsAtRoad(found.Points, class)
-	if _, err := g.db.Exec(ctx, `INSERT INTO route_cache (from_city, to_city, to_place, from_stop, vehicle_class, meters, drive_ms, points, stops, stop_ids, has_looked, map_level)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT DO NOTHING`,
-		g.nearestCities(from)[0], g.atlas.cityOf(to), to, from.ID, class, found.Meters, found.Drive.Milliseconds(), found.Points, list, ids, !hasLongGap(found.Points, class, list), g.mapLevel.Load()); err != nil {
+	if _, err := g.db.Exec(ctx, `INSERT INTO route_cache (from_city, to_city, to_place, from_stop, vehicle_class, meters, drive_ms, points, stops, stop_ids, has_looked, map_level, sea)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING`,
+		g.nearestCities(from)[0], g.atlas.cityOf(to), to, from.ID, class, found.Meters, found.Drive.Milliseconds(), found.Points, list, ids, !hasLongGap(found.Points, class, list), g.mapLevel.Load(), found.Sea); err != nil {
 		return leg{}, err
 	}
 	return known() // somebody else may have stored it first
@@ -398,7 +424,8 @@ func (g *Game) roadFromStop(ctx context.Context, from StopRef, to, class string)
 
 // wayToCity is the road from a stop to the nearest city that has one.
 func (g *Game) wayToCity(ctx context.Context, from StopRef, v sim.VehicleType) (leg, error) {
-	cities := g.nearestCities(from)
+	land := g.landAt(routing.LonLat{Lon: from.Lon, Lat: from.Lat})
+	cities := slices.DeleteFunc(g.nearestCities(from), func(id string) bool { return g.atlas[id].land != land }) // never over the sea
 	for _, city := range cities[:min(len(cities), 5)] {
 		l, err := g.roadFromStop(ctx, from, g.atlas[city].placesFor(v)[0].ID, roadClass[v.ID])
 		if !errors.Is(err, routing.ErrNoRoute) {
@@ -1128,7 +1155,7 @@ func (g *Game) drivingOn(r *running) plan {
 	t := r.facts.Turn
 	arrived := time.UnixMilli(r.stages[len(r.stages)-1].EndsAt)
 	waited := max(g.clock.Game(g.now()).Sub(g.clock.Game(arrived)), time.Second) // never nothing, or it would not have stood there
-	r.facts.Parks = append(slices.Clip(r.facts.Parks), parking{t.Leg, t.StopNo, waited.Milliseconds()})
+	r.facts.Parks = append(slices.Clip(r.facts.Parks), parking{t.Leg, t.StopNo, waited.Milliseconds(), t.WaitedMs})
 	r.facts.Turn = nil
 	// What has begun on the rest of the road in the meantime.
 	for _, h := range g.troubleOn(r.plan.vehicle, r.facts.Legs) {

@@ -61,6 +61,7 @@ func newFinland(t *testing.T) *world {
 func TestNoTollsInFinland(t *testing.T) {
 	w := newFinland(t)
 	w.knowRoads()
+	w.exec(`DELETE FROM route_cache r USING city a, city b WHERE a.id = r.from_city AND b.id = r.to_city AND (a.country = 'FI') <> (b.country = 'FI')`)
 	w.ours = w.found("Ours", "helsinki")
 	q, err := w.Quote(t.Context(), w.ours, Order{TruckID: 1, To: "oulu"})
 	if err != nil {
@@ -74,15 +75,23 @@ func TestNoTollsInFinland(t *testing.T) {
 		t.Errorf("a trip from Lübeck to Berlin costs %+v, %v", q.Costs, err)
 	}
 	offer := sim.Offer{Reward: 1_000 * sim.Euro}
-	if here, there := w.onRoad(offer, "helsinki", "oulu", 500_000), w.onRoad(offer, "luebeck", "berlin", 500_000); here.Reward != 900*sim.Euro || there != offer {
+	road := leg{LegView: LegView{Meters: 500_000}, DriveMs: 1_000}
+	if here, there := w.onRoad(offer, "helsinki", road), w.onRoad(offer, "luebeck", road); here.Reward != 900*sim.Euro || there != offer {
 		t.Errorf("a load for 1,000 EUR over 500 km pays %d in Finland and %d elsewhere", here.Reward, there.Reward)
 	}
-	w.change(changes{"freightPay": new(int64(200))})
-	if here := w.onRoad(offer, "helsinki", "oulu", 250_000); here.Reward != 900*sim.Euro {
-		t.Errorf("when freight pays twice as much, the same load over 250 km pays %d in Finland", here.Reward)
+	// On the way over the sea, only the road on the mainland costs something. Both roads are as long here.
+	if q, err = w.Quote(t.Context(), w.ours, Order{TruckID: 3, To: "helsinki"}); err != nil || len(q.Ferries) != 1 || q.Costs.Tolls != sim.Money(q.Meters/2)*sim.StandardRates.TollPerKm/1000 || q.Costs.Tolls == 0 {
+		t.Errorf("from Lübeck to Helsinki: %+v, %v", q.Costs, err)
 	}
-	if _, err := w.Quote(t.Context(), w.ours, Order{TruckID: 3, To: "helsinki"}); !errors.Is(err, routing.ErrNoRoute) {
-		t.Errorf("from Lübeck to Helsinki by road: %v", err)
+	there := leg{LegView: LegView{Meters: 800_000, Sea: &routing.Sea{Ferry: sim.Ferries[0].ID, AtMs: 250}}, DriveMs: 1_000}
+	back := leg{LegView: LegView{Meters: 800_000, Sea: &routing.Sea{Ferry: sim.Ferries[0].ID, From: 1, AtMs: 250}}, DriveMs: 1_000}
+	if x, y := w.onRoad(offer, "luebeck", there), w.onRoad(offer, "helsinki", back); x.Reward != 880*sim.Euro || y.Reward != 960*sim.Euro {
+		t.Errorf("a load for 1,000 EUR over the sea pays %d with 600 km in Finland, and %d with 200", x.Reward, y.Reward)
+	}
+	w.change(changes{"freightPay": new(int64(200))})
+	road.Meters = 250_000
+	if here := w.onRoad(offer, "helsinki", road); here.Reward != 900*sim.Euro {
+		t.Errorf("when freight pays twice as much, the same load over 250 km pays %d in Finland", here.Reward)
 	}
 }
 
@@ -101,11 +110,11 @@ func TestFinlandHasItsOwnMarket(t *testing.T) {
 			}
 		}
 	}
-	if n := w.count(`SELECT count(*) FROM route_cache r JOIN city a ON a.id = r.from_city JOIN city b ON b.id = r.to_city WHERE (a.country = 'FI') <> (b.country = 'FI')`); n != 0 {
-		t.Errorf("%d roads lead over the sea", n)
+	if n := w.count(`SELECT count(*) FROM route_cache r JOIN city a ON a.id = r.from_city JOIN city b ON b.id = r.to_city WHERE ((a.country = 'FI') <> (b.country = 'FI')) <> (r.sea IS NOT NULL)`); n != 0 {
+		t.Errorf("%d roads lead to another land without a ferry, or need none", n)
 	}
-	if n := w.count(`SELECT count(*) FROM freight f JOIN city a ON a.id = f.from_city JOIN city b ON b.id = f.to_city WHERE (a.country = 'FI') <> (b.country = 'FI')`); n != 0 {
-		t.Errorf("%d loads go over the sea", n)
+	if n := w.count(`SELECT count(*) FROM freight f JOIN city a ON a.id = f.from_city JOIN city b ON b.id = f.to_city WHERE ((a.country = 'FI') <> (b.country = 'FI')) <> f.over_sea`); n != 0 {
+		t.Errorf("%d loads are wrong about the sea", n)
 	}
 }
 
@@ -170,7 +179,7 @@ func TestFinlandOpensInAnOldWorld(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM freight f JOIN city c ON c.id = f.from_city WHERE c.country = 'FI' AND f.vehicle = 'truck'`); n == 0 {
 		t.Error("Finland has no loads")
 	}
-	if n := w.count(`SELECT count(*) FROM route_cache r JOIN city c ON c.id = r.from_city WHERE c.country <> 'FI'`); n != roads || w.count(`SELECT count(*) FROM route_cache WHERE is_replaced`) != 0 {
+	if n := w.count(`SELECT count(*) FROM route_cache r JOIN city c ON c.id = r.from_city WHERE c.country <> 'FI' AND r.sea IS NULL`); n != roads || w.count(`SELECT count(*) FROM route_cache WHERE is_replaced`) != 0 {
 		t.Errorf("the mainland has %d roads, and had %d", n, roads)
 	}
 	w.found("Early", "helsinki")

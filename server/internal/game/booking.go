@@ -443,6 +443,8 @@ type NextView struct {
 	Behind
 	Fuel *FuelView  `json:"fuel"` // null if it was booked before there were tanks
 	Wear *WearQuote `json:"wear"` // null if there is nothing to say
+
+	Ferries []FerryTrip `json:"ferries,omitempty"`
 }
 
 // nextLoads is a subquery for the next steps of truck k with driver d on trip t, or in a city
@@ -511,6 +513,7 @@ func (g *Game) nextViews(data []byte, heard []Heard, paused *plan) ([]*NextView,
 			v.Legs = append(v.Legs, leg.LegView)
 		}
 		v.Segments, v.Detours, v.Behind, v.Fuel, v.Wear = g.views(p), listed(p.detours), p.behind(), p.tankUse().view(), p.wearQuote()
+		v.Ferries = g.ownFerries(g.ferriesOn(v.Legs, v.Segments), p.costs.Ferry, p.promisesOfSea(g))
 		if v.Check != nil {
 			v.Check.Heard = heardOn(heard, p.legs)
 		}

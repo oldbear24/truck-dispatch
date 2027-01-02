@@ -143,7 +143,7 @@ func TestParkingChangesNothingBefore(t *testing.T) {
 		}
 		wait := time.Duration(1+rng.IntN(48*60)) * time.Minute
 		with := slices.Clone(legs)
-		with[n].Parks = []Parking{{k, wait}}
+		with[n].Parks = []Parking{{Stop: k, For: wait}}
 		segs, _ := PlanTrip(EURules, start, with...)
 		if !slices.Equal(before(old, at), before(segs, at)) {
 			t.Fatalf("case %d: waiting at %v on leg %d changes what was before%s%s", i, at, n, list(old), list(segs))

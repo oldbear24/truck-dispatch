@@ -39,7 +39,7 @@ const vansSave = 0.25
 
 // atStop is right beside a stop.
 func atStop(id string) (spot, bool) {
-	s, ok := stops.ByID(id)
+	s, ok := stopByID(id)
 	return spot{stop: id, lon: s.Lon, lat: s.Lat, near: s.Near}, ok
 }
 

@@ -130,22 +130,47 @@ func (g *Game) safeOffer(rng *rand.Rand, r sim.HoursRules, c sim.Cargo, pay floa
 	return sim.SafeOffer(rng, r, *g.rates(), c, pay, meters, w)
 }
 
-// withoutTolls are the lands in which trucks pay no tolls, see growth.
-var withoutTolls = []string{"finland"}
+// tollFree are the lands in which trucks pay no tolls, see growth.
+var tollFree = []string{"finland"}
 
-func (t *town) hasTolls() bool { return t == nil || !slices.Contains(withoutTolls, t.land) }
-
-// paysTolls reports whether a road between two cities costs tolls.
-func (g *Game) paysTolls(from, to string) bool {
-	return g.atlas[from].hasTolls() || g.atlas[to].hasTolls()
+func (g *Game) isTollFree(city string) bool {
+	t := g.atlas[city]
+	return t != nil && slices.Contains(tollFree, t.land)
 }
 
-// onRoad is an offer for a big truck as it is worth on a road between two cities.
-func (g *Game) onRoad(o sim.Offer, from, to string, meters int64) sim.Offer {
-	if g.paysTolls(from, to) {
-		return o
+// withoutTolls is how many metres of a trip cost no tolls. Like the fuel, they count evenly on each leg.
+func (g *Game) withoutTolls(p plan) (sum int64) {
+	isFree, all := g.isTollFree(p.from), true
+	for i, l := range p.legs {
+		until := l.DriveMs
+		if p.turn != nil && p.turn.Leg == i && p.turn.UntilMs >= 0 {
+			until = p.turn.UntilMs
+		}
+		from := int64(0)
+		if all = all && isFree; l.Sea != nil && until > l.Sea.AtMs { // it gets to the other side
+			if from = l.metersTo(l.Sea.AtMs); isFree {
+				sum += from
+			}
+			f, ok := sim.FerryByID(l.Sea.Ferry)
+			isFree = ok && slices.Contains(tollFree, f.Ports[1-l.Sea.From].Land)
+			all = all && isFree
+		}
+		if isFree {
+			sum += l.metersTo(until) - from
+		}
 	}
-	return o.WithoutTolls(meters, g.freightPay())
+	if all {
+		return p.meters() // with every detour
+	}
+	return sum
+}
+
+// onRoad is an offer for a big truck as it is worth on a road that begins in a city.
+func (g *Game) onRoad(o sim.Offer, from string, road leg) sim.Offer {
+	if free := g.withoutTolls(plan{from: from, legs: []leg{road}}); free > 0 {
+		return o.WithoutTolls(free, g.freightPay())
+	}
+	return o
 }
 
 // Price is a value that an admin can change.

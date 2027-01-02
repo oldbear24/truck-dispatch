@@ -55,6 +55,8 @@ type TripReport struct {
 	FromStop *StopRef `json:"fromStop"` // where it began, for one from a stop on the road
 
 	Helpers []HelperOfTrip `json:"serviceTrucks"` // that came from a yard after a breakdown, never null
+
+	Ferries []FerryTrip `json:"ferries,omitempty"`
 }
 
 // HelperOfTrip is a service truck that has helped on a trip.
@@ -107,6 +109,7 @@ func (g *Game) TripReport(ctx context.Context, companyID, tripID int64) (TripRep
 			FROM service_job j JOIN incident i ON i.id = j.incident_id JOIN service_truck s ON s.id = j.service_truck_id JOIN yard y ON y.id = s.yard_id JOIN company c ON c.id = y.company_id WHERE i.trip_id = t.id), (SELECT r.kind FROM trailer r WHERE r.id = t.fetches), t.from_stop
 		FROM trip t WHERE t.id = $1`, tripID).Scan(&r.Legs, &stages, &r.Detours, &use, &r.Helpers, &r.Fetched, &r.FromStop)
 	r.Segments, r.Detours, r.Fuel = viewsOf(stages), listed(r.Detours), use.view()
+	r.Ferries = g.ownFerries(g.ferriesOn(r.Legs, r.Segments), r.Costs.Ferry, nil)
 	return r, err
 }
 
@@ -126,7 +129,7 @@ func (g *Game) scanReport(row pgx.Row) (TripReport, error) {
 	r.DepartedAt, r.ArrivedAt = departed.UnixMilli(), arrived.UnixMilli()
 	r.Income = money["freight"]
 	r.Costs = sim.TripCosts{Fuel: -money["fuel"], Tolls: -money["tolls"], Wages: -money["wages"], Upkeep: -money["upkeep"], Dispatcher: -money["dispatcher"], Service: -money["service"],
-		Fines: -money["fines"]}
+		Fines: -money["fines"], Ferry: -money["ferry"]}
 	r.Profit = r.Income - r.Costs.Total()
 	if reward != nil {
 		r.Reward, r.DueAt = new(sim.Money(*reward)), new(due.UnixMilli())
