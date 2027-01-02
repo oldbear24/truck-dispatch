@@ -37,6 +37,20 @@ func (w *world) sameLuck() {
 	must(w.t, w.startTrouble(w.t.Context()))
 }
 
+// asked counts the questions of the server to each of these lucks since then.
+func (w *world) asked() (list [5]int) {
+	w.t.Helper()
+	for i, luck := range []*rand.Rand{w.rng, w.own, w.worn, w.used, w.lookout} {
+		next, again := luck.Uint64(), rand.NewPCG(35, uint64(i+1))
+		for again.Uint64() != next {
+			if list[i]++; list[i] == 10_000_000 {
+				w.t.Fatalf("luck %d is another one", i+1)
+			}
+		}
+	}
+	return list
+}
+
 // allRoads stores every road between some cities that the game uses, in the same order. They pass
 // some stops, so few that many trucks come by where something happens. One in four of them is nearer
 // to a new city than to all old ones.
