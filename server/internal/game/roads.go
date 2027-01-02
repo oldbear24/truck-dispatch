@@ -119,7 +119,7 @@ func (g *Game) roadBy(ctx context.Context, w way, asked *question) (leg, error) 
 	if asked != nil {
 		found, err = asked.answer(ctx)
 	} else {
-		found, err = g.ask(ctx, a, b, w.class)
+		found, err = g.askWay(ctx, w, a, b)
 	}
 	if errors.Is(err, routing.ErrNoRoute) {
 		g.closed.Store(w, true)
@@ -147,6 +147,15 @@ func (g *Game) ask(ctx context.Context, a, b routing.LonLat, class string) (rout
 		return routing.Route{}, routing.ErrNoRoute
 	}
 	return found, err
+}
+
+// askWay does the same for a way between places of cities. There is no road from one land to another,
+// and the routing engine is not asked for it.
+func (g *Game) askWay(ctx context.Context, w way, a, b routing.LonLat) (routing.Route, error) {
+	if from, to := g.atlas[g.atlas.cityOf(w.from)], g.atlas[g.atlas.cityOf(w.to)]; from != nil && to != nil && from.land != to.land {
+		return routing.Route{}, routing.ErrNoRoute
+	}
+	return g.ask(ctx, a, b, w.class)
 }
 
 type executor interface {
@@ -423,7 +432,7 @@ func (p *roadPlan) missing() (queue []way) {
 	for i := range len(p.cities) - 1 {
 		for _, city := range p.cities {
 			if i >= len(others[city]) {
-				continue // a border has closed since the plan began, which only happens in tests
+				continue // not every city has a road to all others, and a border can have closed since the plan began
 			}
 			if i >= nearCities {
 				for _, w := range p.g.waysTo(city, others[city][i], a[city].allGoods()) {
@@ -503,20 +512,20 @@ func (p *roadPlan) askFor(ctx context.Context) *question {
 		if p.ahead[w] != nil || i > 0 && open >= p.atOnce || !okA || !okB {
 			continue
 		}
-		p.ahead[w] = p.begin(ctx, a.position(), b.position(), w.class)
+		p.ahead[w] = p.begin(ctx, w, a.position(), b.position())
 		open++
 	}
 	return p.ahead[p.queue[0]]
 }
 
 // begin asks without waiting for the answer.
-func (p *roadPlan) begin(ctx context.Context, a, b routing.LonLat, class string) *question {
+func (p *roadPlan) begin(ctx context.Context, w way, a, b routing.LonLat) *question {
 	q := &question{done: make(chan struct{})}
 	go func() {
 		defer close(q.done)
 		began := time.Now()
 		q.err = caught("a question for a road", func() (err error) {
-			q.found, err = p.g.ask(ctx, a, b, class)
+			q.found, err = p.g.askWay(ctx, w, a, b)
 			return err
 		})
 		q.took = time.Since(began)

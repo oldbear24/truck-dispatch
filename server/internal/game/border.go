@@ -122,14 +122,11 @@ func (g *Game) ClosedParts() (list []string) {
 	return list
 }
 
-// othersOf returns the other cities that one can reach some day without waiting for a border, the
-// nearest first.
+// othersOf returns the other cities of the same land that one can reach some day without waiting for a
+// border, the nearest first.
 func (g *Game) othersOf(city string) []string {
-	others := g.atlas[city].others
-	if b := g.behind.Load(); b == nil || len(b.cities) == 0 {
-		return others
-	}
-	return slices.DeleteFunc(slices.Clone(others), g.isBehind)
+	t := g.atlas[city]
+	return slices.DeleteFunc(slices.Clone(t.others), func(other string) bool { return g.atlas[other].land != t.land || g.isBehind(other) })
 }
 
 // isBeforePoland reports whether the numbers from before the rest of Poland came still count. They
