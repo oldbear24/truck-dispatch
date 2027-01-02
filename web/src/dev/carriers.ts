@@ -4,6 +4,7 @@ import { createCarrier, createWagon } from '../garage/carriers/build';
 import { extrasOf } from '../garage/carriers/extras';
 import { Builder } from '../yard/models/kit';
 import type { WeatherKind } from '../api';
+import { createIcebreaker } from '../ferry/sea/breaker';
 import { Sea } from '../map3d/sea';
 import { swingOf, waveHeight, wavesFor } from '../sky/waves';
 import type { HomeLook } from '../home/decor/catalogue';
@@ -29,7 +30,7 @@ const wagons = query.get('wagons');
 const kind = (query.get('kind') ?? 'train') as CarrierKind;
 const look = { ...plainLook[kind], ...Object.fromEntries(['model', 'main', 'second', 'scheme', 'name', 'registration'].flatMap((k) => (query.has(k) ? [[k, query.get(k)!]] : []))), dirt: number('dirt', 0), extras: query.has('extras') ? extrasOf(kind) : [], loads: Array.from({ length: number('loads', 0) }, (_, i) => ['#b5452c', '#2f6f9f', '#4d7a3a', '#c79a2b', '#7a7f86'][i % 5]!) };
 const start = performance.now();
-const model = createCarrier(look, query.has('flying'));
+const model = query.has('breaker') ? createIcebreaker() : createCarrier(look, query.has('flying')); // &breaker shows the icebreaker
 const ms = Math.round(performance.now() - start);
 const scene = new Scene();
 scene.background = new Color('#a9c3d6');

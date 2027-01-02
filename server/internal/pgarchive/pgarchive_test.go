@@ -2,6 +2,7 @@ package pgarchive
 
 import (
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -49,7 +50,13 @@ func TestNothingIsLoadedByItself(t *testing.T) {
 	if err := os.Remove(archive); err != nil {
 		t.Fatal(err)
 	}
-	if err := embeddedpostgres.NewDatabase(c.RuntimePath(filepath.Join(dir, "runtime")).DataPath(filepath.Join(dir, "data")).Port(1)).Start(); err == nil || !strings.Contains(err.Error(), nowhere) {
+	l, err := net.Listen("tcp", "localhost:0") // a port that is free, and that everybody may use
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := uint32(l.Addr().(*net.TCPAddr).Port)
+	l.Close()
+	if err := embeddedpostgres.NewDatabase(c.RuntimePath(filepath.Join(dir, "runtime")).DataPath(filepath.Join(dir, "data")).Port(port)).Start(); err == nil || !strings.Contains(err.Error(), nowhere) {
 		t.Errorf("without the archive: %v", err)
 	}
 }
