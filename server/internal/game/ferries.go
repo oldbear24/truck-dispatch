@@ -1,11 +1,14 @@
 package game
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"math"
 	"slices"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
@@ -148,6 +151,72 @@ func joinedBySea(f sim.Ferry, side int, first, last routing.Route) routing.Route
 		r.Points = append(r.Points, p)
 	}
 	return r
+}
+
+// overSeaFrom returns the cities to which a city sends loads over the sea, the nearest ones to the port first. Only those
+// near a port do that, or there would be very many roads.
+func (g *Game) overSeaFrom(city string) []string {
+	if len(g.atlas) == 0 || !slices.ContainsFunc(sim.Ferries, g.sails) {
+		return nil
+	}
+	nearest := func(p sim.FerryPort, n int) []string {
+		var list []string
+		for id, t := range g.atlas {
+			if t.land == p.Land && len(t.places) > 0 && g.isOpen(id) {
+				list = append(list, id)
+			}
+		}
+		slices.SortFunc(list, func(x, y string) int {
+			far := func(id string) float64 {
+				return routing.Distance(portAt(p), routing.LonLat{Lon: g.atlas[id].lon, Lat: g.atlas[id].lat})
+			}
+			return cmp.Or(cmp.Compare(far(x), far(y)), cmp.Compare(x, y))
+		})
+		return list[:min(n, len(list))]
+	}
+	var others []string
+	for _, f := range sim.Ferries {
+		if !g.sails(f) {
+			continue
+		}
+		for i := range f.Ports {
+			if f.Ports[i].Land == g.atlas[city].land && slices.Contains(nearest(f.Ports[i], f.Near[i]), city) {
+				for _, id := range nearest(f.Ports[1-i], f.Near[1-i]) {
+					if !slices.Contains(others, id) {
+						others = append(others, id)
+					}
+				}
+			}
+		}
+	}
+	return others
+}
+
+// offerOverSea puts loads over the sea on the market of a city, on top of all others. They have luck of their own, so
+// the usual market does not notice them. The caller has locked the market.
+func (g *Game) offerOverSea(ctx context.Context, tx pgx.Tx, city string, now time.Time) error {
+	if len(g.overSeaFrom(city)) == 0 {
+		return nil
+	}
+	var open int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE over_sea AND from_city = $1 AND company_id IS NULL AND expires_at > $2`, city, now).Scan(&open); err != nil {
+		return err
+	}
+	n := sim.RestockSea(g.seas, open)
+	if n == 0 {
+		return nil
+	}
+	l, err := g.lanesOver(ctx, tx, city, true)
+	if err != nil {
+		return err
+	}
+	var offers []invention
+	for range n {
+		if o, ok := l.invent(g.seas, sim.NewOffer); ok { // never too heavy
+			offers = append(offers, o)
+		}
+	}
+	return g.publish(ctx, tx, city, now, offers)
 }
 
 // crossing is the sea of a leg for a vehicle that departs at some moment, or nil for a leg on land.

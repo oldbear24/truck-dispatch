@@ -405,6 +405,17 @@ func (p *roadPlan) missing() (queue []way) {
 			}
 		}
 	}
+	for i, more := 0, true; more; i++ { // those over the sea, for nearly all worlds none
+		more = false
+		for _, city := range p.cities {
+			if partners := p.g.overSeaFrom(city); i < len(partners) {
+				more = true
+				for _, w := range p.g.waysTo(city, partners[i], usualGoods(a[city].sends)) {
+					add(w)
+				}
+			}
+		}
+	}
 	for _, city := range p.cities {
 		there, back := p.g.trainingWays(city)
 		for _, w := range slices.Concat(there, back) {

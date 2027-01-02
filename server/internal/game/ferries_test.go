@@ -256,3 +256,54 @@ func TestNoFerryWithoutTheOtherSide(t *testing.T) {
 		t.Errorf("%d roads over the sea", n)
 	}
 }
+
+// The cities near a port always have a load over the sea, also for the way home, and the usual market does not change.
+func TestLoadsOverTheSea(t *testing.T) {
+	w := overTheSea(t)
+	others := w.overSeaFrom("prague")
+	if !slices.Equal(others, []string{"hamburg"}) || len(w.overSeaFrom("hamburg")) < 2 {
+		t.Fatalf("from Prague over the sea: %v, and from Hamburg %v", others, w.overSeaFrom("hamburg"))
+	}
+	for _, city := range []string{"prague", "hamburg"} {
+		for _, other := range w.overSeaFrom(city) {
+			for _, x := range w.waysTo(city, other, usualGoods(w.atlas[city].sends)) {
+				_, err := w.road(t.Context(), x)
+				must(t, err)
+			}
+		}
+	}
+	w.exec(`DELETE FROM freight`)
+	late := 0
+	for range 30 {
+		w.passGame(2 * time.Hour)
+		for _, city := range []string{"prague", "hamburg"} {
+			if n := w.count(`SELECT count(*) FROM freight WHERE over_sea AND from_city = '` + city + `' AND company_id IS NULL AND expires_at > '` + w.clock.now().Format(time.RFC3339Nano) + `'`); n < 1 || n > sim.SeaLoads {
+				t.Errorf("%s has %d loads over the sea", city, n)
+			}
+		}
+	}
+	if n := w.count(`SELECT count(*) FROM freight f JOIN route_cache r ON r.id = f.road_id WHERE f.over_sea <> (r.sea IS NOT NULL)`); n != 0 {
+		t.Errorf("%d loads are wrong about the sea", n)
+	}
+	// Who takes one in its last minute and misses a ferry is still in time.
+	w.visit("prague")
+	list, err := w.Market(t.Context(), w.ours)
+	must(t, err)
+	seen := 0
+	for _, f := range list {
+		if f.Ferry == nil {
+			continue
+		}
+		seen++
+		q := w.quote(Order{TruckID: 1, FreightID: f.ID})
+		if q.Ferries[0].Missed.ArrivesAt+f.ExpiresAt-w.clock.now().UnixMilli() > f.DueAt || q.Ferries[0].Missed.Income != f.Reward {
+			late++
+		}
+		if q.Profit <= 0 {
+			t.Errorf("a load over the sea for %d brings %d", f.Reward, q.Profit)
+		}
+	}
+	if seen == 0 || late > 0 {
+		t.Errorf("%d loads over the sea, %d of them late after a missed ferry", seen, late)
+	}
+}

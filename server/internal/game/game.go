@@ -44,6 +44,7 @@ type Game struct {
 	used    *rand.Rand // and for used vehicles
 	lookout *rand.Rand // and for the beautiful places
 	gates   *rand.Rand // and for the loads for a border
+	seas    *rand.Rand // and for those over the sea
 	cb      cbRadio    // with one of its own, too
 	atlas   atlas
 	halves  sync.Map // roads to and from the ports of ferries, see toPort
@@ -108,6 +109,7 @@ type Config struct {
 	Used  *rand.Rand       // and for used vehicles
 	Views *rand.Rand       // and for the beautiful places
 	Gates *rand.Rand       // and for the loads for a border
+	Seas  *rand.Rand       // for loads over the sea
 	Luck  *rand.Rand       // and for the own trains
 
 	// Chances makes that things happen on the road: trouble and breakdowns. Tests
@@ -154,6 +156,9 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if cfg.Gates == nil {
 		cfg.Gates = rand.New(globalSource{})
 	}
+	if cfg.Seas == nil {
+		cfg.Seas = rand.New(globalSource{})
+	}
 	if cfg.Luck == nil {
 		cfg.Luck = rand.New(globalSource{})
 	}
@@ -162,7 +167,7 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 		return nil, fmt.Errorf("create world: %w", err)
 	}
 	g := &Game{
-		db: db, router: router, clock: clock, borders: make(chan struct{}, 1), regions: cfg.Closed, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, lookout: cfg.Views, gates: cfg.Gates, luck: cfg.Luck, atlas: cities,
+		db: db, router: router, clock: clock, borders: make(chan struct{}, 1), regions: cfg.Closed, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, lookout: cfg.Views, gates: cfg.Gates, seas: cfg.Seas, luck: cfg.Luck, atlas: cities,
 		cb: cbRadio{rng: rand.New(globalSource{}), ears: map[int64]*cbEar{}},
 		// Milliseconds everywhere, so browser, server and database agree exactly.
 		now:           func() time.Time { return cfg.Now().Truncate(time.Millisecond) },

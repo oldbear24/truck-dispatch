@@ -2,6 +2,7 @@ package sim
 
 import (
 	"math"
+	"math/rand/v2"
 	"slices"
 	"time"
 )
@@ -36,6 +37,8 @@ type Ferry struct {
 	Closes time.Duration
 	Way    [][2]float64 // of the ship, lon and lat, from the first port to the second one without both
 
+	Near [2]int // so many cities next to each port send loads over the sea, and get some
+
 	Base, PerMetre Money // what a vehicle pays, by its length
 	Pays           Money // what a customer adds for a load, for the ferry and for the time
 }
@@ -58,8 +61,23 @@ var Ferries = []Ferry{{
 		{17.6118, 56.4787}, {18.4163, 56.8527}, {20.1574, 57.9621}, {22.0526, 59.4984}, {22.8595, 59.6198}, {24.6957, 59.8927}, {25.1355, 60.0499}, {25.1905, 60.1055}, {25.1937, 60.1103},
 		{25.1960, 60.1152}, {25.1999, 60.1249}, {25.2176, 60.1808}, {25.2232, 60.1983}, {25.2208, 60.2027}, {25.2114, 60.2084}, {25.2061, 60.2139},
 	},
+	Near: [2]int{12, 9},
 	Base: 150 * Euro, PerMetre: 55 * Euro, Pays: 2_200 * Euro,
 }}
+
+// SeaLoads are how many loads over the sea wait in a city at most that sends any, on top of the usual ones. One is
+// nearly always there: whoever drives over the sea wants to come home again.
+const SeaLoads = 2
+
+// RestockSea says how many new ones come to a market in an hour.
+func RestockSea(rng *rand.Rand, open int) (n int) {
+	for range SeaLoads - open {
+		if open+n == 0 || rng.Float64() < restockChance {
+			n++
+		}
+	}
+	return n
+}
 
 // FerryByID returns one that exists.
 func FerryByID(id string) (Ferry, bool) {
