@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Failed } from '../Failed';
+import { FerryPart } from '../ferry/FerryPart';
 import { clock, duration, exactMoney, kilometres, money } from '../format';
 import { useDecision } from '../hooks/useDecision';
 import { Icon } from '../Icon';
@@ -62,7 +63,9 @@ export function DrivePanel({ own, to, quote, error, onAskAgain, balance, now, is
               <dt>Way</dt><dd>{kilometres(trip.meters)}</dd>
             </dl>
             <button type="button" className="plain" aria-pressed={isFollowing} onClick={() => onFollow(!isFollowing)}>{isFollowing ? 'Stop following' : 'Follow'}</button>
-            {!trip.isBack && <><button type="button" className="plain" aria-disabled={isBusy} onClick={() => void turn()}>Turn around</button><p className="hint">Then it drives back {toPlace(trip.from.name)}, and you only pay for what it really drives.</p></>}
+            <FerryPart ferries={trip.ferries} income={null} hasLoad={false} now={now} />
+            {/* Nobody can turn round on a ship, and the server says no to it behind the sea, too. */}
+            {!trip.isBack && !trip.ferries?.some((f) => now >= f.leavesAt) && <><button type="button" className="plain" aria-disabled={isBusy} onClick={() => void turn()}>Turn around</button><p className="hint">Then it drives back {toPlace(trip.from.name)}, and you only pay for what it really drives.</p></>}
             <Failed failure={failure} />
           </>
         ) : !to ? (
@@ -84,7 +87,9 @@ export function DrivePanel({ own, to, quote, error, onAskAgain, balance, now, is
                     {breaks.length > 0 && <><dt>Breaks</dt><dd>{breaks.map((b) => breakText(b)).join(', ')}</dd></>}
                     <dt>Fuel</dt><dd>{quote.litres.toLocaleString('en-GB', { maximumFractionDigits: 1 })} l, {exactMoney(quote.cost.fuel)}</dd>
                     <dt>Upkeep</dt><dd>{exactMoney(quote.cost.wear)}</dd>
+                    {!!quote.cost.ferry && <><dt>Ferry</dt><dd>{exactMoney(quote.cost.ferry)}</dd></>}
                   </dl>
+                  <FerryPart ferries={quote.ferries} income={null} hasLoad={false} now={now} />
                   {quote.seen.length > 0 && <p className="new-sight"><Icon name="special" />You see {listText(quote.seen.map((s) => s.name))} there for the first time.</p>}
                   {goal && inAddress(goal) === to && <p className="hint">This is for your small job: {jobName(job)}.</p>}
                 </>

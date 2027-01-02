@@ -1,14 +1,16 @@
 import type { Freight, TrailerKind } from '../api';
+import { ferryOf } from '../ferry/ferries';
 import { Icon } from '../Icon';
 import './trailers.css';
 import { useTrailers } from './trailers';
 import { heavyText, kindText, trailerName } from './words';
 
 /** What a load needs beyond a normal trailer, and that it is too heavy. Most loads have neither. */
-export function LoadTags({ load: { trailer, tooHeavy = 0, isOwn } }: { load: Pick<Freight, 'trailer' | 'tooHeavy' | 'isOwn'> }) {
+export function LoadTags({ load: { trailer, tooHeavy = 0, isOwn, ferry } }: { load: Pick<Freight, 'trailer' | 'tooHeavy' | 'isOwn' | 'ferry'> }) {
   return (
     <>
       {isOwn && <span className="needs is-own"><Icon name="warehouse" />Only yours</span>}
+      {ferry && <span className="needs"><Icon name="ferry" />Ferry{ferryOf(ferry) && <span className="sr-only"> {ferryOf(ferry)!.name}</span>}</span>}
       {trailer && trailer !== 'curtain' && <span className="needs"><span className="sr-only">Needs a </span><Icon name={trailer} />{trailerName[trailer] ?? 'Special trailer'}</span>}
       {tooHeavy > 0 && <span className="needs is-heavy"><Icon name="scale" />{heavyText(tooHeavy)}</span>}
     </>

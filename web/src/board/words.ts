@@ -53,9 +53,9 @@ export function planState(truck: Truck, person: Dispatcher['person'], now: numbe
 }
 
 /** The values of the two rules. */
-export const ruleText: Record<keyof Rules, (value: number) => string> = {
+export const ruleText: Record<'minPerKm' | 'maxEmptyKm', (value: number) => string> = {
   minPerKm: (v) => (v === 0 ? 'Any pay' : perKm(v)),
   maxEmptyKm: (v) => (v === 0 ? 'Never' : kilometres(v * 1000)),
 };
 
-export const isSameRules = (a: Rules, b: Rules) => a.minPerKm === b.minPerKm && a.maxEmptyKm === b.maxEmptyKm;
+export const isSameRules = (a: Rules, b: Rules) => a.minPerKm === b.minPerKm && a.maxEmptyKm === b.maxEmptyKm && (a.overSea ?? false) === (b.overSea ?? false);

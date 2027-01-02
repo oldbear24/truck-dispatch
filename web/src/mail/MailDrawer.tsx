@@ -108,12 +108,12 @@ function Item({ message: m, isNew, chosen, companyName, isMine, now, onAnswered,
 }
 
 function OptionButton({ option, name, strength, isBusy, onClick }: { option: Option; name: string; /** What is best about it. */ strength?: string; isBusy: boolean; onClick: () => void }) {
-  const { arrives, earns } = optionText(option);
+  const { arrives, earns, ferry } = optionText(option);
   return (
     <button type="button" className="mail-option" aria-disabled={isBusy} onClick={onClick}>
       <b>{name}{strength && <> <small className={strength.includes(' and ') ? 'is-best' : undefined}>{strength}</small></>}</b>
       {option.price > 0 && <b className="price">{money(option.price)}</b>}
-      <span><span className={option.isLate ? 'is-bad' : undefined}>{arrives}.</span> <span className={option.profit < 0 ? 'is-bad' : undefined}>{earns}.</span></span>
+      <span>{ferry && `${ferry}. `}<span className={option.isLate ? 'is-bad' : undefined}>{arrives}.</span> <span className={option.profit < 0 ? 'is-bad' : undefined}>{earns}.</span></span>
     </button>
   );
 }

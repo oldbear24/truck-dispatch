@@ -1,4 +1,5 @@
 import { learnLoads, readAnswer } from './cards/special';
+import type { Ferry, FerryTrip, LegSea } from './ferry/ferries';
 import type { YardSize } from './yard/plan';
 import type { Owned as OwnedDecor, YardLook } from './yard/decor/catalogue';
 import type { BuildingKind, BuildingLevel, SiteStep } from './yard/plots';
@@ -47,6 +48,8 @@ export interface World {
   specialPlaces?: SpecialPlace[];
   /** Mountain passes, tunnels and bridges for which there is a badge. */
   greatRoads?: GreatRoad[];
+  /** Missing as long as nobody can reach a city behind the sea. */
+  ferries?: Ferry[] | null;
 }
 
 export interface GreatRoad {
@@ -110,7 +113,7 @@ export interface Postcards {
  * A vehicle waits for trouble on the road, and stands for a repair after it has broken down. A truck can also change its trailer
  * at the start, stand at a weight check, and wait until another truck has taken what was too much. Every vehicle can fill up.
  */
-export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload' | 'wait' | 'repair' | 'swap' | 'check' | 'unload_rest' | 'refuel' | 'service' | 'park' | 'workshop';
+export type StageKind = 'load' | 'drive' | 'break' | 'rest' | 'unload' | 'wait' | 'repair' | 'swap' | 'check' | 'unload_rest' | 'refuel' | 'service' | 'park' | 'workshop' | 'harbour' | 'ferry';
 
 /** What a trailer is good for. Every truck load needs one of them, and curtain is the normal one. */
 export type TrailerKind = TrailerType;
@@ -209,7 +212,7 @@ interface Pulling {
   fuel?: TripFuel | null;
 }
 
-export type StopKind = 'services' | 'rest_area' | 'parking' | 'fuel';
+export type StopKind = 'services' | 'rest_area' | 'parking' | 'fuel' | 'port';
 
 /** A real place at or near a road where drivers can take a break. */
 export interface Stop {
@@ -239,6 +242,8 @@ export interface Leg {
   loaded: boolean;
   /** The driving time where the vehicle has left the road before its end. Missing for all others. */
   untilMs?: number;
+  /** Missing for a road that stays on land. */
+  sea?: LegSea | null;
 }
 
 export interface Segment {
@@ -265,6 +270,8 @@ export interface Trip extends Pulling {
   legs: Leg[];
   /** Missing on a server from before them, as in all other plans. */
   detours?: Detour[];
+  /** Crossings by ferry. Missing when there is none, as in all other plans. */
+  ferries?: FerryTrip[] | null;
   /** Of all legs, with the detours. */
   meters: number;
   departedAt: number;
@@ -441,6 +448,7 @@ export interface NextLoad extends Pulling, Fees {
   cargo: string;
   tonnes: number;
   detours?: Detour[];
+  ferries?: FerryTrip[] | null;
   /** Of all legs, with the detours. */
   meters: number;
   reward: number;
@@ -531,6 +539,7 @@ export interface Quote extends Pulling {
   to: string;
   legs: Leg[];
   detours?: Detour[];
+  ferries?: FerryTrip[] | null;
   /** Of all legs, with the detours. */
   meters: number;
   departsAt: number;
@@ -567,8 +576,9 @@ export interface Wear {
 }
 
 /** The dispatcher only costs something for the loads that they have booked, and a service truck only after a breakdown. Fines come from weight checks. */
-export type Cost = 'fuel' | 'tolls' | 'wages' | 'upkeep' | 'fines' | 'service' | 'dispatcher';
-export type Costs = Record<Cost, number>;
+export type Cost = 'fuel' | 'tolls' | 'ferry' | 'wages' | 'upkeep' | 'fines' | 'service' | 'dispatcher';
+/** Without a ferry, its part is missing. */
+export type Costs = Record<Exclude<Cost, 'ferry'>, number> & { ferry?: number };
 
 /** An offer on the market. */
 export interface Freight {
@@ -596,6 +606,8 @@ export interface Freight {
   reward: number;
   /** With the load, without a short drive to it. */
   meters: number;
+  /** The one that it has to take over the sea, which is not in the metres. Missing for most. */
+  ferry?: string | null;
   /** Null for an old offer until the server has planned the road. */
   routeId: string | null;
   expiresAt: number;
@@ -656,6 +668,7 @@ export interface TripReport extends TripSummary {
   legs: Leg[];
   segments: Segment[];
   detours?: Detour[];
+  ferries?: FerryTrip[] | null;
   /** Null when the truck drove empty. */
   reward: number | null;
   dueAt: number | null;
@@ -1061,7 +1074,7 @@ export interface Trouble {
 export type AnswerId = 'quick' | 'cheap' | 'own' | 'neighbour' | 'wait' | 'around';
 
 /** What the trip will be like with an answer. */
-export interface Option { id: AnswerId; price: number; arrivesAt: number; /** Null for an empty trip, for which nobody waits. */ isLate: boolean | null; profit: number; /** The one that comes from a yard, of the own company or of another one. Missing on an older server. */ serviceTruck?: { id: number; companyId: number; name: string; comesAt: number } | null }
+export interface Option { id: AnswerId; price: number; arrivesAt: number; /** Null for an empty trip, for which nobody waits. */ isLate: boolean | null; profit: number; /** The one that comes from a yard, of the own company or of another one. Missing on an older server. */ serviceTruck?: { id: number; companyId: number; name: string; comesAt: number } | null; /** When the ferry leaves that the vehicle gets then. */ ferryAt?: number | null }
 
 /** A driver tells what has happened on the road, and asks what to do. */
 export interface DriverMessage {
@@ -1312,6 +1325,7 @@ export interface Life extends GoneTruck {
   showsFlags: boolean;
   /** Those that this vehicle was the first to drive. Missing on an older server. */
   greatRoads?: { id: string; at: number }[];
+  ferries?: { ferry: string; trips: number; firstAt: number }[] | null;
 }
 export const getLife = (id: number) => request<Life>(`/api/trucks/${id}/life`);
 export const getGoneTrucks = () => request<GoneTruck[]>('/api/trucks/gone');
@@ -1382,6 +1396,8 @@ export interface Rules {
   minPerKm: number;
   /** The longest empty drive to a load in another city. */
   maxEmptyKm: number;
+  /** Also loads that go over the sea. Missing on an older server. */
+  overSea?: boolean;
 }
 
 export interface Dispatcher {
@@ -1396,7 +1412,7 @@ export interface Dispatcher {
     state: 'works' | 'unpaid' | 'waits';
   } | null;
   rules: Rules;
-  limits: Record<keyof Rules, [lowest: number, highest: number]>;
+  limits: Record<'minPerKm' | 'maxEmptyKm', [lowest: number, highest: number]>;
   /** The wage is for some game days, and comes on top of an amount for each load that they book. */
   terms: { wage: number; everyDays: number; perLoad: number };
   canHire: boolean;

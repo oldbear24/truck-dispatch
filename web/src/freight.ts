@@ -1,10 +1,11 @@
 import type { Cost, Costs, Freight, Quote, TripReport } from './api';
+import { ferryWarnings } from './ferry/words';
 import { money, weight } from './format';
 
-export const costName: Record<Cost, string> = { fuel: 'Fuel', tolls: 'Tolls', wages: 'Wages', upkeep: 'Maintenance', fines: 'Fine', service: 'Service truck', dispatcher: 'Dispatcher' };
+export const costName: Record<Cost, string> = { fuel: 'Fuel', tolls: 'Tolls', ferry: 'Ferry', wages: 'Wages', upkeep: 'Maintenance', fines: 'Fine', service: 'Service truck', dispatcher: 'Dispatcher' };
 
 /** Most trips do not have them, and nobody has to read that the dispatcher cost nothing. */
-const rare: Cost[] = ['fines', 'service', 'dispatcher'];
+const rare: Cost[] = ['ferry', 'fines', 'service', 'dispatcher'];
 
 /** The costs one by one, for reading. After a fine, another truck had to help, and maybe a service truck, too. */
 export const costLines = (costs: Partial<Costs>) =>
@@ -38,7 +39,7 @@ export function sortFreight(offers: Freight[], by: Sorting, goalOf: (f: Freight)
 /** What a player should know before sending the truck. */
 export function warnings(quote: Quote, isEmpty: boolean): string[] {
   if (isEmpty) return ['Nobody pays for an empty trip.'];
-  const list: string[] = [];
+  const list = ferryWarnings(quote);
   if (quote.penalty > 0) list.push(`This delivery will be late, so the customer pays ${money(quote.penalty)} less.`);
   if (quote.profit < 0) list.push(`You lose ${money(-quote.profit)} on this trip.`);
   return list;

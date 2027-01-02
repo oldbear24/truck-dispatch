@@ -69,7 +69,9 @@ export function timeText({ kind, until, options }: Pick<DriverMessage, 'kind' | 
 }
 
 /** What an answer does to the trip. */
-export const optionText = ({ arrivesAt, isLate, profit }: Option) => ({
+export const optionText = ({ arrivesAt, isLate, profit, ferryAt }: Option) => ({
+  /** Another answer can mean another ferry, and that is a whole day. */
+  ferry: ferryAt ? `It takes the ferry at ${clock(ferryAt)}` : null,
   arrives: `Arrives ${clock(arrivesAt)}${isLate === null ? '' : isLate ? ', late' : ', in time'}`,
   earns: profit < 0 ? `The trip loses ${money(-profit)}` : `The trip earns ${money(profit)}`,
 });
