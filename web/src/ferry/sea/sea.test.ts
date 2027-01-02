@@ -1,6 +1,7 @@
 import { Box3, type Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Model } from '../../garage/models/model';
+import { breakerSize, createIcebreaker } from './breaker';
 import { createFerry, createLighthouse, deck, ferrySize, othersOn, ownStand } from './ship';
 
 const boxOf = (model: Model) => { const { min, max } = model.box; return { long: max.x - min.x, wide: max.z - min.z, model }; };
@@ -36,6 +37,16 @@ describe('the ferry in 3D', () => {
   it('has other vehicles on each crossing, and always the same ones on one', () => {
     expect(othersOn(5, 6)).toEqual(othersOn(5, 6));
     expect(JSON.stringify(othersOn(5, 6))).not.toBe(JSON.stringify(othersOn(6, 6)));
+  });
+  it('has an icebreaker that is closed, heavy and not too detailed', () => {
+    const breaker = createIcebreaker();
+    const { min, max } = breaker.box;
+    expect(max.x - min.x).toBeGreaterThan(breakerSize.long - 2);
+    expect(max.x - min.x).toBeLessThan(breakerSize.long + 4);
+    expect(max.z - min.z).toBeLessThan(breakerSize.wide + 4);
+    expect(min.y).toBeLessThan(-5);
+    expect((breaker.body.geometry.getIndex()?.count ?? 0) / 3).toBeLessThan(28_000);
+    breaker.dispose();
   });
   it('has a deck above the highest waves, and comes past a lighthouse on a rock', () => {
     expect(deck).toBeGreaterThan(10);
