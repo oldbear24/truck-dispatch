@@ -246,7 +246,7 @@ func (g *Game) lanesFrom(ctx context.Context, q querier, city string) (l lanes, 
 // other places of the same city or to other cities. Both lists have the same
 // order.
 func roadsFrom(ctx context.Context, q querier, city string, within bool, class string) (roads []sim.Road, legs []leg, err error) {
-	rows, err := q.Query(ctx, `SELECT a.id, a.kind, b.id, b.kind, b.city_id, r.id, r.public_id::text, r.meters, r.drive_ms
+	rows, err := q.Query(ctx, `SELECT a.id, a.kind, b.id, b.kind, b.city_id, r.id, r.public_id::text, r.meters, r.drive_ms, r.sea
 		FROM route_cache r JOIN place a ON a.id = r.from_place JOIN place b ON b.id = r.to_place
 		WHERE r.from_city = $1 AND (r.to_city = $1) = $2 AND r.vehicle_class = $3 AND NOT r.is_replaced ORDER BY a.id, b.id`, city, within, class)
 	if err != nil {
@@ -254,9 +254,10 @@ func roadsFrom(ctx context.Context, q querier, city string, within bool, class s
 	}
 	var r sim.Road
 	var way leg
-	_, err = pgx.ForEachRow(rows, []any{&r.From.ID, &r.From.Kind, &r.To.ID, &r.To.Kind, &r.City, &way.RoadID, &way.RouteID, &way.Meters, &way.DriveMs}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&r.From.ID, &r.From.Kind, &r.To.ID, &r.To.Kind, &r.City, &way.RoadID, &way.RouteID, &way.Meters, &way.DriveMs, &way.Sea}, func() error {
 		way.FromPlace, way.ToPlace, way.Loaded = new(r.From.ID), new(r.To.ID), true
 		roads, legs = append(roads, r), append(legs, way)
+		way.Sea = nil // or the next row would be written into the same memory
 		return nil
 	})
 	return roads, legs, err

@@ -555,6 +555,7 @@ var statusOf = []struct {
 	{game.ErrCarDrives, http.StatusConflict},
 	{game.ErrCarStands, http.StatusConflict},
 	{game.ErrCarTurned, http.StatusConflict},
+	{game.ErrCarAtSea, http.StatusConflict},
 	{game.ErrCarQuotes, http.StatusTooManyRequests},
 	{game.ErrCarQuoteOld, http.StatusConflict},
 	{game.ErrCarGone, http.StatusConflict},

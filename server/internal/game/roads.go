@@ -54,6 +54,11 @@ func (l leg) work(f *freightOrder) sim.Leg {
 		}
 		w.Stops = append(w.Stops, stop)
 	}
+	if l.Sea != nil { // as for an offer, which fits every ferry. A trip knows more, see setSail.
+		if f, ok := sim.FerryByID(l.Sea.Ferry); ok {
+			w.Sea = f.Crossing(l.Sea.From, ms(l.Sea.AtMs), 0, sim.Truck.Length(true))
+		}
+	}
 	return w
 }
 
@@ -121,7 +126,7 @@ func (g *Game) roadBy(ctx context.Context, w way, asked *question) (leg, error) 
 	if asked != nil {
 		found, err = asked.answer(ctx)
 	} else {
-		found, err = g.ask(ctx, a, b, w.class)
+		found, err = g.askWay(ctx, w, a, b)
 	}
 	if errors.Is(err, routing.ErrNoRoute) {
 		g.closed.Store(w, true)

@@ -50,8 +50,17 @@ func portsBeside(landed routing.Point) []roadStop {
 
 func portAt(p sim.FerryPort) routing.LonLat { return routing.LonLat{Lon: p.Lon, Lat: p.Lat} }
 
-// landAt returns the land of the nearest city.
+const atThePort = 3_000 // metres
+
+// landAt returns the land of the port that is right there, or that of the nearest city.
 func (g *Game) landAt(at routing.LonLat) (land string) {
+	for _, f := range sim.Ferries {
+		for _, p := range f.Ports {
+			if routing.Distance(at, portAt(p)) < atThePort {
+				return p.Land
+			}
+		}
+	}
 	least := math.Inf(1)
 	for _, t := range g.atlas {
 		if d := routing.Distance(at, routing.LonLat{Lon: t.lon, Lat: t.lat}); d < least {
@@ -59,6 +68,14 @@ func (g *Game) landAt(at routing.LonLat) (land string) {
 		}
 	}
 	return land
+}
+
+// askWay asks for the road between two places, also over the sea.
+func (g *Game) askWay(ctx context.Context, w way, a, b routing.LonLat) (routing.Route, error) {
+	if from, to := g.atlas[g.atlas.cityOf(w.from)], g.atlas[g.atlas.cityOf(w.to)]; from != nil && to != nil && from.land != to.land {
+		return g.overSea(ctx, a, b, from.land, to.land, w.class)
+	}
+	return g.ask(ctx, a, b, w.class)
 }
 
 // half is a road to or from a port. Very many ways over the sea share them.
@@ -88,6 +105,9 @@ func (g *Game) overSea(ctx context.Context, a, b routing.LonLat, from, to, class
 	failure := error(routing.ErrNoRoute)
 	ferries, sides := sim.FerriesBetween(from, to)
 	for i, f := range ferries {
+		if !g.sails(f) {
+			continue
+		}
 		side := sides[i]
 		first, err := g.toPort(ctx, half{a, portAt(f.Ports[side]), class})
 		if err == nil {
@@ -173,6 +193,17 @@ func fares(segments []sim.Segment, work []sim.Leg) (sum sim.Money) {
 	for _, s := range segments {
 		if s.Kind == sim.AtSea && s.Leg < len(work) && work[s.Leg].Sea != nil {
 			sum += work[s.Leg].Sea.Fare
+		}
+	}
+	return sum
+}
+
+// seaPays is what customers usually pay for the ferries on some legs.
+func seaPays(legs []leg) (sum sim.Money) {
+	for _, l := range legs {
+		if l.Sea != nil {
+			f, _ := sim.FerryByID(l.Sea.Ferry)
+			sum += f.Pays
 		}
 	}
 	return sum
@@ -268,6 +299,16 @@ func (p plan) promisesOfSea(g *Game) (list []seaFacts) {
 	return list
 }
 
+// nextFerry is when the next ferry of a trip leaves that it will take, or nil.
+func (g *Game) nextFerry(p plan) *int64 {
+	for _, s := range p.segments {
+		if at := p.departs.Add(g.clock.Real(s.Start)); s.Kind == sim.AtSea && at.After(g.now()) {
+			return new(at.UnixMilli())
+		}
+	}
+	return nil
+}
+
 // FerryView is a ferry as everybody knows it.
 type FerryView struct {
 	ID     string       `json:"id"`
@@ -293,11 +334,25 @@ type SailView struct {
 	Closes   int `json:"closes"` // before the departure
 }
 
+// sails reports whether there is an open city on both sides.
+func (g *Game) sails(f sim.Ferry) bool {
+	for _, p := range f.Ports {
+		isThere := false
+		for id, t := range g.atlas {
+			isThere = isThere || t.land == p.Land && len(t.places) > 0 && g.isOpen(id)
+		}
+		if !isThere {
+			return false
+		}
+	}
+	return true
+}
+
 // Ferries returns those that connect two lands with open cities.
 func (g *Game) Ferries() []FerryView {
 	list := []FerryView{}
 	for _, f := range sim.Ferries {
-		if !g.isOpen(f.Ports[0].City) || !g.isOpen(f.Ports[1].City) {
+		if !g.sails(f) {
 			continue
 		}
 		v := FerryView{ID: f.ID, Name: f.Name}

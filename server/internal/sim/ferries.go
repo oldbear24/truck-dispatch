@@ -40,18 +40,24 @@ type Ferry struct {
 	Pays           Money // what a customer adds for a load, for the ferry and for the time
 }
 
-// Ferries are all of them.
+// Ferries are all of them. The ports and the ways of the ships are from OpenStreetMap, © OpenStreetMap contributors, ODbL.
 var Ferries = []Ferry{{
 	ID: "travemuende-helsinki", Name: "Travemünde – Helsinki",
 	Ports: [2]FerryPort{
-		{ID: "ferry-travemuende", Name: "Skandinavienkai", Near: "Travemünde", City: "luebeck", Country: "DE", Lon: 10.8594, Lat: 53.9426},
-		{ID: "ferry-vuosaari", Name: "Vuosaari Harbour", Near: "Vuosaari", City: "helsinki", Country: "FI", Land: "finland", Lon: 25.1966, Lat: 60.2117},
+		{ID: "ferry-travemuende", Name: "Skandinavienkai", Near: "Travemünde", City: "luebeck", Country: "DE", Lon: 10.8605, Lat: 53.9414},
+		{ID: "ferry-vuosaari", Name: "Vuosaari Harbour", Near: "Vuosaari", City: "helsinki", Country: "FI", Land: "finland", Lon: 25.1966, Lat: 60.2200},
 	},
 	// The real one leaves at 2:00 and 15:00. The game has one clock, and it is not that of Finland.
 	Sails:  [2]Sailing{{2 * time.Hour, 31 * time.Hour}, {14 * time.Hour, 31 * time.Hour}},
 	Closes: 90 * time.Minute,
-	Way: [][2]float64{{10.90, 53.99}, {11.20, 54.15}, {11.90, 54.45}, {12.30, 54.75}, {13.10, 54.95}, {14.20, 55.05}, {15.40, 55.25}, {16.90, 55.95}, {17.90, 56.80}, {18.90, 57.45},
-		{19.90, 58.20}, {21.00, 58.95}, {22.30, 59.35}, {23.80, 59.65}, {24.80, 59.90}, {25.10, 60.08}},
+	// The way of the real ship.
+	Way: [][2]float64{
+		{10.8616, 53.9476}, {10.8643, 53.9527}, {10.8746, 53.9578}, {10.8837, 53.9596}, {10.8904, 53.9616}, {10.8957, 53.9650}, {10.9131, 53.9790}, {10.9461, 53.9977}, {11.2737, 54.1632},
+		{11.5188, 54.2497}, {11.7639, 54.3338}, {11.9988, 54.4125}, {12.1238, 54.4202}, {12.2045, 54.4603}, {12.2347, 54.5193}, {12.2811, 54.6023}, {12.7160, 54.7784}, {13.0677, 54.8537},
+		{13.2046, 54.8809}, {14.0344, 55.0483}, {14.0882, 55.0589}, {14.1654, 55.1158}, {14.3249, 55.2047}, {14.6158, 55.4158}, {15.2955, 55.6324}, {16.5700, 56.0444}, {16.7703, 56.1224},
+		{17.6118, 56.4787}, {18.4163, 56.8527}, {20.1574, 57.9621}, {22.0526, 59.4984}, {22.8595, 59.6198}, {24.6957, 59.8927}, {25.1355, 60.0499}, {25.1905, 60.1055}, {25.1937, 60.1103},
+		{25.1960, 60.1152}, {25.1999, 60.1249}, {25.2176, 60.1808}, {25.2232, 60.1983}, {25.2208, 60.2027}, {25.2114, 60.2084}, {25.2061, 60.2139},
+	},
 	Base: 150 * Euro, PerMetre: 55 * Euro, Pays: 2_200 * Euro,
 }}
 

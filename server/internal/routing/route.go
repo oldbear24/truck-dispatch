@@ -48,7 +48,7 @@ type Sea struct {
 // OnLand cuts a road where it leads over the sea. Nobody drives there, so the time stands still from one point to
 // another one far away. Nearly always, it returns the whole road.
 func OnLand(points []Point) (parts [][]Point) {
-	const far = 3_000 // metres. The next step on the way of a ship is always longer.
+	const far = 300 // metres. No vehicle gets there in a moment, and each step on the way of a ship is longer.
 	from := 0
 	for i := 1; i < len(points); i++ {
 		if points[i].Drive-points[i-1].Drive <= time.Millisecond && Distance(points[i-1].LonLat, points[i].LonLat) > far {

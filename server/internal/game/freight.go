@@ -123,6 +123,8 @@ type Freight struct {
 	IsOwn bool `json:"isOwn"` // from the own warehouse, so nobody else can take it
 
 	LineLoad *int64 `json:"lineLoad,omitempty"` // for an own train, or from it
+
+	Ferry *string `json:"ferry,omitempty"` // that its road takes
 }
 
 // Market returns the open offers that a company may know about.
@@ -131,7 +133,7 @@ func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
 			(SELECT r.public_id::text FROM route_cache r WHERE r.id = coalesce(freight.road_id, (SELECT c.id FROM route_cache c
 				WHERE c.from_place = freight.from_place AND c.to_place = freight.to_place AND c.vehicle_class = $3::jsonb->>freight.vehicle AND NOT c.is_replaced))),
 			expires_at, due_at, (SELECT e.kind FROM world_event e WHERE e.id = freight.event_id),
-			CASE WHEN vehicle = 'truck' THEN trailer END, own_for IS NOT NULL, line_load
+			CASE WHEN vehicle = 'truck' THEN trailer END, own_for IS NOT NULL, line_load, (SELECT r.sea->>'ferry' FROM route_cache r WHERE r.id = freight.road_id)
 		FROM freight WHERE `+inSight+` AND company_id IS NULL AND expires_at > $2
 			-- Of a whole boat of loads, only the next ones.
 			AND (line_load IS NULL OR (SELECT o.loads <= $4 OR $5 > (SELECT count(*) FROM line_load b JOIN freight h ON h.id = b.freight_id AND h.company_id IS NULL WHERE b.order_id = l.order_id AND b.state = l.state AND b.id < l.id)
@@ -144,7 +146,7 @@ func (g *Game) Market(ctx context.Context, companyID int64) ([]Freight, error) {
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (f Freight, err error) {
 		var expires, due time.Time
 		var reward int64
-		err = row.Scan(&f.ID, &f.Vehicle, &f.Training, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due, &f.Event, &f.Trailer, &f.IsOwn, &f.LineLoad)
+		err = row.Scan(&f.ID, &f.Vehicle, &f.Training, &f.From, &f.To, &f.FromPlace, &f.ToPlace, &f.Cargo, &f.Tonnes, &reward, &f.Meters, &f.RouteID, &expires, &due, &f.Event, &f.Trailer, &f.IsOwn, &f.LineLoad, &f.Ferry)
 		f.TooHeavy = sim.TooHeavy(f.Tonnes)
 		f.Reward, f.ExpiresAt, f.DueAt = sim.Money(reward), expires.UnixMilli(), due.UnixMilli()
 		return f, err
