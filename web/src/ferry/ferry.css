@@ -11,7 +11,8 @@
 /* "Ride along" while the vehicle is on board */
 .at-sea { position: absolute; inset: 0; overflow: hidden; background: #17303f; }
 .at-sea-picture { position: absolute; inset: 0; width: 100%; height: 100%; }
-.at-sea-card { position: absolute; top: 0.75rem; left: 0.75rem; display: grid; gap: 0.25rem; width: min(24rem, calc(100% - 1.5rem)); padding: 0.75rem 1rem 0.875rem; background: color-mix(in srgb, var(--asphalt) 90%, transparent); border-radius: 0.75rem; }
+/* The radio of the drivers lies at the left. */
+.at-sea-card { position: absolute; top: 0.75rem; right: 0.75rem; display: grid; gap: 0.25rem; width: min(24rem, calc(100% - 1.5rem)); padding: 0.75rem 1rem 0.875rem; background: color-mix(in srgb, var(--asphalt) 90%, transparent); border-radius: 0.75rem; }
 .at-sea-card :is(h2, p) { margin: 0; }
 .at-sea-card h2 { font-size: 1.25rem; }
 .at-sea-time b { font: 700 1.5rem/1.3 var(--plate); font-variant-numeric: tabular-nums; }

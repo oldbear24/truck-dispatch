@@ -8,12 +8,12 @@ export const shipId = ({ ferry, from, leavesAt }: Pick<Ship, 'ferry' | 'from' | 
 /** "Helsinki" */
 export const goalOf = ({ ferry, from }: Pick<Ship, 'ferry' | 'from'>) => ferry.name.split(' – ')[1 - from] ?? ferry.ports[1 - from]!.name;
 
-/** The own vehicles that are on a ship. They land with it, and no two ships of one way land at the same time. */
-export function onBoard(ship: Ship, fleet: readonly Truck[], now: number, landsIn: number): Truck[] {
+/** The own vehicles that are on a ship. They land with it, and the next one of this way lands a whole day of the game later. */
+export function onBoard(ship: Ship, fleet: readonly Truck[], now: number, landsIn: number, speed: number): Truck[] {
   return fleet.filter(({ trip }) => {
     const s = trip?.segments[stageAt(trip.segments, now)];
     const sea = s?.kind === 'ferry' ? trip!.legs[s.leg]?.sea : null;
-    return !!sea && sea.ferry === ship.ferry.id && sea.from === ship.from && Math.abs(s!.endsAt - now - landsIn) < 30 * 60_000;
+    return !!sea && sea.ferry === ship.ferry.id && sea.from === ship.from && Math.abs(s!.endsAt - now - landsIn) < (3 * 3_600_000) / speed;
   });
 }
 

@@ -19,8 +19,8 @@ export function FerryPart({ ferries, income, profit = 0, hasLoad, isOver = false
   return ferries?.map((f) => {
     const ends = endsOf(f);
     const isBefore = !isOver && phaseOf(f, now) === 'before';
-    const risk = isBefore ? riskOf(f, income ?? 0, profit) : 'none';
-    const [planned, hand, missed] = [plannedText(f, isOver), isBefore && handText(f), isBefore && missedText(f, income ?? 0, profit, hasLoad)];
+    const risk = isBefore && now < f.inPortAt ? riskOf(f, income ?? 0, profit) : 'none';
+    const [planned, hand, missed] = [plannedText(f, isOver), isBefore && handText(f, now), isBefore && missedText(f, income ?? 0, profit, hasLoad)];
     return (
       <div key={`${f.leg} ${f.leavesAt}`} className={`ferry-part is-${risk}`}>
         <Icon name="ferry" />

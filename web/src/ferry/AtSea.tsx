@@ -40,7 +40,7 @@ export function AtSea({ stage, sea, vehicle, hasTrailer, name, state, now, hour,
   );
 }
 
-const waves = (y: number, high: number) => `M-400 ${y}${Array.from({ length: 20 }, () => `q50 ${-high} 100 0t100 0`).join('')}V800H-400z`;
+const waves = (y: number, high: number) => `M-2400 ${y}${Array.from({ length: 30 }, () => `q50 ${-high} 100 0t100 0`).join('')}V3000H-2400z`;
 
 /** A drawing and not a scene in 3D, so that every device can show it. The ship goes to the right, and on its way back to the left. */
 function Scene({ hour, isBack, paint, hasTrailer }: { hour: number; isBack: boolean; paint: string; hasTrailer: boolean }) {
@@ -51,11 +51,12 @@ function Scene({ hour, isBack, paint, hasTrailer }: { hour: number; isBack: bool
   const lit = isDark ? '#ffe3a3' : '#30475a';
   const [white, shade] = isDark ? ['#93a3b3', '#6f8090'] : ['#f6f7f5', '#d5dcdf'];
   return (
-    <svg className="at-sea-picture" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs><linearGradient id="sea-sky" x2="0" y2="1"><stop stopColor={css(light.sky)} /><stop offset="1" stopColor={css(light.horizon)} /></linearGradient></defs>
-      <rect x="-400" width="2000" height="470" fill="url(#sea-sky)" />
-      <circle cx="930" cy="130" r={isDark ? 30 : 42} fill={isDark ? '#e9eef5' : '#fff6d8'} opacity="0.9" />
-      <rect x="-400" y="430" width="2000" height="370" fill={water} />
+    // The sky and the water are much larger than the ship, so that one sees all of her on every screen.
+    <svg className="at-sea-picture" viewBox="120 90 1070 540" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <defs><linearGradient id="sea-sky" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="430"><stop stopColor={css(light.sky)} /><stop offset="1" stopColor={css(light.horizon)} /></linearGradient></defs>
+      <rect x="-2400" y="-2600" width="6000" height="3060" fill="url(#sea-sky)" />
+      <circle cx="400" cy="190" r={isDark ? 30 : 42} fill={isDark ? '#e9eef5' : '#fff6d8'} opacity="0.9" />
+      <rect x="-2400" y="430" width="6000" height="2600" fill={water} />
       <path className="sea-wave is-far" d={waves(462, 7)} fill={water} stroke="#ffffff" strokeOpacity="0.16" strokeWidth="2" />
       <g transform={isBack ? 'translate(1200 0) scale(-1 1)' : undefined}>
         <g className="sea-ship">
@@ -67,7 +68,7 @@ function Scene({ hour, isBack, paint, hasTrailer }: { hour: number; isBack: bool
           <path d="M560 392V330h60v-34h60v-26h210" fill="none" stroke={shade} strokeWidth="4" />
           <path d="M700 270v-58h62l-8 58z" fill={isDark ? '#1d3a55' : '#1f4f7c'} /><path d="M700 232h60l-2 14h-58z" fill="#d9a441" />
           <path className="sea-smoke" d="M706 204q-34-16-62-10t-70-14" fill="none" stroke="#ffffff" strokeOpacity="0.28" strokeWidth="14" strokeLinecap="round" />
-          <rect x="866" y="276" width="64" height="16" rx="3" fill={lit} />
+          <rect x="822" y="276" width="64" height="16" rx="3" fill={lit} />
           {[310, 344, 372].map((y, row) => Array.from({ length: row === 0 ? 11 : 15 }, (_, i) => <rect key={`${y} ${i}`} x={(row === 0 ? 634 : 574) + i * 27} y={y} width="14" height="10" rx="2" fill={lit} />))}
           <path d="M222 392v-26M262 392v-26M222 368h322" stroke={shade} strokeWidth="4" fill="none" />
           <Deck paint={paint} hasTrailer={hasTrailer} isDark={isDark} />

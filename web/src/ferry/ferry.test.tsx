@@ -117,7 +117,8 @@ describe('the danger of missing a ferry', () => {
     expect(part(crossing({ missed: { ...missed, income: 0 } }), { income: 0, profit: -5, hasLoad: false })).toContain('Then it arrives at Sat 06:00.');
     expect(part(crossing({ missed, inHandMs: 12 * min }))).toContain('There are only 12 min in hand');
   });
-  it('is over at sea, and the words change', () => {
+  it('is over in the port, and at sea the words change', () => {
+    expect(part(crossing({ inHandMs: 3 * min }), { now: now + 1.5 * hour })).toBe('Ferry from Travemünde to Helsinki It leaves at 14:00 and lands at 22:00, after 8 h at sea. It is in the port already, and waits for it.');
     expect(part(crossing(), { now: now + 3 * hour })).toBe('Ferry from Travemünde to Helsinki It is at sea until 22:00, for 7 h more.');
     expect(part(crossing(), { now: now + 11 * hour })).toContain('It was at sea for 8 h, until 22:00.');
     expect(part(crossing({ planned: now - hour }), { isOver: true })).toContain('It missed the ferry at 11:00, and took the next one.');
@@ -148,10 +149,12 @@ describe('the ships at sea', () => {
   it('have only those on board who land with them', () => {
     const ship = shipsAt([ferry], game(10))[0]!;
     const truck = { id: 1, trip } as unknown as Truck;
-    expect(onBoard(ship, [truck], now + 10 * min, 390 * min)).toEqual([truck]);
-    expect(onBoard(ship, [truck], now + 10 * min, 30 * min)).toEqual([]);
-    expect(onBoard({ ...ship, from: 1 }, [truck], now + 10 * min, 390 * min)).toEqual([]);
-    expect(onBoard(ship, [truck], now - 10 * min, 410 * min)).toEqual([]);
+    expect(onBoard(ship, [truck], now + 10 * min, 390 * min, 4)).toEqual([truck]);
+    expect(onBoard(ship, [truck], now + 10 * min, 30 * min, 4)).toEqual([]);
+    expect(onBoard({ ...ship, from: 1 }, [truck], now + 10 * min, 390 * min, 4)).toEqual([]);
+    expect(onBoard(ship, [truck], now - 10 * min, 410 * min, 4)).toEqual([]);
+    // In a quick world, the next ship lands only some minutes later.
+    expect(onBoard(ship, [truck], now + 10 * min, 384 * min, 240)).toEqual([]);
   });
   it('have a timetable in the time of the player', () => expect(timetable(ferry, 4, game(10), now)).toBe('The next ones leave from Travemünde at 16:00, and from Helsinki at 13:00.'));
   it('are on the land in 3D, too, and do not jump', () => {

@@ -52,7 +52,7 @@ export function FerrySigns({ map, isShown, fleet, selected, speed, gameTimeAt, n
   const ships = shipsAt(list, game);
   const inReal = (ms: number) => (ms - game) / speed;
   const chosen = ships.find((s) => shipId(s) === selected);
-  const own = chosen ? onBoard(chosen, fleet, tick, inReal(chosen.landsAt)) : [];
+  const own = chosen ? onBoard(chosen, fleet, tick, inReal(chosen.landsAt), speed) : [];
   return (
     <>
       {zoom >= portsFrom && list.flatMap((f) => f.ports.map((p) => <Pin key={p.id} map={map} at={[p.lon, p.lat]} layer={2}><span className="ferry-pin is-port" title={`Ferry port: ${p.name}`}><Icon name="port" /><span>{p.name}</span></span></Pin>))}

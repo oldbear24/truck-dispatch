@@ -33,7 +33,9 @@ export function timesText(f: FerryTrip, now: number, isOver = false): string {
   if (phase === 'atSea') return `It is at sea until ${clock(f.landsAt)}, for ${duration(f.landsAt - now)} more.`;
   return `It leaves at ${clock(f.leavesAt)} and lands at ${clock(f.landsAt)}, after ${long} at sea.`;
 }
-export function handText({ inHandMs }: Pick<FerryTrip, 'inHandMs'>): string | null {
+/** Who is in the port already gets this ferry. */
+export function handText({ inHandMs, inPortAt }: Pick<FerryTrip, 'inHandMs' | 'inPortAt'>, now: number): string | null {
+  if (now >= inPortAt) return 'It is in the port already, and waits for it.';
   if (inHandMs === null) return null;
   return inHandMs < littleInHand ? `There are only ${duration(inHandMs)} in hand before the port closes.` : `There are ${duration(inHandMs)} in hand before the port closes.`;
 }
