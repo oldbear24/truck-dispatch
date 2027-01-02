@@ -102,7 +102,8 @@ func breakAShip(t *testing.T, model string, seed uint64, day int) {
 		deal()
 		loads := []int64{}
 		from := *mine().Stop
-		if rng.IntN(3) > 0 {
+		hasEasy := slices.ContainsFunc(w.ship().Offers, func(o LineOrderView) bool { return o.From == from && o.Loads == sim.Ship.Orders.EasyLoads })
+		if hasEasy && rng.IntN(3) > 0 {
 			loads = ids(w.shipLoads(from, 1_000+10*trip), "inStore")
 			deal()
 		}
@@ -223,4 +224,55 @@ func difference(a, b string) string {
 	}
 	part := func(s string) string { return s[max(0, n-150):min(len(s), n+120)] }
 	return part(a) + " AND " + part(b)
+}
+
+// Whoever asks about a day far ahead changes no answer about today: not when a ship would be there, not for whom it
+// waits, and not who is on the map. A server that has just begun says the same, too.
+func TestAPlanFarAheadChangesNothingToday(t *testing.T) {
+	w := newSea(t, LinesOn)
+	ctx, rng := t.Context(), rand.New(rand.NewPCG(3, 4))
+	list := []int64{w.buysShip(skandinavienkai, 1)}
+	w.gift(w.ours, 5_000_000*sim.Euro)
+	list = append(list, w.buysShip(vuosaari, 2))
+	waits := 0
+	for look := range 60 {
+		w.clock.advance(time.Duration(60+rng.IntN(240)) * time.Minute)
+		w.events()
+		today := func(g *Game) (text string) {
+			for _, id := range list {
+				for _, hours := range []int{0, 5, 11} { // of the game
+					at := w.clock.now().Add(g.clock.Real(time.Duration(hours) * time.Hour)).UnixMilli()
+					p, err := g.QuoteCarrier(ctx, w.ours, id, CarrierOrder{DepartsAt: &at})
+					w.ok(err)
+					text += asJSON(p)
+					waits += len(p.Way.Stays)
+				}
+			}
+			now := w.clock.now()
+			traffic, err := g.Traffic(ctx, w.rival, "sea-1", now, now.Add(30*time.Minute))
+			w.ok(err)
+			return text + asJSON(traffic)
+		}
+		before := today(w.Game)
+		for _, id := range list {
+			far := w.clock.now().Add(w.Game.clock.Real(47 * time.Hour)).UnixMilli()
+			_, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{DepartsAt: &far, Mode: "slow"})
+			w.ok(err)
+		}
+		if after := today(w.Game); after != before {
+			t.Fatalf("look %d, on day %d: %s", look, w.Game.clock.Day(w.clock.now()), difference(before, after))
+		}
+		if look%10 == 0 {
+			g, err := New(ctx, w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities, Lines: LinesOn, OnlyLines: []string{"sea-1"}})
+			w.ok(err)
+			g.fuelSecret = w.fuelSecret
+			if fresh := today(g); fresh != before {
+				t.Fatalf("look %d, on a new server: %s", look, difference(before, fresh))
+			}
+		}
+	}
+	t.Logf("%d stays in all plans together", waits)
+	if waits == 0 {
+		t.Error("nobody ever waits, so this says nothing")
+	}
 }
