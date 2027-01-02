@@ -6,7 +6,7 @@ import (
 )
 
 // Ships on the open sea. Each one makes about one trip in a real day, also for somebody who looks in once. Their numbers
-// follow from a plan outside the game, and from sea_year_test.go.
+// follow from a plan outside the game, and from years in it, see TestAYearOnTheLines.
 
 var shipModels = []CarrierModel{
 	{ID: "sea_0", Name: "Sea 0", Price: 200_000 * Euro, MaxLoads: 45, MaxTonnes: 1_050, Fast: 23, Slow: 21, shares: modelShares{0.63, 1, 0.45}, waves: 2, ice: 10, without: []string{"shipEngineer", "sailor2"},
@@ -24,7 +24,7 @@ var Ship = LineKind{
 	PerTrip: 3_000 * Euro, // five people and both pilots are in there, see CrewRoles
 	Vehicle: Truck, Look: shipLook, Machine: shipMachine, Way: shipRules,
 	Orders: LineOrders{Goods: express("containers", "sea_goods", "steel", "paper", "timber", "machinery"), Open: 6, NewAfter: 6 * time.Hour, Within: 100, DueIn: 384 * time.Hour, Waits: [2]time.Duration{36 * time.Hour, 72 * time.Hour},
-		Loads: [2]int{12, 50}, EasyLoads: 12, EasyTonnes: 25, Step: 1, PerLoad: 362 * Euro, PerRoadKm: 100},
+		Loads: [2]int{12, 50}, EasyLoads: 12, EasyTonnes: 25, Step: 1, PerLoad: 346 * Euro, PerRoadKm: 100},
 	Hire: HiredVehicle{PerLoad: 60 * Euro, PerKm: 150, Comes: time.Hour, Loads: time.Hour},
 	Sea:  &SeaRules{MostWaves: 2.8, MostIce: 20, InStorm: 0.55, BehindWaves: 0.5, BehindSpeed: 0.95, BehindPilot: 600 * Euro, PilotKmh: 16, PilotMeters: 12_000},
 	Emergency: LineEmergency{Kind: "shipEngine", Safe: "repair", Waits: 2 * time.Hour, Choices: []LineChoice{
