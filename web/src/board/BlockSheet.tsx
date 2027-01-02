@@ -3,7 +3,7 @@ import { WearLine } from '../care/CarePart';
 import { useNames } from '../cities';
 import { Dialog } from '../Dialog';
 import type { Planned } from '../fleet';
-import { clock, duration, exactMoney, kilometres, money } from '../format';
+import { clock, duration, exactMoney, money, roadText } from '../format';
 import { NextFuel } from '../fuel/FuelPart';
 import { TankFact } from '../fuel/Tank';
 import { mainMeters } from '../legs';
@@ -38,7 +38,7 @@ export function BlockSheet({ truck, block, speed, now, balance, onCancelled, onC
   const { from, to } = tripEnds(names, block.load);
   return (
     <Dialog title={`${truck.name}: ${from.name} to ${to.name}`} className="block-sheet" onClose={onClose}>
-      <p>{block.id === 'now' ? `${truckState(truck, now, names)}.` : `Starts by itself at ${clock(block.startsAt)}.`} {loadText(block.load)}, {kilometres(mainMeters(block.load.legs))}.</p>
+      <p>{block.id === 'now' ? `${truckState(truck, now, names)}.` : `Starts by itself at ${clock(block.startsAt)}.`} {loadText(block.load)}, {roadText(mainMeters(block.load.legs), !!block.load.ferries?.length)}.</p>
       {block.byDispatcher && <ByDispatcher />}
       <Swap trailer={block.id !== 'now' || now < (block.load.segments.find((s) => s.kind === 'swap')?.endsAt ?? 0) ? block.load.trailer : null} city={null} />
       <Steps quote={{ ...block.load, segments: block.load.segments ?? [] }} load={block.load.cargo === null ? null : { cargo: block.load.cargo, tonnes: block.load.tonnes ?? 0 }} />

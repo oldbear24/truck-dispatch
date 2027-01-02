@@ -1,4 +1,5 @@
 import type { Postcard, Segment } from '../api';
+import { toward } from '../ferry/words';
 import { clock, duration } from '../format';
 import { type CarLook, type CarModelId, carModels, carPaint } from '../garage/cars/look';
 import { stageAt } from '../progress';
@@ -30,11 +31,13 @@ export const toPlace = (name: string): string => (name.startsWith('near ') ? `to
 export function carState({ at, trip }: Pick<Car, 'at' | 'trip'>, now: number): string {
   if (!trip) return at ? `Stands ${atPlace(at.name)}` : 'Parks';
   const stage = trip.segments[stageAt(trip.segments, now)];
+  if (stage && now < stage.endsAt && stage.kind === 'harbour') return `Waits in the port for ${toward(trip.legs[stage.leg]?.sea)}, which leaves at ${clock(stage.endsAt)}`;
+  if (stage && now < stage.endsAt && stage.kind === 'ferry') return `At sea on ${toward(trip.legs[stage.leg]?.sea)}, which lands at ${clock(stage.endsAt)}`;
   if (stage && now < stage.endsAt && stage.kind !== 'drive') return `You have a break until ${clock(stage.endsAt)}`;
   return `${trip.isBack ? 'Drives back' : 'Drives'} ${toPlace(trip.to.name)}`;
 }
 /** The breaks of a trip, which one sees before one drives. */
-export const breaksOf = ({ segments }: Pick<CarTrip, 'segments'>) => segments.filter((s) => s.kind !== 'drive' && s.endsAt > s.startsAt);
+export const breaksOf = ({ segments }: Pick<CarTrip, 'segments'>) => segments.filter((s) => s.kind !== 'drive' && s.kind !== 'harbour' && s.kind !== 'ferry' && s.endsAt > s.startsAt);
 
 /** Such as "2 min near Kladno" */
 export const breakText = ({ startsAt, endsAt, stop }: Segment): string => `${duration(endsAt - startsAt)}${stop ? ` ${stop.name ? `at ${stop.name}` : `near ${stop.near}`}` : ''}`;

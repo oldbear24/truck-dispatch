@@ -1,3 +1,4 @@
+import { metresBetween } from './ferry/ferries';
 import type { Detour, Leg, RoutePoint, Segment, World } from './api';
 
 /** The time in the game, in Unix milliseconds. */
@@ -17,9 +18,11 @@ export function reachedAt(segments: Segment[], now: number): Reached {
   const i = stageAt(segments, now);
   const s = segments[i];
   if (!s) return { leg: 0, detour: null, driven: 0 };
-  if (s.kind !== 'drive') {
+  // A ferry moves, too: the driving time at the other port is one millisecond more.
+  const moves = ({ kind }: Segment) => kind === 'drive' || kind === 'ferry';
+  if (!moves(s)) {
     // Whoever stands, stands where the last drive has ended.
-    const last = segments.slice(0, i).findLast((d) => d.kind === 'drive' && d.leg === s.leg) ?? { ...s, driveTo: s.driveFrom };
+    const last = segments.slice(0, i).findLast((d) => moves(d) && d.leg === s.leg) ?? { ...s, driveTo: s.driveFrom };
     return { leg: s.leg, detour: last.detour ?? null, driven: last.driveTo };
   }
   const share = Math.min(1, Math.max(0, (now - s.startsAt) / (s.endsAt - s.startsAt)));
@@ -38,7 +41,34 @@ function locate(points: RoutePoint[], driven: number): { position: [number, numb
   const b = points[lo]!;
   const a = points[Math.max(0, lo - 1)]!;
   const t = b[2] > a[2] ? Math.min(1, Math.max(0, (driven - a[2]) / (b[2] - a[2]))) : 1;
+  if (t > 0 && t < 1 && b[2] - a[2] === 1 && lo > 1 && points[lo - 2]![2] === a[2]) return atSea(points, lo, t);
   return { position: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], next: lo };
+}
+
+/** All points of a way over the sea have the same driving time, and only the last one has a millisecond more. So there the share of the metres counts. */
+function atSea(points: RoutePoint[], last: number, share: number): { position: [number, number]; next: number } {
+  let first = last - 1;
+  while (first > 0 && points[first - 1]![2] === points[first]![2]) first--;
+  let goal = share * metresOf(points, first, last);
+  for (let i = first + 1; ; i++) {
+    const [a, b] = [points[i - 1]!, points[i]!];
+    const long = metresBetween(a, b);
+    if (goal > long && i < last) { goal -= long; continue; }
+    const t = Math.min(1, goal / (long || 1));
+    return { position: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], next: i };
+  }
+}
+const seas = new WeakMap<RoutePoint[], Map<number, number>>();
+function metresOf(points: RoutePoint[], first: number, last: number): number {
+  const known = seas.get(points) ?? new Map<number, number>();
+  seas.set(points, known);
+  let sum = known.get(first);
+  if (sum === undefined) {
+    sum = 0;
+    for (let i = first + 1; i <= last; i++) sum += metresBetween(points[i - 1]!, points[i]!);
+    known.set(first, sum);
+  }
+  return sum;
 }
 
 export const positionOn = (points: RoutePoint[], driven: number) => locate(points, driven).position;
@@ -76,7 +106,7 @@ interface Stretch { detour: number | null; startsAt: number; from: number; to: n
 function stretchesOf(segments: Segment[], leg: number): Stretch[] {
   const list: Stretch[] = [];
   for (const { kind, startsAt, driveFrom, driveTo, ...s } of segments) {
-    if (kind !== 'drive' || s.leg !== leg) continue;
+    if ((kind !== 'drive' && kind !== 'ferry') || s.leg !== leg) continue;
     const detour = s.detour ?? null;
     const last = list.at(-1);
     if (last?.detour === detour && driveFrom <= last.to) last.to = driveTo;

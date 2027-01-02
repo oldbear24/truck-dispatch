@@ -1,0 +1,41 @@
+/* A crossing by ferry, among the other things on the way of a trip. */
+.ferry-part { display: grid; grid-template-columns: 1.5rem 1fr; gap: 0.25rem 0.625rem; margin: 0.75rem 0; padding: 0.625rem 0.75rem; background: var(--raised); border: 1px solid var(--line); border-radius: 0.625rem; }
+.ferry-part > * { grid-column: 2; margin: 0; }
+.ferry-part > .icon { grid-area: 1 / 1; width: 1.5rem; height: 1.5rem; }
+.ferry-part b { display: block; }
+.ferry-part.is-some { border-color: var(--amber); }
+.ferry-part.is-some > .icon { color: var(--amber); }
+.ferry-part.is-high { border-color: #f07a6d; box-shadow: inset 0 0 0 1px #f07a6d; }
+.ferry-part.is-high > .icon { color: #f07a6d; }
+
+/* "Ride along" while the vehicle is on board */
+.at-sea { position: absolute; inset: 0; overflow: hidden; background: #17303f; }
+.at-sea-picture { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The radio of the drivers lies at the left. */
+.at-sea-card { position: absolute; top: 0.75rem; right: 0.75rem; display: grid; gap: 0.25rem; width: min(24rem, calc(100% - 1.5rem)); padding: 0.75rem 1rem 0.875rem; background: color-mix(in srgb, var(--asphalt) 90%, transparent); border-radius: 0.75rem; }
+.at-sea-card :is(h2, p) { margin: 0; }
+.at-sea-card h2 { font-size: 1.25rem; }
+.at-sea-time b { font: 700 1.5rem/1.3 var(--plate); font-variant-numeric: tabular-nums; }
+.at-sea-way { position: relative; display: flex; justify-content: space-between; margin: 0.5rem 0 0.25rem; padding-top: 0.875rem; font-size: 0.875rem; color: var(--haze); }
+.at-sea-way::before { position: absolute; top: 0.25rem; right: 0; left: 0; height: 4px; content: ''; background: var(--line); border-radius: 2px; }
+.at-sea-way i { position: absolute; top: 0; width: 0.75rem; height: 0.75rem; margin-left: -0.375rem; background: var(--amber); border: 2px solid var(--asphalt); border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .sea-wave { animation: sea-moves 7s linear infinite; }
+  .sea-wave.is-far { animation-duration: 15s; }
+  .sea-wave.is-near { animation-duration: 5s; }
+  .sea-ship { animation: sea-rocks 9s ease-in-out infinite; transform-origin: 640px 470px; }
+}
+@keyframes sea-moves { to { transform: translateX(-200px); } }
+@keyframes sea-rocks { 0%, 100% { transform: rotate(-0.5deg) translateY(0); } 50% { transform: rotate(0.6deg) translateY(5px); } }
+
+/* On the large sign of a trip */
+.distance small { font-size: 0.6em; }
+
+/* The ships and their ports on the map */
+.ferry-pin { display: flex; gap: 0.25rem; align-items: center; padding: 0.1875rem; white-space: nowrap; color: #0d2733; background: #bfe3ee; border: 2px solid #0d141b; border-radius: 50%; }
+.ferry-pin .icon { width: 1.125rem; height: 1.125rem; }
+button.ferry-pin { cursor: pointer; }
+button.ferry-pin:hover { background: var(--headlight); }
+.ferry-pin.is-port { padding: 0.125rem 0.4375rem 0.125rem 0.25rem; font: 600 0.875rem/1.3 var(--plate); border-radius: 0.5rem; }
+.ferry-board { margin: 0.25rem 0; }
+.ferry-board a { font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; }

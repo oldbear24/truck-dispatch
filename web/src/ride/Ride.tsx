@@ -4,12 +4,14 @@ import { useBorders } from '../border/borders';
 import { useNames } from '../cities';
 import { stick } from '../collections/foundOnTheWay';
 import { recallLevel } from '../garage/view/device';
+import { AtSea } from '../ferry/AtSea';
 import { Broken, Guard } from '../Guard';
 import { useRoads } from '../hooks/useRoads';
 import { useSwitch } from '../hooks/useSwitch';
 import { positionAt, roadIdsOf } from '../progress';
 import { vehicleOf } from '../shop/vehicle';
 import { truckState } from '../text';
+import { hourOf } from '../yard/light';
 import { northOf } from '../yard/north';
 import type { Season } from '../yard/outside';
 import { useTrailers } from '../trailers/trailers';
@@ -81,8 +83,11 @@ export function Ride({ truck, isMine, isPhone = false, crew, helpers = [], yards
   const leaves = leavesOf(truck, useTrailers(), isMine);
   const roads = useRoads(trip ? roadIdsOf(trip) : []);
   const isLoaded = trip !== null && roadIdsOf(trip).every((id) => roads.has(id));
-  const leg = trip?.segments.find((s) => tick < s.endsAt)?.leg;
-  const plan = useMemo(() => (trip && isLoaded ? planOf(trip, roads, now(), speed, leaves) : null), [trip?.id, trip?.segments, leg, isLoaded, speed, leaves]);
+  const stage = trip?.segments.find((s) => tick < s.endsAt);
+  const leg = stage?.leg;
+  const isAtSea = stage?.kind === 'ferry';
+  const hasLanded = trip?.segments.some((s) => s.kind === 'ferry' && s.leg === leg && s.endsAt <= tick) === true;
+  const plan = useMemo(() => (trip && isLoaded && !isAtSea ? planOf(trip, roads, now(), speed, leaves) : null), [trip?.id, trip?.segments, leg, hasLanded, isAtSea, isLoaded, speed, leaves]);
   const help = helpOf(truck, helpers, yards);
   const stages = useMemo(() => withHelp(plan?.stages ?? [], help), [plan, JSON.stringify(help)]);
   // A new list would begin the ride again.
@@ -112,6 +117,13 @@ export function Ride({ truck, isMine, isPhone = false, crew, helpers = [], yards
       <div className="ride-tools"><button type="button" className="plain" onClick={onClose}>Close</button></div>
     </>
   );
+  if (isAtSea) {
+    return (
+      <div className="ride-along">
+        <AtSea stage={stage} sea={trip!.legs[stage.leg]?.sea} vehicle={vehicle} hasTrailer={trailer !== null} name={name} state={truckState(truck, tick, names)} now={tick} hour={hourOf(gameTimeAt(tick))} onClose={onClose} />
+      </div>
+    );
+  }
   return (
     <div className="ride-along">
       {!(plan && way.current) ? waits : (

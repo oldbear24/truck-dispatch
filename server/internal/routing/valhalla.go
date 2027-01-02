@@ -125,6 +125,9 @@ func (v *Valhalla) route(ctx context.Context, from, to LonLat, class string, mor
 func parse(data []byte, topSpeed float64) (Route, error) {
 	var reply struct {
 		Trip struct {
+			Summary struct {
+				HasFerry bool `json:"has_ferry"`
+			}
 			Legs []struct {
 				Shape     string
 				Maneuvers []struct {
@@ -139,7 +142,7 @@ func parse(data []byte, topSpeed float64) (Route, error) {
 	if err := json.Unmarshal(data, &reply); err != nil {
 		return Route{}, fmt.Errorf("read route: %w", err)
 	}
-	var r Route
+	r := Route{HasFerry: reply.Trip.Summary.HasFerry}
 	var km float64
 	for _, leg := range reply.Trip.Legs {
 		shape, err := decodePolyline6(leg.Shape)

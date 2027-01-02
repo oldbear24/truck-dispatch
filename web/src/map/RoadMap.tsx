@@ -3,7 +3,7 @@ import type { City, Detour, Freight, Leg, Place, Segment, Stop, Trip, VehicleTyp
 import { stopLines } from '../road/stops';
 import { Cities, Places, useCityOfPlace, usePlaceName } from '../cities';
 import { type Label, type Point, fitInto, freeCorner, labelsThatFit } from '../drawing';
-import { kilometres } from '../format';
+import { kilometres, roadText } from '../format';
 import { useRoads } from '../hooks/useRoads';
 import { useSize } from '../hooks/useSize';
 import { Icon, type IconName } from '../Icon';
@@ -14,6 +14,7 @@ import { lineOf, positionAt, splitTrip, waysOf } from '../progress';
 import { type Mark, marksOf } from '../road/marks';
 import { TruckSign } from '../TruckSign';
 import type { Look } from './look';
+import { placesAround } from './start';
 import type { LngLat } from './style';
 
 type Line = PictureProps['lines'][number];
@@ -51,11 +52,12 @@ export function RoadMap({ from: city, fromStop, to, legs, plan, truck }: RoadPro
   const kindOf = (l: Drive) => (approach && !l.loaded ? 'is-empty' : '');
   const parts = truck && splitTrip(truck.trip, roads, truck.now);
   const ways = plan?.segments && waysOf({ ...plan, segments: plan.segments }, roads);
+  const atSea = legs.flatMap(({ sea, routeId }): Line[] => (sea ? [{ kind: 'is-sea', points: lineOf((roads.get(routeId ?? '') ?? []).filter(([, , ms]) => ms === sea.atMs || ms === sea.atMs + 1)) }] : []));
   const whole = legs.map((l, i): Line => ({ kind: kindOf(l), points: ways?.[i] ?? lineOf(roads.get(l.routeId ?? '') ?? []) }));
   const lines = parts ? [
     ...parts.flatMap((p): Line[] => (p.behind ? [{ kind: 'is-behind', points: p.behind }] : [])),
-    ...parts.flatMap((p, i): Line[] => (p.ahead ? [{ kind: kindOf(legs[i]!), points: p.ahead }] : [])),
-  ] : whole;
+    ...parts.flatMap((p, i): Line[] => (p.ahead ? [{ kind: kindOf(legs[i]!), points: p.ahead }] : [])), ...atSea,
+  ] : [...whole, ...atSea];
   const stands = truck && positionAt(truck.trip, roads, truck.now);
   const sign = stands && { number: truck.number, type: truck.type, at: stands };
   // From another city, or from near by, the empty drive is large enough in the drawing itself.
@@ -68,7 +70,7 @@ export function RoadMap({ from: city, fromStop, to, legs, plan, truck }: RoadPro
   return (
     <Picture label={`The road from ${first.name} to ${last.name}${approach ? `, after ${kilometres(approach.meters)} empty to ${placeName(approach.toPlace)}` : ''}`}
       fit={[pointOf(startsAt), pointOf(endsAt), ...stops, ...whole.flatMap((l) => l.points)]} lines={lines} stops={stops} marks={plan && marksOf(plan, roads)}
-      start={first} goal={last} others={isClose ? start.places.map(placeEnd) : [...cities.values()].map((c) => cityEnd(c))} isClose={isClose} meters={mainMeters(legs)} truck={isNear ? undefined : sign}
+      start={first} goal={last} others={isClose ? start.places.map(placeEnd) : [...cities.values()].map((c) => cityEnd(c))} isClose={isClose} meters={mainMeters(legs)} hasFerry={atSea.length > 0} truck={isNear ? undefined : sign}
       near={isNear ? { lines: lines.slice(0, parts ? 2 : 1), fit: whole[0]!.points, text: `First ${kilometres(approach.meters)} empty`, icon: places.get(approach.toPlace ?? '')?.kind, truck: sign } : undefined} />
   );
 }
@@ -92,7 +94,7 @@ export function LoadsMap({ from, loads, pointed }: { from: string; loads: Freigh
   const goal = pointed ? cities.get(pointed.to) : undefined;
   const goals = [...new Set(loads.map((f) => f.to))].flatMap((id) => cities.get(id) ?? []);
   return (
-    <Picture label={`Where the loads from ${start.name} go: ${goals.map((c) => c.name).join(', ')}`} fit={[...cities.values()].map(pointOf)}
+    <Picture label={`Where the loads from ${start.name} go: ${goals.map((c) => c.name).join(', ')}`} fit={placesAround([...cities.values()], [start.id, ...goals.map((c) => c.id), ...(goal ? [goal.id] : [])]) ?? [...cities.values()].map(pointOf)}
       start={cityEnd(start, places.get(pointed?.fromPlace ?? ''))} goal={goal && cityEnd(goal, places.get(pointed?.toPlace ?? ''))}
       meters={pointed?.meters} known={goals.map((c) => cityEnd(c))} others={[...cities.values()].map((c) => cityEnd(c))}
       lines={[...goals.map((c): Line => ({ kind: 'is-hint', points: [pointOf(start), pointOf(c)] })), ...(road ? [{ kind: '', points: lineOf(road) } as const] : [])]} />
@@ -106,11 +108,13 @@ interface PictureProps {
   label: string;
   /** Everything that has to be inside. */
   fit: LngLat[];
-  lines: { kind: '' | 'is-behind' | 'is-hint' | 'is-empty'; points: LngLat[] }[];
+  lines: { kind: '' | 'is-behind' | 'is-hint' | 'is-empty' | 'is-sea'; points: LngLat[] }[];
   /** Missing while the player looks at loads from several places. */
   start?: End;
   goal?: End;
   meters?: number;
+  /** A part of the way goes over the sea. */
+  hasFerry?: boolean;
   /** Where the truck also stops, or where it comes from. */
   stops?: LngLat[];
   /** Where it takes a break, and what holds it up. */
@@ -148,14 +152,14 @@ function Picture(props: PictureProps) {
   return <div ref={box} className="road-map" role="img" aria-label={props.label}>{size && draw(props, size)}</div>;
 }
 
-function draw({ fit, lines, start, goal, meters, stops = [], marks = [], known = [], others: rest, isClose, truck, near }: PictureProps, size: { width: number; height: number }): ReactNode {
+function draw({ fit, lines, start, goal, meters, hasFerry = false, stops = [], marks = [], known = [], others: rest, isClose, truck, near }: PictureProps, size: { width: number; height: number }): ReactNode {
   const at = fitInto(fit, size, edge, isClose ? 400_000 : undefined);
   const a = start && at(start.at);
   const b = goal && at(goal.at);
   // Each sign stands on the side of its city that the road does not come from.
   const up = a && b && b.y > a.y ? 1 : -1;
   const sign = (p: Point, side: number, width: number): Point => ({ x: Math.min(Math.max(p.x, width / 2 + 6), size.width - width / 2 - 6), y: p.y + side * 30 });
-  const goalText = goal ? [goal.name, meters !== undefined && kilometres(meters)].filter(Boolean).join(' ') : '';
+  const goalText = goal ? [goal.name, meters !== undefined && roadText(meters, hasFerry)].filter(Boolean).join(' ') : '';
   const goalWidth = widthOf(goalText, 10) + 20;
   const startWidth = widthOf(start?.name ?? '', 8);
   const startAt = a && sign(a, -up, startWidth);
@@ -182,7 +186,7 @@ function draw({ fit, lines, start, goal, meters, stops = [], marks = [], known =
   return (
     <>
       <svg width={size.width} height={size.height} aria-hidden="true">
-        {lines.map((l, i) => l.kind !== 'is-hint' && <polyline key={i} className="edge" points={path(l.points.map(at))} />)}
+        {lines.map((l, i) => l.kind !== 'is-hint' && l.kind !== 'is-sea' && <polyline key={i} className="edge" points={path(l.points.map(at))} />)}
         {lines.map((l, i) => <polyline key={i} className={`road ${l.kind}`} points={path(l.points.map(at))} />)}
         {dots.map(({ name, isKnown, p }) => <circle key={name} className={isKnown ? 'known' : 'other'} cx={p.x} cy={p.y} r={isKnown ? 4.5 : 3.5} />)}
         {dots.map(({ name, isKnown, p }) => {

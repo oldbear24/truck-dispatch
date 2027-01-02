@@ -16,7 +16,7 @@ const loadFrom = 8.5;
 /** From here on, there is room for the prices. The map looks at the picture of a sign only at full numbers. */
 const pricesFrom = 10;
 /** Where there is no room for all signs, the first ones stay. */
-const kinds: StopKind[] = ['services', 'rest_area', 'parking', 'fuel'];
+const kinds: StopKind[] = ['services', 'rest_area', 'parking', 'fuel', 'port'];
 
 /** In pixels of the page. */
 const size = 20;
