@@ -65,7 +65,7 @@ type SeaPlan struct {
 	Waves   float64       `json:"waves"` // the highest ones that it meets, in metres
 	Most    float64       `json:"most"`  // from here on, it is a storm for this ship
 	Pilot   sim.Money     `json:"pilot"` // behind the islands, a part of the cost
-	Ice     *SeaIce      `json:"ice"`   // null for none on its way
+	Ice     *SeaIce       `json:"ice"`   // null for none on its way
 }
 
 // SeaIce is the ice on a trip.
