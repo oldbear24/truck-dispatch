@@ -133,7 +133,8 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 	w.events()
 	k := 10_000
 	next := func() string { k++; return key(k) }
-	// With LINE_SECOND, they are on the second line of each kind, and with LINE_SECOND=3 on the third one.
+	// With LINE_SECOND, they are on the second line of each kind, with LINE_SECOND=3 on the third one, and with
+	// LINE_SECOND=4 on the two inside Finland, which has none for boats.
 	lineIDs, start := []string{"rail", "air", "river"}, map[string]string{"river": dresden, "rail": uhrineves, "air": "prague-airport"}
 	switch os.Getenv("LINE_SECOND") {
 	case "":
@@ -143,6 +144,9 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 		lineIDs, start = []string{"rail-2", "air-2", "river-2"}, map[string]string{"river": "linz-stadthafen", "rail": "nuremberg-hafen", "air": "berlin-airport"}
 	}
 	kinds := []string{"river", "rail", "air"}
+	if os.Getenv("LINE_SECOND") == "4" {
+		kinds, lineIDs, start = []string{"rail", "air"}, []string{"rail-4", "air-4"}, map[string]string{"rail": vuosaari, "air": "helsinki-airport"}
+	}
 	if os.Getenv("LINE_ONLY") == "sea" {
 		kinds, lineIDs, start = []string{"sea"}, []string{"sea-1"}, map[string]string{"sea": skandinavienkai}
 	}
