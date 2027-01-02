@@ -4,7 +4,7 @@
 # money-3 compares the third lines with the first ones in the simulation, in 100 worlds.
 set -euo pipefail
 IFS=- read -r lines kind who size seed <<<"$1"
-git rm -rq --cached server && rm -rf server && git checkout -q "$CODE" -- server
+git rm -rq --cached server docs web && rm -rf server docs web && git checkout -q "$CODE" -- server docs web # some tests read the others, too
 echo "=== $1 with $(git log -1 --oneline "$CODE")"
 cd server
 if [[ $lines == money ]]; then
