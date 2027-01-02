@@ -10,16 +10,19 @@ import (
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
-// Each stop has one host, and all lines from before are the host of their own ones.
+// Each stop has one host for a kind, and all lines from before are the host of their own ones. A port with trains and
+// ships has two of them, because a track is no berth.
 func TestHostsOfStops(t *testing.T) {
-	hosts := map[string]string{}
+	type place struct{ kind, stop string }
+	hosts := map[place]string{}
 	for i, l := range allLines {
 		for _, stop := range l.allStops() {
+			here := place{l.kind.ID, stop}
 			host := allLines[hostOf(l, stop)]
-			if other, ok := hosts[stop]; ok && other != host.id || host.kind.ID != l.kind.ID || hostOf(host, stop) > i {
+			if other, ok := hosts[here]; ok && other != host.id || host.kind.ID != l.kind.ID || hostOf(host, stop) > i {
 				t.Errorf("%s has %s as its host on %s, and %s on another line", stop, host.id, l.id, other)
 			}
-			hosts[stop] = host.id
+			hosts[here] = host.id
 			if i < 6 && host.id != l.id {
 				t.Errorf("%s has another host than before", stop)
 			}
@@ -37,7 +40,9 @@ func TestHostsOfStops(t *testing.T) {
 			}
 		}
 	}
-	if hosts["magdeburg-hansehafen"] != "river" || hosts["leipzig-airport"] != "air-2" || hosts["prague-airport"] != "air" {
+	boat, plane, train, ship := sim.Boat.ID, sim.Plane.ID, sim.Train.ID, sim.Ship.ID
+	if hosts[place{boat, "magdeburg-hansehafen"}] != "river" || hosts[place{plane, "leipzig-airport"}] != "air-2" || hosts[place{plane, "prague-airport"}] != "air" ||
+		hosts[place{train, vuosaari}] != "rail-4" || hosts[place{ship, vuosaari}] != "sea-1" {
 		t.Errorf("hosts = %v", hosts)
 	}
 }
