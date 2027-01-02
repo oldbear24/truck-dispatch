@@ -229,7 +229,7 @@ func (b *Bypass) extra() time.Duration { return b.Take - (b.Back - b.At) }
 
 // leadsSomewhere reports whether a vehicle can use it on a leg.
 func (b *Bypass) leadsSomewhere(l Leg) bool {
-	return b != nil && b.At >= 0 && b.Back > b.At && b.Back <= l.Drive && b.Take >= 0
+	return b != nil && b.At >= 0 && b.Back > b.At && b.Back <= l.Drive && b.Take >= 0 && (l.Sea == nil || b.Back <= l.Sea.At || b.At > l.Sea.At)
 }
 
 const (

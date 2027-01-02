@@ -36,6 +36,7 @@ type Ferry struct {
 	Way    [][2]float64 // of the ship, lon and lat, from the first port to the second one without both
 
 	Base, PerMetre Money // what a vehicle pays, by its length
+	Pays           Money // what a customer adds for a load, for the ferry and for the time
 }
 
 // Ferries are all of them.
@@ -50,7 +51,7 @@ var Ferries = []Ferry{{
 	Closes: 90 * time.Minute,
 	Way: [][2]float64{{10.90, 53.99}, {11.20, 54.15}, {11.90, 54.45}, {12.30, 54.75}, {13.10, 54.95}, {14.20, 55.05}, {15.40, 55.25}, {16.90, 55.95}, {17.90, 56.80}, {18.90, 57.45},
 		{19.90, 58.20}, {21.00, 58.95}, {22.30, 59.35}, {23.80, 59.65}, {24.80, 59.90}, {25.10, 60.08}},
-	Base: 150 * Euro, PerMetre: 55 * Euro,
+	Base: 150 * Euro, PerMetre: 55 * Euro, Pays: 2_200 * Euro,
 }}
 
 // FerryByID returns one that exists.
@@ -107,6 +108,9 @@ type Crossing struct {
 	Every  time.Duration // and all others, before and after it
 	Closes time.Duration // the port, before each of them
 	Takes  time.Duration
+
+	Fare Money // of this vehicle
+	Pays Money // see Ferry
 }
 
 // Landed is how much driving time the sea has. It is only there so that a vehicle that has landed is at another point of
@@ -120,6 +124,19 @@ func (c Crossing) Leaves(comes time.Duration) time.Duration {
 		n = late / c.Every
 	}
 	return c.First + n*c.Every
+}
+
+// Crossing returns the sea from one of the ports for a vehicle that is so long. The trip departs at some game time.
+func (f Ferry) Crossing(from int, at, departs time.Duration, length float64) *Crossing {
+	const day = 24 * time.Hour
+	return &Crossing{At: at, First: f.Sails[from].LeavesAt - departs%day, Every: day, Closes: f.Closes, Takes: f.Sails[from].Takes, Fare: f.Fare(length), Pays: f.Pays}
+}
+
+// worst is the longest way over the sea that a customer allows for: the ferry has just left, and then the vehicle misses
+// one more.
+func (c Crossing) worst() *Crossing {
+	c.Takes, c.Every, c.Closes, c.First, c.Stop = c.Takes+2*c.Every, time.Minute, 0, 0, 0
+	return &c
 }
 
 // isRest reports whether everybody on board sleeps long enough for a daily rest.
