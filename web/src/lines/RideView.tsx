@@ -1,13 +1,15 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../Icon';
-import { landOf } from '../map/land';
+import { landOf, renewLand } from '../map/land';
 import { firstSeat, limits, type Seat } from '../map3d/seat';
 import type { Line } from './api';
 import { hornOf, mixOf, RideSound } from './rideSound';
 import type { OnAir } from './radio';
 import { RideRadio, useRadio } from './RideRadio';
+import { noWait, waitOn } from './rideWait';
 import type { RideFacts } from './rideWords';
+import { lostText } from '../ride/Looking';
 import { read, write } from '../storage';
 import { placeAt, type Way } from './way';
 import './ride.css';
@@ -49,36 +51,46 @@ export function RideView({ map, id, kind, model, name, spotAt, facts, fastest, i
   /** How much of the land is there. At 1 it stays so, because what is still missing later comes by itself. */
   const [ready, setReady] = useState(0);
   const isThere = ready >= 1;
+  const [isLost, setLost] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const isInside = seat.place === 'inside';
 
   const latest = useRef({ spotAt, now });
   latest.current = { spotAt, now };
-  const place = useCallback(() => { const { way, meters } = latest.current.spotAt(latest.current.now()); return placeAt(way, meters); }, []);
+  // A little ahead, so that something quick is not past its land before that is there.
+  const place = useCallback(() => { const { way, meters } = latest.current.spotAt(latest.current.now() + follows); return placeAt(way, meters); }, []);
 
+  useEffect(() => {
+    map.getContainer().classList.add('is-ridden');
+    return () => map.getContainer().classList.remove('is-ridden');
+  }, [map]);
   // The map goes there first. Its land comes, and then one sees the seat.
   useEffect(() => {
+    if (isLost) return;
     const go = () => map.jumpTo({ center: place(), zoom: 16.5 });
     go();
     const timer = window.setInterval(go, follows);
     const began = performance.now();
+    let [wait, seen] = [noWait, began];
     // On a slow device nobody waits for ever for the last piece.
     const look = window.setInterval(() => {
       const land = landOf(map);
       const now = land?.ready ?? 0;
       const isLate = performance.now() - began > mostPatience && (land?.isSitting ?? false);
       setReady((old) => (old >= 1 || isLate ? 1 : now));
-      if (now >= 1 || isLate) window.clearInterval(look);
+      if (now >= 1 || isLate) return window.clearInterval(look);
+      const next = waitOn(wait, performance.now() - seen, document.hidden);
+      [wait, seen] = [next, performance.now()];
+      if (next.renews) renewLand(map);
+      if (next.isLost) setLost(true);
     }, 120);
-    map.getContainer().classList.add('is-ridden');
     box.current?.focus({ preventScroll: true });
     return () => {
       window.clearInterval(timer);
       window.clearInterval(look);
-      map.getContainer().classList.remove('is-ridden');
       landOf(map)?.sit(null);
     };
-  }, [map, place]);
+  }, [map, place, isLost]);
   // The land can come later than this page, when the map was flat before.
   useEffect(() => { landOf(map)?.sit(seat); }, [map, seat, tick]);
 
@@ -140,7 +152,9 @@ export function RideView({ map, id, kind, model, name, spotAt, facts, fastest, i
     <div ref={box} className="carrier-ride" role="group" tabIndex={0} aria-label={`Ride along with ${name}. The arrow keys turn the view, plus and minus zoom, Home begins again, and Escape leaves.`} onKeyDown={onKey}
       onPointerDown={(e) => { if ((e.target as Element).closest('button')) return; if (hasSound) wake(); held.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); e.currentTarget.setPointerCapture(e.pointerId); }}
       onPointerMove={onMove} onPointerUp={drop} onPointerCancel={drop} onDoubleClick={() => setSeat((s) => ({ ...s, turn: 0, tilt: 0, zoom: 1 }))}>
-      {!isThere && <div className="carrier-ride-wait" role="status"><p>Preparing the ride</p><progress value={ready} aria-hidden="true" /></div>}
+      {!isThere && (isLost
+        ? <div className="carrier-ride-wait" role="alert"><p>{lostText}</p><button type="button" className="action" onClick={() => { renewLand(map); setLost(false); }}>Try again</button></div>
+        : <div className="carrier-ride-wait" role="status"><p>Preparing the ride</p><progress value={ready} aria-hidden="true" /></div>)}
       {isThere && hasRadio && radio && <RideRadio on={radio} now={tick} />}
       {isThere && children}
       <div className="carrier-ride-bar">
