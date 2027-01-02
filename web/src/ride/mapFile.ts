@@ -31,7 +31,8 @@ export class MapFile {
     }
   }
 }
-export const mapFile = (url: string): MapFile => new MapFile(() => new PMTiles(new Impatient(url)));
+export const openFile = (url: string): PMTiles => new PMTiles(new Impatient(url));
+export const mapFile = (url: string): MapFile => new MapFile(() => openFile(url));
 
 /** The files with the heights. Null for one that does not exist. */
 export const heightsFrom = (folder: string) => async (name: string): Promise<ArrayBuffer | null> => {

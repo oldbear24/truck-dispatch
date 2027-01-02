@@ -1006,7 +1006,7 @@ export const setRest = (truckId: number, step: string, until: number | null, key
 export const cancelNext = (truckId: number, freightId: number, fee: number) => request<unknown>('/api/bookings/cancel', { truckId, freightId, fee });
 
 /** False while the server is still preparing the map after its first start. */
-export const isMapReady = () => fetch('/tiles/region.pmtiles', { method: 'HEAD' }).then((r) => r.ok, () => false);
+export const isMapReady = () => fetch('/tiles/region.pmtiles', { method: 'HEAD', signal: AbortSignal.timeout(15_000) }).then((r) => r.ok, () => false);
 
 /** crypto.randomUUID exists only on HTTPS and localhost, this works anywhere. */
 export function newKey(): string {

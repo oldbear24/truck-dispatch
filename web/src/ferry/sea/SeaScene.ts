@@ -36,6 +36,8 @@ export const limitLook = ({ around, above, far }: SeaLook): SeaLook => ({ around
 /** Metres in a second. Twenty knots, as the real one. */
 const pace = 10.3;
 /** In each part of this many seconds, at most one other thing comes by. */
+/** The ships that come towards us. The small one sails only now and then. */
+const others = ['sea_1', 'sea_2', 'sea_1', 'sea_0'] as const;
 const slot = 210;
 const [truckHigh, shipHigh] = [deck + 2.4, 17];
 const names = ['Merituuli', 'Aaltotar', 'Tyrsky'];
@@ -174,7 +176,7 @@ export class SeaScene {
     if (this.passing && this.passing.of !== of) { this.scene.remove(this.passing.group); this.passing.model.dispose(); this.passing = null; }
     if (!kind || !this.light) return;
     if (!this.passing) {
-      const model = kind === 'light' ? createLighthouse() : createCarrier({ ...plainLook.boat, model: 'sea_1', name: 'Racek', company: '', main: '#8a3b2c', second: '#e9ecee', loads: Array.from({ length: 52 }, (_, i) => ['#b3402f', '#7d8488', '#c99a2e', '#4d7f3a', '#35699c'][i % 5]!) });
+      const model = kind === 'light' ? createLighthouse() : createCarrier({ ...plainLook.boat, model: others[Math.floor(chance(of, 4, 321) * others.length)]!, name: 'Racek', company: '', main: '#8a3b2c', second: '#e9ecee', loads: Array.from({ length: 52 }, (_, i) => ['#b3402f', '#7d8488', '#c99a2e', '#4d7f3a', '#35699c'][i % 5]!) });
       model.setLamps(this.light.lamps);
       const group = new Group();
       group.add(model.group);
