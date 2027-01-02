@@ -89,7 +89,7 @@ export function DrivePanel({ own, to, quote, error, onAskAgain, balance, now, is
                     <dt>Upkeep</dt><dd>{exactMoney(quote.cost.wear)}</dd>
                     {!!quote.cost.ferry && <><dt>Ferry</dt><dd>{exactMoney(quote.cost.ferry)}</dd></>}
                   </dl>
-                  <FerryPart ferries={quote.ferries} income={null} hasLoad={false} now={now} />
+                  <FerryPart ferries={quote.ferries} income={null} hasLoad={false} isPlan now={now} />
                   {quote.seen.length > 0 && <p className="new-sight"><Icon name="special" />You see {listText(quote.seen.map((s) => s.name))} there for the first time.</p>}
                   {goal && inAddress(goal) === to && <p className="hint">This is for your small job: {jobName(job)}.</p>}
                 </>
