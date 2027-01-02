@@ -72,13 +72,13 @@ func worldWithSeed(t *testing.T, seed uint64, only ...string) (*world, yearLucks
 	t.Parallel()
 	w := &world{t: t, clock: &fakeClock{t: time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)}}
 	var lucks yearLucks
-	for i := range uint64(6) {
+	for i := range uint64(7) {
 		lucks = append(lucks, &yearLuck{seed: seed, which: i})
 	}
 	lucks.at(0)
 	with := func(i int) *rand.Rand { return rand.New(lucks[i]) }
 	open := func(db *pgxpool.Pool, mode LinesMode) {
-		g, err := New(t.Context(), db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Lines: mode, OnlyLines: only, Rand: with(0), Own: with(1), Worn: with(2), Used: with(3), Gates: with(4), Luck: with(5)})
+		g, err := New(t.Context(), db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Lines: mode, OnlyLines: only, Rand: with(0), Own: with(1), Worn: with(2), Used: with(3), Gates: with(4), Luck: with(5), Seas: with(6)})
 		if err != nil {
 			t.Fatal(err)
 		}

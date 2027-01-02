@@ -168,7 +168,7 @@ func (g *Game) withoutTolls(p plan) (sum int64) {
 // onRoad is an offer for a big truck as it is worth on a road that begins in a city.
 func (g *Game) onRoad(o sim.Offer, from string, road leg) sim.Offer {
 	if free := g.withoutTolls(plan{from: from, legs: []leg{road}}); free > 0 {
-		return o.WithoutTolls(free)
+		return o.WithoutTolls(free, g.freightPay())
 	}
 	return o
 }

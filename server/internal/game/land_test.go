@@ -88,6 +88,11 @@ func TestNoTollsInFinland(t *testing.T) {
 	if x, y := w.onRoad(offer, "luebeck", there), w.onRoad(offer, "helsinki", back); x.Reward != 880*sim.Euro || y.Reward != 960*sim.Euro {
 		t.Errorf("a load for 1,000 EUR over the sea pays %d with 600 km in Finland, and %d with 200", x.Reward, y.Reward)
 	}
+	w.change(changes{"freightPay": new(int64(200))})
+	road.Meters = 250_000
+	if here := w.onRoad(offer, "helsinki", road); here.Reward != 900*sim.Euro {
+		t.Errorf("when freight pays twice as much, the same load over 250 km pays %d in Finland", here.Reward)
+	}
 }
 
 // Each city of Finland finds its first roads and loads as all others do.
