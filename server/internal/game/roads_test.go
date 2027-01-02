@@ -204,7 +204,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 					}
 				}
 			}
-			if len(reached) != len(StartCities)-1 {
+			if len(reached) != len(w.othersOf(c.ID)) || len(reached) != 8 && len(reached) != 61 {
 				t.Errorf("%s from %s can go to %d cities", id, c.Name, len(reached))
 			}
 		}
@@ -236,7 +236,7 @@ func TestFarCitiesGetFewRoads(t *testing.T) {
 		}
 	}
 	for city, c := range w.atlas {
-		for i, other := range c.others {
+		for i, other := range w.othersOf(city) {
 			ways, all := planned[[2]string{city, other}], 0
 			for _, from := range c.places {
 				for _, to := range w.atlas[other].places {

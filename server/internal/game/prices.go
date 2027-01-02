@@ -145,7 +145,7 @@ func (g *Game) onRoad(o sim.Offer, from, to string, meters int64) sim.Offer {
 	if g.paysTolls(from, to) {
 		return o
 	}
-	return o.WithoutTolls(meters)
+	return o.WithoutTolls(meters, g.freightPay())
 }
 
 // Price is a value that an admin can change.

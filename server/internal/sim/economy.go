@@ -189,9 +189,10 @@ func SafeOffer(rng *rand.Rand, r HoursRules, now Rates, c Cargo, pay float64, me
 }
 
 // WithoutTolls is the same offer on a road without tolls for trucks. The pay of the market has the
-// usual tolls in it, so this one pays less, and the work is worth as much as elsewhere.
-func (o Offer) WithoutTolls(meters int64) Offer {
-	tolls := Money(meters) * StandardRates.TollPerKm / 1000
+// usual tolls in it, so this one pays less, and the work is worth as much as elsewhere. An admin may
+// have changed the pay of everything, 1 is usual.
+func (o Offer) WithoutTolls(meters int64, pay float64) Offer {
+	tolls := cents(float64(meters) / 1000 * float64(StandardRates.TollPerKm) * pay)
 	o.Reward = max((o.Reward-tolls+payStep/2)/payStep, 1) * payStep
 	return o
 }

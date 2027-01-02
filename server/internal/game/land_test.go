@@ -77,6 +77,10 @@ func TestNoTollsInFinland(t *testing.T) {
 	if here, there := w.onRoad(offer, "helsinki", "oulu", 500_000), w.onRoad(offer, "luebeck", "berlin", 500_000); here.Reward != 900*sim.Euro || there != offer {
 		t.Errorf("a load for 1,000 EUR over 500 km pays %d in Finland and %d elsewhere", here.Reward, there.Reward)
 	}
+	w.change(changes{"freightPay": new(int64(200))})
+	if here := w.onRoad(offer, "helsinki", "oulu", 250_000); here.Reward != 900*sim.Euro {
+		t.Errorf("when freight pays twice as much, the same load over 250 km pays %d in Finland", here.Reward)
+	}
 	if _, err := w.Quote(t.Context(), w.ours, Order{TruckID: 3, To: "helsinki"}); !errors.Is(err, routing.ErrNoRoute) {
 		t.Errorf("from Lübeck to Helsinki by road: %v", err)
 	}
