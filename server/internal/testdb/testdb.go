@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/oldbear24/truck-dispatch/server/internal/pgarchive"
 	"github.com/oldbear24/truck-dispatch/server/internal/store"
 )
 
@@ -81,7 +82,8 @@ func (s *stack) pop() (name string, ok bool) {
 // Main runs a package's tests with one PostgreSQL server. Call it from TestMain.
 // It starts its own server, which can take a minute on Windows. To save that
 // time, TEST_POSTGRES can be the address of a running one that is only for tests,
-// such as postgres://postgres@localhost:5434/. See cmd/testpg.
+// such as postgres://postgres@localhost:5434/. See cmd/testpg. Without the archive
+// for its own one it stops, see pgarchive.
 func Main(m interface{ Run() int }) { os.Exit(run(m)) }
 
 func run(m interface{ Run() int }) int {
@@ -95,6 +97,11 @@ func run(m interface{ Run() int }) int {
 		}()
 		return m.Run()
 	}
+	_, here, _, _ := runtime.Caller(0)
+	config, err := pgarchive.Config(filepath.Join(filepath.Dir(here), "../../../.tools/postgres"))
+	if err != nil {
+		log.Fatal(err)
+	}
 	dir, err := os.MkdirTemp("", "truck-dispatch-test")
 	if err != nil {
 		log.Fatal(err)
@@ -106,10 +113,7 @@ func run(m interface{ Run() int }) int {
 	}
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
-	_, here, _, _ := runtime.Caller(0)
-	db := embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().
-		Version(embeddedpostgres.V17).Port(uint32(port)).
-		CachePath(filepath.Join(filepath.Dir(here), "../../../.tools/postgres")).
+	db := embeddedpostgres.NewDatabase(config.Port(uint32(port)).
 		RuntimePath(filepath.Join(dir, "runtime")).DataPath(filepath.Join(dir, "data")).
 		StartParameters(map[string]string{"fsync": "off"}). // the data is thrown away
 		Logger(nil))

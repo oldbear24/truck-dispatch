@@ -13,6 +13,8 @@ import (
 	"strconv"
 
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/pgarchive"
 )
 
 func main() {
@@ -23,13 +25,16 @@ func main() {
 			log.Fatal(err)
 		}
 	}
+	config, err := pgarchive.Config("../.tools/postgres")
+	if err != nil {
+		log.Fatal(err)
+	}
 	dir, err := os.MkdirTemp("", "truck-dispatch-testpg")
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	db := embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().
-		Version(embeddedpostgres.V17).Port(uint32(port)).CachePath("../.tools/postgres").
+	db := embeddedpostgres.NewDatabase(config.Port(uint32(port)).
 		RuntimePath(filepath.Join(dir, "runtime")).DataPath(filepath.Join(dir, "data")).
 		StartParameters(map[string]string{"fsync": "off", "max_connections": "500"}).
 		Logger(nil))
