@@ -65,11 +65,11 @@ type SeaPlan struct {
 	Waves   float64       `json:"waves"` // the highest ones that it meets, in metres
 	Most    float64       `json:"most"`  // from here on, it is a storm for this ship
 	Pilot   sim.Money     `json:"pilot"` // behind the islands, a part of the cost
-	Ice     *IcePlan      `json:"ice"`   // null for none on its way
+	Ice     *SeaIce      `json:"ice"`   // null for none on its way
 }
 
-// IcePlan is the ice on a trip.
-type IcePlan struct {
+// SeaIce is the ice on a trip.
+type SeaIce struct {
 	Cm              int   `json:"cm"`              // the thickest
 	IsBehindBreaker bool  `json:"isBehindBreaker"` // it cannot go through that alone
 	WaitMs          int64 `json:"waitMs"`          // for the icebreaker, real time
@@ -342,7 +342,7 @@ func (g *Game) planSea(p *CarrierPlan, kmh float64) time.Duration {
 		p.Sea.Way = shelteredWay
 	}
 	if s.Ice > 0 {
-		p.Sea.Ice = &IcePlan{Cm: int(math.Round(s.Ice)), IsBehindBreaker: s.Convoy}
+		p.Sea.Ice = &SeaIce{Cm: int(math.Round(s.Ice)), IsBehindBreaker: s.Convoy}
 		for _, x := range s.Stands {
 			if x.Kind == sim.StayIcebreaker {
 				p.Sea.Ice.WaitMs += g.clock.Real(x.Takes).Milliseconds()
