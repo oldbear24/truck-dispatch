@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Almanac, City, Driver, RoutePoint, ServiceTruck, Trailer, Truck } from '../api';
-import { canRideAlong, driverOf, hasRide, helpOf, isSameWay, leavesOf, pulledAt, weatherAt, withHelp } from './company';
+import { canRideAlong, driverOf, expectedAt, hasRide, helpOf, isSameWay, leavesOf, pulledAt, weatherAt, withHelp } from './company';
 import type { RideStage } from './stages';
 
 describe('riding along with a truck', () => {
@@ -60,6 +60,9 @@ describe('riding along with a truck', () => {
     expect(weatherAt(almanac, cities, [14, 50.4])).toEqual({ kind: 'snow' });
     expect(weatherAt(almanac, cities, [10.4, 53])).toEqual({ kind: 'rain' });
     expect(weatherAt(null, cities, [14, 50.4])).toBeUndefined();
+    const soon = { ...almanac, regions: almanac.regions.map((r) => ({ ...r, forecast: [{ kind: 'storm' }, { kind: 'clear' }] })) } as unknown as typeof almanac;
+    expect(expectedAt(soon, cities, [14, 50.4])).toBe('storm');
+    expect(expectedAt(almanac, cities, [14, 50.4])).toBeUndefined();
     expect(weatherAt(almanac, cities, undefined)).toBeUndefined();
   });
 });

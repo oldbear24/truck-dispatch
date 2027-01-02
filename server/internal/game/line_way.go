@@ -117,6 +117,12 @@ type WayPlan struct {
 	Slower  *string      `json:"slower"` // fog or ice, null for most
 
 	NightFee sim.Money `json:"nightFee"` // a part of the cost, 0 for most
+
+	// Only for a plane, null for all others.
+	Best    *BestHeight `json:"best"`
+	Ice     *IcePlan    `json:"ice"`     // null without any
+	StormMs int64       `json:"stormMs"` // it flies round storms, a part of the flight in real time
+	Air     []AirPiece  `json:"air"`     // from the start to the goal
 }
 
 // ModeOption is the same trip with one of the three choices.
@@ -126,6 +132,13 @@ type ModeOption struct {
 	ArrivesAt int64     `json:"arrivesAt"`
 	Energy    int       `json:"energy"`
 	Burns     sim.Money `json:"burns"` // what that energy is worth today, also if it is in the tank already
+
+	More sim.Money `json:"more"` // what the trip costs more in all than with the chosen one, also because of late loads. Less than 0 if it is cheaper
+
+	// Only for a plane, null or 0 for all others.
+	High      *int  `json:"high"` // metres
+	Wind      *int  `json:"wind"` // km/h, positive if it helps
+	IceMeters int64 `json:"iceMeters"`
 }
 
 // dayLuck is the luck of a line on a day, which always is the same. It is no secret as such, but it
@@ -164,12 +177,6 @@ func (g *Game) hourOf(at time.Time) int { return g.clock.Game(at).UTC().Hour() }
 // course is the direction from one point to another, in degrees from north.
 func course(a, b [2]float64) float64 {
 	return math.Atan2((b[0]-a[0])*math.Cos((a[1]+b[1])/2*math.Pi/180), b[1]-a[1]) * 180 / math.Pi
-}
-
-// windOn is the wind on a flight at the usual height, in km/h. Players know it from the forecast.
-func (g *Game) windOn(p *CarrierPlan, sky sim.Sky) float64 {
-	day := g.dayLuck(p.line, "wind", int64(g.clock.Day(p.departs)))
-	return p.line.kind.Way.TailWind(day, sky, course(p.line.position(p.from), p.line.position(p.to)))
 }
 
 // planStays works out the stops of a trip, whose moving time is known already, and adds them to its price.
@@ -258,6 +265,7 @@ func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID 
 	if err != nil {
 		return p, err
 	}
+	var plans []CarrierPlan
 	for _, m := range p.line.kind.Way.Modes {
 		other := p
 		if m.ID != p.Way.Mode {
@@ -266,7 +274,16 @@ func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID 
 				return p, err
 			}
 		}
-		p.Way.Options = append(p.Way.Options, ModeOption{m.ID, other.Cost, other.ArrivesAt, other.Energy.Needs, p.line.kind.Machine.Energy.Costs(other.Energy.Needs, other.Energy.Per100)})
+		o := ModeOption{ID: m.ID, Cost: other.Cost, ArrivesAt: other.ArrivesAt, Energy: other.Energy.Needs, Burns: p.line.kind.Machine.Energy.Costs(other.Energy.Needs, other.Energy.Per100), More: other.total() - p.total()}
+		if p.line.kind.Air != nil {
+			if o.High, o.Wind = new(int(m.High)), other.Way.Wind; other.Way.Ice != nil {
+				o.IceMeters = other.Way.Ice.Meters
+			}
+		}
+		p.Way.Options, plans = append(p.Way.Options, o), append(plans, other)
+	}
+	if p.line.kind.Air != nil {
+		p.Way.Best = bestOf(plans)
 	}
 	return p, nil
 }

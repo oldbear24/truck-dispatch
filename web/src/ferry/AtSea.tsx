@@ -1,31 +1,56 @@
+import { lazy, Suspense, useState } from 'react';
 import type { Segment } from '../api';
 import { clock, duration } from '../format';
 import { modelOf, type Vehicle } from '../garage/catalogue/vehicles';
+import { type Level, recallLevel } from '../garage/view/device';
+import { useSwitch } from '../hooks/useSwitch';
 import { css, lightAt } from '../yard/light';
-import { endsOf, type LegSea } from './ferries';
+import type { Outside } from '../yard/outside';
+import { endsOf, ferryOf, type LegSea } from './ferries';
 import './ferry.css';
+import { seaKey } from './seaLevel';
+
+const SeaView = lazy(() => import('./sea/SeaView').then((m) => ({ default: m.SeaView })));
 
 interface Props {
   stage: Segment;
   sea: LegSea | null | undefined;
   vehicle: Vehicle;
-  hasTrailer: boolean;
+  trailer: Vehicle | null;
   /** Of the vehicle, or of its company. */
   name: string;
   state: string;
   now: number;
   /** Of the day in the game. */
   hour: number;
+  /** Days of the game, for the moon. */
+  day: number;
+  outside: Outside;
+  /** Where the ship goes, in degrees from north. */
+  course: number;
   onClose: () => void;
 }
 
-/** While the vehicle is on board, nobody drives. So the ride shows the ship at sea, with the vehicle on its deck and the time until it lands. */
-export function AtSea({ stage, sea, vehicle, hasTrailer, name, state, now, hour, onClose }: Props) {
+/**
+ * While the vehicle is on board, nobody drives. So the ride shows the ship at sea, with the vehicle on its deck and the time until it lands. A fast device
+ * shows it in 3D, if the player wants that, and the drawing is there for all others, and until the sea is ready.
+ */
+export function AtSea({ stage, sea, vehicle, trailer, name, state, now, hour, day, outside, course, onClose }: Props) {
   const ends = sea ? endsOf(sea) : null;
+  const [is3d, show3d] = useSwitch('truck-dispatch-sea-3d');
+  const [level, setLevel] = useState<Level>(() => (recallLevel() === 'still' ? 'still' : recallLevel(Date.now(), seaKey) ?? 'full'));
+  const [isReady, setIsReady] = useState(false);
+  const has3d = is3d && level !== 'still';
   const share = Math.max(0, Math.min(1, (now - stage.startsAt) / Math.max(1, stage.endsAt - stage.startsAt)));
   return (
-    <div className="at-sea">
-      <Scene hour={hour} isBack={sea?.from === 1} paint={vehicle.paint?.main ?? modelOf(vehicle.model).paint.main} hasTrailer={hasTrailer} />
+    <div className={has3d && isReady ? 'at-sea is-3d' : 'at-sea'}>
+      {!(has3d && isReady) && <Scene hour={hour} isBack={sea?.from === 1} paint={vehicle.paint?.main ?? modelOf(vehicle.model).paint.main} hasTrailer={trailer !== null} />}
+      {has3d && (
+        <Suspense fallback={null}>
+          <SeaView level={level} picture={{ vehicle, trailer, line: ferryOf(sea?.ferry)?.name ?? '', crossing: Math.round(stage.startsAt / 60_000), outside, hour, day, course }} since={() => Math.max(0, Date.now() - stage.startsAt) / 1000}
+            onLevel={(to) => { setIsReady(false); setLevel(to); }} onReady={() => setIsReady(true)} />
+        </Suspense>
+      )}
       <div className="at-sea-card">
         <h2>{name} is at sea</h2>
         <p role="status">{state}.</p>
@@ -35,7 +60,9 @@ export function AtSea({ stage, sea, vehicle, hasTrailer, name, state, now, hour,
         </div>
         <p className="hint">The driver rests on board.</p>
       </div>
-      <div className="ride-tools"><button type="button" className="plain" onClick={onClose}>Close</button></div>
+      <div className="ride-tools">
+        {level !== 'still' && <button type="button" className="plain" aria-pressed={is3d} title={`Sea in 3D: ${is3d ? 'on' : 'off'}`} onClick={() => { setIsReady(false); show3d(!is3d); }}>Sea in 3D</button>}
+        <button type="button" className="plain" onClick={onClose}>Close</button></div>
     </div>
   );
 }

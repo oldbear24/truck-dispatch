@@ -107,6 +107,8 @@ export function truckState(truck: Truck, now: number, names: Names): string {
   const goal = tripEnds(names, trip).to.name;
   // The driver still sits in the train. Nobody knows the drivers of other companies.
   if (now < trip.departedAt) return `Waits for ${truck.driver === null || truck.driver === undefined ? 'its driver' : truck.driver.name === 'You' ? 'you' : truck.driver.name}, then to ${goal}`;
+  const here = trip.segments[stageAt(trip.segments, now)];
+  if (here?.kind === 'ferry' && trip.stopsAt?.stop) return `At sea on ${toward(trip.legs[here.leg]?.sea)}, and ${trip.stopsAt.choice === 'giveUp' ? `brings its load to ${names.city(trip.to)}` : `stops at ${stopText(trip.stopsAt.stop)}`} after it has landed at ${clock(here.endsAt)}`;
   if (isGivenUp(trip) && !trip.stopsAt) return `Brings its load to ${names.city(trip.to)}, because you gave it up`;
   if (trip.stopsAt?.choice === 'giveUp') return `Turns around at ${trip.stopsAt.stop ? stopText(trip.stopsAt.stop) : goal}, and brings its load to ${names.city(trip.to)}`;
   if (trip.stopsAt) return `Drives to ${trip.stopsAt.stop ? stopText(trip.stopsAt.stop) : goal} and stops there`;

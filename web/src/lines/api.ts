@@ -4,6 +4,7 @@ import type { CrewQuote, SeatOf, SeatOnTrip } from './crewApi';
 import type { CarrierLook } from '../garage';
 import type { LngLat } from '../map/style';
 import type { LinePart } from './way';
+import type { AirPiece, Why } from './side';
 
 // Own trains, later planes and boats. The forms are in the contract `first-lines-contract.md`. Money in cents, times in Unix milliseconds, metres from the first stop.
 
@@ -167,7 +168,13 @@ export interface AirQuote {
 export interface WayQuote {
   mode: string;
   /** All choices, each with everything in it. `burns` is what its energy is worth today, and `cost` has only what must be bought. */
-  options: { id: string; cost: number; arrivesAt: number; energy: number; burns: number }[];
+  options: {
+    id: string; cost: number; arrivesAt: number; energy: number; burns: number;
+    /** What the trip costs more in all than with the chosen one, with the energy that is in the tank already and what late loads lose. Older servers send none of these. */
+    more?: number;
+    /** Of a flight: its height in metres, the wind along the way in km/h (more than 0 helps), and how far it is in ice. */
+    high?: number | null; wind?: number | null; iceMeters?: number;
+  }[];
   /** Where it will stand still, in the order of the trip. */
   stays: {
     kind: string; where: string; meters: number; lasts: number; price: number;
@@ -182,6 +189,11 @@ export interface WayQuote {
   wind: number | null;
   /** Only for a boat. */
   slower: 'fog' | 'ice' | null;
+  /** Of a flight: the best height and why, ice at the chosen one, how long it flies round thunderstorms, and the sky along the way. */
+  best?: { mode: string; why: Why } | null;
+  ice?: { meters: number; price: number } | null;
+  stormMs?: number;
+  air?: AirPiece[] | null;
 }
 export interface LineEnergy { unit: 'kWh' | 'kg' | 'l'; /** At a stop, or for a train in a country. */ prices: { where: string; per100: number }[]; hours: number[] | null }
 /** What the energy of a trip costs, and what is in the tank before and after it. */

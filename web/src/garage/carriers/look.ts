@@ -6,7 +6,7 @@ import type { WagonKind } from './wagons';
 
 export type CarrierKind = 'train' | 'plane' | 'boat';
 /** The names of the server, from small and old to large and new. */
-export const carrierModels = { train: ['rail_old', 'rail_0', 'rail_1', 'rail_2'], plane: ['air_old', 'air_0', 'air_1', 'air_2'], boat: ['river_old', 'river_0', 'river_1', 'river_2'] } as const satisfies Record<CarrierKind, readonly string[]>;
+export const carrierModels = { train: ['rail_old', 'rail_0', 'rail_1', 'rail_2'], plane: ['air_old', 'air_0', 'air_1', 'air_2'], boat: ['river_old', 'river_0', 'river_1', 'river_2', 'sea_0', 'sea_1', 'sea_2'] } as const satisfies Record<CarrierKind, readonly string[]>;
 export type CarrierModelId = (typeof carrierModels)[CarrierKind][number];
 export const usualModel = { train: 'rail_1', plane: 'air_1', boat: 'river_1' } as const satisfies Record<CarrierKind, CarrierModelId>;
 /** A name that this page does not know yet looks like the usual one. */
@@ -56,7 +56,7 @@ export const inkOn = (paint: string, darkInk = '#2b3640', brightInk = '#ffffff')
 /** Where the pattern of the paint lies: from the last to the first corner, and on the body of the locomotive, the hull of the plane, or the side of the boat over the water. */
 export const areas: Record<CarrierModelId, readonly [x: number, y: number, long: number, tall: number]> = {
   rail_old: [-9.2, 1.25, 17.6, 2.4], air_old: [-9.7, 1.3, 18.5, 2.6], river_old: [-12.3, 0.2, 24.5, 2.2],
-  rail_0: [-8.05, 1.1, 16.1, 2.75], rail_1: [-9.55, 1.1, 19.1, 2.9], rail_2: [-9.35, 1.08, 18.7, 3], air_0: [-6.4, 0.9, 11.9, 1.75], air_1: [-10.85, 1.05, 20.17, 2.85], air_2: [-17.6, 1.2, 33.4, 3.9], river_0: [-19.3, 0.2, 38.6, 1.9], river_1: [-40.43, 0.2, 80.68, 2.3], river_2: [-55, 0.2, 110, 2.8],
+  rail_0: [-8.05, 1.1, 16.1, 2.75], rail_1: [-9.55, 1.1, 19.1, 2.9], rail_2: [-9.35, 1.08, 18.7, 3], air_0: [-6.4, 0.9, 11.9, 1.75], air_1: [-10.85, 1.05, 20.17, 2.85], air_2: [-17.6, 1.2, 33.4, 3.9], river_0: [-19.3, 0.2, 38.6, 1.9], river_1: [-40.43, 0.2, 80.68, 2.3], river_2: [-55, 0.2, 110, 2.8], sea_0: [-38.4, 0.2, 79.6, 5], sea_1: [-58, 0.2, 118, 6.4], sea_2: [-75.6, 0.2, 148.8, 8],
 };
 const contrast = (a: string, b: string): number => { const [x, y] = [shine(a), shine(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 /** The ink for a text on the painted side, which has its middle at x and y. The wished one is taken if it can be read on everything below it. */

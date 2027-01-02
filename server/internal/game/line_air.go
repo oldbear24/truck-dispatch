@@ -96,12 +96,12 @@ func (g *Game) outlook(ctx context.Context, q querier, l line, stop string, at t
 
 // planFlight works out the fuel and the weight of a plan, and returns how long the flight takes in game
 // time.
-func (g *Game) planFlight(p *CarrierPlan, c carrier, mode sim.WayMode, wind float64, circles time.Duration, wish *int, less, more float64, hinder func(error)) time.Duration {
+func (g *Game) planFlight(p *CarrierPlan, c carrier, mode sim.WayMode, flown sim.Flown, circles time.Duration, wish *int, less, more float64, hinder func(error)) time.Duration {
 	a, freight := *p.line.kind.Air, p.Tonnes
-	a.Kmh, a.UpAndDown, more = a.Kmh+wind, a.UpAndDown+mode.Climbs, more*mode.Energy
+	a.UpAndDown, more = a.UpAndDown+mode.Climbs, more*mode.Energy
 	way := p.meters()
 	f := &FuelPlan{MostKg: a.Most(freight, less), KgPerMinute: a.KgPerMinute * g.clock.Speed * more}
-	f.WayKg, f.ReserveKg = a.Fuel(way, straight(p.line.position(p.to), p.line.position(p.line.fallback())), more)
+	f.WayKg, f.ReserveKg = flown.Fuel(a, way, straight(p.line.position(p.to), p.line.position(p.line.fallback())), more)
 	f.WayKg += a.Kg(circles.Minutes() * a.KgPerMinute * more)
 	f.LeastKg = f.WayKg + f.ReserveKg
 	g.planEnergy(p, c, f.WayKg, f.LeastKg, f.MostKg, wish, hinder)
@@ -112,7 +112,7 @@ func (g *Game) planFlight(p *CarrierPlan, c carrier, mode sim.WayMode, wind floa
 	if f.Kg > f.MostKg {
 		hinder(Invalid(fmt.Sprintf("this is %.2f tonnes, and it can take off with %.1f", p.Weight.Tonnes, p.Weight.Most)))
 	}
-	return a.Flight(way)
+	return flown.Takes(a, way)
 }
 
 // addRisks tells everything that can happen on a flight, with the order of each load. All four things are

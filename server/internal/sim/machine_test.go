@@ -40,6 +40,26 @@ func TestMachines(t *testing.T) {
 	}
 }
 
+// Each flight wears a plane by its take-off and its landing, and less by the time high up. So each km after the first
+// 300 counts half, and a short flight as it always did. Nothing else has such a rule.
+func TestLongFlightsWearLess(t *testing.T) {
+	for _, tc := range []struct {
+		m      Machine
+		meters int64
+		want   float64
+	}{
+		{Plane.Machine, 291_047, 291_047}, {Plane.Machine, 300_000, 300_000}, {Plane.Machine, 486_962, 393_481}, {Plane.Machine, 515_846, 407_923},
+		{Train.Machine, 856_600, 856_600}, {Boat.Machine, 295_900, 295_900}, {Plane.With("air_2").Machine, 486_962, 393_481},
+	} {
+		if got := tc.m.Wears(tc.meters); got != tc.want {
+			t.Errorf("%d m count as %.0f, want %.0f", tc.meters, got, tc.want)
+		}
+	}
+	if s := Plane.Machine.Strain(486_962, 3, 1.2); s != (Strain{472_177, 1_416_532}) {
+		t.Errorf("a hard flight with 3 t is %+v", s)
+	}
+}
+
 func TestWhatFails(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
 	m := Boat.Machine

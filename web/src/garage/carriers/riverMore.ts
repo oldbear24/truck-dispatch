@@ -11,8 +11,8 @@ const clear = '#00000000';
 const cream = '#f3efe4';
 
 /** What both hulls are made of. `edge` is the deck from the stern over the side to the bow, and `below` the same at the water. */
-interface Hull { edge: readonly Point[]; below: readonly Point[]; deck: number; keel: number; half: number; sheer: (x: number) => number; wall: readonly [stern: number, bow: number] }
-function addHull(b: Kit, look: CarrierLook, { edge, below, deck, keel, half, sheer, wall }: Hull, wood: string): void {
+export interface Hull { edge: readonly Point[]; below: readonly Point[]; deck: number; keel: number; half: number; sheer: (x: number) => number; wall: readonly [stern: number, bow: number] }
+export function addHull(b: Kit, look: CarrierLook, { edge, below, deck, keel, half, sheer, wall }: Hull, wood: string): void {
   b.mirrored(() => {
     for (let i = 1; i < edge.length; i++) {
       const [[ax, az], [bx, bz], [cx, cz], [dx, dz]] = [edge[i - 1]!, edge[i]!, below[i - 1]!, below[i]!];
@@ -29,6 +29,11 @@ function addHull(b: Kit, look: CarrierLook, { edge, below, deck, keel, half, she
       for (let x = from + 5; x < to; x += 13) b.place([x, deck - 0.75, half + 0.1], {}, () => b.turned([[0.22, -0.1], [0.38, -0.12], [0.44, 0], [0.38, 0.12], [0.22, 0.1]], [0, 0, 0], '#1b1f23', { gloss: 0.15 }, 18));
     });
   });
+  // Both sides meet at the bow in a narrow edge, or one could look through between them
+  const [[fx, fz], [gx, gz]] = [edge.at(-1)!, below.at(-1)!];
+  const top = sheer(fx);
+  b.faces([[[fx, top, fz], [gx, 0.25, gz], [gx, 0.25, -gz], [fx, top, -fz]], [[fx + 0.04, top + 0.53, fz + 0.04], [fx + 0.04, top - 0.02, fz + 0.04], [fx + 0.04, top - 0.02, -fz - 0.04], [fx + 0.04, top + 0.53, -fz - 0.04]]], ...b.paint());
+  b.faces([[[gx, 0.25, gz], [gx * 0.985, keel, gz * 0.92], [gx * 0.985, keel, -gz * 0.92], [gx, 0.25, -gz]]], '#8a3328', { gloss: 0.3, rust: 1 });
   // The flat end behind, with the name and the home port
   const [[sx, sz], [wx, wz]] = [edge[0]!, below[0]!];
   b.faces([[[sx, sheer(sx), -sz], [wx, 0.25, -wz], [wx, 0.25, wz], [sx, sheer(sx), sz]]], ...b.paint());

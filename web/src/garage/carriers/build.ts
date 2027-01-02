@@ -11,12 +11,14 @@ import { addLocomotive } from './rail';
 import { addDiesel, addHeavy } from './railMore';
 import { addBarge } from './river';
 import { addLargeBarge, addOldBarge } from './riverMore';
+import { addSeaShip } from './sea';
+import { addCoaster, addFeeder } from './seaMore';
 import { addWagon, type WagonKind, type WagonLook, wagonPaint } from './wagons';
 import { wornAs } from './worn';
 
 const builders: Record<CarrierModelId, (b: Kit, look: CarrierLook, isFlying: boolean) => void> = {
   rail_old: addSteamLocomotive, air_old: addOldPlane, river_old: addOldTug,
-  rail_0: addDiesel, rail_1: addLocomotive, rail_2: addHeavy, air_0: addSmallPlane, air_1: addPlane, air_2: addJetPlane, river_0: addOldBarge, river_1: addBarge, river_2: addLargeBarge,
+  rail_0: addDiesel, rail_1: addLocomotive, rail_2: addHeavy, air_0: addSmallPlane, air_1: addPlane, air_2: addJetPlane, river_0: addOldBarge, river_1: addBarge, river_2: addLargeBarge, sea_0: addCoaster, sea_1: addSeaShip, sea_2: addFeeder,
 };
 
 /** All shapes of one carrier. `isSmall` is for the map, and `isFlying` is a plane without its wheels. */

@@ -46,14 +46,18 @@ export function pulledAt(truck: Pick<Truck, 'trip' | 'trailer' | 'trailerPlate'>
   return { ...trailerLike(kind, vehicle, isLoaded ? cargoOn(trip.cargo) : undefined), ...(trailerPlate && !isOther && { plate: trailerPlate }) };
 }
 
-/** The weather of today where a truck is: that of the region of the next city. */
-export function weatherAt(almanac: Almanac | null, cities: readonly City[], place: readonly [number, number] | undefined) {
+/** The region of the next city. */
+function regionAt(almanac: Almanac | null, cities: readonly City[], place: readonly [number, number] | undefined) {
   if (!almanac || !place || cities.length === 0) return undefined;
   const [lon, lat] = place;
   const far = (c: City) => Math.hypot((c.lon - lon) * Math.cos((lat * Math.PI) / 180), c.lat - lat);
   const next = cities.reduce((a, b) => (far(b) < far(a) ? b : a));
-  return almanac.regions.find((r) => r.cities.includes(next.id))?.today;
+  return almanac.regions.find((r) => r.cities.includes(next.id));
 }
+/** The weather of today where a truck is. */
+export const weatherAt = (almanac: Almanac | null, cities: readonly City[], place: readonly [number, number] | undefined) => regionAt(almanac, cities, place)?.today;
+/** What people expect there of the next day. The clouds follow from that, and so they never tell more than the forecast. */
+export const expectedAt = (almanac: Almanac | null, cities: readonly City[], place: readonly [number, number] | undefined) => regionAt(almanac, cities, place)?.forecast?.[0]?.kind;
 
 /** The service truck of a company that helps a broken vehicle, as it looks, and when it is there. Null when a hired one comes. */
 export function helpOf({ id, companyId }: Pick<Truck, 'id' | 'companyId'>, helpers: readonly ServiceTruck[], yards: readonly Pick<YardOnMap, 'companyId' | 'colours'>[] | null): { look: ServiceLook; thereAt: number; readyAt: number } | null {

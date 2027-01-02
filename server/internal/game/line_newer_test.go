@@ -200,7 +200,7 @@ func TestATripOnEachNewerLine(t *testing.T) {
 			w.vanRoads()
 			w.realRoads()
 			w.gift(w.ours, 1_000_000*sim.Euro)
-			w.exec(`UPDATE weather SET kind = 'clear', early_kind = 'clear', late_kind = 'clear'`)
+			w.fairSky() // also warm, or a plane would be washed on a cold morning, which the page does not count on
 			w.events()
 			id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: tc.model, How: "buy", Stop: tc.from, Line: tc.id}, w.offerOf(tc.model).Price, key(1))
 			w.ok(err)
@@ -243,9 +243,11 @@ func TestATripOnEachNewerLine(t *testing.T) {
 				t.Errorf("it can land at %v", p.Elsewhere)
 			}
 			// The page says how long the first of two trips takes, with the locks and something in reserve.
+			// It counts on a full train. An easy order of four loads makes it light and fast, and on the longest line, the
+			// loading at both ends counts least. So the trip from Rostock to Brno can take only 67% of that.
 			said, trip := v.Trips[tc.from].First, p.ArrivesAt-p.DepartsAt+w.Game.clock.Real(w.kindOf(tc.id).Closes).Milliseconds()
-			if most := said * 11 / 10; trip > most || trip < said*7/10 || tc.id == "river-2" && trip > said { // a flight is short, and some minutes in a queue are a large part of it
-				t.Errorf("the trip takes %d minutes, and the page hears %d", trip/60_000, said/60_000)
+			if most := said * 11 / 10; trip > most || trip < said*65/100 || tc.id == "river-2" && trip > said { // a flight is short, and some minutes in a queue are a large part of it
+				t.Errorf("the trip takes %d minutes, and the page hears %d: wind %v, stays %+v", trip/60_000, said/60_000, asJSON(p.Way.Wind), p.Way.Stays)
 			}
 			if shallow := map[string]string{"river-2": "Petronell", "river-3": "Hitzacker"}[tc.id]; p.Water != nil && (float64(p.Water.Start.Cm) < w.kindOf(tc.id).Water.LeastCm || v.Water.Shallow.Name != shallow) {
 				t.Errorf("the water is %+v at %+v", p.Water.Start, v.Water.Shallow)
