@@ -323,8 +323,7 @@ func TestARuleAndAPurchaseAtTheSameTime(t *testing.T) {
 func TestPlanAndCareSayTheSameAboutWear(t *testing.T) {
 	w := newLinesThatShare(t)
 	w.calm()
-	w.exec(`UPDATE weather SET kind = 'clear', early_kind = 'clear', late_kind = 'clear'`)
-	w.events()
+	w.luck = luckIs(false, 0.5) // without any emergency
 	ctx := t.Context()
 	for i, x := range [][2]string{{"air", "prague-airport"}, {"air-2", "berlin-airport"}, {"air-3", "bratislava-airport"}} {
 		id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: "air_1", How: "buy", Stop: x[1], Line: x[0]}, w.offerOf("air_1").Price, key(10+i))

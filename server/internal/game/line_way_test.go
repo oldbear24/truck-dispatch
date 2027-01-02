@@ -29,6 +29,15 @@ func (p WayPlan) option(id string) ModeOption {
 	return p.Options[slices.IndexFunc(p.Options, func(o ModeOption) bool { return o.ID == id })]
 }
 
+// fixed are the options without the comparison with the chosen one.
+func (p WayPlan) fixed() (list []ModeOption) {
+	for _, o := range p.Options {
+		o.More = 0
+		list = append(list, o)
+	}
+	return list
+}
+
 func (p WayPlan) ice() sim.Money {
 	if p.Ice == nil {
 		return 0
@@ -116,7 +125,8 @@ func otherTrains(t *testing.T, strikes bool) {
 	if later := usual - atTerminal; passes != 0 || fast.Cost != p.Cost+110*sim.Euro || p.Way.option("express").Cost != fast.Cost || p.Way.option("express").ArrivesAt != fast.ArrivesAt || max(p.ArrivesAt-fast.ArrivesAt-later, fast.ArrivesAt+later-p.ArrivesAt) > 10 {
 		t.Errorf("express = %+v, and the usual one waits for %d ms", fast.Way, usual)
 	}
-	if slow.Cost != p.Cost-40*sim.Euro || cheap <= usual || p.Way.option("goods").ArrivesAt != slow.ArrivesAt || asJSON(slow.Way.Options) != asJSON(p.Way.Options) {
+	if slow.Cost != p.Cost-40*sim.Euro || cheap <= usual || p.Way.option("goods").ArrivesAt != slow.ArrivesAt || asJSON(slow.Way.fixed()) != asJSON(p.Way.fixed()) ||
+		p.Way.option("goods").More != -40*sim.Euro || slow.Way.option("usual").More != 40*sim.Euro || p.Way.option("usual").More != 0 {
 		t.Errorf("goods = %+v", slow.Way)
 	}
 	if _, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{DepartsAt: &departs, Mode: "high"}); err == nil {
