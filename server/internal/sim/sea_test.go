@@ -208,6 +208,25 @@ func TestAWayThroughTheIce(t *testing.T) {
 	}
 }
 
+// Somebody looks in once a day and splits an order: there, back, and there again with the rest. One day on the way can get
+// lost, whatever for, and the order is still in time. A storm can make a trip longer than until the next look.
+func TestOneLostDayMakesNothingLate(t *testing.T) {
+	const look = DefaultSpeed * 24 * time.Hour
+	slow := Ship.Way.Modes[0]
+	for _, m := range Ship.Models {
+		v := seaway(true, false, StormBehind, sameSea(45, 242)) // on a windy day against the wind
+		v.Kmh = float64(m.Slow) * slow.Speed
+		k := Ship.With(m.ID)
+		_, drive := k.Hire.For(130_000, 130*time.Minute)
+		trip := drive + k.Closes + v.Sail().Takes() + k.Unload + drive
+		if usual, lost := 2*look+trip, 3*look+trip; usual > look*3 || lost > k.Orders.DueIn {
+			t.Errorf("%s: the rest is there after %s, and after %s with a lost day, for an order of %s", m.ID, usual, lost, k.Orders.DueIn)
+		} else {
+			t.Logf("%s: the rest is there after %s, and after %s with a lost day, for an order of %s", m.ID, usual, lost, k.Orders.DueIn)
+		}
+	}
+}
+
 // The other ships and the ferry make somebody wait now and then, and never for long.
 func TestOthersAtSea(t *testing.T) {
 	k := Ship.On(LuebeckHelsinki)

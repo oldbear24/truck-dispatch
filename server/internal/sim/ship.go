@@ -23,7 +23,7 @@ var Ship = LineKind{
 	Closes: 6 * time.Hour, Unload: 6 * time.Hour,
 	PerTrip: 3_000 * Euro, // five people and both pilots are in there, see CrewRoles
 	Vehicle: Truck, Look: shipLook, Machine: shipMachine, Way: shipRules,
-	Orders: LineOrders{Goods: express("containers", "sea_goods", "steel", "paper", "timber", "machinery"), Open: 6, NewAfter: 6 * time.Hour, Within: 100, DueIn: 288 * time.Hour, Waits: [2]time.Duration{36 * time.Hour, 72 * time.Hour},
+	Orders: LineOrders{Goods: express("containers", "sea_goods", "steel", "paper", "timber", "machinery"), Open: 6, NewAfter: 6 * time.Hour, Within: 100, DueIn: 384 * time.Hour, Waits: [2]time.Duration{36 * time.Hour, 72 * time.Hour},
 		Loads: [2]int{12, 50}, EasyLoads: 12, EasyTonnes: 25, Step: 1, PerLoad: 362 * Euro, PerRoadKm: 100},
 	Hire: HiredVehicle{PerLoad: 60 * Euro, PerKm: 150, Comes: time.Hour, Loads: time.Hour},
 	Sea:  &SeaRules{MostWaves: 2.8, MostIce: 20, InStorm: 0.55, BehindWaves: 0.5, BehindSpeed: 0.95, BehindPilot: 600 * Euro, PilotKmh: 16, PilotMeters: 12_000},
