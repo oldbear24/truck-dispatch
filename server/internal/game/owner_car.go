@@ -106,6 +106,8 @@ type CarTrip struct {
 	ArrivesAt  int64         `json:"arrivesAt"`
 	Cost       sim.Money     `json:"cost"`
 	IsBack     bool          `json:"isBack"`
+
+	Ferries []FerryTrip `json:"ferries,omitempty"`
 }
 
 type CarForSale struct {
@@ -249,7 +251,11 @@ func (g *Game) readCar(ctx context.Context, q querier, companyID int64) (*Car, e
 		c.Value = m.Value(c.paid, int(c.beforeYears), age, c.Meters)
 	}
 	if c.At == nil {
-		c.Trip, err = readCarTrip(ctx, q, c.ID)
+		if c.Trip, err = readCarTrip(ctx, q, c.ID); err == nil {
+			if list := g.ferriesOn(c.Trip.Legs, c.Trip.Segments); len(list) > 0 {
+				c.Trip.Ferries = g.ownFerries(list, carFare(carRoad{leg: leg{LegView: c.Trip.Legs[0]}}), nil)
+			}
+		}
 	}
 	return c, err
 }
@@ -259,9 +265,9 @@ func readCarTrip(ctx context.Context, q querier, carID int64) (*CarTrip, error) 
 	var departed, arrives time.Time
 	var turned *time.Time
 	var l LegView
-	err := q.QueryRow(ctx, `SELECT t.id, t.from_at, t.to_at, t.segments, t.meters, t.departed_at, t.arrives_at, t.cost, t.turned_at, r.public_id::text, r.meters
+	err := q.QueryRow(ctx, `SELECT t.id, t.from_at, t.to_at, t.segments, t.meters, t.departed_at, t.arrives_at, t.cost, t.turned_at, r.public_id::text, r.meters, r.sea
 		FROM car_trip t JOIN route_cache r ON r.id = t.route_id WHERE t.car_id = $1 AND t.state = 'active'`, carID).
-		Scan(&t.ID, &t.From, &t.To, &t.Segments, &t.Meters, &departed, &arrives, &t.Cost, &turned, &l.RouteID, &l.Meters)
+		Scan(&t.ID, &t.From, &t.To, &t.Segments, &t.Meters, &departed, &arrives, &t.Cost, &turned, &l.RouteID, &l.Meters, &l.Sea)
 	t.DepartedAt, t.ArrivesAt, t.IsBack, t.Legs = departed.UnixMilli(), arrives.UnixMilli(), turned != nil, []LegView{l}
 	return &t, err
 }
@@ -744,11 +750,13 @@ func (g *Game) TurnCar(ctx context.Context, companyID int64, key string) error {
 		if r.Meters > 0 {
 			cost = sim.Money(math.Round(float64(c.Trip.Cost-carFare(r)) * 2 * float64(half) / float64(r.Meters))) // and no ferry
 		}
-		if more := cost - c.Trip.Cost; more > 0 {
+		if more, fare := cost-c.Trip.Cost, carFare(r); more != 0 {
 			// Nobody gets stuck because of this: it goes below zero as with any trip.
-			err = bookAll(ctx, tx, companyID, now, "trip_costs", about{what: "Small car"}, nil, entry{"fuel", -more})
-		} else if more < 0 {
-			err = bookAll(ctx, tx, companyID, now, "trip_costs", about{what: "Small car"}, nil, entry{"fuel", -more})
+			entries := []entry{{"fuel", -more - fare}}
+			if fare > 0 {
+				entries = append(entries, entry{"ferry", fare})
+			}
+			err = bookAll(ctx, tx, companyID, now, "trip_costs", about{what: "Small car"}, nil, entries...)
 		}
 		if err != nil {
 			return 0, err

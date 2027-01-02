@@ -378,6 +378,28 @@ func (g *Game) nextFerry(p plan) *int64 {
 	return nil
 }
 
+// LifeFerry is a ferry in the diary of a vehicle.
+type LifeFerry struct {
+	Ferry   string `json:"ferry"`
+	Trips   int    `json:"trips"`
+	FirstAt int64  `json:"firstAt"`
+}
+
+func lifeFerries(ctx context.Context, tx pgx.Tx, truckID int64) ([]LifeFerry, error) {
+	rows, err := tx.Query(ctx, `SELECT r.sea->>'ferry', count(*), min(s.starts_at) AS first_at FROM trip t JOIN trip_segment s ON s.trip_id = t.id AND s.kind = $2
+			JOIN trip_leg l ON l.trip_id = t.id AND l.seq = s.leg JOIN route_cache r ON r.id = l.route_id AND r.sea IS NOT NULL
+		WHERE t.truck_id = $1 AND t.state = 'done' GROUP BY 1 ORDER BY first_at`, truckID, string(sim.AtSea))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (f LifeFerry, err error) {
+		var at time.Time
+		err = row.Scan(&f.Ferry, &f.Trips, &at)
+		f.FirstAt = at.UnixMilli()
+		return f, err
+	})
+}
+
 // FerryView is a ferry as everybody knows it.
 type FerryView struct {
 	ID     string       `json:"id"`

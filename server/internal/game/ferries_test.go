@@ -90,6 +90,10 @@ func TestTripOverTheSea(t *testing.T) {
 	if must(t, err); len(r.Ferries) != 1 || r.Costs.Ferry != q.Costs.Ferry {
 		t.Errorf("report = %+v", r)
 	}
+	life, err := w.Life(t.Context(), w.ours, 1)
+	if must(t, err); len(life.Ferries) != 1 || life.Ferries[0].Ferry != "travemuende-helsinki" || life.Ferries[0].Trips != 1 || life.Ferries[0].FirstAt != q.Ferries[0].LeavesAt {
+		t.Errorf("diary = %+v", life.Ferries)
+	}
 	w.wantBooksInOrder()
 }
 
@@ -286,7 +290,6 @@ func TestLoadsOverTheSea(t *testing.T) {
 		t.Errorf("%d loads are wrong about the sea", n)
 	}
 	// Who takes one in its last minute and misses a ferry is still in time.
-	w.visit("prague")
 	list, err := w.Market(t.Context(), w.ours)
 	must(t, err)
 	seen := 0
@@ -305,5 +308,58 @@ func TestLoadsOverTheSea(t *testing.T) {
 	}
 	if seen == 0 || late > 0 {
 		t.Errorf("%d loads over the sea, %d of them late after a missed ferry", seen, late)
+	}
+}
+
+// The small car goes on board, too. It can turn round until the ferry leaves, and then only on the other side.
+func TestTheCarOverTheSea(t *testing.T) {
+	for _, tc := range []struct {
+		at   string // the stage in which it turns round
+		want error
+	}{{"", nil}, {"drive", nil}, {"harbour", nil}, {"ferry", ErrCarAtSea}} {
+		t.Run(tc.at, func(t *testing.T) {
+			w, _ := newCarWorld(t)
+			w.atlas["hamburg"].land = "finland"
+			w.buysCar(1)
+			home, there, cash := *w.car().At, w.atlas["hamburg"], w.cash()
+			q, err := w.QuoteCar(t.Context(), w.ours, there.lon, there.lat)
+			w.ok(err)
+			fare := sim.Ferries[0].Fare(sim.CarLength)
+			if len(q.Ferries) != 1 || q.Cost.Ferry != fare || q.Cost.Sum != q.Cost.Fuel+q.Cost.Wear+fare || *q.Ferries[0].Price != fare {
+				t.Fatalf("quote = %+v", q)
+			}
+			w.ok(w.DriveCar(t.Context(), w.ours, q.ID, q.Cost.Sum, key(2)))
+			trip := w.car().Trip
+			if len(trip.Ferries) != 1 || trip.Ferries[0].LeavesAt != q.Ferries[0].LeavesAt {
+				t.Errorf("trip = %+v", trip)
+			}
+			if tc.at == "" {
+				w.clock.advance(time.UnixMilli(q.ArrivesAt).Sub(w.clock.now()) + time.Second)
+				w.events()
+				if c := w.car(); c.At == nil || asTheCrowFlies(c.At.position(), routing.LonLat{Lon: there.lon, Lat: there.lat}) > 1_000 || w.cash() != cash-q.Cost.Sum {
+					t.Errorf("the car = %+v", c)
+				}
+				w.wantBooksInOrder()
+				return
+			}
+			s := q.Segments[slices.IndexFunc(q.Segments, func(s SegmentView) bool { return s.Kind == tc.at })]
+			w.clock.advance(time.UnixMilli(s.StartsAt + (s.EndsAt-s.StartsAt)/2).Sub(w.clock.now()))
+			if err := w.TurnCar(t.Context(), w.ours, key(3)); !errors.Is(err, tc.want) {
+				t.Fatalf("turning round: %v, want %v", err, tc.want)
+			}
+			if tc.want != nil {
+				return
+			}
+			back := w.car().Trip
+			if len(back.Ferries) != 0 || !back.IsBack {
+				t.Errorf("the way back = %+v", back)
+			}
+			w.clock.advance(time.UnixMilli(back.ArrivesAt).Sub(w.clock.now()))
+			w.events()
+			if c := w.car(); c.At == nil || *c.At != home || w.cash() <= cash-q.Cost.Sum && tc.at == "drive" {
+				t.Errorf("the car = %+v, and it has cost %d", c, cash-w.cash())
+			}
+			w.wantBooksInOrder()
+		})
 	}
 }
