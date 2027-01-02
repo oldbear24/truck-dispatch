@@ -60,11 +60,11 @@ interface DealProps {
 /** One model with everything about it, and the way to get it. It is the page of a truck at the dealer, with other numbers. */
 export function CarrierDeal({ models, all, lines, taken, balance, speed, onNew }: DealProps) {
   const names = useNames();
-  const [wished, setStop] = useState<string | undefined>(undefined);
+  const [wished, setPlace] = useState<{ line: string; stop: string } | undefined>(undefined);
   // The place where it shall stand says on which line it goes. First those lines on which the company has something.
   const places = models.flatMap((m) => lines.lines.filter((l) => l.id === m.line).map((l) => ({ line: l, model: m, stops: l.stops.filter((s) => m.stops.includes(s.id)) })))
     .sort((a, b) => Number(b.line.carriers.length > 0) - Number(a.line.carriers.length > 0));
-  const place = places.find((p) => p.stops.some((s) => s.id === wished)) ?? places[0];
+  const place = places.find((p) => p.line.id === wished?.line) ?? places[0];
   const model = place?.model ?? models[0]!;
   const line = place?.line;
   const { id, lease, half, advice, price, type } = model;
@@ -75,7 +75,7 @@ export function CarrierDeal({ models, all, lines, taken, balance, speed, onNew }
   if (wish === null && balance !== null) setHow(how);
   const own = [...taken, ...lines.lines.flatMap((l) => l.carriers.flatMap((c) => c.name ?? []))];
   const [name, setName] = useState(() => nextName(own));
-  const stop = wished ?? place?.stops[0]?.id;
+  const stop = place?.stops.find((s) => s.id === wished?.stop)?.id ?? place?.stops[0]?.id;
   const { run, isBusy, failure, clear } = useDecision('dealer');
   const field = useId();
   const due = dueFor(model, how);
@@ -84,11 +84,11 @@ export function CarrierDeal({ models, all, lines, taken, balance, speed, onNew }
   const next = line && first && besideOwn(model, all.find((m) => m.id === first.model), nameOf(line.kind, first));
   // After a lost answer it may be paid already. The same key finds that out, and the bank says nothing about it.
   const isUnclear = failure?.isUnclear ?? false;
-  const canAgree = stop !== undefined && (isUnclear || (balance !== null && lacks === 0));
+  const canAgree = stop !== undefined && line !== undefined && (isUnclear || (balance !== null && lacks === 0));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!canAgree) return;
-    const order = { model: id, how, name: name.trim(), stop, price: due };
+    const order = { model: id, how, name: name.trim(), stop, line: line.id, price: due };
     const made = await run(order, (key) => getCarrier(order, key));
     if (made) onNew({ id: made.id, name: order.name, stop }, model, how);
   };
@@ -124,7 +124,7 @@ export function CarrierDeal({ models, all, lines, taken, balance, speed, onNew }
             {places.map((p) => (
               <Fragment key={p.line.id}>
                 {places.length > 1 && <p className="stop-line">{laneOf(p.line, names)}</p>}
-                {p.stops.map((s) => <label key={s.id}><input type="radio" name={`${field}-stop`} className="sr-only" checked={s.id === stop} onChange={() => { setStop(s.id); clear(); }} /><b>{names.city(s.city)}</b><span>{s.name}</span></label>)}
+                {p.stops.map((s) => <label key={s.id}><input type="radio" name={`${field}-stop`} className="sr-only" checked={p === place && s.id === stop} onChange={() => { setPlace({ line: p.line.id, stop: s.id }); clear(); }} /><b>{names.city(s.city)}</b><span>{s.name}</span></label>)}
               </Fragment>
             ))}
           </fieldset>

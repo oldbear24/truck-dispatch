@@ -228,4 +228,12 @@ func TestBuyAtASharedStop(t *testing.T) {
 	if _, err := w.LandCatalogue(ctx, w.ours, "river-2", magdeburg); err == nil {
 		t.Error("land in Magdeburg for a line that does not go there")
 	}
+	// Land belongs to one of them, and everybody sees to which.
+	for i, line := range []string{"river-3", "river"} {
+		_, err := w.BuyLand(ctx, w.ours, line, magdeburg, sim.LandPrice, key(40+i))
+		w.ok(err)
+	}
+	if list, err := w.LandMap(ctx); err != nil || len(list) != 2 || list[0].Line != "river-3" || list[1].Line != "river" || list[0].Stop != magdeburg || list[1].Stop != magdeburg {
+		t.Errorf("the land on the map = %+v, %v", list, err)
+	}
 }

@@ -4,10 +4,12 @@ import type { Line, LineWater, Water, WaterRisk } from './api';
 
 export const levelName: Record<Water['level'], string> = { low: 'Low water', normal: 'Normal water', high: 'High water' };
 
-const regionName = { bohemia: 'Bohemia', saxony: 'Saxony' } as const;
+/** The regions from which the rivers of the lines get their water, as the weather calls them. */
+const regionName: Readonly<Record<string, string>> = { bohemia: 'Bohemia', saxony: 'Saxony', plain: 'the North German Plain', upperdanube: 'the Upper Danube', bavaria: 'Southern Bavaria', alps: 'the Northern Alps' };
 /** Why the water is another one than on the day before. Empty if it is about the same. */
 export function becauseText({ because, change = 0, regions = [] }: Pick<Water, 'because' | 'change' | 'regions'>): string {
-  const where = regions.length ? ` in ${listText(regions.map((r) => regionName[r]))}` : '';
+  const known = regions.flatMap((r) => regionName[r] ?? []);
+  const where = known.length ? ` in ${listText(known)}` : '';
   switch (because) {
     case 'rain': return `It rained${where} the day before.`;
     case 'melt': return `Snow melted${where} the day before.`;

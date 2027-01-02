@@ -9,7 +9,7 @@ import { Ask } from '../yards/Ask';
 import { Built } from '../yards/YardCard';
 import type { Line, LineStop } from './api';
 import { buyLand, getLandCatalogue, growLand, leaveLand } from './landApi';
-import { landHome, ownPlace, type OwnLand, ownLands, sizeOfLand } from './landWords';
+import { forWhom, isShared, landHome, ownPlace, type OwnLand, ownLands, sizeOfLand } from './landWords';
 import { reloadLines } from './useLines';
 import { kindOf } from './words';
 
@@ -18,8 +18,9 @@ interface Props { balance: number | null; speed: number; now: number }
 /** The own lands beside terminals, airports and ports, between the yards and the bill for all of them. */
 export const LineLands = ({ lines, ...more }: Props & { lines: readonly Line[] }) => ownLands(lines).map((own) => <OneLand key={own.land.id} own={own} {...more} />);
 
-function OneLand({ own: { line, stop, land }, balance, speed, now }: Props & { own: OwnLand }) {
-  const { data: catalogue, error, reload } = useLoaded(() => getLandCatalogue(stop.id), stop.id);
+function OneLand({ own: { line, stop, land, isShared: shared }, balance, speed, now }: Props & { own: OwnLand }) {
+  const cityName = useCityName();
+  const { data: catalogue, error, reload } = useLoaded(() => getLandCatalogue(stop.id, line.id), `${line.id} ${stop.id}`);
   const { size, growsSince, growsUntil } = land;
   const next = yardSizes[yardSizes.indexOf(size) + 1];
   const [here, more] = [catalogue?.sizes[size], next && catalogue?.sizes[next]];
@@ -28,8 +29,8 @@ function OneLand({ own: { line, stop, land }, balance, speed, now }: Props & { o
   const grow = here?.grow;
   return (
     <section className="land">
-      <h3><Link to={landHome(stop.id)}>{stop.name}</Link> <small>{sizeOfLand[size]}</small></h3>
-      <p>For your {kindOf[line.kind].low}s, with {land.places.length - 2} plots, and room for a crane and for works</p>
+      <h3><Link to={landHome(stop.id, line.id)}>{stop.name}</Link> <small>{sizeOfLand[size]}</small></h3>
+      <p>For {forWhom(line, shared, cityName)}, with {land.places.length - 2} plots, and room for a crane and for works</p>
       {error && !catalogue && <Trouble what="The prices for land" isOld={false} error={error} onRetry={reload} />}
       {isGrowing && (
         <div className="plot-ready">
@@ -61,8 +62,8 @@ export const freeStops = (lines: readonly Line[]): { line: Line; stop: LineStop 
 export function NewLineLand({ lines, balance }: Pick<Props, 'balance'> & { lines: readonly Line[] }) {
   const cityName = useCityName();
   const free = freeStops(lines);
-  const first = free[0]?.stop.id;
-  const { data: catalogue, error, reload } = useLoaded(() => (first === undefined ? Promise.resolve(null) : getLandCatalogue(first)), first ?? 'none');
+  const first = free[0];
+  const { data: catalogue, error, reload } = useLoaded(() => (first === undefined ? Promise.resolve(null) : getLandCatalogue(first.stop.id, first.line.id)), first ? `${first.line.id} ${first.stop.id}` : 'none');
   if (!free.length) return null;
   return (
     <section className="land">
@@ -72,8 +73,8 @@ export function NewLineLand({ lines, balance }: Pick<Props, 'balance'> & { lines
       {catalogue && (
         <ul className="stop-lands">
           {free.map(({ line, stop }) => (
-            <li key={stop.id}>
-              <span><b>{stop.name}</b><small>{cityName(stop.city)}, for your {kindOf[line.kind].low}s</small></span>
+            <li key={`${line.id} ${stop.id}`}>
+              <span><b>{stop.name}</b><small>{cityName(stop.city)}, for {forWhom(line, isShared(lines, stop.id), cityName)}</small></span>
               <StopLand line={line} stop={stop} balance={balance} />
             </li>
           ))}
@@ -84,11 +85,11 @@ export function NewLineLand({ lines, balance }: Pick<Props, 'balance'> & { lines
 }
 
 function StopLand({ line, stop, balance }: { line: Line; stop: LineStop; balance: number | null }) {
-  const { data: catalogue, reload } = useLoaded(() => getLandCatalogue(stop.id), stop.id);
+  const { data: catalogue, reload } = useLoaded(() => getLandCatalogue(stop.id, line.id), `${line.id} ${stop.id}`);
   if (!catalogue) return null;
   const { land: { price, percentBack }, sizes: { small } } = catalogue;
   return (
-    <Ask about={`new-land-${stop.id}`} label={`Buy, ${money(price)}`} title={`Buy land at ${stop.name}?`} submit={`Pay ${money(price)}`} price={price} balance={balance} action={async (key) => { await orReload(buyLand(line.id, stop.id, price, key), reload); await reloadLines(); return true; }}>
+    <Ask about={`new-land-${line.id}-${stop.id}`} label={`Buy, ${money(price)}`} title={`Buy land at ${stop.name}?`} submit={`Pay ${money(price)}`} price={price} balance={balance} action={async (key) => { await orReload(buyLand(line.id, stop.id, price, key), reload); await reloadLines(); return true; }}>
       <p>It lies directly beside the {kindOf[line.kind].stop}. There is room for a crane with a {ownPlace[line.kind]} of your own, for works, and {small.plots} plots for more. It is empty at first, and you can build there at once.</p>
       <p>If you give it up again, you get {percentBack}% back.</p>
     </Ask>

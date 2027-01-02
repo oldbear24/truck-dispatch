@@ -72,7 +72,7 @@ describe('the land of a line', () => {
   it('is a card as that of a yard, with a link for each place', () => {
     const html = renderToStaticMarkup(<LandCard own={ownOf(land({ places: [place('crane', 'crane'), place('works'), place('1', 'store', { level: 0, site: { level: 1, startedAt: 0, endsAt: 600_000, back: [] } }), place('2')] }))} now={0} />);
     expect(html).toMatch(/Your land at East terminal.*Small land for your trains.*Gantry crane.*Level 1.*Place for the locomotive works.*Goods shed.*10 min.*Is being built.*Free/s);
-    expect(html).toContain('href="/?stop=a&amp;spot=crane"');
+    expect(html).toContain('href="/?stop=a&amp;line=rail&amp;spot=crane"');
   });
 
   it('shows who is in the works, and what the office has saved', () => {

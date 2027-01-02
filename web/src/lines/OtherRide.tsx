@@ -39,7 +39,7 @@ export function OtherRide({ map, other, quick, now, tick, next, onNext, onClose 
   const { start, goal } = otherWay(movement, line);
   const [first, end] = movement.isBack ? [line.stops[1], line.stops[0]] : line.stops;
   const airport = line.kind === 'plane' && !movement.isPlayer ? airportOf(movement, line)?.id : undefined;
-  const radio: OnAir = { kind: line.kind, me: callOf(movement), parts: movement.parts, start, goal, from: airport ?? first.id, to: airport ?? end.id, hasFreight: movement.model !== 'passenger', seed: movement.id };
+  const radio: OnAir = { kind: line.kind, line: line.id, me: callOf(movement), parts: movement.parts, start, goal, from: airport ?? first.id, to: airport ?? end.id, hasFreight: movement.model !== 'passenger', seed: movement.id };
   return (
     <RideView map={map} id={otherIn(line.id, movement.id)} kind={line.kind} model={lookOfOther(line.kind, movement.model, movement.look).model!} name={name} spotAt={spotAt} radio={radio} now={now} tick={tick} onClose={onClose}
       facts={{ ...facts, way: `${does}${arrivesAt ? `, there at ${clock(arrivesAt)}` : ''}` }} fastest={fastest[line.kind]}>
