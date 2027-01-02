@@ -20,10 +20,9 @@ import { isCalm } from '../motion';
 import { Showers } from '../ride/scene/showers';
 import type { Place } from './tile';
 import { Traffic } from './traffic';
-import { chance } from '../ride/path';
 import { Heaven } from '../ride/scene/heaven';
 import { airOf, duskAt, isSunUp, lightOn } from '../ride/weather';
-import { type Sky, skyOf } from '../sky/sky';
+import { luckOf, type Sky, skyOf } from '../sky/sky';
 import { Clouds, deckOf, isAbove } from './clouds';
 import { OwnTrains } from './ownTrains';
 import { Trains } from './trains';
@@ -215,7 +214,7 @@ export class Map3d {
     const outside: Outside = this.isOver ? { ...rest, kind: 'clear' } : this.today.outside;
     const light: Light = lightFor(hour, outside);
     const weather = weatherOf(outside);
-    this.sky = skyOf({ ...(kind && { kind }), ...(rest.season && { season: rest.season }), ...(rest.next && { next: rest.next }), luck: [chance(day, 1, 91), chance(day, 2, 91)] }, hour);
+    this.sky = skyOf({ ...(kind && { kind }), ...(rest.season && { season: rest.season }), ...(rest.next && { next: rest.next }), luck: luckOf(day, rest.airLuck) }, hour);
     if (this.heaven) {
       const air = airOf(outside, hour);
       // A plane has the low clouds around itself, and only the others in its sky.

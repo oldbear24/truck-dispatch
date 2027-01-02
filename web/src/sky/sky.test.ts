@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WeatherKind } from '../api';
 import type { Season } from '../yard/outside';
-import { blows, coverOf, levels, skyOf, windAt } from './sky';
+import { blows, coverOf, levels, luckOf, skyOf, windAt } from './sky';
 
 const kinds: WeatherKind[] = ['clear', 'clouds', 'rain', 'storm', 'heat', 'fog', 'frost', 'snow'];
 const seasons: Season[] = ['spring', 'summer', 'autumn', 'winter'];
@@ -74,5 +74,12 @@ describe('the wind', () => {
       expect(winds.sea.kmh).toBeCloseTo(winds.middle.kmh * 0.75);
       expect(winds.sea.from).toBe(winds.ground.from);
     }
+  });
+
+  it('takes the luck of the server, and without it the same one for everybody', () => {
+    expect(luckOf(12, [0.2, 0.9])).toEqual([0.2, 0.9]);
+    expect(luckOf(12)).toEqual(luckOf(12));
+    expect(luckOf(12)).not.toEqual(luckOf(13));
+    for (const n of luckOf(40)) { expect(n).toBeGreaterThanOrEqual(0); expect(n).toBeLessThan(1); }
   });
 });

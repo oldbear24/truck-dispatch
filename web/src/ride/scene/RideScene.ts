@@ -9,8 +9,8 @@ import { awayBy, type Bird, birdBehind, birdLens, eyeAbove, liftOver, turned } f
 import { between, type Eye, type Look, keepInSight, moved, placeOf, type Pose, poseAt, poseBehindHelpInTunnel, poseFor, poseInTunnel, poseOverHelp, type View } from '../camera';
 import { Course, type Plan } from '../course';
 import { coloursFor } from '../looks';
-import { type Sky, skyOf } from '../../sky/sky';
-import { chance, createPath, type Path, realAt, seenMore, shorter, type Spot, spotAt, step } from '../path';
+import { luckOf, type Sky, skyOf } from '../../sky/sky';
+import { createPath, type Path, realAt, seenMore, shorter, type Spot, spotAt, step } from '../path';
 import { countryNear, crossingOf, type GameCity, landmarksOf, type OpenedBorder, rowsAt, type Sign, stagesOf, type Stage } from '../signs';
 import { onBack } from '../round';
 import { smokeOf } from '../smoke';
@@ -583,7 +583,7 @@ export class RideScene {
   /** The same day has the same wind for everybody. */
   private cloudsAt(hour: number, outside: Outside | undefined, time: number): Sky {
     const day = Math.floor(time);
-    return skyOf({ ...(outside?.kind && { kind: outside.kind }), ...(outside?.season && { season: outside.season }), ...(outside?.next && { next: outside.next }), luck: [chance(day, 1, 91), chance(day, 2, 91)] }, hour);
+    return skyOf({ ...(outside?.kind && { kind: outside.kind }), ...(outside?.season && { season: outside.season }), ...(outside?.next && { next: outside.next }), luck: luckOf(day, outside?.airLuck) }, hour);
   }
 
   /** The light of the hour and the weather. `inside` goes from 0 under the sky to 1 in a tunnel. */

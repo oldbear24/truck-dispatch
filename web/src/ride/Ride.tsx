@@ -106,7 +106,8 @@ export function Ride({ truck, isMine, isPhone = false, crew, helpers = [], yards
   const weather = weatherAt(almanac, cities, place);
   const { lat } = northOf(place?.[1]);
   const next = expectedAt(almanac, cities, place);
-  const outside = useMemo(() => ({ season, ...weather, ...northOf(lat), ...(next && { next }) }), [season, weather, lat, next]);
+  const airLuck = almanac?.airLuck?.[0];
+  const outside = useMemo(() => ({ season, ...weather, ...northOf(lat), ...(next && { next }), ...(airLuck && { airLuck }) }), [season, weather, lat, next, airLuck]);
   const borders = useBorders();
   const opened = useMemo(() => borders.flatMap(({ line, sign, cities: behind }) => {
     const there = cities.filter((c) => behind.includes(c.id));

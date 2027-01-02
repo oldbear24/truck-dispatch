@@ -8,7 +8,7 @@ import { Sea } from '../../map3d/sea';
 import { chance } from '../../ride/path';
 import { Heaven } from '../../ride/scene/heaven';
 import { airOf, duskAt, flashAt, isSunUp, lightOn } from '../../ride/weather';
-import { skyOf } from '../../sky/sky';
+import { luckOf, skyOf } from '../../sky/sky';
 import { swingOf, type Wave, waveHeight, wavesFor } from '../../sky/waves';
 import type { Outside } from '../../yard/outside';
 import { createFerry, createLighthouse, deck, ferrySize, othersOn, ownStand } from './ship';
@@ -101,7 +101,7 @@ export class SeaScene {
   paint({ outside, hour, day, course }: SeaPicture): void {
     const air = airOf(outside, hour);
     const light = lightOn(hour, outside, air);
-    const sky = skyOf({ kind: outside.kind, season: outside.season, next: outside.next, luck: [chance(day, 1, 311), chance(day, 2, 311)] }, hour);
+    const sky = skyOf({ kind: outside.kind, season: outside.season, next: outside.next, luck: luckOf(day, outside.airLuck) }, hour);
     this.heaven.paint({ light, air, dusk: duskAt(hour, outside, air), isSun: isSunUp(hour, outside), night: light.lamps, phase: (day / 29.5 % 1) * 2, sky });
     this.waves = wavesFor(sky.winds.sea);
     this.high = waveHeight(sky.winds.sea.kmh);

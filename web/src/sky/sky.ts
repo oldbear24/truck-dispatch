@@ -1,4 +1,5 @@
 import type { WeatherKind } from '../api';
+import { chance } from '../ride/path';
 import { likeInSpring, type Season } from '../yard/outside';
 
 // Which clouds there are, how high they are, and where the wind comes from at three heights. Everything follows from the weather of the day,
@@ -21,6 +22,9 @@ export type Level = 'ground' | 'middle' | 'high';
 export const levels: Record<Level, number> = { ground: 0, middle: 3000, high: 9000 };
 /** `sea` is the one over open water, where nothing holds it back. */
 export interface Sky { layers: readonly Layer[]; winds: Record<Level | 'sea', Wind> }
+
+/** The luck of a day: that of the server, so that a plane and the sky have the same wind. Without it, everybody works out the same one. */
+export const luckOf = (day: number, known?: readonly [number, number]): readonly [number, number] => known ?? [chance(day, 1, 91), chance(day, 2, 91)];
 
 const smooth = (from: number, to: number, v: number) => { const t = Math.max(0, Math.min(1, (v - from) / (to - from))); return t * t * (3 - 2 * t); };
 const isWet = (kind?: WeatherKind) => kind === 'rain' || kind === 'snow' || kind === 'storm';
