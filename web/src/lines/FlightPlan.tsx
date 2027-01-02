@@ -160,7 +160,7 @@ export function FlightPlan({ line, carrier, paint, now, onPlanned }: Props) {
 
       <CraneNote line={line} from={carrier.stop} own={quote?.ownCrane} />
 
-      <WayPart line={line} quote={quote} onMode={setMode} />
+      <WayPart line={line} quote={quote} onMode={setMode} from={stop} to={goal} />
 
       <CrewPart quote={quote} seats={carrier.crew} />
 

@@ -1,5 +1,9 @@
 import type { WeatherKind } from '../api';
+import { courseOf } from '../ferry/words';
+import { kilometres } from '../format';
+import type { LngLat } from '../map/style';
 import { type CloudKind, type Layer, type Level, type Wind, windAt } from '../sky/sky';
+import { placeAt, wayOf } from './way';
 
 // What the picture of a flight from the side needs: heights, clouds, winds and ice along the way. All numbers come from the server.
 
@@ -52,6 +56,19 @@ export const hasIce = ({ layers, freezesAt }: Pick<AirPiece, 'layers' | 'freezes
 
 /** "32 km/h from behind" */
 export const windText = (kmh: number): string => (Math.abs(kmh) < 3 ? 'No wind along the way' : `${Math.round(Math.abs(kmh))} km/h of wind ${kmh > 0 ? 'from behind' : 'from the front'}`);
+
+/** Where a plane flies to at a place on its way, in degrees from north: along its line in one of the two directions, or straight on between two airports that no line joins. */
+export function courseOn(line: { points: readonly LngLat[]; meters: number; stops: readonly { id: string }[] }, from: { id: string; at: LngLat }, to: { id: string; at: LngLat }): (meters: number) => number {
+  const end = line.stops.findIndex((s) => s.id === from.id);
+  if (end < 0 || !line.stops.some((s) => s.id === to.id)) { const course = courseOf(from.at, to.at); return () => course; }
+  const way = wayOf(line.points, line.meters);
+  const at = (m: number) => placeAt(way, Math.max(0, Math.min(line.meters, end === 0 ? m : line.meters - m)));
+  return (m) => { const a = Math.min(m, line.meters - 4000); return courseOf(at(a), at(a + 4000)); };
+}
+
+/** "1,000 m high, 20 km/h of wind from behind, ice for 120 km" */
+export const heightText = ({ high, wind, iceMeters }: { high: number; wind: number; iceMeters?: number }): string =>
+  `${high.toLocaleString('en-GB')} m high, ${windText(wind).replace(/^No/, 'no')}${iceMeters ? `, ice for ${kilometres(iceMeters)}` : ''}.`;
 
 const reasons: Record<Exclude<Why, 'same'>, string> = {
   wind: 'because of the wind', ice: 'because it stays out of the ice', fuel: 'because it needs the least fuel', late: 'because all loads come in time only there',
