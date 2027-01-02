@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 )
 
 // overSea is a leg with a ferry every day at 2:00 from the departure of the trip on.
@@ -146,6 +148,11 @@ func TestFerriesMakeSense(t *testing.T) {
 		}
 		if f.Ports[0].Land == f.Ports[1].Land || f.Fare(Truck.Length(true)) <= f.Fare(Van.Length(false)) || f.Fare(CarLength)%(5*Euro) != 0 {
 			t.Errorf("%s: %d for a truck", f.ID, f.Fare(Truck.Length(true)))
+		}
+		for i, p := range [][2]float64{f.Way[0], f.Way[len(f.Way)-1]} {
+			if d := routing.Distance(routing.LonLat{Lon: p[0], Lat: p[1]}, routing.LonLat{Lon: f.Ports[i].Lon, Lat: f.Ports[i].Lat}); d > 1_000 {
+				t.Errorf("the ship comes only to %.0f m from %s", d, f.Ports[i].Name)
+			}
 		}
 		t.Logf("%s: %d EUR for a truck, %d without its trailer, %d for a van and %d for a small car", f.Name, f.Fare(Truck.Length(true))/Euro, f.Fare(Truck.Length(false))/Euro, f.Fare(Van.Length(false))/Euro, f.Fare(CarLength)/Euro)
 	}

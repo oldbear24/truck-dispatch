@@ -5,6 +5,8 @@ import (
 	"math/rand/v2"
 	"slices"
 	"time"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/lines"
 )
 
 // Two parts of the map that no road connects are two lands, and only ferries lead from one to the other. A way over the
@@ -54,17 +56,10 @@ var Ferries = []Ferry{{
 	// The real one leaves at 2:00 and 15:00. The game has one clock, and it is not that of Finland.
 	Sails:  [2]Sailing{{2 * time.Hour, 31 * time.Hour}, {14 * time.Hour, 31 * time.Hour}},
 	Closes: 90 * time.Minute,
-	// The way of the real ship.
-	Way: [][2]float64{
-		{10.8616, 53.9476}, {10.8643, 53.9527}, {10.8746, 53.9578}, {10.8837, 53.9596}, {10.8904, 53.9616}, {10.8957, 53.9650}, {10.9131, 53.9790}, {10.9461, 53.9977}, {11.2737, 54.1632},
-		{11.5188, 54.2497}, {11.7639, 54.3338}, {11.9988, 54.4125}, {12.1238, 54.4202}, {12.2045, 54.4603}, {12.2347, 54.5193}, {12.2811, 54.6023}, {12.7160, 54.7784}, {13.0677, 54.8537},
-		{13.2046, 54.8809}, {14.0344, 55.0483}, {14.0882, 55.0589}, {14.1654, 55.1158}, {14.3249, 55.2047}, {14.6158, 55.4158}, {15.2955, 55.6324}, {16.5700, 56.0444}, {16.7703, 56.1224},
-		{17.6118, 56.4787}, {18.4163, 56.8527}, {20.1574, 57.9621}, {22.0526, 59.4984}, {22.8595, 59.6198}, {24.6957, 59.8927}, {25.1355, 60.0499}, {25.1905, 60.1055}, {25.1937, 60.1103},
-		{25.1960, 60.1152}, {25.1999, 60.1249}, {25.2176, 60.1808}, {25.2232, 60.1983}, {25.2208, 60.2027}, {25.2114, 60.2084}, {25.2061, 60.2139},
-	},
-	Near: [2]int{12, 9},
-	Far:  [2][]string{{"prague", "vienna", "munich", "bratislava", "warsaw"}, nil}, // so that players everywhere hear of it
-	Base: 150 * Euro, PerMetre: 55 * Euro, Pays: 2_200 * Euro,
+	Way:    atSea("sea-1"),
+	Near:   [2]int{12, 9},
+	Far:    [2][]string{{"prague", "vienna", "munich", "bratislava", "warsaw"}, nil}, // so that players everywhere hear of it
+	Base:   150 * Euro, PerMetre: 55 * Euro, Pays: 2_200 * Euro,
 }}
 
 // SeaLoads and FarSeaLoads are how many loads over the sea wait in a city at most, next to a port and far away from it,
@@ -82,6 +77,12 @@ func RestockSea(rng *rand.Rand, open, most int) (n int) {
 		}
 	}
 	return n
+}
+
+// atSea is the way of a real ship between both ports, without them.
+func atSea(line string) [][2]float64 {
+	points := lines.WayOf(line).Points
+	return points[1 : len(points)-1]
 }
 
 // FerryByID returns one that exists.

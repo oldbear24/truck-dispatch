@@ -16,6 +16,15 @@ func TestOnLand(t *testing.T) {
 	if len(got) != 2 || len(got[0]) != 4 || len(got[1]) != 2 || got[1][0] != at(20, 600_001) {
 		t.Errorf("a road over the sea = %v", got)
 	}
+	// In a port, the points of a ship are near each other.
+	sea = []Point{at(10, 0), at(10.001, 3_000)}
+	for i := range 1_000 {
+		sea = append(sea, at(10.001+0.002*float64(i+1), 3_000))
+	}
+	sea = append(sea, at(12.002, 3_001), at(12.003, 6_000))
+	if got := OnLand(sea); len(got) != 2 || len(got[0]) != 2 || len(got[1]) != 2 || got[1][0] != at(12.002, 3_001) {
+		t.Errorf("a way of a ship with many points = %v", got)
+	}
 	if got := OnLand(nil); len(got) != 1 || len(got[0]) != 0 {
 		t.Errorf("no road = %v", got)
 	}
