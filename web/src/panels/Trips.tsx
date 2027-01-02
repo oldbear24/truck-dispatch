@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { type DriverMessage, type Truck, type TripReport, type TripSummary, getTrip, getTrips } from '../api';
 import { useNames } from '../cities';
 import { FilmLinks } from '../film/FilmLinks';
-import { duration, exactMoney, kilometres, money, past, roundChange } from '../format';
+import { duration, exactMoney, money, past, roundChange } from '../format';
 import { goodsText, whyLoss } from '../freight';
 import { stopText } from '../road/stops';
 import { Steps } from '../trailers/Steps';
@@ -18,6 +18,7 @@ import { RecordBook } from '../records/RecordBook';
 import { loadText } from '../text';
 import { heavyText, trailerName } from '../trailers/words';
 import { TruckSign, VehicleName } from '../TruckSign';
+import { Far } from '../ferry/Far';
 import { Breakdown, isAnytime, resultName } from './Money';
 import { Approach, Ends } from './Places';
 import { Split } from './Split';
@@ -100,7 +101,7 @@ function Result({ trip: t, speed }: { trip: TripReport; speed: number }) {
       <div className="plan-head">
         <div className="sign">
           <h2>{t.gaveUp ? names.city(t.to) : t.stopped ? `On the way to ${ends.to.name}` : ends.to.name}</h2>
-          <p className="distance">{kilometres(t.stopped ? t.meters : mainMeters(t.legs))}</p>
+          <Far meters={t.stopped ? t.meters : mainMeters(t.legs)} hasFerry={!!t.ferries?.length} />
           <p className="detail">from {ends.from.name}, with {t.truckName}, {t.truckType} {t.truckNumber}</p>
         </div>
         <p className={t.profit < 0 ? 'total is-bad' : 'total'}><small>{resultName(t.profit)}</small>{exactMoney(t.profit)}</p>

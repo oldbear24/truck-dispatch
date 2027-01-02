@@ -300,6 +300,8 @@ summary:hover { color: var(--headlight); }
 .road-map .end { fill: var(--sign); stroke: #fff; stroke-width: 3; }
 .road-map .road.is-empty { stroke: var(--empty); stroke-dasharray: 1 7; }
 .road-map .stop { fill: #1c2733; stroke: var(--empty); stroke-width: 2.5; }
+/* Over the sea, its way is cut into pieces. */
+.road-map .road.is-sea { stroke: #0d141b; stroke-width: 6; stroke-linecap: butt; stroke-dasharray: 7 9; }
 .road-map .road.is-hint { stroke: var(--worn); stroke-width: 1.5; stroke-dasharray: 2 6; }
 .road-map .known { fill: var(--sign); stroke: #fff; stroke-width: 2; }
 .road-map .other { fill: none; stroke: var(--worn); stroke-width: 2; }

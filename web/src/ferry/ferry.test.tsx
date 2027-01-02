@@ -5,7 +5,7 @@ import type { City, Leg, RoutePoint, Segment, Truck } from '../api';
 import { blocksOf } from '../board/blocks';
 import { isSameRules } from '../board/words';
 import { carState } from '../car/words';
-import { costLines, warnings } from '../freight';
+import { costLines, payPerKm, warnings } from '../freight';
 import { optionText } from '../mail/words';
 import { placesAround, placesOfOpen } from '../map/start';
 import { positionAt, splitTrip, waysOf } from '../progress';
@@ -174,6 +174,11 @@ describe('a ferry in other places', () => {
     const costs = { fuel: 1, tolls: 2, wages: 3, upkeep: 4, fines: 0, service: 0, dispatcher: 0 };
     expect(costLines(costs).map((c) => c.name)).not.toContain('Ferry');
     expect(costLines({ ...costs, ferry: 80_000 }).map((c) => c.name)).toEqual(['Fuel', 'Tolls', 'Ferry', 'Wages', 'Maintenance']);
+  });
+  it('is in the pay for each kilometre, so that such a load does not look ten times as good', () => {
+    const load = { reward: 235_500, meters: 120_000 } as Parameters<typeof payPerKm>[0];
+    expect(Math.round(payPerKm(load))).toBe(1963);
+    expect(Math.round(payPerKm({ ...load, ferry: ferry.id }))).toBe(188);
   });
   it('is in the answers to a driver', () => {
     const option = { id: 'quick' as const, price: 1, arrivesAt: now, isLate: false, profit: 1 };

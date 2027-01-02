@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Freight, Order, TrailerKind, Truck } from '../api';
 import { useCityName, useNames } from '../cities';
 import { type Fit, bestTruck, canTake, emptyFrom, fitOf, waitsForStep } from '../fleet';
-import { clock, duration, kilometres, money, perKm } from '../format';
+import { clock, duration, money, perKm, roadText } from '../format';
 import { FuelPart } from '../fuel/FuelPart';
 import { goodsText, payPerKm, warnings } from '../freight';
 import { useOrder } from '../hooks/useOrder';
@@ -26,6 +26,7 @@ import { calledIn } from '../trailers/words';
 import { TruckSign, VehicleName } from '../TruckSign';
 import { typeName } from '../vehicles';
 import { ServiceChoice } from '../yards/ServicePart';
+import { Far } from '../ferry/Far';
 import { Breakdown, Due, isAnytime, resultName } from './Money';
 import { Seen } from './Notebook';
 import { Approach, Ends } from './Places';
@@ -84,7 +85,7 @@ export function Plan(props: Props) {
   const sign = (
     <div className="sign">
       <h2>{ends?.to.name ?? cityName(to)}</h2>
-      {freight && <p className="distance">{kilometres(freight.meters)}</p>}
+      {freight && <Far meters={freight.meters} hasFerry={!!freight.ferry} />}
       <p className="detail">{[ends ? `from ${ends.from.name}` : stop ? `from ${stopText(stop)}` : from && `from ${standsAt(names, from, truck.placeId).name}`, freight ? `for a ${freight.vehicle}` : `in a ${truck.type}`, !freight && (order.fetch ? `to fetch ${calledIn(order.fetch)}` : 'without a load')].filter(Boolean).join(', ')}</p>
     </div>
   );
@@ -196,7 +197,7 @@ function Trip({ order, truck, freight, fit, paid, speed, foot, isSending, onSend
           <Ends legs={legs} />
           {quote && (
             <>
-              {!freight && <><dt>Distance</dt><dd>{kilometres(mainMeters(quote.legs))}</dd></>}
+              {!freight && <><dt>Distance</dt><dd>{roadText(mainMeters(quote.legs), !!quote.ferries?.length)}</dd></>}
               <dt>Takes</dt><dd>{duration(quote.arrivesAt - quote.departsAt)} with all stops</dd>
               {stops.length > 0 && <><dt>{stops.length === 1 ? 'Stop' : 'Stops'}</dt><dd>{listText(stops.map(stopText))}</dd></>}
               <dt>Arrives</dt><dd>{clock(quote.arrivesAt)}</dd>

@@ -1,4 +1,5 @@
 import type { Cost, Costs, Freight, Quote, TripReport } from './api';
+import { ferryOf } from './ferry/ferries';
 import { ferryWarnings } from './ferry/words';
 import { money, weight } from './format';
 
@@ -20,8 +21,8 @@ export function cargoName(id: string): string {
 /** "Bread, 350 kg" */
 export const goodsText = (cargo: string, tonnes: number) => `${cargoName(cargo)}, ${weight(tonnes)}`;
 
-/** Pay per kilometre in cents. */
-export const payPerKm = (f: Freight) => f.reward / (f.meters / 1000);
+/** Pay per kilometre in cents. The customer pays for the way over the sea, too, or such a load would look ten times as good as it is. */
+export const payPerKm = (f: Freight) => f.reward / ((f.meters + (ferryOf(f.ferry ?? undefined)?.meters ?? 0)) / 1000);
 
 export type Sorting = 'perKm' | 'pay' | 'distance' | 'destination';
 
