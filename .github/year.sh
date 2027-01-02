@@ -25,7 +25,7 @@ if [[ $lines == tests ]]; then
 		test -z "$(gofmt -l .)"
 		go vet ./...
 		go test -race -count=1 -timeout 60m $(go list ./... | grep -vE '/internal/(sim|game)$')
-		skip=$(sed -n 's/^ *SIMULATIONS: //p' ../.github/workflows/ci.yml)
+		skip=$(git show "$CODE:.github/workflows/ci.yml" | sed -n 's/^ *SIMULATIONS: //p')
 		go test -count=1 -timeout 60m -skip "$skip" ./internal/sim ;;
 	random)
 		FIRST=$who SEEDS=5 ROUNDS=400 go test -race -count=1 -timeout 120m ./internal/game -run '^TestLinesAtRandom$' -v | grep -v " INFO \|=== " ;;
