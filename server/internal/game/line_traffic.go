@@ -75,6 +75,15 @@ func (g *Game) othersOn(l line) *othersOf {
 	return x.(*othersOf)
 }
 
+// forOthers is a line as all others use it. A single trip can have another way: behind the islands, or the one from before
+// a new map. The others are kept for everybody, so they must not depend on whose trip asks about them first.
+func (g *Game) forOthers(l line) line {
+	if i := slices.IndexFunc(g.lines, func(x line) bool { return x.id == l.id }); i >= 0 {
+		return g.lines[i]
+	}
+	return l
+}
+
 // trainsOn returns those that leave on a day. The caller holds the lock.
 func (x *othersOf) trainsOn(g *Game, l line, day int) []sim.Other {
 	if day < 0 {
@@ -82,6 +91,7 @@ func (x *othersOf) trainsOn(g *Game, l line, day int) []sim.Other {
 	}
 	list, ok := x.trains[day]
 	if !ok {
+		l = g.forOthers(l)
 		list = l.kind.Way.TrainsOn(g.dayLuck(l, "trains", int64(day)), day, l.way.Meters, l.stops, l.kind.Closes, l.kind.Unload)
 		x.trains[day] = list
 		for i := range list {
@@ -127,6 +137,7 @@ func (g *Game) onRiver(l line, do func(r *sim.River)) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if x.river == nil {
+		l = g.forOthers(l)
 		quays := l.stops
 		for i, stop := range quays {
 			if allLines[hostOf(l, stop)].id != l.id {
