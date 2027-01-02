@@ -510,6 +510,17 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 	var late string
 	_, err = pgx.ForEachRow(lates, []any{&late}, func() error { t.Logf("orders on %s", late); return nil })
 	w.ok(err)
+	// What has happened on the trips of ships that were late, to see whether it was the weather. Hours are those of the game.
+	why, err := w.db.Query(ctx, `SELECT format('a late order with %s loads, taken %s h before its end. Its trips: %s', o.loads, round((extract(epoch FROM o.ended_at - o.due_at) / 900 + o.due_ms / 900000.0)::numeric),
+			(SELECT string_agg(format('sailed %s h with %s h of storm, %s h for the icebreaker and %s new time tables%s', round((extract(epoch FROM t.arrives_at - t.departs_at) / 900)::numeric),
+					(SELECT round((coalesce(sum((y->>'ms')::float8) FILTER (WHERE y->>'kind' = 'seaStorm'), 0) / 900000)::numeric) FROM jsonb_array_elements(t.legs::jsonb) x CROSS JOIN LATERAL jsonb_array_elements(x->'stays') y),
+					(SELECT round((coalesce(sum((y->>'ms')::float8) FILTER (WHERE y->>'kind' = 'icebreaker'), 0) / 900000)::numeric) FROM jsonb_array_elements(t.legs::jsonb) x CROSS JOIN LATERAL jsonb_array_elements(x->'stays') y),
+					(SELECT count(*) FROM jsonb_array_elements(t.legs::jsonb) x WHERE x->>'why' = 'weather'), coalesce(', and ' || t.choice, '')), '; ' ORDER BY t.id)
+				FROM carrier_trip t WHERE t.carrier_id IN (SELECT id FROM carrier WHERE company_id = $1) AND t.state = 'done' AND t.departs_at > o.due_at - o.due_ms * interval '1 millisecond' AND t.departs_at < o.ended_at))
+		FROM line_order o WHERE o.company_id = $1 AND o.line LIKE 'sea%' AND o.state = 'done' AND o.ended_at > o.due_at ORDER BY o.id LIMIT 20`, w.ours)
+	w.ok(err)
+	_, err = pgx.ForEachRow(why, []any{&late}, func() error { t.Log(late); return nil })
+	w.ok(err)
 	// Where the time of the trips goes, in hours of the game for each one.
 	rows, err := w.db.Query(ctx, `SELECT c.line, x.what, x.n, x.hours FROM (SELECT DISTINCT line FROM carrier WHERE company_id = $1) c CROSS JOIN LATERAL (
 			SELECT 'from the departure to the end' AS what, count(*)::float8 AS n, avg(extract(epoch FROM t.arrives_at - t.departs_at))::float8 / 900 AS hours FROM carrier_trip t JOIN carrier k ON k.id = t.carrier_id WHERE k.company_id = $1 AND k.line = c.line AND t.state = 'done'
