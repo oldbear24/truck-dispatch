@@ -490,7 +490,117 @@ func TestThreeSizesOfShips(t *testing.T) {
 		if seats := []int{3, 5, 5}[i]; p.Why != nil || len(c.Crew) != seats || len(p.Crew.Seats) != seats || c.Tank.Amount < p.Energy.Needs || p.Sea.Most != []float64{2, 2.8, 3.8}[i] {
 			t.Errorf("%s: %v, %d seats, tank %+v, needs %d, sea %+v", m.ID, p.Why, len(c.Crew), c.Tank, p.Energy.Needs, p.Sea)
 		}
+		// With own people for the least wage, a trip still costs something, as for the others in TestTheCheapestTripOfEachModel.
+		cheapest := func() (least sim.Money, crew *CrewPlan) {
+			for _, mode := range sim.Ship.Way.Modes {
+				p, err := w.QuoteCarrier(t.Context(), w.ours, id, CarrierOrder{Mode: mode.ID})
+				w.ok(err)
+				if cost := p.Cost - p.Energy.Price + p.Way.option(mode.ID).Burns; crew == nil || cost < least {
+					least, crew = cost, p.Crew
+				}
+			}
+			return least, crew
+		}
+		hired, _ := cheapest()
+		for _, s := range sim.Ship.With(m.ID).Crew().Seats {
+			w.joins(id, s.ID, s.Role)
+		}
+		w.exec(`UPDATE crew_member SET wage = 80 WHERE carrier_id = $1`, id)
+		own, crew := cheapest()
+		var wages sim.Money
+		for _, s := range crew.Seats {
+			if wages += s.Price; s.Member == nil {
+				t.Errorf("%s: nobody sits in the seat of the %s", m.ID, s.Seat)
+			}
+		}
+		t.Logf("%s costs EUR %d with hired people and %d with own ones, %d of it for their wages", m.ID, hired/sim.Euro, own/sim.Euro, wages/sim.Euro)
+		if own <= wages || own < hired/4 || own >= hired {
+			t.Errorf("%s: a trip costs %d with own people, %d with hired ones, and the wages are %d", m.ID, own, hired, wages)
+		}
+		p, err = w.QuoteCarrier(t.Context(), w.ours, id, CarrierOrder{})
+		w.ok(err)
 		_, err = w.PlanCarrierTrip(t.Context(), w.ours, id, CarrierOrder{}, p.Cost, key(60+i))
 		w.ok(err)
+	}
+}
+
+// Somebody takes a plan back: everything comes back, also the pilot for the way behind the islands, and a plan that waits
+// for the end of a storm can go until it leaves.
+func TestAPlanOfAShipIsTakenBack(t *testing.T) {
+	for _, storm := range sim.Storms {
+		t.Run(storm, func(t *testing.T) {
+			w := newSea(t, LinesOn)
+			id := w.buysShip(skandinavienkai, 1)
+			o := w.shipLoads(skandinavienkai, 2)
+			w.seaSky("coast", 0, sim.Storm)
+			cash, tank := w.cash(), w.ship().Carriers[0].Tank.Amount
+			order := CarrierOrder{Loads: ids(o, "inStore"), Storm: storm, Fuel: new(20_000)}
+			p, err := w.QuoteCarrier(t.Context(), w.ours, id, order)
+			w.ok(err)
+			_, err = w.PlanCarrierTrip(t.Context(), w.ours, id, order, p.Cost, key(10))
+			w.ok(err)
+			if w.cash() != cash-p.Cost || w.count(`SELECT count(*) FROM line_slot`) == 0 {
+				t.Fatalf("the plan costs %d, and %d are gone", p.Cost, cash-w.cash())
+			}
+			w.clock.advance(time.UnixMilli(p.DepartsAt).Sub(w.clock.now()) - time.Second)
+			w.events()
+			w.ok(w.CancelCarrierTrip(t.Context(), w.ours, id, key(11)))
+			c := w.ship().Carriers[0]
+			if w.cash() != cash || c.Trip != nil || c.Tank.Amount != tank || w.count(`SELECT count(*) FROM line_slot`) != 0 || len(ids(w.ship().Orders[0], "inStore")) != 12 {
+				t.Errorf("%d are missing, tank %+v, trip %+v", cash-w.cash(), c.Tank, c.Trip)
+			}
+			w.clock.advance(3 * time.Hour)
+			w.events()
+			w.wantBooksInOrder()
+			w.wantLinesFit(t.Context())
+		})
+	}
+}
+
+// Each midnight counts once, also if its event comes again, or if no server was there for two days.
+func TestAMidnightAtSeaCountsOnce(t *testing.T) {
+	arrives := map[string]int64{}
+	for _, how := range []string{"as usual", "every event twice", "no server for two days"} {
+		t.Run(how, func(t *testing.T) {
+			w := newSea(t, LinesOn)
+			w.exec(`UPDATE carrier SET care = 'self'`)
+			id := w.buysShip(vuosaari, 1)
+			for day, sky := range []sim.Sky{sim.Rain, sim.Storm, sim.Fog} {
+				w.seaSky("southfinland", day+1, sky, sim.Clouds)
+				w.seaSky("coast", day+1, sky, sim.Clouds)
+			}
+			w.takesOff(id, CarrierOrder{}, 10)
+			cash := w.cash()
+			if how == "no server for two days" {
+				w.clock.advance(9 * time.Hour) // of real time, in the middle of the sea
+				w.events()
+			}
+			looks := 0
+			for range 200 {
+				c := w.ship().Carriers[0]
+				if c.Trip == nil {
+					break
+				}
+				arrives[how] = c.Trip.ArrivesAt
+				w.clock.advance(7 * time.Minute)
+				w.events()
+				if how == "every event twice" {
+					looks += w.count(`WITH x AS (UPDATE game_event SET done_at = NULL WHERE kind = 'line_step' AND payload->>'what' = 'nears' AND done_at IS NOT NULL RETURNING 1) SELECT count(*) FROM x`)
+					w.events()
+				}
+			}
+			if c := w.ship().Carriers[0]; c.Trip != nil || w.cash() != cash {
+				t.Errorf("trip %+v, and it has cost %d", c.Trip, cash-w.cash())
+			}
+			if how == "every event twice" && looks < 3 {
+				t.Errorf("only %d events came twice", looks)
+			}
+			var legs string
+			w.scan(&legs, `SELECT string_agg((x->>'at') || ' ' || coalesce(x->>'why', ''), ', ') FROM carrier_trip t CROSS JOIN LATERAL jsonb_array_elements(t.legs::jsonb) x`)
+			t.Logf("%s: arrives %d, legs %s", how, arrives[how], legs)
+		})
+	}
+	if len(arrives) == 3 && (arrives["as usual"] != arrives["every event twice"] || arrives["as usual"] != arrives["no server for two days"]) {
+		t.Errorf("the ship arrives at different times: %v", arrives)
 	}
 }
