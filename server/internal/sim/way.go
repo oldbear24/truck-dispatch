@@ -1,7 +1,6 @@
 package sim
 
 import (
-	"math"
 	"math/rand/v2"
 	"slices"
 	"time"
@@ -17,9 +16,8 @@ type LineWay struct {
 	Route           // what only this line has
 
 	HasOthers bool // other trains, planes or boats, see traffic.go
+	IsCalm    bool // no wind, ice or storms on the way of a plane, for a test that counts something else
 	Quick     int  // everything on a river goes so many times as fast, for a test game. 0 is usual.
-
-	Windy float64 // times as much wind as windOf says. Only in the air, and 0 for all others.
 }
 
 const UsualMode = "usual"
@@ -31,7 +29,7 @@ type WayMode struct {
 	Speed  float64 // as a share of the usual one
 	Energy float64 // the same, for a boat in each hour
 	Passes int     // how many times as many trains pass it as usual
-	Wind   float64 // how much of the wind there is at this height
+	High   float64 // the height of a plane, in metres
 	Climbs time.Duration
 }
 
@@ -105,8 +103,7 @@ var (
 	}
 	planeRules = LineWay{
 		HasOthers: true,
-		Modes:     []WayMode{{ID: "low", Speed: 1, Energy: 1.08, Wind: 0.5}, {ID: UsualMode, Speed: 1, Energy: 1, Wind: 1}, {ID: "high", Speed: 1, Energy: 0.92, Wind: 2, Climbs: 4 * time.Minute}},
-		Windy:     1,
+		Modes:     []WayMode{{ID: "low", Speed: 1, Energy: 1.04, High: 1_000}, {ID: UsualMode, Speed: 1, Energy: 1, High: MiddleHeight}, {ID: "high", Speed: 1, Energy: 0.96, High: 7_000, Climbs: 5 * time.Minute}},
 	}
 	boatRules = LineWay{
 		HasOthers: true,
@@ -175,15 +172,4 @@ func RiverSlower(s Sky) (share float64, why string) {
 		return 0.9, "ice"
 	}
 	return 1, ""
-}
-
-var windOf = map[Sky]float64{Clear: 30, Clouds: 45, Rain: 60, Storm: 100, Heat: 15, Fog: 5, Frost: 25, Snow: 45}
-
-// TailWind is the wind of a day along a way, in km/h at the usual height. It helps if it is positive. The
-// course is that of the plane, in degrees from north. The luck is that of the day, so both directions have
-// the same wind.
-func (w LineWay) TailWind(day *rand.Rand, s Sky, course float64) float64 {
-	strength := w.Windy * windOf[s] * (0.7 + 0.6*day.Float64())
-	to := 90 + 120*(day.Float64()-0.5) // it mostly comes from the west
-	return strength * math.Cos((to-course)*math.Pi/180)
 }

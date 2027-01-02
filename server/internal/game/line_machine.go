@@ -456,6 +456,11 @@ type CarrierBookEntry struct {
 
 const carrierBookShown = 50
 
+// kmForWear is how many km a carrier goes on its line for each one that wears its parts. 1 for all but long flights.
+func (l line) kmForWear() float64 {
+	return float64(l.way.Meters) / l.kind.Machine.Wears(l.way.Meters)
+}
+
 // whyNoCare says why nobody can work on a carrier now, or nothing.
 func whyNoCare(ctx context.Context, q querier, l line, c carrier) (string, error) {
 	var hasTrip bool
@@ -506,7 +511,8 @@ func (g *Game) CareOfCarrier(ctx context.Context, companyID, carrierID int64) (v
 			s := now.states[i]
 			original, takes := by.repair(c.Defect, m, p, false)
 			cheap, _ := by.repair(c.Defect, m, p, true)
-			v.Parts = append(v.Parts, CarrierPartView{p.ID, int(math.Floor(now.list[i])), m.KmLeft(p, s), quality(s.IsCheap), p.Does, lasts(takes), original, cheap, p.LifeKm(false), p.LifeKm(true)})
+			km := func(worn int64) int64 { return int64(math.Floor(float64(worn) * l.kmForWear())) }
+			v.Parts = append(v.Parts, CarrierPartView{p.ID, int(math.Floor(now.list[i])), km(m.KmLeft(p, s)), quality(s.IsCheap), p.Does, lasts(takes), original, cheap, km(p.LifeKm(false)), km(p.LifeKm(true))})
 		}
 		why, err := whyNoCare(ctx, tx, l, c)
 		if err != nil {

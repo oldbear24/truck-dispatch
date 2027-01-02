@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -70,7 +71,7 @@ func (g *Game) CarrierDealer() (CarrierDealer, error) {
 	for _, l := range g.lines {
 		for _, m := range l.kind.Models {
 			k := l.kind.With(m.ID)
-			o := CarrierOffer{ID: m.ID, Type: k.ID, Price: m.Price, ValueAfterYear: m.Value(m.Price, sim.GameYear, k.YearOfUse()), UpkeepPerKm: float64(k.Machine.PerKm), Half: halfView(m),
+			o := CarrierOffer{ID: m.ID, Type: k.ID, Price: m.Price, ValueAfterYear: m.Value(m.Price, sim.GameYear, k.YearOfUse()), UpkeepPerKm: math.Round(10*float64(k.Machine.PerKm)/line{way: l.way, kind: k}.kmForWear()) / 10, Half: halfView(m),
 				Line: l.id, Name: m.Name, EnergyPer100Km: EnergyAmount{k.EnergyPer100Km(), k.Machine.Energy.Unit}, MaxLoads: m.MaxLoads, MaxTonnes: k.Carries(), SlowKmh: m.Slow, FastKmh: m.Fast, Stops: l.stops[:],
 				Usual: k.Look.Usual, Extras: k.Look.Extras, Paint: k.Look.Paint}
 			if t := m.Terms; t != nil {
