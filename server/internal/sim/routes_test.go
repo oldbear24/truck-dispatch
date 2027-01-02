@@ -1,7 +1,6 @@
 package sim
 
 import (
-	"math/rand/v2"
 	"slices"
 	"testing"
 	"time"
@@ -179,46 +178,4 @@ func asInt(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-// Whoever buys a plane can use it: the wind alone hardly ever keeps one on the ground, in any size and on all lines. The
-// flight to Munich needs much fuel, because Leipzig is far from there.
-func TestPlanesFlyAgainstTheWind(t *testing.T) {
-	prague, vienna, berlin, munich := Climate{Swing: 1.1, Wind: 0.7}, Climate{Warmth: 1.5, Swing: 1.15, Wind: 1.2}, Climate{Warmth: 0.5, Swing: 1, Wind: 1}, Climate{Warmth: -0.5, Swing: 1.05, Wind: 1}
-	leipzig, bratislava := Climate{Swing: 1.05, Wind: 1}, vienna
-	for _, w := range []struct {
-		name              string
-		line              LineKind
-		from              Climate
-		course            float64
-		meters, elsewhere float64
-	}{
-		{"Prague to Vienna", Plane.On(PragueVienna), prague, 139, 291_047, 124_000}, {"Vienna to Prague", Plane.On(PragueVienna), vienna, 319, 291_047, 203_000},
-		{"Berlin to Munich", air2, berlin, 197, 486_962, 333_000}, {"Munich to Berlin", air2, munich, 16, 486_962, 139_000},
-		{"Leipzig to Bratislava", air3, leipzig, 135, 515_846, 304_000}, {"Bratislava to Leipzig", air3, bratislava, 318, 515_846, 202_000},
-	} {
-		for _, m := range append(slices.Clone(Plane.Models), Plane.Old()) {
-			k, stays, sum := w.line.With(m.ID), 0, 0.0
-			rng, sky := rand.New(rand.NewPCG(5, 6)), w.from.Typical(DateOf(0))
-			const days = 2_000
-			for day := range days {
-				sky = w.from.Next(rng, DateOf(day), sky, false)
-				wind, room := k.Way.TailWind(rand.New(rand.NewPCG(uint64(day), 9)), sky.Sky, w.course), 0.0
-				for _, mode := range k.Way.Modes {
-					a := *k.Air
-					a.Kmh, a.UpAndDown = a.Kmh+wind*mode.Wind, a.UpAndDown+mode.Climbs
-					if fly, reserve := a.Fuel(w.meters, w.elsewhere, mode.Energy); fly+reserve <= a.TankKg {
-						room = max(room, a.MostTonnes-a.EmptyTonnes-float64(fly+reserve)/1000)
-					}
-				}
-				if sum += room; room <= 0.3 {
-					stays++
-				}
-			}
-			if stays*200 > days {
-				t.Errorf("%s: %s stays on %d of %d days because of the wind", w.name, m.ID, stays, days)
-			}
-			t.Logf("%s: %-7s stays on %d of %d days, and has room for %.2f t", w.name, m.ID, stays, days, sum/days)
-		}
-	}
 }

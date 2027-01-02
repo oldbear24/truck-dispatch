@@ -2,6 +2,8 @@ package game
 
 import (
 	"errors"
+	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -314,4 +316,51 @@ func TestARuleAndAPurchaseAtTheSameTime(t *testing.T) {
 		t.Errorf("%d are left, and the rule has done %d things", w.cash(), len(w.careOf(id).Book))
 	}
 	w.wantBooksInOrder()
+}
+
+// What the plan of a flight says about the wear, what it really wears, and what the page for care says all fit together,
+// on a short line and on long ones. What a plane has worn before stays.
+func TestPlanAndCareSayTheSameAboutWear(t *testing.T) {
+	w := newLinesThatShare(t)
+	w.calm()
+	w.luck = luckIs(false, 0.5) // without any emergency
+	ctx := t.Context()
+	for i, x := range [][2]string{{"air", "prague-airport"}, {"air-2", "berlin-airport"}, {"air-3", "bratislava-airport"}} {
+		id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: "air_1", How: "buy", Stop: x[1], Line: x[0]}, w.offerOf("air_1").Price, key(10+i))
+		w.ok(err)
+		const before = 1_000_000
+		w.exec(`UPDATE carrier SET meters = $2::bigint, worn_meters = $2::bigint, worn_meter_tonnes = $2::bigint * 2 WHERE id = $1`, id, int64(before))
+		hull := func() CarrierPartView {
+			t.Helper()
+			c, err := w.CareOfCarrier(ctx, w.ours, id)
+			w.ok(err)
+			return c.part("hull")
+		}
+		l, k, was := w.theLine(x[0]), w.kindOf(x[0]), hull()
+		p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{})
+		w.ok(err)
+		_, err = w.PlanCarrierTrip(ctx, w.ours, id, CarrierOrder{}, p.Cost, key(20+i))
+		w.ok(err)
+		w.waitUntil(p.ArrivesAt + time.Hour.Milliseconds())
+		worn := w.count(fmt.Sprintf(`SELECT worn_meters FROM carrier WHERE id = %d`, id)) - before
+		flown := int64(w.count(fmt.Sprintf(`SELECT meters FROM carrier WHERE id = %d`, id)) - before)
+		if flown > l.way.Meters || flown < l.way.Meters*99/100 { // the last metres belong to the runway
+			t.Fatalf("%s: it has flown %d m of %d", x[0], flown, l.way.Meters)
+		}
+		strain := float64(worn) / p.Crew.factors.Wear
+		if want := k.Machine.Wears(flown); math.Abs(strain-want) > 2 || x[0] == "air" && want != float64(flown) || x[0] != "air" && want > 0.85*float64(flown) {
+			t.Errorf("%s: it has worn %.0f m, want %.0f", x[0], strain, want)
+		}
+		said := float64(p.result(k, 0, []float64{1}).Wear)
+		if paid := float64(k.Machine.PerKm) * strain / 1000; said < 0.99*paid || said > 1.01*paid {
+			t.Errorf("%s: the plan says %.0f cents, and it is %.0f", x[0], said, paid)
+		}
+		now := hull() // it was empty, so that is less than with the usual loads
+		if less := float64(was.KmLeft-now.KmLeft) / p.Crew.factors.Wear; less > float64(l.way.Meters)/1000+2 || less < 0.7*float64(l.way.Meters)/1000 {
+			t.Errorf("%s: after %d m, the hull holds %d km less, %d before", x[0], l.way.Meters, was.KmLeft-now.KmLeft, was.KmLeft)
+		}
+		if x[0] == "air" && (now.Km != 30_000 || was.Km != 30_000) || x[0] != "air" && now.Km <= 30_000 {
+			t.Errorf("%s: a new hull lasts %d km", x[0], now.Km)
+		}
+	}
 }
