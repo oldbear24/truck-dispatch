@@ -65,6 +65,11 @@ func (k LineKind) With(id string) LineKind {
 		}
 		k.Air, e.Tank = &air, air.TankKg
 	}
+	if m.waves > 0 {
+		sea := *k.Sea
+		sea.MostWaves, sea.MostIce, e.Tank = m.waves, m.ice, m.tank
+		k.Sea = &sea
+	}
 	if m.kmh > 0 {
 		w := *k.Water
 		w.EmptyCm, w.TonnesPerCm, w.Kmh = m.emptyCm, m.tonnesPerCm, m.kmh
@@ -104,6 +109,8 @@ func (k LineKind) YearOfUse() int64 {
 		return 80_000_000
 	case k.Water != nil:
 		return 20_000_000
+	case k.Sea != nil:
+		return 32_000_000
 	}
 	return 120_000_000
 }

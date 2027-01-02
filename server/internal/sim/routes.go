@@ -26,6 +26,13 @@ type Route struct {
 	Lake    int64                    // metres of still water above a lock, 0 if it goes on to the lock before. See Reaches.
 	Beds    []Bed                    // how much deeper than at the shallow place it is, where no lock holds the water back
 	Boats   struct{ Day, Night int } // how many of 100 half hours have another boat that leaves, at each end
+
+	Waters   []SeaWater             // the parts of the sea, along the line
+	Marks    []SeaMark              // names near it
+	Kmh      [2]float64             // of the others, on the way there and back. 0 is as on a river.
+	Ferry    string                 // the id of the one that goes the same way, so that nobody lies in its way
+	AlsoFrom map[string][]PlaceKind // see LineOrders
+	Back     []string               // the same
 }
 
 // AirTraffic is how much the others use an airport.
@@ -65,7 +72,7 @@ type Bed struct {
 
 // On returns the rules of a kind on one line.
 func (k LineKind) On(r Route) LineKind {
-	k.Way.Route, k.Orders.Share = r, r.Pays
+	k.Way.Route, k.Orders.Share, k.Orders.AlsoFrom, k.Orders.Back = r, r.Pays, r.AlsoFrom, r.Back
 	if k.Water != nil && r.Stream != nil {
 		w := *k.Water
 		w.Stream = *r.Stream

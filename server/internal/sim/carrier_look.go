@@ -57,7 +57,7 @@ func (k LineKind) Sign(rng *rand.Rand, country string) string {
 	switch {
 	case k.Air != nil:
 		return k.OwnSign(some("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 3), country)
-	case k.Water != nil:
+	case k.Water != nil, k.Sea != nil:
 		return "099" + some("0123456789", 5)
 	}
 	return k.OwnSign(some("0123456789", 3), country)

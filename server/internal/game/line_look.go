@@ -377,7 +377,7 @@ func (g *Game) CarrierLife(ctx context.Context, companyID, carrierID int64) (v C
 		}
 		rows, err := tx.Query(ctx, `SELECT t.id, t.from_stop, t.to_stop, coalesce(t.ends_at, t.to_stop), t.departs_at, t.arrives_at, coalesce(t.meters, 0), coalesce(t.moved_ms, 0), coalesce(t.loads, 0), coalesce(t.freight, 0), x.earned, x.expected,
 				t.cost + (SELECT coalesce(-sum(e.amount), 0)::bigint FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.carrier_id = t.carrier_id AND m.kind = 'line_emergency' AND m.at BETWEEN t.departs_at AND t.arrives_at),
-				CASE WHEN t.asked_at IS NOT NULL THEN $2 ELSE t.hold_kind END, t.choice, coalesce(t.asked_at, t.near_at), extract(epoch FROM t.arrives_at - t.departs_at)::float8 * 1000 - t.drive_ms - t.unload_ms
+				CASE WHEN t.asked_at IS NOT NULL THEN coalesce(t.trouble, $2) ELSE t.hold_kind END, t.choice, coalesce(t.asked_at, t.near_at), extract(epoch FROM t.arrives_at - t.departs_at)::float8 * 1000 - t.drive_ms - t.unload_ms
 			FROM carrier_trip t CROSS JOIN LATERAL (SELECT coalesce(round(sum(o.paid::numeric / o.loads)), 0)::bigint AS earned, coalesce(round(sum(o.pay::numeric / o.loads) FILTER (WHERE o.state = 'taken')), 0)::bigint AS expected
 				FROM line_load l JOIN line_order o ON o.id = l.order_id WHERE l.trip_id = t.id) x
 			WHERE t.carrier_id = $1 AND t.state = 'done' ORDER BY t.arrives_at, t.id`, c.ID, l.kind.Emergency.Kind)

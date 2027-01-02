@@ -33,6 +33,8 @@ type CarrierModel struct {
 	tonnesPerCm   float64
 	kmh           float64
 	tank, newTank int
+	waves, ice    float64  // of a ship: metres that are a storm for it, and cm that it cannot break
+	without       []string // seats that it does not have
 }
 
 // LineKind is what all lines of a kind have in common.
@@ -54,9 +56,11 @@ type LineKind struct {
 
 	Air   *AirRules   // nil on the ground
 	Water *WaterRules // nil away from rivers
+	Sea   *SeaRules   // nil away from the open sea
 
 	Emergency LineEmergency
-	Repair    time.Duration // after one, before it can leave again
+	Others    []LineEmergency // that have nothing to do with the machine. A trip has one of all of them at most.
+	Repair    time.Duration   // after one, before it can leave again
 
 	Look    LookRules
 	Machine Machine
@@ -95,6 +99,14 @@ const (
 	AtStart     LineEnd = "start"
 	AtAlternate LineEnd = "alternate" // the place beside the line where one can land in between
 )
+
+// EmergencyOf returns the one of a kind, which is the usual one for an empty text.
+func (k LineKind) EmergencyOf(kind string) LineEmergency {
+	if i := slices.IndexFunc(k.Others, func(e LineEmergency) bool { return e.Kind == kind }); i >= 0 {
+		return k.Others[i]
+	}
+	return k.Emergency
+}
 
 // Choice returns one of them by its id.
 func (e LineEmergency) Choice(id string) (LineChoice, bool) {
@@ -191,6 +203,9 @@ type LineOrders struct {
 	PerLineKm Money // for each load
 	PerRoadKm Money // the same on the road
 
+	AlsoFrom map[string][]PlaceKind // where a cargo also comes from and goes to, on this line only
+	Back     []string               // of which there is more on the way back, twice as often
+
 	Share float64 // of all that, on a line where customers pay more or less. 0 is all of it.
 }
 
@@ -215,6 +230,15 @@ func (o LineOrders) tonnes(c Cargo) (least, most float64) {
 func (o LineOrders) IsEasy(c Cargo) bool {
 	least, _ := o.tonnes(c)
 	return least <= o.EasyTonnes
+}
+
+// Carries reports whether a cargo can go from one customer to another one.
+func (o LineOrders) Carries(c Cargo, from, to Place) bool {
+	if also := o.AlsoFrom[c.ID]; len(also) > 0 {
+		suits := func(k PlaceKind) bool { return c.Suits(k) || slices.Contains(also, k) }
+		return suits(from.Kind) && suits(to.Kind)
+	}
+	return c.Carries(from, to)
 }
 
 // New invents an order for a cargo that suits both customers. An easy one is not large and not heavy.

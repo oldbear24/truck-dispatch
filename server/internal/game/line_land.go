@@ -191,6 +191,9 @@ func (g *Game) onLand(ctx context.Context, companyID, landID int64, key string, 
 	})
 }
 
+// ErrNoQuay is for a port of ships, where nobody can have land of his own yet.
+var ErrNoQuay = Invalid("nobody sells land at this port yet")
+
 // BuyLand buys a small piece of land at a stop, and returns its id.
 func (g *Game) BuyLand(ctx context.Context, companyID int64, lineID, stop string, price sim.Money, key string) (int64, error) {
 	l, err := g.line(lineID)
@@ -199,6 +202,9 @@ func (g *Game) BuyLand(ctx context.Context, companyID int64, lineID, stop string
 	}
 	if !slices.Contains(l.stops[:], stop) {
 		return 0, Invalid("choose one of the two stops from the list")
+	}
+	if l.kind.Sea != nil {
+		return 0, ErrNoQuay
 	}
 	return g.onLands(ctx, companyID, key, map[string]any{"do": "buy land", "line": lineID, "stop": stop, "price": price}, func(tx pgx.Tx, lands []*land) (id int64, err error) {
 		if slices.ContainsFunc(lands, func(x *land) bool { return x.line == lineID && x.stop == stop }) {
@@ -619,16 +625,20 @@ type LandPriceTerms struct {
 // LandCatalogue returns what a company can build at a stop, and how long that takes to pay for itself. The line only
 // counts for a stop that two of them share. Without it, it is the first one.
 func (g *Game) LandCatalogue(ctx context.Context, companyID int64, lineID, stop string) (LandCatalogue, error) {
-	i := slices.IndexFunc(g.lines, func(l line) bool { return slices.Contains(l.stops[:], stop) && (lineID == "" || l.id == lineID) })
+	known := g.openNow()
+	i := slices.IndexFunc(known, func(l line) bool { return slices.Contains(l.stops[:], stop) && (lineID == "" || l.id == lineID) })
 	if i < 0 {
 		return LandCatalogue{}, fmt.Errorf("stop: %w", ErrNotFound)
 	}
-	of := g.lines[i].kind
-	habits, err := g.landHabitsOf(ctx, g.db, companyID, g.lines[i], stop)
+	if known[i].kind.Sea != nil {
+		return LandCatalogue{}, ErrNoQuay
+	}
+	of := known[i].kind
+	habits, err := g.landHabitsOf(ctx, g.db, companyID, known[i], stop)
 	if err != nil {
 		return LandCatalogue{}, err
 	}
-	day := g.energyAt(g.lines[i], stop, sim.DayOfEnergy())
+	day := g.energyAt(known[i], stop, sim.DayOfEnergy())
 	percent := g.yardPrices()
 	c := LandCatalogue{Sizes: map[sim.YardSize]LandSizeTerms{}, Buildings: map[sim.LandKind][]LevelForSale{}, BillDays: sim.YardBillDays,
 		Stop: StopTerms{int(sim.StopFree.Minutes()), sim.StopLater}, Land: LandPriceTerms{percent.price(sim.LandPrice), sim.PercentBack}}

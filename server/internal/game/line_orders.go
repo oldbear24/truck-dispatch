@@ -55,6 +55,9 @@ func (g *Game) lineRoads(ctx context.Context, q querier, l line, stop string, to
 // bringLineOffers fills the list of orders at a stop. One of them is always easy, so that everybody
 // can try it.
 func (g *Game) bringLineOffers(ctx context.Context, tx pgx.Tx, p lineOffersPayload) (hasNew bool, err error) {
+	if err := g.noticesOpening(ctx, p.Line); err != nil {
+		return false, err
+	}
 	l, err := g.line(p.Line)
 	if err != nil {
 		return false, nil // it begins again with the lines, see openLines
@@ -124,8 +127,10 @@ func (g *Game) inventLineOrder(luck *rand.Rand, l line, stop string, first, last
 		from, to = first[luck.IntN(len(first))], last[luck.IntN(len(last))]
 		var goods []sim.Cargo
 		for _, c := range l.kind.Orders.Goods {
-			if c.Carries(from.place, to.place) && (!isEasy || l.kind.Orders.IsEasy(c)) {
-				goods = append(goods, c)
+			if l.kind.Orders.Carries(c, from.place, to.place) && (!isEasy || l.kind.Orders.IsEasy(c)) {
+				if goods = append(goods, c); stop == l.stops[1] && slices.Contains(l.kind.Orders.Back, c.ID) {
+					goods = append(goods, c)
+				}
 			}
 		}
 		if len(goods) > 0 {

@@ -342,8 +342,10 @@ func (w LineWay) River(meters int64, stops [2]string, loads, unload time.Duratio
 	return &River{way: w, meters: meters, stops: stops, loads: loads, unload: unload, luck: luck, boats: [2]map[int][]Other{{}, {}}, takenT: map[Slot]*Who{}}
 }
 
-// riverDays is how long a boat is on its way at most, in days, and for how many the others are kept.
-const riverDays, riverKept = 3, 8
+// riverDays is how long a boat is on its way at most, in days, and riverKept for how many the others are kept, back from
+// the furthest day that anybody has asked about. Somebody can plan a ship two days ahead, which needs five more in the
+// worst weather, and at the same time the others that left three days ago are still on the map.
+const riverDays, riverKept = 3, 16
 
 // On returns the boats that leave on a day.
 func (r *River) On(day int) []Other {
@@ -386,6 +388,11 @@ func (r *River) day(on, way int) (list []Other) {
 		kmh, from, to = upKmh, to, from
 		slices.Reverse(spots)
 	}
+	kind := "barge"
+	if r.way.Kmh[way] > 0 {
+		kmh, kind = r.way.Kmh[way], "freighter"
+	}
+	list = r.ferry(on, way)
 	virtual := from // where it would begin if the way had its old length
 	if way == 1 {
 		virtual += r.way.Shorter
@@ -402,7 +409,7 @@ func (r *River) day(on, way int) (list []Other) {
 			continue
 		}
 		now := (Moment(on) * day).Add(time.Duration(h)*30*time.Minute + time.Duration(late)*5*time.Minute)
-		o := Other{Who: Who{ID: fmt.Sprintf("boat-%d-%d-%d", on, way, h), Kind: "barge"}, Look: look, IsBack: way == 1}
+		o := Other{Who: Who{ID: fmt.Sprintf("boat-%d-%d-%d", on, way, h), Kind: kind}, Look: look, IsBack: way == 1}
 		leaves := now.Add(takes(virtual-from, kmh))
 		o.Passes = []Pass{{Meters: from, At: leaves, Leaves: leaves}}
 		at := virtual
@@ -445,6 +452,34 @@ func (r *River) day(on, way int) (list []Other) {
 		list = append(list, o)
 	}
 	return list
+}
+
+// ferry is the one that goes the same way on a day, if there is one. It has a place of its own in both ports, but nobody
+// else can be in the narrow water while it goes through.
+func (r *River) ferry(on, way int) []Other {
+	f, ok := FerryByID(r.way.Ferry)
+	if !ok {
+		return nil
+	}
+	sails := f.Sails[way]
+	leaves := (Moment(on) * day).Add(sails.LeavesAt)
+	o := Other{Who: Who{ID: fmt.Sprintf("ferry-%d-%d", on, way), Kind: "ferry"}, IsBack: way == 1}
+	place := func(meters int64) Moment {
+		part := float64(meters) / float64(r.meters)
+		if way == 1 {
+			part = 1 - part
+		}
+		return leaves.Add(time.Duration(part * float64(sails.Takes)))
+	}
+	for _, s := range r.way.Spots {
+		now, n, by, _ := Narrow.free(func(x Slot) *Who { return r.takenT[x] }, s.Name, place(s.Meters), math.MaxInt64/2, r.way.narrow())
+		o.Passes = append(o.Passes, Pass{Meters: s.Meters, At: place(s.Meters), Leaves: now, By: by})
+		o.Slots = append(o.Slots, Narrow.Slots(s.Name, n, now, r.way.narrow())...)
+	}
+	for _, x := range o.Slots {
+		r.takenT[x] = &o.Who
+	}
+	return []Other{o}
 }
 
 // leavesGaps reports whether own boats still get through everywhere where a boat has just taken its cells.

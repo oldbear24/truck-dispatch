@@ -59,7 +59,11 @@ func (s *server) addLines(mux *http.ServeMux) {
 
 func (s *server) lines(w http.ResponseWriter, r *http.Request, me account.Me) {
 	list, err := s.game.Lines(r.Context(), me.Company.ID)
-	reply(w, r, map[string]any{"lines": list}, err)
+	v := map[string]any{"lines": list}
+	if closed := s.game.ClosedLines(); len(closed) > 0 {
+		v["closedLines"] = closed
+	}
+	reply(w, r, v, err)
 }
 
 // traffic tells what moves on a line in some time, and how busy its stops will be.

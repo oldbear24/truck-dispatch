@@ -30,10 +30,11 @@ type LineView struct {
 	Departures []int64       `json:"departures"`
 	ClosesMs   int64         `json:"closesMs"`
 	Water      *LineWater    `json:"water"` // null away from rivers
+	Sea        *LineSea      `json:"sea"`   // null away from the sea
 	Carriers   []CarrierView `json:"carriers"`
 
-	Wagons []WagonView `json:"wagons"` // own ones, null for planes and boats
-	Lands  []LandView  `json:"lands"`  // own ones at its stops
+	Wagons []WagonView `json:"wagons"`         // own ones, null for planes and boats
+	Lands  []LandView  `json:"lands,omitzero"` // own ones at its stops. Not there where nobody can have any.
 
 	Trips map[string]TripTimes `json:"trips"` // from each stop, for an order that goes in two trips, with the slowest own carrier
 
@@ -62,6 +63,7 @@ type LineModel struct {
 	SlowKmh     int         `json:"slowKmh"`
 	Air         *AirModel   `json:"air"`   // null on the ground
 	Water       *WaterModel `json:"water"` // null for all but boats
+	Sea         *SeaModel   `json:"sea"`   // null for all but ships
 	IsOld       bool        `json:"isOld"` // nobody sells it, and it is only here if the company has one
 }
 
@@ -69,6 +71,12 @@ type AirModel struct {
 	EmptyTonnes float64 `json:"emptyTonnes"`
 	TankKg      int     `json:"tankKg"`
 	KgPerMinute float64 `json:"kgPerMinute"` // of real time
+}
+
+// SeaModel is what a ship can stand.
+type SeaModel struct {
+	MostWaves float64 `json:"mostWaves"` // metres. Higher ones are a storm for it.
+	IceCm     int     `json:"iceCm"`     // from here on, it waits for the icebreaker
 }
 
 type CarrierView struct {
@@ -139,6 +147,9 @@ type CarrierTripView struct {
 	FuelKg *int           `json:"fuelKg"`
 
 	Elsewhere *string `json:"elsewhere"` // the stop where it lands if it cannot land at its goal. Null for all but planes.
+
+	Way   *string `json:"way"`   // usual or sheltered, for a ship. All metres of its parts count along that one. Null for all others.
+	Storm *string `json:"storm"` // what a ship does in a storm, null for all others
 
 	Hold *HoldView `json:"hold"` // nobody can land at the goal, or a second boat comes
 
@@ -266,7 +277,7 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 	}
 	list = []LineView{}
 	err = pgx.BeginTxFunc(ctx, g.db, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
-		for _, l := range g.lines {
+		for _, l := range g.openNow() {
 			v := LineView{ID: l.id, Kind: l.kind.ID, Vehicle: l.kind.Vehicle.ID, Meters: l.way.Meters, Points: l.way.Points, Looks: lookView(l.kind), Energy: g.energyView(l), Works: g.lineWorks(l), Departures: []int64{}, ClosesMs: g.clock.Real(l.kind.Closes).Milliseconds()}
 			for _, id := range l.stops {
 				p := g.placeOf(id)
@@ -291,13 +302,16 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 				models = append(slices.Clone(models), l.kind.Old())
 			}
 			for _, m := range models {
-				x := LineModel{m.ID, m.Name, m.Price, m.MaxLoads, m.MaxTonnes, m.Empty, m.Fast, m.Slow, nil, nil, m.IsOld}
+				x := LineModel{m.ID, m.Name, m.Price, m.MaxLoads, m.MaxTonnes, m.Empty, m.Fast, m.Slow, nil, nil, nil, m.IsOld}
 				k := l.kind.With(m.ID)
 				if a := k.Air; a != nil {
 					x.Air = &AirModel{a.EmptyTonnes, a.TankKg, a.KgPerMinute * g.clock.Speed}
 				}
 				if w := k.Water; w != nil {
 					x.Water = &WaterModel{w.Needs(0), w.TonnesPerCm}
+				}
+				if s := k.Sea; s != nil {
+					x.Sea = &SeaModel{s.MostWaves, int(s.MostIce)}
 				}
 				v.Models = append(v.Models, x)
 			}
@@ -314,14 +328,19 @@ func (g *Game) Lines(ctx context.Context, companyID int64) (list []LineView, err
 			if v.Water, err = g.lineWater(ctx, tx, l); err != nil {
 				return err
 			}
+			if v.Sea, err = g.lineSea(ctx, tx, l); err != nil {
+				return err
+			}
 			if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT is_hired FROM line_order WHERE line = $1 AND company_id = $2 ORDER BY due_at - due_ms * interval '1 millisecond' DESC, id DESC LIMIT 1), true)`, l.id, companyID).Scan(&v.HiresAtStart); err != nil {
 				return err
 			}
 			if v.Wagons, err = g.wagonViews(ctx, tx, companyID, l); err != nil {
 				return err
 			}
-			if v.Lands, err = g.landViews(ctx, tx, companyID, l.id); err != nil {
-				return err
+			if l.kind.Sea == nil {
+				if v.Lands, err = g.landViews(ctx, tx, companyID, l.id); err != nil {
+					return err
+				}
 			}
 			if v.Carriers, err = g.carrierViews(ctx, tx, l, companyID); err != nil {
 				return err
@@ -444,6 +463,11 @@ func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrier
 	v.Parts, v.FuelKg, v.EndsAt = l.today(x.parts), t.fuel, t.to
 	if t.endsAt != nil {
 		v.EndsAt = *t.endsAt
+	}
+	if l.kind.Sea != nil {
+		if v.Way, v.Storm = new(usualWay), new(t.stormRule()); t.way != nil {
+			v.Way = t.way
+		}
 	}
 	if l.alternate != nil {
 		v.Elsewhere = new(l.fallback())

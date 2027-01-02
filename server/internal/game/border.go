@@ -332,6 +332,12 @@ func (g *Game) afterOpening(ctx context.Context) error {
 		return err
 	}
 	g.lookAtBorders()
+	if g.HasLines() { // one over the sea can begin now
+		if err := pgx.BeginFunc(ctx, g.db, func(tx pgx.Tx) error { return g.beginOffers(ctx, tx) }); err != nil {
+			return err
+		}
+		g.tellLines(0)
+	}
 	return nil
 }
 

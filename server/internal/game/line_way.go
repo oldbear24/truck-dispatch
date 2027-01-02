@@ -114,7 +114,7 @@ type WayPlan struct {
 	Options []ModeOption `json:"options"`
 	Stays   []StayView   `json:"stays"`
 	Wind    *int         `json:"wind"`   // km/h, positive if it helps. Null for all but planes.
-	Slower  *string      `json:"slower"` // fog or ice, null for most
+	Slower  *string      `json:"slower"` // fog, ice or waves, null for most
 
 	NightFee sim.Money `json:"nightFee"` // a part of the cost, 0 for most
 }
@@ -228,6 +228,8 @@ func (g *Game) staysOn(ctx context.Context, q querier, p *CarrierPlan, m sim.Way
 		fixed.ice = k.Way.AirStays(sky.Kind, sky.degrees, at)
 	case k.Water != nil:
 		fixed.river = sim.RiverStops{Bridge: k.Water.NeedsWater(p.startCm, slices.Contains(cargo, "containers")), Lock: k.Water.NeedsLock(p.startCm)}
+	case k.Sea != nil:
+		run.Pace, fixed.river = p.pace, sim.RiverStops{Storms: p.storms}
 	default:
 		fixed.rail = k.Way.RailStays(g.worksOn(l, g.clock.Day(p.departs)), sky.Kind)
 	}
@@ -267,6 +269,20 @@ func (g *Game) planCarrier(ctx context.Context, q querier, companyID, carrierID 
 			}
 		}
 		p.Way.Options = append(p.Way.Options, ModeOption{m.ID, other.Cost, other.ArrivesAt, other.Energy.Needs, p.line.kind.Machine.Energy.Costs(other.Energy.Needs, other.Energy.Per100)})
+	}
+	if p.Sea == nil || !p.Sea.IsStorm {
+		return p, nil
+	}
+	order.Mode = p.Way.Mode
+	for _, s := range sim.Storms {
+		other := p
+		if s != p.Sea.Storm {
+			order.Storm = s
+			if other, err = g.planOne(ctx, q, companyID, carrierID, order); err != nil {
+				return p, err
+			}
+		}
+		p.Sea.Options = append(p.Sea.Options, StormOption{s, other.DepartsAt, other.ArrivesAt, other.Cost, other.Why, other.Risks[0].Chance, other.Risks[0].CostsAtMost, other.Risks[0].LateAtMost})
 	}
 	return p, nil
 }

@@ -40,7 +40,7 @@ const (
 )
 
 // shedWorth is which part of their pay own orders bring on top. Most of them only take the place of a usual order.
-var shedWorth = map[string]float64{sim.Train.ID: 0.15, sim.Plane.ID: 0.06, sim.Boat.ID: 0.25}
+var shedWorth = map[string]float64{sim.Train.ID: 0.15, sim.Plane.ID: 0.06, sim.Boat.ID: 0.25, sim.Ship.ID: 0.25}
 
 func (g *Game) landHabitsOf(ctx context.Context, q querier, companyID int64, l line, stop string) (h landHabits, err error) {
 	now := g.now()

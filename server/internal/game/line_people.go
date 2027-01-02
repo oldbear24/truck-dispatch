@@ -17,7 +17,7 @@ import (
 
 // lineOf returns the first line on which a job exists. The people work on all lines of that kind.
 func (g *Game) lineOf(role string) (line, error) {
-	for _, l := range g.lines {
+	for _, l := range g.openNow() {
 		if l.kind.Crew().Has(role) {
 			return l, nil
 		}
@@ -28,14 +28,17 @@ func (g *Game) lineOf(role string) (line, error) {
 // mayGrow returns why a company cannot have one more person for a job, or nothing. As for trucks, one
 // more than seats is fine, and the limit counts only when somebody comes.
 func mayGrow(ctx context.Context, q querier, l line, companyID int64, role string) error {
-	var people, carriers int
-	if err := q.QueryRow(ctx, `SELECT (SELECT count(*) FROM crew_member WHERE company_id = $1 AND role = $2 AND left_at IS NULL), (SELECT count(*) FROM carrier WHERE company_id = $1 AND line = ANY ($3) AND gone_at IS NULL)`, companyID, role, l.sameKind()).Scan(&people, &carriers); err != nil {
+	var people int
+	var models []string
+	if err := q.QueryRow(ctx, `SELECT (SELECT count(*) FROM crew_member WHERE company_id = $1 AND role = $2 AND left_at IS NULL), (SELECT coalesce(array_agg(model), '{}') FROM carrier WHERE company_id = $1 AND line = ANY ($3) AND gone_at IS NULL)`, companyID, role, l.sameKind()).Scan(&people, &models); err != nil {
 		return err
 	}
 	seats := 0
-	for _, s := range l.kind.Crew().Seats {
-		if s.Role == role {
-			seats += carriers
+	for _, m := range models {
+		for _, s := range l.kind.With(m).Crew().Seats {
+			if s.Role == role {
+				seats++
+			}
 		}
 	}
 	if people >= seats+sim.SpareDrivers {
@@ -91,7 +94,7 @@ func (g *Game) AdvertiseCrew(ctx context.Context, companyID int64, role string, 
 }
 
 // crewThing is what people call their place of work.
-var crewThing = map[string]string{"train": "train", "plane": "plane", "boat": "boat"}
+var crewThing = map[string]string{"train": "train", "plane": "plane", "boat": "boat", "ship": "ship"}
 
 func (g *Game) inviteCrew(ctx context.Context, tx pgx.Tx, l line, companyID int64, r sim.CrewRole) error {
 	rows, err := tx.Query(ctx, `SELECT name FROM crew_member WHERE company_id = $1 AND left_at IS NULL UNION SELECT name FROM crew_applicant WHERE company_id = $1 UNION SELECT name FROM driver WHERE company_id = $1 AND left_at IS NULL ORDER BY name`, companyID)
@@ -112,7 +115,7 @@ func (g *Game) inviteCrew(ctx context.Context, tx pgx.Tx, l line, companyID int6
 		return err
 	}
 	var near []string
-	for _, x := range g.lines {
+	for _, x := range g.openNow() {
 		if x.id != l.id && len(has) == 0 || len(has) > 0 && !slices.Contains(has, x.id) {
 			continue
 		}

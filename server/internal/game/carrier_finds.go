@@ -382,7 +382,7 @@ func (g *Game) hearOfCarrierFind(ctx context.Context, tx pgx.Tx, companyID int64
 	}
 	lines = slices.DeleteFunc(lines, func(id string) bool {
 		l, err := g.line(id)
-		return err != nil || slices.ContainsFunc(had, func(x string) bool { return slices.Contains(l.sameKind(), x) })
+		return err != nil || l.kind.Old().ID == "" || slices.ContainsFunc(had, func(x string) bool { return slices.Contains(l.sameKind(), x) })
 	})
 	if len(lines) == 0 {
 		return 0, nil
