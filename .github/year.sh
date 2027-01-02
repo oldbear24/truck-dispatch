@@ -12,6 +12,32 @@ if [[ $lines == money ]]; then
 	grep -q "^--- PASS" ../result.txt
 	exit
 fi
+# tests-game-K is part K of 5 of the tests of the game, tests-rest-0 all others but the long simulations, tests-random-N
+# five long random worlds with lines from N on, and same-rail or same-river-HASH plays twice: with the code of HASH and
+# with this one, and both have to be equal.
+if [[ $lines == tests ]]; then
+	case $kind in
+	game)
+		go test -c -o game.test ./internal/game
+		tests=$(cd internal/game && TEST_POSTGRES=none ../../game.test -test.list '^Test' | grep '^Test' | awk -v p="$who" 'NR % 5 == p')
+		go test -race -count=1 -timeout 60m ./internal/game -run "^($(paste -sd '|' <<<"$tests"))\$" ;;
+	rest)
+		test -z "$(gofmt -l .)"
+		go vet ./...
+		go test -race -count=1 -timeout 60m $(go list ./... | grep -vE '/internal/(sim|game)$')
+		skip=$(sed -n 's/^ *SIMULATIONS: //p' ../.github/workflows/ci.yml)
+		go test -count=1 -timeout 60m -skip "$skip" ./internal/sim ;;
+	random)
+		FIRST=$who SEEDS=5 ROUNDS=400 go test -race -count=1 -timeout 120m ./internal/game -run '^TestLinesAtRandom$' -v | grep -v " INFO \|=== " ;;
+	esac
+	exit
+fi
+if [[ $lines == same ]]; then
+	export LINE_ONLY=$kind LINE_YEAR=splits LINE_LOOKS=300 LINE_SAME=$PWD/../before.txt
+	(git worktree add -q ../before "$who" && cd ../before/server && go test -count=1 -timeout 120m ./internal/game -run '^TestLinesPlayTheSame$' -v | grep -v " INFO \|=== ")
+	go test -count=1 -timeout 120m ./internal/game -run '^TestLinesPlayTheSame$' -v | grep -v " INFO \|=== " | cut -c1-900
+	exit
+fi
 [[ $lines == second ]] && export LINE_SECOND=1
 [[ $lines == third ]] && export LINE_SECOND=3
 export LINE_ONLY=$kind LINE_YEAR=$who-$size LINE_SEED=$seed LINE_WORLDS=3
