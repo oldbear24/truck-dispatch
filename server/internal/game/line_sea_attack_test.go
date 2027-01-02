@@ -231,6 +231,13 @@ func difference(a, b string) string {
 func TestAPlanFarAheadChangesNothingToday(t *testing.T) {
 	w := newSea(t, LinesOn)
 	ctx, rng := t.Context(), rand.New(rand.NewPCG(3, 4))
+	server := func() *Game {
+		g, err := New(ctx, w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities, Lines: LinesOn, OnlyLines: []string{"sea-1"}})
+		w.ok(err)
+		return g
+	}
+	w.Game = server() // newSea has given the other one a secret that is not in the database
+	w.luck = luckIs(false, 0.5)
 	list := []int64{w.buysShip(skandinavienkai, 1)}
 	w.gift(w.ours, 5_000_000*sim.Euro)
 	list = append(list, w.buysShip(vuosaari, 2))
@@ -263,10 +270,7 @@ func TestAPlanFarAheadChangesNothingToday(t *testing.T) {
 			t.Fatalf("look %d, on day %d: %s", look, w.Game.clock.Day(w.clock.now()), difference(before, after))
 		}
 		if look%10 == 0 {
-			g, err := New(ctx, w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities, Lines: LinesOn, OnlyLines: []string{"sea-1"}})
-			w.ok(err)
-			g.fuelSecret = w.fuelSecret
-			if fresh := today(g); fresh != before {
+			if fresh := today(server()); fresh != before {
 				t.Fatalf("look %d, on a new server: %s", look, difference(before, fresh))
 			}
 		}
