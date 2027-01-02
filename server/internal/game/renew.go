@@ -237,6 +237,7 @@ func (g *Game) lookAtMap(ctx context.Context) (hasGrown bool, err error) {
 	if hasGrown = int(g.mapLevel.Swap(int32(level))) < level; hasGrown {
 		g.closed.Clear()
 		g.notOpen.Clear()
+		g.halves.Clear()
 	}
 	g.mapSeen.Store(true)
 	return hasGrown, nil

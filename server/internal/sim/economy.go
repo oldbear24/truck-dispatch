@@ -47,10 +47,11 @@ type TripCosts struct {
 	Dispatcher Money `json:"dispatcher"` // only if one has booked the load
 	Service    Money `json:"service"`    // for service trucks after a breakdown, and for others that take what is too heavy
 	Fines      Money `json:"fines"`      // because of the weight
+	Ferry      Money `json:"ferry,omitempty"`
 }
 
 func (c TripCosts) Total() Money {
-	return c.Fuel + c.Tolls + c.Wages + c.Upkeep + c.Dispatcher + c.Service + c.Fines
+	return c.Fuel + c.Tolls + c.Wages + c.Upkeep + c.Dispatcher + c.Service + c.Fines + c.Ferry
 }
 
 // Factors change what a trip costs. 1 changes nothing.
@@ -64,9 +65,17 @@ func CostOf(r Rates, meters int64, segments []Segment) TripCosts {
 
 func costOf(r Rates, f Factors, meters int64, segments []Segment) TripCosts {
 	km := float64(meters) / 1000
-	var paid time.Duration
-	for _, s := range segments {
-		if s.Kind != Rest {
+	var paid, sea time.Duration
+	for i, s := range segments {
+		switch {
+		case s.Kind == Harbour && i+1 < len(segments) && segments[i+1].Kind == AtSea:
+			sea = s.End - s.Start // and then it goes on below
+		case s.Kind == AtSea:
+			if sea += s.End - s.Start; sea < EURules.DailyRest { // or else it is one, in a cabin
+				paid += sea
+			}
+			sea = 0
+		case s.Kind != Rest:
 			paid += s.End - s.Start
 		}
 	}
@@ -183,15 +192,20 @@ func NewOffer(rng *rand.Rand, r HoursRules, c Cargo, pay float64, meters int64, 
 func SafeOffer(rng *rand.Rand, r HoursRules, now Rates, c Cargo, pay float64, meters int64, w Leg) Offer {
 	o := NewOffer(rng, r, c, pay, meters, w)
 	segments, _ := PlanTrip(r, DriverHours{}, w)
-	least := CostOf(now, meters, segments).Total() * 4 / 3
+	costs := CostOf(now, meters, segments)
+	if w.Sea != nil {
+		costs.Ferry = w.Sea.Fare
+	}
+	least := costs.Total() * 4 / 3
 	o.Reward = max(o.Reward, (least+payStep-1)/payStep*payStep)
 	return o
 }
 
 // WithoutTolls is the same offer on a road without tolls for trucks. The pay of the market has the
-// usual tolls in it, so this one pays less, and the work is worth as much as elsewhere.
-func (o Offer) WithoutTolls(meters int64) Offer {
-	tolls := Money(meters) * StandardRates.TollPerKm / 1000
+// usual tolls in it, so this one pays less, and the work is worth as much as elsewhere. An admin may
+// have changed the pay of everything, 1 is usual.
+func (o Offer) WithoutTolls(meters int64, pay float64) Offer {
+	tolls := cents(float64(meters) / 1000 * float64(StandardRates.TollPerKm) * pay)
 	o.Reward = max((o.Reward-tolls+payStep/2)/payStep, 1) * payStep
 	return o
 }

@@ -34,6 +34,8 @@ type Life struct {
 	NextBadge  *NextBadge `json:"nextBadge"`  // null with the largest one
 	ShowsFlags bool       `json:"showsFlags"`
 	GreatRoads []LifeRoad `json:"greatRoads"` // where it was the first one of its company
+
+	Ferries []LifeFerry `json:"ferries,omitempty"` // on which it has been, in the order of the first time
 }
 
 // LifeTrip is a trip in the diary.
@@ -177,6 +179,9 @@ func (g *Game) Life(ctx context.Context, companyID, truckID int64) (v Life, err 
 			return err
 		}
 		if v.GreatRoads, err = lifeRoads(ctx, tx, truckID); err != nil {
+			return err
+		}
+		if v.Ferries, err = lifeFerries(ctx, tx, truckID); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, lifeTrips+`SELECT b.km, min(t.arrives_at) FROM unnest($2::bigint[]) AS b (km) JOIN t ON t.so_far >= b.km * 1000 GROUP BY b.km ORDER BY b.km`, truckID, sim.BadgesAt)

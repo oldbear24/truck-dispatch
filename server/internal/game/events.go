@@ -632,14 +632,14 @@ func (g *Game) endSegment(ctx context.Context, tx pgx.Tx, p segmentEndPayload) (
 
 // settle books what a finished trip earned and cost.
 func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
-	var companyID, fuel, tolls, wages, upkeep, dispatcher, service, fines, penalty int64
+	var companyID, fuel, tolls, wages, upkeep, dispatcher, service, fines, ferry, penalty int64
 	var reward *int64
 	var isStopped bool
 	var arrived time.Time
 	var due *time.Time
-	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.arrives_at, t.fuel, t.tolls, t.wages, t.upkeep, t.dispatcher, t.service, t.fines, f.reward, f.due_at, t.penalty, t.stopped IS NOT NULL
+	if err := tx.QueryRow(ctx, `SELECT k.company_id, t.arrives_at, t.fuel, t.tolls, t.wages, t.upkeep, t.dispatcher, t.service, t.fines, t.ferry, f.reward, f.due_at, t.penalty, t.stopped IS NOT NULL
 		FROM trip t JOIN truck k ON k.id = t.truck_id LEFT JOIN freight f ON f.id = t.freight_id WHERE t.id = $1`, tripID).
-		Scan(&companyID, &arrived, &fuel, &tolls, &wages, &upkeep, &dispatcher, &service, &fines, &reward, &due, &penalty, &isStopped); err != nil {
+		Scan(&companyID, &arrived, &fuel, &tolls, &wages, &upkeep, &dispatcher, &service, &fines, &ferry, &reward, &due, &penalty, &isStopped); err != nil {
 		return err
 	}
 	var paid sim.Money
@@ -658,7 +658,7 @@ func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
 	if fuel+tolls+wages+upkeep == 0 {
 		return nil // started before version 0.3.0, or stopped before it left
 	}
-	if !isStopped && !isPart && paid < sim.Money(fuel+tolls+wages+upkeep+dispatcher+service+fines) {
+	if !isStopped && !isPart && paid < sim.Money(fuel+tolls+wages+upkeep+dispatcher+service+fines+ferry) {
 		if err := send(ctx, tx, companyID, story.FirstLoss, arrived); err != nil {
 			return err
 		}
@@ -672,6 +672,9 @@ func (g *Game) settle(ctx context.Context, tx pgx.Tx, tripID int64) error {
 	}
 	if fines > 0 {
 		costs = append(costs, entry{"fines", sim.Money(-fines)})
+	}
+	if ferry > 0 {
+		costs = append(costs, entry{"ferry", sim.Money(-ferry)})
 	}
 	return book(ctx, tx, companyID, arrived, "trip_costs", &tripID, costs...)
 }

@@ -32,6 +32,7 @@ var (
 	ErrCarDrives   = errors.New("the car is on its way, so wait until it is there or turn it around")
 	ErrCarStands   = errors.New("the car is not on its way")
 	ErrCarTurned   = errors.New("the car is on its way back already")
+	ErrCarAtSea    = errors.New("there is the sea behind the car, so let it get there first and then ask for the way home")
 	ErrCarQuotes   = errors.New("that was a lot of questions, ask again in a minute")
 	ErrCarQuoteOld = errors.New("this answer is too old, ask for the way again")
 	ErrCarGone     = errors.New("somebody else has bought this car by now")
@@ -105,6 +106,8 @@ type CarTrip struct {
 	ArrivesAt  int64         `json:"arrivesAt"`
 	Cost       sim.Money     `json:"cost"`
 	IsBack     bool          `json:"isBack"`
+
+	Ferries []FerryTrip `json:"ferries,omitempty"`
 }
 
 type CarForSale struct {
@@ -142,6 +145,8 @@ type CarCost struct {
 	Fuel sim.Money `json:"fuel"`
 	Wear sim.Money `json:"wear"`
 	Sum  sim.Money `json:"sum"`
+
+	Ferry sim.Money `json:"ferry,omitempty"`
 }
 
 // CarQuote is the answer to where the car could go.
@@ -157,6 +162,7 @@ type CarQuote struct {
 	Seen      []Sighting    `json:"seen"` // what one would see there for the first time
 	Why       *string       `json:"why"`  // it cannot go there, null if it can
 	Until     int64         `json:"until"`
+	Ferries   []FerryTrip   `json:"ferries,omitempty"`
 }
 
 // Sighting is something to see.
@@ -245,7 +251,11 @@ func (g *Game) readCar(ctx context.Context, q querier, companyID int64) (*Car, e
 		c.Value = m.Value(c.paid, int(c.beforeYears), age, c.Meters)
 	}
 	if c.At == nil {
-		c.Trip, err = readCarTrip(ctx, q, c.ID)
+		if c.Trip, err = readCarTrip(ctx, q, c.ID); err == nil {
+			if list := g.ferriesOn(c.Trip.Legs, c.Trip.Segments); len(list) > 0 {
+				c.Trip.Ferries = g.ownFerries(list, carFare(carRoad{leg: leg{LegView: c.Trip.Legs[0]}}), nil)
+			}
+		}
 	}
 	return c, err
 }
@@ -255,9 +265,9 @@ func readCarTrip(ctx context.Context, q querier, carID int64) (*CarTrip, error) 
 	var departed, arrives time.Time
 	var turned *time.Time
 	var l LegView
-	err := q.QueryRow(ctx, `SELECT t.id, t.from_at, t.to_at, t.segments, t.meters, t.departed_at, t.arrives_at, t.cost, t.turned_at, r.public_id::text, r.meters
+	err := q.QueryRow(ctx, `SELECT t.id, t.from_at, t.to_at, t.segments, t.meters, t.departed_at, t.arrives_at, t.cost, t.turned_at, r.public_id::text, r.meters, r.sea
 		FROM car_trip t JOIN route_cache r ON r.id = t.route_id WHERE t.car_id = $1 AND t.state = 'active'`, carID).
-		Scan(&t.ID, &t.From, &t.To, &t.Segments, &t.Meters, &departed, &arrives, &t.Cost, &turned, &l.RouteID, &l.Meters)
+		Scan(&t.ID, &t.From, &t.To, &t.Segments, &t.Meters, &departed, &arrives, &t.Cost, &turned, &l.RouteID, &l.Meters, &l.Sea)
 	t.DepartedAt, t.ArrivesAt, t.IsBack, t.Legs = departed.UnixMilli(), arrives.UnixMilli(), turned != nil, []LegView{l}
 	return &t, err
 }
@@ -480,7 +490,7 @@ type carRoad struct {
 
 func readCarRoad(ctx context.Context, q querier, id int64) (r carRoad, err error) {
 	r.RoadID = id
-	err = q.QueryRow(ctx, `SELECT public_id::text, meters, drive_ms, coalesce(stops, '[]'), points FROM route_cache WHERE id = $1`, id).Scan(&r.RouteID, &r.Meters, &r.DriveMs, &r.Stops, &r.points)
+	err = q.QueryRow(ctx, `SELECT public_id::text, meters, drive_ms, coalesce(stops, '[]'), points, sea FROM route_cache WHERE id = $1`, id).Scan(&r.RouteID, &r.Meters, &r.DriveMs, &r.Stops, &r.points, &r.Sea)
 	return r, err
 }
 
@@ -488,9 +498,24 @@ func readCarRoad(ctx context.Context, q querier, id int64) (r carRoad, err error
 // stops beside the road if there are any.
 func (g *Game) carPlan(r carRoad, hours sim.DriverHours, departs time.Time) plan {
 	p := plan{departs: departs.Truncate(time.Millisecond), legs: []leg{r.leg}}
-	p.segments, p.hoursAfter = sim.PlanTrip(sim.EURules, hours, r.work(nil))
+	p.segments, p.hoursAfter = sim.PlanTrip(sim.EURules, hours, g.carWork(r, p.departs))
 	p.detourOf = slices.Repeat([]int{-1}, len(p.segments))
 	return p
+}
+
+func (g *Game) carWork(r carRoad, departs time.Time) sim.Leg {
+	w := r.work(nil)
+	w.Sea = g.crossing(r.leg, departs, sim.CarLength)
+	return w
+}
+
+// carFare is what the ferry of a road costs, 0 on land.
+func carFare(r carRoad) sim.Money {
+	if r.Sea == nil {
+		return 0
+	}
+	f, _ := sim.FerryByID(r.Sea.Ferry)
+	return f.Fare(sim.CarLength)
 }
 
 func (p plan) ends() time.Duration {
@@ -535,7 +560,12 @@ func (g *Game) QuoteCar(ctx context.Context, companyID int64, lon, lat float64) 
 			return no("this place is closed in this season")
 		}
 	}
-	found, err := g.router.Route(ctx, c.At.position(), to, routing.Van35)
+	var found routing.Route
+	if a, b := g.landAt(c.At.position()), g.landAt(to); a != b {
+		found, err = g.overSea(ctx, c.At.position(), to, a, b, routing.Van35)
+	} else {
+		found, err = g.router.Route(ctx, c.At.position(), to, routing.Van35)
+	}
 	if errors.Is(err, routing.ErrNoRoute) {
 		return no("there is no road near this place")
 	} else if err != nil {
@@ -555,13 +585,15 @@ func (g *Game) QuoteCar(ctx context.Context, companyID int64, lon, lat float64) 
 		return v, err
 	}
 	v.Cost.Fuel, v.Cost.Wear = m.Costs(r.Meters, g.pricesOn(g.clock.Day(now)).in(city))
-	v.Cost.Sum, v.Litres = v.Cost.Fuel+v.Cost.Wear, math.Round(float64(r.Meters)/100_000*m.Litres*10)/10
-	if err := g.db.QueryRow(ctx, `INSERT INTO car_quote (company_id, car_id, at, route_id, from_at, to_at, fuel, wear) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id::text`,
-		companyID, c.ID, now.Add(-time.Minute), r.RoadID, *c.At, v.To, int64(v.Cost.Fuel), int64(v.Cost.Wear)).Scan(&v.ID); err != nil {
+	v.Cost.Ferry = carFare(r)
+	v.Cost.Sum, v.Litres = v.Cost.Fuel+v.Cost.Wear+v.Cost.Ferry, math.Round(float64(r.Meters)/100_000*m.Litres*10)/10
+	if err := g.db.QueryRow(ctx, `INSERT INTO car_quote (company_id, car_id, at, route_id, from_at, to_at, fuel, wear, ferry) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id::text`,
+		companyID, c.ID, now.Add(-time.Minute), r.RoadID, *c.At, v.To, int64(v.Cost.Fuel), int64(v.Cost.Wear), int64(v.Cost.Ferry)).Scan(&v.ID); err != nil {
 		return v, err
 	}
 	p := g.carPlan(r, g.carHours(c), now)
 	v.Meters, v.Legs, v.Segments, v.ArrivesAt = r.Meters, []LegView{r.LegView}, g.views(p), p.departs.Add(g.clock.Real(p.ends())).UnixMilli()
+	v.Ferries = g.ownFerries(g.ferriesOn(v.Legs, v.Segments), v.Cost.Ferry, nil)
 	all, err := g.CarSeen(ctx, companyID)
 	if err != nil {
 		return v, err
@@ -595,8 +627,8 @@ func (g *Game) storeCarRoad(ctx context.Context, from, to routing.LonLat, found 
 	list, _ := stopsAtRoad(found.Points, routing.Van35)
 	var id int64
 	// No stop_ids: what happens at a stop because of a load is not for this car, and nobody else gets a road from here.
-	if err := g.db.QueryRow(ctx, `INSERT INTO route_cache (from_city, to_city, vehicle_class, meters, drive_ms, points, stops, has_looked, detour_to) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8) RETURNING id`,
-		a, b, routing.Van35, found.Meters, found.Drive.Milliseconds(), found.Points, list, onCarRoad).Scan(&id); err != nil {
+	if err := g.db.QueryRow(ctx, `INSERT INTO route_cache (from_city, to_city, vehicle_class, meters, drive_ms, points, stops, has_looked, detour_to, sea) VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9) RETURNING id`,
+		a, b, routing.Van35, found.Meters, found.Drive.Milliseconds(), found.Points, list, onCarRoad, found.Sea).Scan(&id); err != nil {
 		return r, err
 	}
 	return readCarRoad(ctx, g.db, id)
@@ -614,16 +646,16 @@ func (g *Game) DriveCar(ctx context.Context, companyID int64, quote string, pric
 		}
 		var road int64
 		var from, to CarPlace
-		var fuel, wear sim.Money
+		var fuel, wear, ferry sim.Money
 		now := g.now().Truncate(time.Millisecond)
-		err = tx.QueryRow(ctx, `SELECT route_id, from_at, to_at, fuel, wear FROM car_quote WHERE id::text = $1 AND company_id = $2 AND car_id = $3 AND route_id IS NOT NULL AND at > $4`,
-			quote, companyID, c.ID, now.Add(-time.Minute-sim.QuoteLast)).Scan(&road, &from, &to, &fuel, &wear)
+		err = tx.QueryRow(ctx, `SELECT route_id, from_at, to_at, fuel, wear, ferry FROM car_quote WHERE id::text = $1 AND company_id = $2 AND car_id = $3 AND route_id IS NOT NULL AND at > $4`,
+			quote, companyID, c.ID, now.Add(-time.Minute-sim.QuoteLast)).Scan(&road, &from, &to, &fuel, &wear, &ferry)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && from != *c.At {
 			return 0, ErrCarQuoteOld
 		} else if err != nil {
 			return 0, err
 		}
-		if price != fuel+wear {
+		if price != fuel+wear+ferry {
 			return 0, ErrOtherPrice
 		}
 		r, err := readCarRoad(ctx, tx, road)
@@ -633,7 +665,11 @@ func (g *Game) DriveCar(ctx context.Context, companyID int64, quote string, pric
 		hours := g.carHours(c)
 		p := g.carPlan(r, hours, now)
 		arrives := now.Add(g.clock.Real(p.ends())).Truncate(time.Millisecond)
-		if err := g.spendOn(ctx, tx, companyID, "trip_costs", about{what: "Small car"}, entry{"fuel", -fuel}, entry{"upkeep", -wear}); err != nil {
+		costs := []entry{{"fuel", -fuel}, {"upkeep", -wear}}
+		if ferry > 0 {
+			costs = append(costs, entry{"ferry", -ferry})
+		}
+		if err := g.spendOn(ctx, tx, companyID, "trip_costs", about{what: "Small car"}, costs...); err != nil {
 			return 0, err
 		}
 		var id int64
@@ -678,7 +714,10 @@ func (g *Game) TurnCar(ctx context.Context, companyID int64, key string) error {
 		}
 		// What was until now stays as it was.
 		driven, hours := time.Duration(0), c.hours
-		past, before, _ := sim.PlanTripUntil(sim.EURules, c.hours, g.gameTime(now.Sub(departed)), r.work(nil))
+		past, before, _ := sim.PlanTripUntil(sim.EURules, c.hours, g.gameTime(now.Sub(departed)), g.carWork(r, departed))
+		if slices.ContainsFunc(past, func(s sim.Segment) bool { return s.Kind == sim.AtSea }) {
+			return 0, ErrCarAtSea
+		}
 		if n := len(past); n > 0 {
 			last := past[n-1]
 			driven, hours = last.DriveTo, before
@@ -690,7 +729,7 @@ func (g *Game) TurnCar(ctx context.Context, companyID int64, key string) error {
 		}
 		there := plan{departs: departed, legs: []leg{r.leg}, segments: past, detourOf: slices.Repeat([]int{-1}, len(past))}
 		back := r
-		back.Stops = nil
+		back.Stops, back.Sea = nil, nil
 		for _, s := range slices.Backward(r.Stops) {
 			if s.In == 0 && ms(s.At) < driven {
 				s.At = (driven - ms(s.At)).Milliseconds()
@@ -709,13 +748,15 @@ func (g *Game) TurnCar(ctx context.Context, companyID int64, key string) error {
 		// The same price for each metre as at the start.
 		cost := sim.Money(0)
 		if r.Meters > 0 {
-			cost = sim.Money(math.Round(float64(c.Trip.Cost) * 2 * float64(half) / float64(r.Meters)))
+			cost = sim.Money(math.Round(float64(c.Trip.Cost-carFare(r)) * 2 * float64(half) / float64(r.Meters))) // and no ferry
 		}
-		if more := cost - c.Trip.Cost; more > 0 {
+		if more, fare := cost-c.Trip.Cost, carFare(r); more != 0 {
 			// Nobody gets stuck because of this: it goes below zero as with any trip.
-			err = bookAll(ctx, tx, companyID, now, "trip_costs", about{what: "Small car"}, nil, entry{"fuel", -more})
-		} else if more < 0 {
-			err = bookAll(ctx, tx, companyID, now, "trip_costs", about{what: "Small car"}, nil, entry{"fuel", -more})
+			entries := []entry{{"fuel", -more - fare}}
+			if fare > 0 {
+				entries = append(entries, entry{"ferry", fare})
+			}
+			err = bookAll(ctx, tx, companyID, now, "trip_costs", about{what: "Small car"}, nil, entries...)
 		}
 		if err != nil {
 			return 0, err

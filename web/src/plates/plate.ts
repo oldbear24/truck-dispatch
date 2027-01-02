@@ -106,10 +106,14 @@ export function plateShapes({ country, text }: Plate): readonly PlateShape[] {
   if (country) {
     for (let i = 0; i < 12; i++) shapes.push({ path: disc(Number((23.5 + 12.5 * Math.sin((i * Math.PI) / 6)).toFixed(1)), Number((33 - 12.5 * Math.cos((i * Math.PI) / 6)).toFixed(1)), 2), fill: '#ffd83d' });
     const { sign } = countryOf(country);
-    const wide = [22, 15, 9][sign.length - 1] ?? 9;
+    // Three letters, as in FIN, are smaller, and each of them is as wide as it needs to be.
+    const isLong = sign.length > 2;
+    const thin = isLong ? 3.6 : 5;
+    const widths = [...plainOf(sign)].map((c) => (isLong ? 12.5 * (letters[c]?.[0] ?? 1) : sign.length > 1 ? 15 : 22));
+    let left = 23.5 - (widths.reduce((a, b) => a + b, 0) + (widths.length - 1) * 4) / 2;
     [...plainOf(sign)].forEach((c, i) => {
-      const left = 23.5 - (sign.length * wide + (sign.length - 1) * 4) / 2 + i * (wide + 4);
-      for (const line of (letters[c] ?? []).slice(1) as string[]) shapes.push({ path: lineOf(line, left, 62, wide, 30, 5, style.round), line: '#ffffff', width: 5 });
+      for (const line of (letters[c] ?? []).slice(1) as string[]) shapes.push({ path: lineOf(line, left, isLong ? 65 : 62, widths[i]!, isLong ? 25 : 30, thin, style.round), line: '#ffffff', width: thin });
+      left += widths[i]! + 4;
     });
   }
   if (style.hasLines) for (const y of [2.2, 8, height - 11, height - 5.2]) shapes.push({ path: `M${strip} ${y}H${width - 3}V${y + 3}H${strip}Z`, fill: '#c8312b' });

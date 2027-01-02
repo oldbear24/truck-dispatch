@@ -101,9 +101,11 @@ func (g *Game) fillGrid(ctx context.Context, tx pgx.Tx) (int, error) {
 	var squares []int32
 	if _, err := pgx.ForEachRow(rows, []any{&id, &points}, func() error {
 		ids = append(ids, id)
-		for _, c := range routing.Cells(lineOf(points)) {
-			if c.Meters >= leastInSquare {
-				squares = append(squares, c.Square)
+		for _, part := range routing.OnLand(points) {
+			for _, c := range routing.Cells(lineOf(part)) {
+				if c.Meters >= leastInSquare {
+					squares = append(squares, c.Square)
+				}
 			}
 		}
 		points = nil // or the next row would be written into the same memory
@@ -275,7 +277,11 @@ func drawJourneys(ctx context.Context, tx pgx.Tx, j journeys) (int, error) {
 	for _, t := range trips {
 		var d driven
 		for _, p := range joinedParts(t.parts) {
-			d.add(routing.Cells(between(lines[p.Road], p.From, p.To)), known)
+			for _, part := range routing.OnLand(lines[p.Road]) {
+				if n := len(part); n > 0 && part[0].Drive < ms(p.To) && part[n-1].Drive > ms(p.From) {
+					d.add(routing.Cells(between(part, p.From, p.To)), known)
+				}
+			}
 		}
 		if len(d.squares) == 0 {
 			continue
