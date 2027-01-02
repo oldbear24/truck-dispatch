@@ -353,7 +353,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
             <>
               <Signs map={map} cities={cities} marks={marks} trailers={standing} own={own} dry={dry} offers={market.usable} lit={pointed} chosen={city?.id} isBare={wish !== null} onSelect={(id) => { if (!wish) go({ panel: 'map', city: id }); }} />
               <YardSigns map={map} cities={cities} list={everyYard} companyId={companyId} chosen={shownYard?.id} onSelect={wish ? null : openYard} />
-              {isShown && hasWeather && almanac && !wish && !isRide && <WeatherMap map={map} almanac={almanac} cities={cities} hour={hourOf(gameTimeAt(now()))} />}
+              {isShown && hasWeather && almanac && !wish && !isRide && !ownRide && !otherRide && <WeatherMap map={map} almanac={almanac} cities={cities} hour={hourOf(gameTimeAt(now()))} today={Math.floor(gameTimeAt(now()) / 86_400_000)} />}
               {home && !wish && <HomeSign map={map} at={home} isChosen={isHomeShown} />}
               {wish && land.sites && <SiteSigns map={map} sites={land.sites} chosen={siteId} left={free.left} onSelect={pick} />}
               {/* Whoever looks for a place sees only what matters for it. */}

@@ -1,9 +1,9 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { memo, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { degrees, weatherIcon } from '../almanac/almanac';
 import { Icon } from '../Icon';
 import { chance } from '../ride/path';
 import type { Layer } from '../sky/sky';
-import { type AirPiece, hasIce, heightAt, helpOf, shareOf } from './side';
+import { type AirPiece, hasIce, heightAt, helpOf, shareOf, skyText } from './side';
 import './side.css';
 
 interface Props {
@@ -12,8 +12,8 @@ interface Props {
   /** In metres, from the lowest to the highest. */
   heights: readonly { id: string; high: number }[];
   chosen: string;
-  /** Where the plane flies to, in degrees from north, at a place on its way. */
-  courseAt: (meters: number) => number;
+  /** Where the plane flies to, in degrees from north. The plan takes one course for the whole flight, too. */
+  course: number;
   start: string;
   goal: string;
   onChoose?: (id: string) => void;
@@ -56,7 +56,11 @@ function tower(x: number, bottom: number, top: number, wide: number): string {
 }
 
 /** The flight from the side: the clouds and winds on the way, the three heights, and where there is ice. */
-export function SideView({ air, heights, chosen, courseAt, start, goal, onChoose }: Props) {
+export const SideView = memo(function SideView(props: Props) {
+  return props.air.at(-1)?.toMeters ? <Picture {...props} /> : null;
+});
+
+function Picture({ air, heights, chosen, course, start, goal, onChoose }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(640);
   useLayoutEffect(() => {
@@ -67,8 +71,7 @@ export function SideView({ air, heights, chosen, courseAt, start, goal, onChoose
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const whole = air.at(-1)?.toMeters ?? 0;
-  if (!whole) return null;
+  const whole = air.at(-1)!.toMeters;
   const [left, right, top, ground] = [58, wide - 12, 10, 196];
   const xOf = (m: number) => left + ((right - left) * m) / whole;
   const yOf = (m: number) => ground - (ground - top) * shareOf(m);
@@ -128,7 +131,7 @@ export function SideView({ air, heights, chosen, courseAt, start, goal, onChoose
     return heights.map(({ id, high }) => {
       // Where it still climbs, there is no arrow at that height.
       if (heightAt(middle, high, whole) < high * 0.9) return null;
-      const kmh = helpOf(p, high, courseAt(middle));
+      const kmh = helpOf(p, high, course);
       const long = Math.min(room - 12, 6 + Math.abs(kmh) * 0.42);
       const y = round(yOf(high) - 9);
       if (Math.abs(kmh) < 3) return <circle key={`${i}-${id}`} className="wind is-calm" cx={round(x)} cy={y} r="2" />;
@@ -145,6 +148,7 @@ export function SideView({ air, heights, chosen, courseAt, start, goal, onChoose
   const planeAt = ((34 / (right - left)) * whole) + (calm && air.some((p) => p.kind === 'storm' && p.fromMeters <= whole / 2 && p.toMeters >= whole / 2) ? (calm.fromMeters + calm.toMeters) / 2 : whole / 2);
   return (
     <div className="side-view" ref={box}>
+      <p className="sr-only">The sky from {start} to {goal}: {skyText(air)}.</p>
       <svg width={wide} height="238" viewBox={`0 0 ${wide} 238`} aria-hidden="true">
         <defs>
           <linearGradient id="side-sky" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stopColor="#3f6788" /><stop offset="0.55" stopColor="#274766" /><stop offset="1" stopColor="#142a42" /></linearGradient>

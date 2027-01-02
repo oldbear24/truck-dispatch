@@ -34,7 +34,7 @@ function Page() {
     const whole = air.at(-1)!.toMeters;
     const wind = air.reduce((sum, p) => sum + (helpOf(p, at, course) * (p.toMeters - p.fromMeters)) / whole, 0);
     const [start, goal] = name.split(', ')[1]!.split(' to ') as [string, string];
-    return <section key={name} style={{ width: wide }}><h3 style={{ margin: 0 }}>{name.split(', ')[0]}</h3><SideView air={air} heights={heights} chosen={id} courseAt={() => course} start={start} goal={goal} onChoose={setMode} /><p style={{ margin: 0 }}>{windText(wind)}</p></section>;
+    return <section key={name} style={{ width: wide }}><h3 style={{ margin: 0 }}>{name.split(', ')[0]}</h3><SideView air={air} heights={heights} chosen={id} course={course} start={start} goal={goal} onChoose={setMode} /><p style={{ margin: 0 }}>{windText(wind)}</p></section>;
   })}</main>;
 }
 createRoot(document.getElementById('root')!).render(<Page />);

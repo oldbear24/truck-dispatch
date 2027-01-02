@@ -36,7 +36,7 @@ function addLayers(map: MapLibre): void {
   map.addSource(areas, { type: 'geojson', data: nothing });
   map.addSource(winds, { type: 'geojson', data: nothing });
   // Below all roads and names. Each step of the zoom makes the map twice as large, and so the areas.
-  const below = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
+  const below = map.getStyle().layers.find((l) => l.type === 'line' || l.type === 'symbol')?.id;
   map.addLayer({ id: areas, type: 'circle', source: areas, paint: {
     'circle-color': ['get', 'tint'], 'circle-blur': 0.85, 'circle-pitch-alignment': 'map',
     'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 3, 9, 10, 1152],
@@ -49,17 +49,19 @@ function addLayers(map: MapLibre): void {
   } });
 }
 
-interface Props { map: MapLibre; almanac: Almanac; cities: readonly City[]; hour: number }
+interface Props { map: MapLibre; almanac: Almanac; cities: readonly City[]; hour: number; /** The number of today. */ today: number }
 
 /** The weather over the whole map: coloured areas, a sign for each region, and where the wind blows to. */
-export function WeatherMap({ map, almanac, cities, hour }: Props) {
+export function WeatherMap({ map, almanac, cities, hour, today }: Props) {
   const field = useId();
   const [day, setDay] = useState<Day>(0);
   const [height, setHeight] = useState<HeightId>('ground');
-  const spots = useMemo(() => spotsOf(cities, almanac.regions), [cities, almanac.regions]);
+  // The almanac comes again each minute, but the regions stay where they are.
+  const key = almanac.regions.map((r) => `${r.id} ${r.cities.length}`).join();
+  const spots = useMemo(() => spotsOf(cities, almanac.regions), [cities, key]);
   // The sky changes slowly in a day, so each full hour is enough.
   const whole = Math.floor(hour);
-  const weather = useMemo(() => weatherOn(almanac, day, whole), [almanac, day, whole]);
+  const weather = useMemo(() => weatherOn(almanac, day, whole, today), [almanac, day, whole, today]);
   useEffect(() => {
     addLayers(map);
     return () => { if (!map.style) return; for (const id of [winds, areas]) { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); } };
@@ -86,11 +88,12 @@ export function WeatherMap({ map, almanac, cities, hour }: Props) {
         const [at, on] = [middleOf(r, cities), weather.get(r.id)];
         if (!at || !on) return null;
         const text = `${r.name}: ${weatherName[on.kind]}, ${degrees(on.temperature)}, ${windWords(windOn(on, height))}`;
-        return <Pin key={r.id} map={map} at={at} layer={5}><span className={`weather-pin is-${on.kind}`} role="img" aria-label={text} title={text}><Icon name={weatherIcon[on.kind]} />{degrees(on.temperature)}</span></Pin>;
+        return <Pin key={r.id} map={map} at={at} layer={2}><span className={`weather-pin is-${on.kind}`} role="img" aria-label={text} title={text}><Icon name={weatherIcon[on.kind]} />{degrees(on.temperature)}</span></Pin>;
       })}
       <section className="weather-bar" aria-label="Weather on the map">
         {choice('Day', days.map((d) => ({ id: d, name: dayName(d) })), day, setDay)}
         {choice('Height of the wind', heights, height, setHeight)}
+        <p className="weather-key"><span className="is-light">under {steps[0]}</span><span className="is-fresh">{steps[0]} to {steps[1]}</span><span className="is-strong">over {steps[1]} km/h</span></p>
       </section>
     </>
   );

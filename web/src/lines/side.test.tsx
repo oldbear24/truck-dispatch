@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { WeatherKind } from '../api';
 import { skyOf } from '../sky/sky';
-import { type AirPiece, bestText, climbOf, courseOn, hasIce, heightAt, heightText, helpOf, shareOf, windText } from './side';
+import { type AirPiece, bestText, climbOf, hasIce, heightAt, heightText, helpOf, shareOf, skyText, sureOf, windText } from './side';
 import { SideView } from './SideView';
 
 const piece = (kind: WeatherKind, fromMeters: number, toMeters: number, temperature = 10): AirPiece => {
@@ -58,20 +58,23 @@ describe('a flight from the side', () => {
     expect(heightText({ high: 1000, wind: 0.4, iceMeters: 120_400 })).toBe('1,000 m high, no wind along the way, ice for 120 km.');
   });
 
-  it('knows the course in both directions of a line, and between two airports without one', () => {
-    const [a, b, c] = [{ id: 'a', at: [14, 50] as [number, number] }, { id: 'b', at: [16, 50] as [number, number] }, { id: 'c', at: [14, 51] as [number, number] }];
-    const line = { points: [[14, 50], [16, 50]] as [number, number][], meters: 143_000, stops: [a, b] };
-    for (const m of [0, 60_000, 143_000]) { expect(courseOn(line, a, b)(m)).toBeCloseTo(90, 0); expect(courseOn(line, b, a)(m)).toBeCloseTo(-90, 0); }
-    expect(courseOn(line, a, c)(10_000)).toBeCloseTo(0);
+  it('says the sky in words, and how sure it is', () => {
+    expect(skyText([{ kind: 'heat', temperature: 30 }, { kind: 'storm', temperature: 18.4 }])).toBe('Heat, 30°, then Thunderstorm, 18°');
+    expect(sureOf([{ sure: 'now' }, { sure: 'now' }])).toBeUndefined();
+    expect(sureOf([{ sure: 'now' }, { sure: 'tomorrow' }])).toContain('9 of 10');
+    expect(sureOf([{ sure: 'later' }, { sure: 'tomorrow' }])).toContain('6 of 10');
   });
 
   it('draws every weather, and marks only the chosen height', () => {
     const kinds: WeatherKind[] = ['clear', 'clouds', 'rain', 'storm', 'heat', 'fog', 'frost', 'snow'];
-    const html = renderToStaticMarkup(<SideView air={kinds.map((k, i) => piece(k, i * 90_000, (i + 1) * 90_000, 4))} heights={[{ id: 'low', high: 1000 }, { id: 'usual', high: 3000 }, { id: 'high', high: 7000 }]} chosen="usual" courseAt={() => 90} start="Prague" goal="Vienna" />);
+    const html = renderToStaticMarkup(<SideView air={kinds.map((k, i) => piece(k, i * 90_000, (i + 1) * 90_000, 4))} heights={[{ id: 'low', high: 1000 }, { id: 'usual', high: 3000 }, { id: 'high', high: 7000 }]} chosen="usual" course={90} start="Prague" goal="Vienna" />);
     expect(html).not.toMatch(/NaN|undefined|Infinity/);
     expect(html.match(/class="flies is-chosen"/g)).toHaveLength(1);
     expect(html).toContain('3,000 m');
+    expect(html).toContain('The sky from Prague to Vienna: Clear, 4°, then Clouds, 4°');
     for (const part of ['is-heap', 'is-flat', 'is-stratus', 'is-tower', 'is-cirrus', 'is-snowfall', 'bolt']) expect(html).toContain(part);
-    expect(renderToStaticMarkup(<SideView air={[]} heights={[]} chosen="usual" courseAt={() => 0} start="" goal="" />)).toBe('');
+    // A way without any metres has no picture either, and it must not break the plan.
+    expect(renderToStaticMarkup(<SideView air={[piece('rain', 0, 0)]} heights={[{ id: 'usual', high: 3000 }]} chosen="usual" course={0} start="" goal="" />)).toBe('');
+    expect(renderToStaticMarkup(<SideView air={[]} heights={[]} chosen="usual" course={0} start="" goal="" />)).toBe('');
   });
 });

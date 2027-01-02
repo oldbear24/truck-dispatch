@@ -3,7 +3,8 @@ import { useNames } from '../cities';
 import { clock, duration, kilometres, money } from '../format';
 import { Icon } from '../Icon';
 import type { Line, LineQuote, LineStop } from './api';
-import { bestText, courseOn, heightText } from './side';
+import { courseOf } from '../ferry/words';
+import { bestText, heightText, sureOf } from './side';
 import { SideView } from './SideView';
 import { inOrder, modeText, modeTitle, modeWhat, stayLine, weatherOfWay } from './stayWords';
 import './crew.css';
@@ -12,15 +13,16 @@ import './crew.css';
 export function WayPart({ line, quote, onMode, from, to }: { line: Line; quote: LineQuote | null; onMode: (mode: string) => void; /** Of a flight, for its picture from the side. */ from?: LineStop; to?: LineStop }) {
   const way = quote?.way;
   const names = useNames();
-  const courseAt = useMemo(() => (from && to ? courseOn(line, from, to) : () => 0), [line, from, to]);
+  // The plan is drawn again each second, and the picture only when something in it is new.
+  const heights = useMemo(() => (way?.options ?? []).flatMap(({ id, high }) => (high ? [{ id, high }] : [])).toSorted((a, b) => a.high - b.high), [way]);
   if (!way) return null;
-  const heights = way.options.flatMap(({ id, high }) => (high ? [{ id, high }] : [])).toSorted((a, b) => a.high - b.high);
   const hasSky = !!way.air?.length && heights.length > 0 && !!from && !!to;
   const weather = weatherOfWay(way);
   return (
     <section className="energy-part way-part" aria-label="The way">
       <h3><Icon name="map" />The way</h3>
-      {hasSky && <SideView air={way.air!} heights={heights} chosen={way.mode} courseAt={courseAt} start={names.city(from.city)} goal={names.city(to.city)} onChoose={onMode} />}
+      {hasSky && <SideView air={way.air!} heights={heights} chosen={way.mode} course={courseOf(from.at, to.at)} start={names.city(from.city)} goal={names.city(to.city)} onChoose={onMode} />}
+      {hasSky && sureOf(way.air!) && <p className="hint">{sureOf(way.air!)}</p>}
       {hasSky && way.best && <p>{bestText(modeText(line.kind, way.best.mode).name, way.best.why)}</p>}
       <fieldset className="nights">
         <legend>{modeTitle(line.kind)}</legend>

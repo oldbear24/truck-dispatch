@@ -1,6 +1,6 @@
 import { forecastDay } from '../almanac/almanac';
 import type { Almanac, City, Region, WeatherKind } from '../api';
-import { type Sky, skyOf, type Wind, windAt } from '../sky/sky';
+import { luckOf, type Sky, skyOf, type Wind, windAt } from '../sky/sky';
 import type { LngLat } from './style';
 
 // The weather on the map: which areas have which weather, and where the wind blows to at a height. Everything comes from the almanac, which
@@ -45,12 +45,12 @@ export function spotsOf(cities: readonly Pick<City, 'id' | 'lon' | 'lat'>[], reg
 }
 
 export interface Weather { kind: WeatherKind; temperature: number; sky: Sky }
-/** The weather of each region on a day. For a later day it is the forecast, and never more than that. */
-export function weatherOn(almanac: Almanac, day: Day, hour: number): Map<string, Weather> {
-  const luck = almanac.airLuck?.[day];
+/** The weather of each region on a day. For a later day it is the forecast, and never more than that. `first` is the number of today, for the wind of an older server. */
+export function weatherOn(almanac: Almanac, day: Day, hour: number, first: number): Map<string, Weather> {
+  const luck = luckOf(first + day, almanac.airLuck?.[day]);
   return new Map(almanac.regions.flatMap(({ id, today, forecast }) => {
     const on = day === 0 ? { ...today, season: almanac.season } : forecast[day - 1];
-    return on ? [[id, { kind: on.kind, temperature: on.temperature, sky: skyOf({ kind: on.kind, season: on.season, ...(luck && { luck }) }, day === 0 ? hour : 12) }] as const] : [];
+    return on ? [[id, { kind: on.kind, temperature: on.temperature, sky: skyOf({ kind: on.kind, season: on.season, luck }, day === 0 ? hour : 12) }] as const] : [];
   }));
 }
 export const windOn = ({ sky }: Weather, height: HeightId): Wind => windAt(sky, heights.find((h) => h.id === height)!.high);
