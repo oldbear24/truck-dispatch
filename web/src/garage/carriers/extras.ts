@@ -57,6 +57,7 @@ const boats: Partial<Record<CarrierModelId, BoatPlaces>> = {
   river_0: { size: 0.62, pole: [-19.35, 3.25, 0], lamps: { xs: [-8, 0, 8], y: 1.35, z: 2.52 }, horn: () => [-14.2, 3.58, 0.5], sign: [15.1, 1.92, 2.52], flowers: [[[-11.9, 2.6, 1.85], 1.6]] },
   river_1: { size: 1, pole: [-40.15, sheer(-39.6) + 2.2, 0], lamps: { xs: [-24, -12, 0, 12, 24], y: deck, z: half }, horn: (look) => [-30.6, bridgeTop(look), -0.1], sign: [32.2, sheer(32) + 0.34, 4.63], flowers: [[[-35.2, deck + 2.06, 3.6], 2.4], [[-31.2, deck + 2.06, 3.6], 1.8]] },
   river_2: { size: 1.2, pole: [-55.2, 4.75, 0], lamps: { xs: [-36, -20, -4, 12, 28], y: 2.05, z: 5.7 }, horn: (look) => [-43.9, 6.74 + (look.loads?.length ? 2.2 : 0.6), 0], sign: [45.4, 2.62, 5.55], flowers: [[[-48.6, 4.51, 4.7], 2.4], [[-44.6, 4.51, 4.7], 2.4]] },
+  sea_1: { size: 1.7, pole: [-58.2, 8.4, 0], lamps: { xs: [-28, -12, 6, 24], y: 5.4, z: 8.9 }, horn: () => [-45, 21.9, 3], sign: [43.4, 7.6, 7.6], flowers: [[[-40, 8.3, 7.4], 2.4]] },
 };
 const boatOf = ({ kind, model }: CarrierLook) => boats[modelIn(kind, model)] ?? boats.river_1!;
 
