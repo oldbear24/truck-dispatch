@@ -15,6 +15,8 @@ export interface Outside {
   fog?: number;
   /** What people call it. It decides about the clouds on the way. */
   kind?: WeatherKind;
+  /** What people expect of the next day. Thin clouds come before the rain. */
+  next?: WeatherKind;
 }
 
 export interface Weather { snow: number; snowfall: number; rain: number; fog: number }

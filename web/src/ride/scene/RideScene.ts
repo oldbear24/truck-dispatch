@@ -583,7 +583,7 @@ export class RideScene {
   /** The same day has the same wind for everybody. */
   private cloudsAt(hour: number, outside: Outside | undefined, time: number): Sky {
     const day = Math.floor(time);
-    return skyOf({ ...(outside?.kind && { kind: outside.kind }), ...(outside?.season && { season: outside.season }), luck: [chance(day, 1, 91), chance(day, 2, 91)] }, hour);
+    return skyOf({ ...(outside?.kind && { kind: outside.kind }), ...(outside?.season && { season: outside.season }), ...(outside?.next && { next: outside.next }), luck: [chance(day, 1, 91), chance(day, 2, 91)] }, hour);
   }
 
   /** The light of the hour and the weather. `inside` goes from 0 under the sky to 1 in a tunnel. */
