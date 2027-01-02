@@ -1,4 +1,4 @@
-import { PMTiles } from 'pmtiles';
+import { heightsFrom, mapFile } from './mapFile';
 import { Maker } from './maker';
 import { type Path, zoom } from './path';
 import type { Mesh, Piece, Things } from './pieces';
@@ -25,20 +25,13 @@ const page = self as unknown as { onmessage: (e: MessageEvent<Order>) => void; p
 let maker: Promise<Maker>;
 
 /** The file of a square with heights. If there is none, the server may also answer with the page of the game. */
-const heightsFrom = (folder: string) => async (name: string): Promise<ArrayBuffer | null> => {
-  const answer = await fetch(`${folder}/${name}.bin`);
-  if (answer.ok) return answer.arrayBuffer();
-  if (answer.status === 404) return null;
-  throw new Error(`The heights of ${name} are missing: ${answer.status}`);
-};
-
 const buffersOf = ({ position, tone, index }: Mesh) => [position.buffer, tone.buffer, index.buffer] as Transferable[];
 const listsOf = (things: Things) => Object.values(things).map((t) => t.buffer) as Transferable[];
 
 page.onmessage = async ({ data: order }) => {
   if (order.do === 'begin') {
     const { map, heights, path, stages, marks } = order;
-    const tiles = new PMTiles(map);
+    const tiles = mapFile(map);
     maker = (async () => {
       const relief = new Relief(heightsFrom(heights));
       // The road needs all heights along its way, because it has to be soft over a long distance.
