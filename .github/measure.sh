@@ -20,6 +20,13 @@ fi
 if [[ $1 == finland-* ]]; then # the simulation with the cities of one land: finland-sea-growth for Finland, finland-main-growth for all others
   git checkout -q origin/finland -- server; git log -1 --oneline origin/finland
   IFS=- read -r _ where what <<<"$1"; [[ $where == sea ]] && export LAND=finland
+  if [[ $where == tests ]]; then # finland-tests-0 to -5: all server tests with a database, dealt out in turn. finland-tests-rest: all others
+    cd server
+    if [[ $what == rest ]]; then go vet ./... && go test -timeout 60m $(go list ./... | grep -v '/internal/sim$\|/internal/game$') 2>&1 | grep -v "no test files\| INFO " | tee ../result.txt; exit "${PIPESTATUS[0]}"; fi
+    if [[ $what == sim* ]]; then go test -timeout 300m ./internal/sim -skip '^TestBuildingsPayForThemselves$' 2>&1 | tail -60; exit "${PIPESTATUS[0]}"; fi
+    list=$(go test -list '^Test' ./internal/game | grep '^Test' | awk -v n="$what" 'NR % 6 == n' | paste -sd '|')
+    go test -timeout 300m ./internal/game -run "^($list)\$" 2>&1 | grep -v " INFO " | tail -150; exit "${PIPESTATUS[0]}"
+  fi
   case $what in
   worlds) t='TestDestinationMattersInEveryWorld|TestDestinationMattersInEverySeason' ;;
   growth) t='TestGrowth|TestGrowthToTenTrucks' ;;
