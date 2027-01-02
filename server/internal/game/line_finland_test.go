@@ -1,10 +1,8 @@
 package game
 
 import (
-	"cmp"
 	"math/rand/v2"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -115,8 +113,8 @@ func TestCustomersInOuluTakeTurns(t *testing.T) {
 	w.ok(w.openLines(t.Context(), LinesOn, "rail-4"))
 	w.realRoads()
 	w.events()
-	seen := map[string][2]string{}
-	var order []string
+	seen := map[int64][2]string{}
+	var order []int64
 	for range 150 {
 		for _, o := range w.lineOf("rail-4", w.ours).Offers {
 			if _, ok := seen[o.ID]; !ok {
@@ -135,7 +133,7 @@ func TestCustomersInOuluTakeTurns(t *testing.T) {
 		w.clock.advance(time.Hour)
 		w.events()
 	}
-	slices.SortFunc(order, func(a, b string) int { return cmp.Or(len(a)-len(b), strings.Compare(a, b)) }) // as numbers
+	slices.Sort(order)
 	before, row, longest, n := "", 0, 0, 0
 	for _, id := range order {
 		if seen[id][0] != "oulu-oritkari" {
