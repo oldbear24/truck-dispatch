@@ -809,6 +809,7 @@ func TestRoutePlannerIsLate(t *testing.T) {
 func TestOneBrokenRoadHoldsNothingUp(t *testing.T) {
 	w := newEarth(t)
 	w.knowRoads()
+	w.knowSeaRoads()
 	from, to := w.position("prague-malesice"), w.position("usti-predlice")
 	w.exec(`DELETE FROM route_cache WHERE from_place = 'prague-malesice' AND to_place = 'usti-predlice'`)
 	w.exec(`INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points, stops, has_looked)

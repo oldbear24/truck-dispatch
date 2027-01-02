@@ -471,3 +471,18 @@ func TestTheCarInThePorts(t *testing.T) {
 	goTo(5, w.atlas["helsinki"].lon, w.atlas["helsinki"].lat, 1)
 	w.wantBooksInOrder()
 }
+
+// knowSeaRoads does the same as knowRoads for the ways over the sea that the plan wants.
+func (w *world) knowSeaRoads() (n int) {
+	w.t.Helper()
+	var from, to []string
+	for _, r := range w.plan().missing() {
+		if w.atlas[w.atlas.cityOf(r.from)].land != w.atlas[w.atlas.cityOf(r.to)].land {
+			from, to = append(from, r.from), append(to, r.to)
+		}
+	}
+	w.exec(`INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points, sea)
+		SELECT a.city_id, b.city_id, a.id, b.id, 'artic40', 650000, $3::bigint, '[]', jsonb_build_object('ferry', $4::text, 'from', CASE WHEN c.country = 'FI' THEN 1 ELSE 0 END, 'atMs', $3::bigint / 2)
+		FROM unnest($1::text[], $2::text[]) x (a, b) JOIN place a ON a.id = x.a JOIN place b ON b.id = x.b JOIN city c ON c.id = a.city_id`, from, to, drive.Milliseconds(), sim.Ferries[0].ID)
+	return len(from)
+}
