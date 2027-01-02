@@ -130,6 +130,16 @@ export class Sea {
             // Floes with dark water between them
             float floe = soft(p * 0.045) * 0.6 + soft(p * 0.13 + 9.0) * 0.4;
             float ice = smoothstep(1.0 - uIce, 1.06 - uIce, floe);
+            if (uHull.z > 0.0) {
+              // A ship breaks a way through it. Its edge is rough, some pieces swim in it, and far behind it slowly closes again.
+              vec2 from = p - uShip.xy;
+              float along = dot(from, uShip.zw), side = abs(dot(from, vec2(-uShip.w, uShip.z)));
+              float front = smoothstep(uHull.x * 1.02, uHull.x * 0.8, along);
+              float wide = uHull.y * (0.25 + 0.95 * smoothstep(uHull.x, uHull.x * 0.7, along)) + 2.5 + 3.0 * soft(p * 0.16);
+              float open = front * (1.0 - smoothstep(wide, wide + 1.6, side)) * (1.0 - smoothstep(900.0, 2600.0, -along));
+              float pieces = smoothstep(0.66, 0.72, soft(p * 0.42 + 3.0)) * step(uHull.y * 1.05, side + step(uHull.x, abs(along)) * uHull.y * 2.0) * 0.8;
+              ice *= 1.0 - open * (1.0 - pieces);
+            }
             colour = mix(colour, mix(uAir, vec3(0.94, 0.97, 1.0), 0.7) * (0.9 + 0.1 * soft(p * 0.6)), ice);
           }
           gl_FragColor = vec4(mix(colour, uAir, smoothstep(1800.0, 13000.0, far)), 1.0);
