@@ -30,7 +30,7 @@ func (w *world) calm() {
 	w.Game.lines = slices.Clone(w.Game.lines)
 	for i := range w.Game.lines {
 		l := &w.Game.lines[i]
-		l.kind.Way.Spots, l.kind.Way.Windy, l.kind.Way.HasOthers, l.nightStop, l.kind.Way.Lock = nil, 0, false, "", sim.WaySpot{}
+		l.kind.Way.Spots, l.kind.Way.HasOthers, l.kind.Way.IsCalm, l.nightStop, l.kind.Way.Lock = nil, false, true, "", sim.WaySpot{}
 	}
 }
 

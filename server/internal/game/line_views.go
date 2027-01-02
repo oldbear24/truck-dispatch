@@ -145,6 +145,8 @@ type CarrierTripView struct {
 	Wagons []WagonPlan `json:"wagons"` // that go along, null for planes and boats
 
 	OwnCrane *OwnCrane `json:"ownCrane"` // as in its plan
+
+	High *int `json:"high"` // metres, the height that somebody has chosen for a flight. Null for all but planes.
 }
 
 // HoldView is a plane that waits over its goal. Nobody knows when the weather gets better, only when the
@@ -428,6 +430,10 @@ func (g *Game) carrierTripView(ctx context.Context, q querier, l line, t carrier
 	v := &CarrierTripView{ID: t.id, From: t.from, To: t.to, State: t.state, Mode: t.mode, GoOn: t.bringsOn, DepartsAt: t.departs.UnixMilli(), ArrivesAt: t.arrives.UnixMilli(), Tonnes: t.tonnes, Cost: t.cost, OwnCrane: ownCrane(t.cranes)}
 	if err := q.QueryRow(ctx, `SELECT coalesce(array_agg(id ORDER BY place), '{}') FROM line_load WHERE trip_id = $1`, t.id).Scan(&v.Loads); err != nil {
 		return nil, err
+	}
+	if l.kind.Air != nil {
+		m, _ := l.kind.Way.Mode(t.mode)
+		v.High = new(int(m.High))
 	}
 	var err error
 	if v.Crew, err = g.crewOnTrip(ctx, q, l, t); err != nil {

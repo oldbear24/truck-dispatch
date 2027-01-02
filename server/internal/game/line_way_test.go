@@ -29,6 +29,13 @@ func (p WayPlan) option(id string) ModeOption {
 	return p.Options[slices.IndexFunc(p.Options, func(o ModeOption) bool { return o.ID == id })]
 }
 
+func (p WayPlan) ice() sim.Money {
+	if p.Ice == nil {
+		return 0
+	}
+	return p.Ice.Price
+}
+
 func (p WayPlan) stands() (sum int64) {
 	for _, s := range p.Stays {
 		sum += s.Lasts
@@ -190,8 +197,7 @@ func TestWorksOnTheRailway(t *testing.T) {
 	}
 }
 
-// The wind helps in one direction as much as it hinders in the other. High up there is more of it.
-// At night, Vienna costs more.
+// The wind helps in one direction as much as it hinders in the other. Each height has its own. At night, Vienna costs more.
 func TestWindAndNightOfAPlane(t *testing.T) {
 	w := newAir(t, LinesOn)
 	w.real()
@@ -210,15 +216,19 @@ func TestWindAndNightOfAPlane(t *testing.T) {
 		w.ok(err)
 		return p
 	}
-	noon := w.Game.clock.DayStart(w.Game.clock.Day(w.clock.now()) + 1).Add(w.Game.clock.Real(12 * time.Hour)).UnixMilli()
+	day := w.Game.clock.Day(w.clock.now()) + 1
+	noon := w.Game.clock.DayStart(day).Add(w.Game.clock.Real(12 * time.Hour)).UnixMilli()
+	air := sim.AirDay{Kind: sim.Rain, Season: sim.DateOf(day).Season, Next: sim.Rain, Luck: w.airLuck(day)}.At(12*time.Hour + 30*time.Minute)
+	l, err := w.Game.line("air")
+	w.ok(err)
+	way := course(l.position("prague-airport"), l.position("vienna-airport"))
 	a, b := quote(there, CarrierOrder{DepartsAt: &noon}), quote(back, CarrierOrder{DepartsAt: &noon})
-	for i := 0; i < 8 && *a.Way.Wind == 0; i++ { // now and then, there is none
-		noon += w.Game.clock.Real(3 * time.Hour).Milliseconds()
-		a, b = quote(there, CarrierOrder{DepartsAt: &noon}), quote(back, CarrierOrder{DepartsAt: &noon})
-	}
-	high := quote(there, CarrierOrder{DepartsAt: &noon, Mode: "high"})
-	if a.Way.Wind == nil || *a.Way.Wind != -*b.Way.Wind || *a.Way.Wind == 0 || max(*high.Way.Wind-2**a.Way.Wind, 2**a.Way.Wind-*high.Way.Wind) > 1 {
-		t.Errorf("wind there %v, back %v, high %v", *a.Way.Wind, *b.Way.Wind, *high.Way.Wind)
+	for _, o := range a.Way.Options {
+		m, _ := sim.Plane.Way.Mode(o.ID)
+		want := air.Wind(m.High).Along(way)
+		if got, other := *quote(there, CarrierOrder{DepartsAt: &noon, Mode: o.ID}).Way.Wind, *b.Way.option(o.ID).Wind; *o.High != int(m.High) || *o.Wind != got || math.Abs(float64(got)-want) > 2 || max(got+other, -got-other) > 1 {
+			t.Errorf("at %d m, the wind is %d in the list, %d there and %d back, want about %.1f", *o.High, *o.Wind, got, other, want)
+		}
 	}
 	flight := func(p CarrierPlan) int64 { return p.ArrivesAt - p.DepartsAt - p.Way.stands() }
 	faster, slower := a, b
@@ -245,14 +255,14 @@ func TestWindAndNightOfAPlane(t *testing.T) {
 	} {
 		p := quote(tc.id, CarrierOrder{DepartsAt: &tc.when})
 		// Now and then, others have taken all places at that moment, and then it says when the next one is.
-		if p.Why != nil && p.NextAt == nil || p.Way.NightFee != tc.want || p.Cost != sim.Plane.PerTrip+p.Energy.Price+tc.want || p.Way.option("usual").Cost != p.Cost {
+		if p.Why != nil && p.NextAt == nil || p.Way.NightFee != tc.want || p.Cost != sim.Plane.PerTrip+p.Energy.Price+tc.want+p.Way.ice() || p.Way.option("usual").Cost != p.Cost {
 			t.Errorf("%s: a fee of %d in %d, %s", tc.name, p.Way.NightFee, p.Cost, asJSON(p.Why))
 		}
 	}
 	w.real() // with others again
 	w.exec(`UPDATE weather SET kind = 'frost', temperature = -5, late_kind = 'frost', late_temperature = -5`)
 	p := quote(back, CarrierOrder{})
-	if p.Why != nil || p.Way.Stays[0].Kind != sim.StayIce || p.Way.Stays[0].Price != 180*sim.Euro || p.Cost != sim.Plane.PerTrip+180*sim.Euro+p.Energy.Price+p.Way.NightFee {
+	if p.Why != nil || p.Way.Stays[0].Kind != sim.StayIce || p.Way.Stays[0].Price != 180*sim.Euro || p.Cost != sim.Plane.PerTrip+180*sim.Euro+p.Energy.Price+p.Way.NightFee+p.Way.ice() {
 		t.Errorf("in the frost = %+v for %d, %v", p.Way.Stays, p.Cost, p.Why)
 	}
 	p = quote(there, CarrierOrder{})
