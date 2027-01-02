@@ -141,7 +141,12 @@ func breakAShip(t *testing.T, model string, seed uint64, day int) {
 		if paid := cash - w.cash(); paid != p.Cost {
 			t.Errorf("trip %d has cost %d, and its plan said %d", trip, paid, p.Cost)
 		}
-		start, answer := w.cash(), time.Duration(rng.Float64()*1.3*float64(30*time.Minute)) // 2 hours of the game are half an hour
+		// What customers pay for the loads of the trip before comes at any time, so only trouble counts here.
+		trouble := func() (sum sim.Money) {
+			w.ok(w.db.QueryRow(ctx, `SELECT coalesce(-sum(e.amount), 0)::bigint FROM money_transaction m JOIN ledger_entry e ON e.transaction_id = m.id AND e.account = 'cash' WHERE m.company_id = $1 AND m.kind IN ('line_emergency', 'line_trip', 'line_trip_back', 'repair')`, w.ours).Scan(&sum))
+			return sum
+		}
+		start, answer := trouble(), time.Duration(rng.Float64()*1.3*float64(30*time.Minute)) // 2 hours of the game are half an hour
 		var chosen *ChoiceView
 		var asked *EmergencyView
 		last := int64(0)
@@ -188,7 +193,7 @@ func breakAShip(t *testing.T, model string, seed uint64, day int) {
 				t.Errorf("trip %d: %s costs %d, and the plan says %d at most", trip, asked.Kind, costs, risk.CostsAtMost)
 			}
 		}
-		if paid := start - w.cash(); paid != costs {
+		if paid := trouble() - start; paid != costs {
 			t.Errorf("trip %d: %d were paid on the way, want %d", trip, paid, costs)
 		}
 		late := time.Duration(last-p.ArrivesAt) * time.Millisecond
