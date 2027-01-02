@@ -14,7 +14,7 @@ import (
 func (w *world) halfPaid(model, stop string) (id int64, h sim.Half) {
 	w.t.Helper()
 	o := w.offerOf(model)
-	id, err := w.AcquireCarrier(w.t.Context(), w.ours, CarrierPurchase{model, "half", "Klara", stop}, o.Half.Now, key(800))
+	id, err := w.AcquireCarrier(w.t.Context(), w.ours, CarrierPurchase{Model: model, How: "half", Name: "Klara", Stop: stop}, o.Half.Now, key(800))
 	w.ok(err)
 	w.byHand()
 	for _, l := range w.Game.lines {
@@ -49,12 +49,12 @@ func TestHalfNowAndHalfLater(t *testing.T) {
 	if o.Half != (HalfView{90_000 * sim.Euro, 2_982 * sim.Euro, 7, 32, 5_400 * sim.Euro}) {
 		t.Fatalf("half = %+v", o.Half)
 	}
-	if _, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{"air_1", "half", "", "prague-airport"}, o.Price, key(50)); !errors.Is(err, ErrOtherPrice) {
+	if _, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: "air_1", How: "half", Name: "", Stop: "prague-airport"}, o.Price, key(50)); !errors.Is(err, ErrOtherPrice) {
 		t.Errorf("for the whole price: %v", err)
 	}
 	cash := w.cash()
 	id, h := w.halfPaid("air_1", "prague-airport")
-	if again, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{"air_1", "half", "Klara", "prague-airport"}, o.Half.Now, key(800)); err != nil || again != id || w.cash() != cash-h.Now {
+	if again, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: "air_1", How: "half", Name: "Klara", Stop: "prague-airport"}, o.Half.Now, key(800)); err != nil || again != id || w.cash() != cash-h.Now {
 		t.Errorf("bought twice: %d, %v, for %d", again, err, cash-w.cash())
 	}
 	every := w.Game.clock.Real(7 * 24 * time.Hour)
@@ -192,7 +192,7 @@ func TestPayOffAndSell(t *testing.T) {
 
 	// Another one is sold in the middle.
 	o := w.offerOf("air_0")
-	small, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{"air_0", "half", "", "prague-airport"}, o.Half.Now, key(3))
+	small, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: "air_0", How: "half", Name: "", Stop: "prague-airport"}, o.Half.Now, key(3))
 	w.ok(err)
 	for range 5 {
 		w.waitUntil(w.owes(small).NextAt)

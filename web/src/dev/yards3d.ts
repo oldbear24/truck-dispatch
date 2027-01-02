@@ -42,9 +42,9 @@ export async function sampleLands(size: YardSize | null): Promise<readonly LandO
   if (!size) return [];
   const [{ default: rail }, { default: river }] = await Promise.all([import('./rail.json'), import('./river.json'), loadGround()]);
   const ends = (...ids: string[]) => ids.map((id) => ({ id })) as Line['stops'];
-  const lines: Pick<Line, 'kind' | 'points' | 'meters' | 'stops'>[] = [
-    { kind: 'train', points: rail.points as LngLat[], meters: rail.meters, stops: ends('prague', 'hamburg') }, { kind: 'boat', points: river.points as LngLat[], meters: river.meters, stops: ends('dresden', 'magdeburg') },
-    { kind: 'plane', points: [], meters: 0, stops: ends('prague-airport', 'vienna-airport') },
+  const lines: Pick<Line, 'id' | 'kind' | 'points' | 'meters' | 'stops'>[] = [
+    { id: 'rail', kind: 'train', points: rail.points as LngLat[], meters: rail.meters, stops: ends('prague', 'hamburg') }, { id: 'river', kind: 'boat', points: river.points as LngLat[], meters: river.meters, stops: ends('dresden', 'magdeburg') },
+    { id: 'air', kind: 'plane', points: [], meters: 0, stops: ends('prague-airport', 'vienna-airport') },
   ];
   const level = (yardSizes.indexOf(size) + 1) as BuildingLevel;
   const built = (kind: 'crane' | 'works' | 'store' | 'office' | 'tank') => ({ kind, level, site: null });

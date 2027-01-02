@@ -21,9 +21,24 @@ var pool = [3]int{30, 80, 140}
 // Reaches cuts a river into stretches from its beginning to its end.
 func (w LineWay) Reaches(meters int64) (list []Reach) {
 	from := int64(0)
+	flows := func(until int64) { // from there to here without any lake
+		for i, b := range w.Beds {
+			to := meters
+			if i+1 < len(w.Beds) {
+				to = w.Beds[i+1].From
+			}
+			if a, z := max(b.From, from), min(to, until); z > a {
+				list = append(list, Reach{From: a, To: z, More: b.More})
+			}
+		}
+	}
 	for _, s := range w.Spots {
 		if s.Gate == 0 {
 			continue
+		}
+		if w.Lake > 0 && s.Gate-w.Lake > from {
+			flows(s.Gate - w.Lake)
+			from = s.Gate - w.Lake
 		}
 		for i, more := range pool {
 			to := from + (s.Gate-from)*int64(i+1)/int64(len(pool))
@@ -31,20 +46,17 @@ func (w LineWay) Reaches(meters int64) (list []Reach) {
 		}
 		from = s.Gate
 	}
-	for i, b := range w.Beds {
-		to := meters
-		if i+1 < len(w.Beds) {
-			to = w.Beds[i+1].From
-		}
-		if to > from {
-			list = append(list, Reach{From: max(b.From, from), To: to, More: b.More})
-		}
-	}
-	if w.Lock.Name != "" && w.Stream != nil { // it holds the water back on the way to the port behind it
+	flows(meters)
+	if w.Lock.Name != "" && w.Stream != nil { // it holds the water back between itself and the port, which is at one end
 		i := slices.IndexFunc(list, func(r Reach) bool { return r.From < w.Lock.Meters && w.Lock.Meters < r.To })
-		behind := list[i]
-		behind.From, behind.Held = w.Lock.Meters, w.Stream.LockCm
-		list[i].To = w.Lock.Meters
+		before, behind := list[i], list[i]
+		before.To, behind.From = w.Lock.Meters, w.Lock.Meters
+		if w.Lock.Meters < meters/2 {
+			before.Held = w.Stream.LockCm
+		} else {
+			behind.Held = w.Stream.LockCm
+		}
+		list[i] = before
 		list = slices.Insert(list, i+1, behind)
 	}
 	return list

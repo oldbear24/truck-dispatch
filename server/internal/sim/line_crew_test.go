@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/lines"
 )
 
 func TestCrewRulesFitTogether(t *testing.T) {
@@ -77,6 +79,26 @@ func TestCrewRulesFitTogether(t *testing.T) {
 		s, _ := x.k.Crew().Seat(x.seat)
 		if got := x.k.Crew().Hours(s, 10*h, x.atAnchor); got != x.want {
 			t.Errorf("%s: %v, want %v", name, got, x.want)
+		}
+	}
+}
+
+// One trip fits the hours of everybody on board, on each line and also with everything that a model can take. There and
+// back fits only on a shorter line, so own engine drivers from Rostock rest in Brno. Only the old locomotive from the shed
+// is so slow there that both of them work for more than 11 hours, when it is full.
+func TestEachLineFitsTheCrew(t *testing.T) {
+	for id, k := range map[string]LineKind{"rail": Train.On(PragueHamburg), "rail-2": Train.On(NurembergVienna), "rail-3": Train.On(RostockBrno), "air": Plane.On(PragueVienna), "air-2": Plane.On(BerlinMunich), "air-3": Plane.On(LeipzigBratislava)} {
+		meters := float64(lines.WayOf(id).Meters)
+		for _, m := range k.Models {
+			moves := time.Duration(meters / 1000 / m.Speed(m.MaxTonnes) * float64(time.Hour))
+			if own := k.With(m.ID); own.Air != nil {
+				moves = own.Air.Flight(meters)
+			}
+			for _, s := range k.Crew().Seats {
+				if h := k.Crew().Hours(s, moves, false); h > k.Crew().Most {
+					t.Errorf("%s: %s works %v on %s, and may work %v", id, s.ID, h, m.ID, k.Crew().Most)
+				}
+			}
 		}
 	}
 }

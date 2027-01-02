@@ -23,7 +23,7 @@ func (s *server) addLands(mux *http.ServeMux) {
 }
 
 func (s *server) landCatalogue(w http.ResponseWriter, r *http.Request, me account.Me) {
-	c, err := s.game.LandCatalogue(r.Context(), me.Company.ID, r.URL.Query().Get("stop"))
+	c, err := s.game.LandCatalogue(r.Context(), me.Company.ID, r.URL.Query().Get("line"), r.URL.Query().Get("stop"))
 	reply(w, r, c, err)
 }
 

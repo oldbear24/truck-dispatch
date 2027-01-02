@@ -5,7 +5,7 @@ import { OthersPanel } from '../lines/OthersPanel';
 import { RiverOnMap } from '../lines/RiverOnMap';
 import { RiverPanel } from '../lines/RiverPanel';
 import { useRiver } from '../lines/useRiver';
-import { isThere, spotOfOther, useTraffic } from '../lines/traffic';
+import { eachOnce, isThere, spotOfOther, useTraffic } from '../lines/traffic';
 import { placeAt, wayOf } from '../lines/way';
 import { LandSigns } from '../map/LandSigns';
 import type { Line } from '../lines/api';
@@ -178,10 +178,12 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const ownRide = lineOfRide?.carriers.find((c) => c.id === address.carrier);
   // The others on the lines where the company has something
   const busy = useMemo(() => (lines?.lines ?? []).filter((l) => l.carriers.length > 0), [lines]);
-  const traffic = useTraffic(useMemo(() => busy.map((l) => l.id), [busy]), isShown, speed, now);
+  const ids = useMemo(() => busy.map((l) => l.id), [busy]);
+  const allTraffic = useTraffic(ids, isShown, speed, now);
+  const traffic = useMemo(() => eachOnce(allTraffic, ids), [allTraffic, ids]);
   const wantsOther = isShown && (address.isOthers === true || address.other !== undefined);
   const heldOther = useRef<{ key: string; other: Other } | null>(null);
-  const foundOther = wantsOther ? findOther(address.other, busy, traffic) : undefined;
+  const foundOther = wantsOther ? findOther(address.other, busy, allTraffic) : undefined;
   if (foundOther) heldOther.current = { key: address.other!, other: foundOther };
   // After it has arrived, the traffic forgets it, and a ride ends in peace.
   const other = foundOther ?? (wantsOther && heldOther.current?.key === address.other ? heldOther.current?.other : undefined);

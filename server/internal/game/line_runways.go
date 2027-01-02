@@ -37,10 +37,20 @@ type ClosedRunway struct {
 
 type closedRunways []closedRunway
 
-// runwaysAt are those of an airport, the usual one first.
-func runwaysAt(stop string) (list []lines.Place) {
+// runwaysAt are those of an airport, the usual one first. Two lines that share it have its runways twice, each with its
+// own way to them. These are the ones of its host, and by them, everybody knows which one is closed.
+func runwaysAt(stop string) []lines.Place {
+	i := slices.IndexFunc(allLines, func(l line) bool { return l.hasStop(stop) })
+	if i < 0 {
+		return nil
+	}
+	return allLines[i].runways(stop)
+}
+
+// runways are the same as this line has them. Nobody else has more or fewer of them.
+func (l line) runways(stop string) (list []lines.Place) {
 	for _, p := range lines.Places() {
-		if p.Kind == "runway" && p.Stop == stop {
+		if p.Kind == "runway" && p.Stop == stop && p.Line == l.id {
 			list = append(list, p)
 		}
 	}
@@ -77,13 +87,13 @@ func (g *Game) isHere(c closedRunways, stop string, o sim.Other) bool {
 
 // uses is the second runway if a plane with a slot in some moment has to use it, and nothing if it uses the usual one.
 // Whoever has begun his way before people knew of the closure stays with his runway.
-func (c closedRunways) uses(stop string, slot, begins time.Time) (second lines.Place, ok bool) {
+func (c closedRunways) uses(l line, stop string, slot, begins time.Time) (second lines.Place, ok bool) {
 	x := c.at(stop, slot)
 	if x == nil || begins.Before(x.known) {
 		return second, false
 	}
-	list := runwaysAt(stop)
-	if len(list) < 2 || list[0].ID != x.Runway {
+	list := l.runways(stop)
+	if len(list) < 2 || runwaysAt(stop)[0].ID != x.Runway {
 		return second, false
 	}
 	return list[1], true
@@ -112,7 +122,7 @@ func (g *Game) readRunways(ctx context.Context, q querier) (closedRunways, error
 	return list, err
 }
 
-func (c closedRunways) view(is func(x closedRunway) bool) []ClosedRunway {
+func (c closedRunways) view(l line, is func(x closedRunway) bool) []ClosedRunway {
 	list := []ClosedRunway{}
 	for _, x := range c {
 		if !is(x) {
@@ -122,6 +132,11 @@ func (c closedRunways) view(is func(x closedRunway) bool) []ClosedRunway {
 		for _, r := range runwaysAt(x.Stop) {
 			if r.ID == x.Runway {
 				v.Name, v.IsUsual = r.Name, r.IsUsual
+			}
+		}
+		for _, r := range l.runways(x.Stop) { // as it is called on this line
+			if r.IsUsual == v.IsUsual {
+				v.Runway = r.ID
 			}
 		}
 		list = append(list, v)
@@ -136,7 +151,8 @@ func (g *Game) planRunways(ctx context.Context, tx pgx.Tx, today int) error {
 		if l.kind.Air == nil {
 			continue
 		}
-		for _, stop := range append(slices.Clone(l.stops[:]), l.alternate.ID) {
+		for _, stop := range l.allStops() {
+			l := g.host(l, stop) // and two lines that share it decide the same
 			runways := runwaysAt(stop)
 			if len(runways) == 0 {
 				continue
@@ -208,19 +224,19 @@ func (g *Game) runwaysOf(l line, t carrierTrip, parts []LinePart, c closedRunway
 		case p.Phase == phaseTaxiOut && begins.IsZero():
 			begins = time.UnixMilli(p.StartsAt)
 		case p.Phase == phaseTakeOff && !begins.IsZero():
-			if r, ok := c.uses(t.from, time.UnixMilli(p.StartsAt), begins); ok {
+			if r, ok := c.uses(l, t.from, time.UnixMilli(p.StartsAt), begins); ok {
 				out = r
 			}
 		case p.Phase == phaseLanding:
 			if last.Off != nil {
 				passes = time.UnixMilli(last.At)
 			}
-			if r, ok := c.uses(last.Ends, time.UnixMilli(p.EndsAt), passes); ok && !passes.IsZero() {
+			if r, ok := c.uses(l, last.Ends, time.UnixMilli(p.EndsAt), passes); ok && !passes.IsZero() {
 				in = r
 			}
 		}
 		// The moment in which it comes to the place from where it flies to one runway or the other.
-		if list := runwaysAt(last.Ends); passes.IsZero() && last.Off == nil && len(list) > 1 && p.Ground == nil && p.FromMeters != p.ToMeters {
+		if list := l.runways(last.Ends); passes.IsZero() && last.Off == nil && len(list) > 1 && p.Ground == nil && p.FromMeters != p.ToMeters {
 			near := func(m int64) int64 { return max(l.endAt(last.Ends)-m, m-l.endAt(last.Ends)) }
 			if a, b := near(p.FromMeters), near(p.ToMeters); b <= list[1].Joins && a > b {
 				share := max(0, float64(a-list[1].Joins)/float64(a-b))
@@ -362,7 +378,7 @@ func (g *Game) planRunwaysOf(ctx context.Context, q querier, p *CarrierPlan) err
 		p.line.elsewhere = l.other(p.to)
 	}
 	p.Elsewhere = new(p.line.fallback())
-	p.ClosedRunways = closed.view(func(x closedRunway) bool {
+	p.ClosedRunways = closed.view(l, func(x closedRunway) bool {
 		switch x.Stop {
 		case p.from:
 			return meets(x, p.departs, p.departs.Add(g.clock.Real(time.Hour)))

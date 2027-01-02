@@ -79,8 +79,8 @@ type lineLog struct {
 
 var lineMeters = map[string]int64{"train": 694_523, "plane": 291_047, "boat": 275_561}
 
-// secondLine is what is different on the second line of a kind.
-type secondLine struct {
+// newerLine is what is different on the second or third line of a kind.
+type newerLine struct {
 	kind     sim.LineKind
 	meters   int64
 	beside   [2]float64 // from each of the two stops to the airport beside the line, in metres
@@ -88,11 +88,15 @@ type secondLine struct {
 	longer   float64 // see waitsFor
 }
 
-var secondLines = map[string]secondLine{
+var newerLines = [...]map[string]newerLine{2: {
 	"train": {kind: sim.Train.On(sim.NurembergVienna), meters: lines.WayOf("rail-2").Meters, longer: 0.095},
 	"plane": {kind: sim.Plane.On(sim.BerlinMunich), meters: lines.WayOf("air-2").Meters, beside: [2]float64{139_000, 333_000}, longer: 0.053},
 	"boat":  {kind: sim.Boat.On(sim.LinzBratislava), meters: lines.WayOf("river-2").Meters, climates: []sim.Climate{{Swing: 1.1, Wind: 0.8}, {Warmth: -0.5, Swing: 1.05, Wind: 1}, {Warmth: -1, Swing: 1.05, Wind: 1}}, longer: 0.16},
-}
+}, 3: {
+	"train": {kind: sim.Train.On(sim.RostockBrno), meters: lines.WayOf("rail-3").Meters, longer: 0.095},
+	"plane": {kind: sim.Plane.On(sim.LeipzigBratislava), meters: lines.WayOf("air-3").Meters, beside: [2]float64{202_000, 304_000}, longer: 0.053},
+	"boat":  {kind: sim.Boat.On(sim.MagdeburgHamburg), meters: lines.WayOf("river-3").Meters, climates: []sim.Climate{{Swing: 1.1, Wind: 0.7}, {Swing: 1.05, Wind: 1}, {Warmth: 0.5, Swing: 1, Wind: 1}}, longer: 0.03},
+}}
 
 // tuning is another version of the numbers, to compare. The zero value is the game as it is.
 type tuning struct {
@@ -108,7 +112,7 @@ type tuning struct {
 	half   bool    // one pays half of it now, and the rest later
 	who    string  // naive, middle or the sensible one, see TestAYearOnTheLines
 	land   map[sim.LandKind]int
-	second bool // on the second line of its kind
+	nth    int // on the second or third line of its kind, 0 for the first one
 }
 
 func (t tuning) of(k sim.LineKind) sim.LineKind {
@@ -136,8 +140,8 @@ func (t tuning) of(k sim.LineKind) sim.LineKind {
 
 func openLine(k sim.LineKind, model string, seed uint64, now time.Duration, t tuning) *ownLine {
 	meters, beside, climates := lineMeters[k.ID], [2]float64{124_000, 124_000}, []sim.Climate{{Swing: 1.1, Wind: 0.7}, {Swing: 1.05, Wind: 1}}
-	if t.second {
-		x := secondLines[k.ID]
+	if t.nth > 0 {
+		x := newerLines[t.nth][k.ID]
 		k, meters, beside, climates = x.kind, x.meters, x.beside, x.climates
 	}
 	k = t.of(k)
@@ -802,8 +806,8 @@ func TestThreePlayersOfALine(t *testing.T) {
 	}
 }
 
-// Does a train, a plane or a boat earn about as much on the second line of its kind as on the first one?
-func TestSecondLinesEarnAsMuch(t *testing.T) {
+// Does a train, a plane or a boat earn about as much on the newer lines of its kind as on the first one?
+func TestNewerLinesEarnAsMuch(t *testing.T) {
 	worlds, err := strconv.Atoi(os.Getenv("LINE_COMPANY"))
 	if err != nil {
 		t.Skip("only if somebody asks for it: LINE_COMPANY=100")
@@ -812,8 +816,15 @@ func TestSecondLinesEarnAsMuch(t *testing.T) {
 		k, _ := lineOf(model)
 		for _, who := range []string{"naive", "middle", ""} {
 			day, trips, loads, _, _ := carrierAlone(model, average, tuning{waits: true, longer: waitsFor[k.ID], who: who}, worlds, 12)
-			day2, trips2, loads2, _, _ := carrierAlone(model, average, tuning{waits: true, longer: secondLines[k.ID].longer, who: who, second: true}, worlds, 12)
-			t.Logf("%-8s %-8s first %5.0f a day, %.1f trips with %4.1f loads | second %5.0f a day, %.1f trips with %4.1f loads | %+3.0f%%", model, cmp.Or(who, "sensible"), day, trips, loads, day2, trips2, loads2, 100*(day2/day-1))
+			text := fmt.Sprintf("%-8s %-8s first %5.0f a day, %.1f trips with %4.1f loads", model, cmp.Or(who, "sensible"), day, trips, loads)
+			for nth := 2; nth < len(newerLines); nth++ {
+				if only := os.Getenv("LINE_NTH"); only != "" && only != strconv.Itoa(nth) {
+					continue
+				}
+				day2, trips2, loads2, _, _ := carrierAlone(model, average, tuning{waits: true, longer: newerLines[nth][k.ID].longer, who: who, nth: nth}, worlds, 12)
+				text += fmt.Sprintf(" | line %d %5.0f a day, %.1f trips with %4.1f loads, %+3.0f%%", nth, day2, trips2, loads2, 100*(day2/day-1))
+			}
+			t.Log(text)
 		}
 	}
 }

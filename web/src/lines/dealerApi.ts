@@ -38,7 +38,7 @@ export async function getCarrierDealer(): Promise<{ models: OfferedCarrier[] } |
   const res = await fetch('/api/carrier-dealer');
   return res.status === 404 ? null : request<{ models: OfferedCarrier[] }>('/api/carrier-dealer');
 }
-export interface CarrierWish { model: string; how: CarrierHow; name: string; stop: string; /** What is due at once. */ price: number }
+export interface CarrierWish { model: string; how: CarrierHow; name: string; stop: string; /** Two lines can share a stop, so it says for which one. */ line: Line['id']; /** What is due at once. */ price: number }
 export const getCarrier = (wish: CarrierWish, key: string) => request<{ id: number }>('/api/carriers', { ...wish, key });
 export const sellCarrier = (id: number, key: string) => request<unknown>(`/api/carriers/${id}/sell`, { key });
 export const returnCarrier = (id: number, key: string) => request<unknown>(`/api/carriers/${id}/return`, { key });

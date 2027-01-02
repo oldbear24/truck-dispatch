@@ -27,12 +27,21 @@ import (
 // trafficLock is for everybody who plans, changes or ends a trip on a line, of all companies.
 const trafficLock = 7_283_008 // any constant, together with a number for the line
 
-// lockTraffic lets only one transaction at a time give away the places of a line. It comes after the
-// lines of a company. Nobody needs more than one line.
+// lockTraffic lets only one transaction at a time give away the places of a line, with those of the stops that it
+// shares. It comes after the lines of a company. Nobody needs more than one line, and the hosts of its stops come before
+// it in allLines, so everybody locks them in the same order.
 func lockTraffic(ctx context.Context, tx pgx.Tx, l line) error {
-	n := slices.IndexFunc(allLines, func(x line) bool { return x.id == l.id })
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, int32(trafficLock), int32(n))
-	return err
+	list := []int{slices.IndexFunc(allLines, func(x line) bool { return x.id == l.id })}
+	for _, stop := range l.allStops() {
+		list = append(list, hostOf(l, stop))
+	}
+	slices.Sort(list)
+	for _, n := range slices.Compact(list) {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, int32(trafficLock), int32(n)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ErrLineFull is for a departure for which there is no place among the others.
@@ -96,6 +105,7 @@ func (g *Game) trainsAround(l line, day int) (list []sim.Other) {
 }
 
 func (g *Game) planesIn(l line, airport string, hour int64) []sim.Other {
+	l = g.host(l, airport)
 	x := g.othersOn(l)
 	x.mu.Lock()
 	defer x.mu.Unlock()
@@ -117,7 +127,13 @@ func (g *Game) onRiver(l line, do func(r *sim.River)) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if x.river == nil {
-		x.river = l.kind.Way.River(l.way.Meters, l.stops, l.kind.Closes, l.kind.Unload, func(day, way int) *rand.Rand {
+		quays := l.stops
+		for i, stop := range quays {
+			if allLines[hostOf(l, stop)].id != l.id {
+				quays[i] = "" // the others of its host call there
+			}
+		}
+		x.river = l.kind.Way.River(l.way.Meters, quays, l.kind.Closes, l.kind.Unload, func(day, way int) *rand.Rand {
 			return g.dayLuck(l, fmt.Sprintf("boats %d", way), int64(day))
 		})
 	}
@@ -147,8 +163,10 @@ func (g *Game) otherAt(l line, s sim.Slot) (who *sim.Who) {
 			x.trainsOn(g, l, d)
 		}
 		return x.rails[s]
-	case sim.Narrow, sim.Chamber, sim.Berth:
+	case sim.Narrow, sim.Chamber:
 		g.onRiver(l, func(r *sim.River) { who = r.Taken(s, at.Day()+1) })
+	case sim.Berth:
+		g.onRiver(g.host(l, stop), func(r *sim.River) { who = r.Taken(s, at.Day()+1) })
 	}
 	return who
 }
@@ -176,8 +194,10 @@ func (g *Game) slotsOn(ctx context.Context, q querier, l line, but int64) (x lin
 			return x, err
 		}
 	}
+	stops, hosts := l.sharedStops()
 	rows, err := q.Query(ctx, `SELECT s.place, s.cell, s.trip_id, s.is_going, s.moved_from, coalesce(t.legs->-1->>'why', '')
-		FROM line_slot s JOIN carrier_trip t ON t.id = s.trip_id WHERE s.line = $1 AND (s.trip_id <> $2 OR s.moved_from IS NOT NULL)`, l.id, but)
+		FROM line_slot s JOIN carrier_trip t ON t.id = s.trip_id WHERE (s.trip_id <> $2 OR s.moved_from IS NOT NULL)
+			AND (s.line = $1 OR (s.line, split_part(s.place, ' ', 2)) IN (SELECT * FROM unnest($3::text[], $4::text[])))`, l.id, but, hosts, stops)
 	if err != nil {
 		return x, err
 	}
@@ -244,16 +264,18 @@ const roomKept = 2 * time.Hour // of the game, as long as somebody can still see
 // makeRoom moves those of the others that have what a plane needs which lands first. The caller holds lockTraffic.
 func (x lineSlots) makeRoom(ctx context.Context, tx pgx.Tx, tripID int64, slots []sim.Slot) error {
 	old := int64(x.g.clock.Moment(x.g.now()).Add(-roomKept) / sim.Moment(sim.Runway.Cell))
-	if _, err := tx.Exec(ctx, `DELETE FROM line_slot WHERE line = $1 AND moved_from IS NOT NULL AND cell < $2`, x.l.id, old); err != nil {
+	_, hosts := x.l.sharedStops()
+	if _, err := tx.Exec(ctx, `DELETE FROM line_slot WHERE line = ANY ($1) AND moved_from IS NOT NULL AND cell < $2`, append(hosts, x.l.id), old); err != nil {
 		return err
 	}
 	for _, s := range slots {
+		line := x.l.slotLine(s)
 		list := x.roomFor(s)
 		for _, r := range slices.Backward(list) { // the last one goes first, so that its cell is free for the one before it
-			if _, err := tx.Exec(ctx, `DELETE FROM line_slot WHERE line = $1 AND place = $2 AND cell = $3 AND moved_from IS NOT NULL`, x.l.id, r.had.Place, r.had.Cell); err != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM line_slot WHERE line = $1 AND place = $2 AND cell = $3 AND moved_from IS NOT NULL`, line, r.had.Place, r.had.Cell); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO line_slot (line, place, cell, trip_id, is_going, moved_from) VALUES ($1, $2, $3, $4, $5, $6)`, x.l.id, r.gets.Place, r.gets.Cell, tripID, r.isGoing, r.first); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO line_slot (line, place, cell, trip_id, is_going, moved_from) VALUES ($1, $2, $3, $4, $5, $6)`, line, r.gets.Place, r.gets.Cell, tripID, r.isGoing, r.first); err != nil {
 				return err
 			}
 		}
@@ -266,14 +288,14 @@ func playerID(trip int64) string { return fmt.Sprintf("trip-%d", trip) }
 
 // keepSlots reserves the places of a trip. The caller holds lockTraffic.
 func keepSlots(ctx context.Context, tx pgx.Tx, l line, tripID int64, from string, slots []sim.Slot) error {
-	var places []string
+	var lines, places []string
 	var cells []int64
 	var going []bool
 	for _, s := range slots {
 		_, stop, _ := s.Space()
-		places, cells, going = append(places, s.Place), append(cells, s.Cell), append(going, stop == from)
+		lines, places, cells, going = append(lines, l.slotLine(s)), append(places, s.Place), append(cells, s.Cell), append(going, stop == from)
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO line_slot (line, place, cell, trip_id, is_going) SELECT $1, p, c, $2, x FROM unnest($3::text[], $4::bigint[], $5::boolean[]) u (p, c, x)`, l.id, tripID, places, cells, going)
+	_, err := tx.Exec(ctx, `INSERT INTO line_slot (line, place, cell, trip_id, is_going) SELECT l, p, c, $2, x FROM unnest($1::text[], $3::text[], $4::bigint[], $5::boolean[]) u (l, p, c, x)`, lines, tripID, places, cells, going)
 	return err
 }
 
@@ -290,7 +312,7 @@ func (g *Game) freeSlots(ctx context.Context, tx pgx.Tx, t carrierTrip, from tim
 	now := g.clock.Moment(from)
 	for _, s := range list {
 		if s.Starts() > now {
-			if _, err := tx.Exec(ctx, `DELETE FROM line_slot WHERE line = $1 AND place = $2 AND cell = $3`, t.line, s.Place, s.Cell); err != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM line_slot WHERE trip_id = $1 AND place = $2 AND cell = $3 AND moved_from IS NULL`, t.id, s.Place, s.Cell); err != nil {
 				return err
 			}
 		}
@@ -501,10 +523,10 @@ func numberOf(slots []sim.Slot, space sim.Space, stop string) int {
 }
 
 // standsOf says for each plane of a company that is at an airport on which stand it is: where it has come to, or next to
-// that if another own one is there. There are only a few, so it can be on none.
-func standsOf(ctx context.Context, q querier, companyID int64, lineID string) (map[int64]int, error) {
+// that if another own one is there, also of another line. There are only a few, so it can be on none.
+func standsOf(ctx context.Context, q querier, companyID int64, l line) (map[int64]int, error) {
 	rows, err := q.Query(ctx, `SELECT c.id, c.stop, coalesce((SELECT (t.legs->-1->>'comes')::int FROM carrier_trip t WHERE t.carrier_id = c.id AND t.state = 'done' ORDER BY t.id DESC LIMIT 1), 0)
-		FROM carrier c WHERE c.company_id = $1 AND c.line = $2 AND c.stop IS NOT NULL AND c.gone_at IS NULL ORDER BY c.id`, companyID, lineID)
+		FROM carrier c WHERE c.company_id = $1 AND c.line = ANY ($2) AND c.stop IS NOT NULL AND c.gone_at IS NULL ORDER BY c.id`, companyID, l.sameKind())
 	if err != nil {
 		return nil, err
 	}
