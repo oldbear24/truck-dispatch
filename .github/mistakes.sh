@@ -18,7 +18,7 @@ mistakes=(
 	"260 EUR from the workshop|$g/prices.go|s/p.yards.isBeforePoland = true/p.yards.isBeforePoland = false/|TestTheYardOfAnOldWorld|the bill is .*, and was 58000"
 	"90 minutes until the later look|$g/border.go|s/return 60 \* time.Minute/return lookAfter/"
 	"a drought in Bydgoszcz and Warsaw|$g/drought.go|s/return slices.DeleteFunc(slices.Clone(RiverPorts), g.isBehind)/return slices.Clone(RiverPorts)/"
-	"a new city is the nearest one of a city|$g/border.go|s/land != t.land || g.isBehind(other) })/land != t.land })/"
+	"a new city is the nearest one of a city|$g/border.go|s/land != t.land .* })$/land != t.land })/"
 	"a new city is the nearest one of a stop|$g/stopping.go|s/if len(t.places) > 0 \&\& g.isOpen(id) {/if len(t.places) > 0 {/"
 	"old roads get shorter too early|$g/renew.go|s/^\t\t\tisBehind = true$/&\n\t\t\tlevel++/"
 	"chance closes stops behind the border|$g/closures.go|s/return slices.DeleteFunc(slices.Clone(forTrucks()), .*/return forTrucks()/"
