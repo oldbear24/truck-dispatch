@@ -50,6 +50,10 @@ export function phaseText(kind: Line['kind'], part: LinePart | undefined, { star
     case 'taxiIn': return `Drives to its place at ${goal}`;
     case 'unloading': return `Is unloaded at ${goal}`;
     case 'shallow': return 'Waits in low water, and a second boat takes some loads';
+    case 'pilot': return 'Goes through the narrow water with a pilot';
+    case 'slowInStorm': return 'Goes slowly through the storm';
+    case 'inIce': return 'Goes through thin ice';
+    case 'behindBreaker': return 'Follows the icebreaker';
     case 'anchor': return kind === 'boat' ? 'Lies at anchor for the night' : undefined;
     // One that the page does not know yet: the lists say that it is on its way
     default: return undefined;

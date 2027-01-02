@@ -13,7 +13,7 @@ import { type Sorting, goodsText, payPerKm, sortFreight } from '../freight';
 import type { Market } from '../hooks/useMarket';
 import type { Line, Lines } from '../lines/api';
 import { LineFreight, tabsOf, toOrders } from '../lines/LineFreight';
-import { kindOf, laneOf } from '../lines/words';
+import { byKind, kindOf, laneOf } from '../lines/words';
 import { Link } from '../Link';
 import { Icon } from '../Icon';
 import { type Look, byKeyboard, lights } from '../map/look';
@@ -144,7 +144,7 @@ function RoadFreight({ address, market, notes, cities, fleet, speed, onDone, tab
 export function TypeSwitch({ market, fleet, chosen, lines = null, onChoose }: { market: Market; fleet: Truck[]; chosen: VehicleType | Line['id']; /** Only where orders of trains, planes and boats can be shown. */ lines?: Lines | null; onChoose: (v: VehicleType) => void }) {
   const name = useId(); // it is in two panels, and the hidden one must not lose its choice
   const own = tabsOf(lines);
-  const kinds = (['train', 'plane', 'boat'] as const).flatMap((kind) => { const all = own.filter((l) => l.kind === kind); return all.length ? [{ kind, all }] : []; });
+  const kinds = byKind(own).map(({ kind, lines: all }) => ({ kind, all }));
   const names = useNames();
   const here = kinds.find((k) => k.all.some((l) => l.id === chosen));
   if (typesOf(fleet).length < 2 && !own.length) return lines ? <FirstLine /> : null;

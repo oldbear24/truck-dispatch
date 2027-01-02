@@ -4,6 +4,7 @@ import { Icon } from '../Icon';
 import { Link } from '../Link';
 import { leave } from '../navigation';
 import type { Line } from './api';
+import { lineFor } from './carrier';
 import { leftText, onLine, type Other, otherFacts, otherIn, otherName, otherWay, wayText } from './others';
 import type { Movement } from './traffic';
 import './ride.css';
@@ -51,7 +52,7 @@ export function OthersPanel({ lines, traffic, other, isGone, quick, now }: Props
 
 function About({ line, movement, quick, now }: Other & { quick: number; now: number }) {
   const { does, arrivesAt } = otherFacts(movement, line, now, quick, null);
-  const left = leftText(movement, line, now);
+  const left = leftText(movement, lineFor(line, movement.isSheltered), now);
   return (
     <>
       <p>{does}.</p>

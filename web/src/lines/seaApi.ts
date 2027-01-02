@@ -8,7 +8,7 @@ export type Storm = (typeof storms)[number];
 
 export interface SeaWeather { /** The water, see `SeaStretch`. */ id: string; /** The weather as the almanac calls it. */ sky: string; windKmh: number; /** In degrees, with the clock from the north. */ windFrom: number; waves: number }
 /** The sea on one day of the game. */
-export interface SeaDay { day: number; startsAt: number; sure: 'now' | 'tomorrow' | 'later'; waters: SeaWeather[] }
+export interface SeaDay { day: number; startsAt: number; sure: 'now' | 'tomorrow' | 'later'; waters: SeaWeather[]; /** In the Gulf of Finland, in winter. */ iceCm?: number }
 /** One water: 'south', 'middle' or 'gulf'. A newer server can know more. */
 export interface SeaStretch { id: string; from: number; to: number }
 export interface SeaLine {
@@ -47,4 +47,6 @@ export interface SeaQuote {
   most: number;
   /** For the way behind the islands. It is in the cost already. */
   pilot: number;
+  /** Null without ice. Missing on an older server. */
+  ice?: { cm: number; isBehindBreaker: boolean; waitMs: number } | null;
 }

@@ -1,6 +1,6 @@
 import { clock, kilometres } from '../format';
 import type { Carrier, Line } from './api';
-import { whereIs } from './carrier';
+import { lineOf, whereIs } from './carrier';
 import { doingOf } from './doing';
 import { doesNow, goesOnAt, partNow } from './phase';
 import { stopName } from './words';
@@ -9,8 +9,9 @@ import { stopName } from './words';
 export interface RideFacts { kmh: number; way: string; high: string | null; isMoving: boolean }
 
 /** `quick` is how many times quicker than in real life the game goes. */
-export function rideFacts(carrier: Carrier, line: Line, now: number, quick: number, metersHigh: number | null): RideFacts {
+export function rideFacts(carrier: Carrier, usual: Line, now: number, quick: number, metersHigh: number | null): RideFacts {
   const { trip, stop } = carrier;
+  const line = lineOf(usual, carrier);
   const place = whereIs(carrier, line, now);
   const ahead = whereIs(carrier, line, now + 1000).meters;
   const kmh = place.isMoving ? Math.round((Math.abs(ahead - place.meters) * 3.6) / Math.max(1, quick)) : 0;

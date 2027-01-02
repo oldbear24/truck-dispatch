@@ -183,11 +183,12 @@ export class OwnTrains {
           return Math.atan2((-(b.z - a.z) / long) * way1, ((b.x - a.x) / long) * way1);
         };
         // Far from the coast, nobody knows the height of the land, because there is none.
-        const ground = groundOf(`${kind} ${id}`, heightAt(here.x, here.z)) ?? (other?.model === 'ferry' ? 0 : null);
+        const ground = groundOf(`${kind} ${id}`, heightAt(here.x, here.z)) ?? (other?.model === 'ferry' || kind === 'ship' ? 0 : null);
         if (ground === null) continue;
-        const reach = way.isGround ? 9 : kind === 'boat' ? 60 : 250;
+        const isAfloat = kind === 'boat' || kind === 'ship';
+        const reach = way.isGround ? 9 : isAfloat ? 60 : 250;
         const turn = dirAt(now, reach);
-        if (kind === 'boat') {
+        if (isAfloat) {
           // Near a stop, it comes to the quay there. The bow points to where it goes, or to where it goes next.
           let pose = { ...here, turn };
           for (const [end, id2] of (berths ?? []).entries()) {
@@ -196,7 +197,7 @@ export class OwnTrains {
             if (!quay || gone > 1500) continue;
             const key = `${id2} ${quay.x} ${quay.z}`;
             let mooring = this.moorings.get(key);
-            if (!mooring) this.moorings.set(key, mooring = new Mooring(end ? (m) => at(way.meters - m) : at, way.meters, quay));
+            if (!mooring) this.moorings.set(key, mooring = new Mooring(end ? (m) => at(way.meters - m) : at, way.meters, quay, kind === 'ship' ? 5 : 0));
             if (!mooring.isNear(gone)) continue;
             const row = gone < 1 ? (rows.get(id2) ?? 0) : 0;
             if (gone < 1) rows.set(id2, row + 1);
@@ -205,11 +206,13 @@ export class OwnTrains {
             const isLeaving = gone < 1 || (end === 1) === isBack;
             pose = { x: at1.x, z: at1.z, turn: at1.turn + (isLeaving ? 0 : Math.PI) };
           }
-          const place = new Matrix4().compose(new Vector3(pose.x - base.x, ground + floatOf(loads.length), pose.z - base.z), new Quaternion().setFromEuler(new Euler(0, pose.turn, 0)), new Vector3(1, 1, 1));
-          if (other && isRidden) stand(`boat ${id}`, lookOfOther('boat', other.model, other.look), false, place);
+          // From far away, the ships of others are barges, only larger.
+          const large = kind === 'ship' && other && !isRidden ? 1.7 : 1;
+          const place = new Matrix4().compose(new Vector3(pose.x - base.x, ground + floatOf(kind === 'ship' ? loads.length / 2 : loads.length), pose.z - base.z), new Quaternion().setFromEuler(new Euler(0, pose.turn, 0)), new Vector3(large, large, large));
+          if (other && isRidden) stand(`${kind} ${id}`, lookOfOther(kind, other.model, other.look), false, place);
           else if (other?.model === 'ferry') this.others.put('ferry', place, '#ffffff');
           else if (other) this.others.put('barge', place, paintOf(other.look));
-          else stand(`boat ${id}`, { ...look, loads }, false, place);
+          else stand(`${kind} ${id}`, { ...look, loads }, false, place);
         } else {
           const bend = dirAt(Math.min(way.meters, now + (isBack ? -400 : 400)), reach) - turn;
           const lean = flightAt(way, now) > 30 ? leanOf(Math.atan2(Math.sin(bend), Math.cos(bend)), 400) : 0;

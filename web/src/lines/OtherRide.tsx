@@ -1,5 +1,5 @@
 import type { Map as MapLibre } from 'maplibre-gl';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { clock } from '../format';
 import { lookOfOther } from '../map3d/others';
 import { heightAt } from './flight';
@@ -8,7 +8,7 @@ import type { OnAir } from './radio';
 import { RideView } from './RideView';
 import { isThere, spotOfOther } from './traffic';
 import { kindOf } from './words';
-import { wayOf } from './way';
+import { lineFor, wayOfLine } from './carrier';
 
 interface Props {
   map: MapLibre;
@@ -27,7 +27,7 @@ const fastest = { train: 160, plane: 800, boat: 20, ship: 30 } as const;
 export function OtherRide({ map, other, quick, now, tick, next, onNext, onClose }: Props) {
   // After it has arrived, the traffic forgets it. The ride stays where it was until somebody decides.
   const { line, movement } = other;
-  const way = useMemo(() => wayOf(line.points, line.meters), [line]);
+  const way = wayOfLine(lineFor(line, movement.isSheltered));
   const last = movement.parts.at(-1)!.endsAt - 1;
   const spotAt = (at: number) => spotOfOther(movement, way, Math.min(at, last));
   const spot = spotAt(tick);

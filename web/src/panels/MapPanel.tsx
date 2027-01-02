@@ -6,7 +6,8 @@ import { RiverOnMap } from '../lines/RiverOnMap';
 import { RiverPanel } from '../lines/RiverPanel';
 import { useRiver } from '../lines/useRiver';
 import { eachOnce, isThere, spotOfOther, useTraffic } from '../lines/traffic';
-import { placeAt, wayOf } from '../lines/way';
+import { lineFor, wayOfLine } from '../lines/carrier';
+import { placeAt } from '../lines/way';
 import { LandSigns } from '../map/LandSigns';
 import type { Line } from '../lines/api';
 import { useLandsOnMap } from '../lines/landMap';
@@ -253,7 +254,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const isOtherKnown = other !== undefined;
   useEffect(() => {
     if (!camera || !other || address.isRide) return;
-    const { way, meters } = spotOfOther(other.movement, wayOf(other.line.points, other.line.meters), now());
+    const { way, meters } = spotOfOther(other.movement, wayOfLine(lineFor(other.line, other.movement.isSheltered)), now());
     camera.reveal([placeAt(way, meters)]);
   }, [camera, address.other, isOtherKnown]);
   const hasHelpRoad = helper !== undefined && roads.has(helper.job!.routeId);

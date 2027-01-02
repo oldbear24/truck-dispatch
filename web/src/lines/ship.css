@@ -1,0 +1,12 @@
+/* The plan of a ship: the sea on each day, and the question about a storm. */
+.departures.sea-days { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sea-days b { display: flex; gap: 0.5rem; align-items: center; }
+.sea-days b .icon { width: 1.5rem; height: 1.5rem; }
+.sea-days small { color: #c5d8e8; font-size: 0.875rem; line-height: 1.3; }
+.sea-days .is-storm { border-color: var(--warn); }
+.sea-days .is-storm b { color: var(--warn); }
+.ship-plan .storm-ways { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ship-plan .storm-ways > p { grid-column: 1 / -1; margin: 0; }
+.ship-plan .storm-ways .is-off { opacity: 0.62; cursor: default; }
+.ship-picture .sea-front { opacity: 0.85; }
+@media (max-width: 48rem) { .departures.sea-days, .ship-plan .storm-ways { grid-template-columns: minmax(0, 1fr); } }

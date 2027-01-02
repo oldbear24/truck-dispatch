@@ -4,6 +4,7 @@ import { Link } from '../Link';
 import { leave } from '../navigation';
 import type { Carrier, Line } from './api';
 import { BoatPlan } from './BoatPlan';
+import { ShipPlan } from './ShipPlan';
 import { CarrierCare } from './CarrierCare';
 import { CarrierStudio } from './CarrierStudio';
 import { FlightPlan } from './FlightPlan';
@@ -31,6 +32,7 @@ export function CarrierPanel({ address, line, carrier, company, balance, now, ho
         <div className="load-page" tabIndex={-1}>
           <Link to={page} className="quiet with-icon"><Icon name="back" />{nameOf(line.kind, carrier)}</Link>
           {line.kind === 'plane' ? <FlightPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={back} />
+            : line.kind === 'ship' ? <ShipPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={back} />
             : line.kind === 'boat' ? <BoatPlan key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} onPlanned={back} />
               : <LoadTrain key={carrier.id} line={line} carrier={carrier} paint={paint} now={now} hourAt={hourAt} onPlanned={back} />}
         </div>

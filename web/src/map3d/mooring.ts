@@ -35,9 +35,9 @@ export class Mooring {
   private heading: number;
 
   /** `at` gives a place for the metres from this stop on. */
-  constructor(private at: (meters: number) => Spot2, private long: number, quay: Quay) {
+  constructor(private at: (meters: number) => Spot2, private long: number, quay: Quay, /** So much wider than a boat on a river it is on each side, in metres. */ private wider = 0) {
     this.out = { x: Math.sin(quay.turn), z: Math.cos(quay.turn) };
-    const bed = { x: quay.x + this.out.x * beside, z: quay.z + this.out.z * beside };
+    const bed = { x: quay.x + this.out.x * (beside + wider), z: quay.z + this.out.z * (beside + wider) };
     this.from = metersTo(at, long, bed);
     const near = at(this.from);
     this.side = { x: bed.x - near.x, z: bed.z - near.z };
@@ -60,7 +60,7 @@ export class Mooring {
       const share = soft(m / this.end);
       // It begins at the quay, and has caught up with its line when it is in the middle of the river.
       const on = this.at(this.from + (m * (this.end - this.from)) / this.end);
-      return { x: on.x + (this.side.x + this.out.x * apart * row) * (1 - share), z: on.z + (this.side.z + this.out.z * apart * row) * (1 - share) };
+      return { x: on.x + (this.side.x + this.out.x * (apart + 2.4 * this.wider) * row) * (1 - share), z: on.z + (this.side.z + this.out.z * (apart + 2.4 * this.wider) * row) * (1 - share) };
     };
     const [back, ahead] = [place(Math.max(0, meters - 25)), place(meters + 25)];
     const own = Math.atan2(-(ahead.z - back.z), ahead.x - back.x);
