@@ -16,6 +16,7 @@ type FerryPort struct {
 	Name     string
 	Near     string // the village or part of the city
 	City     string // in which it lies
+	Country  string // such as "DE"
 	Land     string // the part of the map, empty for the mainland
 	Lon, Lat float64
 }
@@ -43,8 +44,8 @@ type Ferry struct {
 var Ferries = []Ferry{{
 	ID: "travemuende-helsinki", Name: "Travemünde – Helsinki",
 	Ports: [2]FerryPort{
-		{ID: "ferry-travemuende", Name: "Skandinavienkai", Near: "Travemünde", City: "luebeck", Lon: 10.8594, Lat: 53.9426},
-		{ID: "ferry-vuosaari", Name: "Vuosaari Harbour", Near: "Vuosaari", City: "helsinki", Land: "finland", Lon: 25.1966, Lat: 60.2117},
+		{ID: "ferry-travemuende", Name: "Skandinavienkai", Near: "Travemünde", City: "luebeck", Country: "DE", Lon: 10.8594, Lat: 53.9426},
+		{ID: "ferry-vuosaari", Name: "Vuosaari Harbour", Near: "Vuosaari", City: "helsinki", Country: "FI", Land: "finland", Lon: 25.1966, Lat: 60.2117},
 	},
 	// The real one leaves at 2:00 and 15:00. The game has one clock, and it is not that of Finland.
 	Sails:  [2]Sailing{{2 * time.Hour, 31 * time.Hour}, {14 * time.Hour, 31 * time.Hour}},

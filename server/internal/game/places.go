@@ -28,6 +28,7 @@ func (p Place) rules() sim.Place { return sim.Place{ID: p.ID, Kind: p.Kind} }
 type town struct {
 	name     string
 	country  string
+	land     string // see growth. Only ferries lead from one to another.
 	lon, lat float64
 	sends    []string // the most common first
 	seasonal []string // what it sends in some seasons

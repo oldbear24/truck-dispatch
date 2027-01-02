@@ -34,6 +34,31 @@ type Route struct {
 	Meters int64
 	Drive  time.Duration
 	Points []Point
+	Sea    *Sea // nil for nearly all
+}
+
+// Sea says where a road leads over the sea: with which ferry, from which of its two ports, and after how much driving
+// time. Meters and driving time are only those on land.
+type Sea struct {
+	Ferry string `json:"ferry"`
+	From  int    `json:"from"`
+	AtMs  int64  `json:"atMs"`
+}
+
+// OnLand cuts a road where it leads over the sea. Nobody drives there, so the time stands still from one point to
+// another one far away. Nearly always, it returns the whole road.
+func OnLand(points []Point) (parts [][]Point) {
+	const far = 3_000 // metres. The next step on the way of a ship is always longer.
+	from := 0
+	for i := 1; i < len(points); i++ {
+		if points[i].Drive-points[i-1].Drive <= time.Millisecond && Distance(points[i-1].LonLat, points[i].LonLat) > far {
+			if i-from > 1 {
+				parts = append(parts, points[from:i])
+			}
+			from = i
+		}
+	}
+	return append(parts, points[from:])
 }
 
 const earthRadius = 6_371_000.0

@@ -47,7 +47,7 @@ type TripCosts struct {
 	Dispatcher Money `json:"dispatcher"` // only if one has booked the load
 	Service    Money `json:"service"`    // for service trucks after a breakdown, and for others that take what is too heavy
 	Fines      Money `json:"fines"`      // because of the weight
-	Ferry      Money `json:"ferry"`
+	Ferry      Money `json:"ferry,omitempty"`
 }
 
 func (c TripCosts) Total() Money {

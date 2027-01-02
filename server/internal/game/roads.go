@@ -24,6 +24,8 @@ type LegView struct {
 	Meters    int64   `json:"meters"`
 	Loaded    bool    `json:"loaded"` // carries freight
 
+	Sea *routing.Sea `json:"sea,omitempty"` // missing for nearly all
+
 	UntilMs *int64 `json:"untilMs,omitempty"` // the driving time where the trip has left it, null at its end
 }
 
@@ -63,7 +65,7 @@ const (
 	legJSON     = `json_build_object(` + legColumns
 	planLegJSON = `json_build_object('stops', r.stops, ` + legColumns
 	legColumns  = `'fromPlace', r.from_place, 'toPlace', r.to_place, 'routeId', r.public_id, 'meters', r.meters,
-	'roadId', r.id, 'driveMs', r.drive_ms, 'loaded', `
+	'roadId', r.id, 'driveMs', r.drive_ms, 'sea', r.sea, 'loaded', `
 )
 
 // way is a road that somebody may need, between two places and for one class of
@@ -76,9 +78,9 @@ var roadClass = map[string]string{sim.Truck.ID: routing.Artic40, sim.Van.ID: rou
 // knownRoad reads a stored road. Without one, it returns pgx.ErrNoRows.
 func knownRoad(ctx context.Context, q querier, w way) (leg, error) {
 	l := leg{LegView: LegView{FromPlace: &w.from, ToPlace: &w.to}}
-	err := q.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms, stops FROM route_cache
+	err := q.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms, stops, sea FROM route_cache
 		WHERE from_place = $1 AND to_place = $2 AND vehicle_class = $3 AND NOT is_replaced`, w.from, w.to, w.class).
-		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs, &l.Stops)
+		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs, &l.Stops, &l.Sea)
 	return l, err
 }
 
@@ -89,8 +91,8 @@ func (g *Game) offerRoad(ctx context.Context, f *freightOrder, class string) (le
 		return g.road(ctx, way{f.fromPlace, f.toPlace, class})
 	}
 	l := leg{LegView: LegView{FromPlace: &f.fromPlace, ToPlace: &f.toPlace}}
-	err := g.db.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms, stops FROM route_cache WHERE id = $1`, *f.road).
-		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs, &l.Stops)
+	err := g.db.QueryRow(ctx, `SELECT id, public_id::text, meters, drive_ms, stops, sea FROM route_cache WHERE id = $1`, *f.road).
+		Scan(&l.RoadID, &l.RouteID, &l.Meters, &l.DriveMs, &l.Stops, &l.Sea)
 	return l, err
 }
 
@@ -157,9 +159,9 @@ type executor interface {
 // there is one already.
 func (g *Game) storeRoad(ctx context.Context, q executor, w way, found routing.Route) error {
 	list, ids := stopsAtRoad(found.Points, w.class)
-	_, err := q.Exec(ctx, `INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points, stops, stop_ids, has_looked, map_level)
-		VALUES ((SELECT city_id FROM place WHERE id = $1), (SELECT city_id FROM place WHERE id = $2), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
-		w.from, w.to, w.class, found.Meters, found.Drive.Milliseconds(), found.Points, list, ids, !hasLongGap(found.Points, w.class, list), g.mapLevel.Load())
+	_, err := q.Exec(ctx, `INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points, stops, stop_ids, has_looked, map_level, sea)
+		VALUES ((SELECT city_id FROM place WHERE id = $1), (SELECT city_id FROM place WHERE id = $2), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING`,
+		w.from, w.to, w.class, found.Meters, found.Drive.Milliseconds(), found.Points, list, ids, !hasLongGap(found.Points, w.class, list), g.mapLevel.Load(), found.Sea)
 	return err
 }
 

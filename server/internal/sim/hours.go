@@ -154,6 +154,8 @@ type Leg struct {
 type Parking struct {
 	Stop int // counted from 1 in the stops of the leg
 	For  time.Duration
+
+	Before time.Duration // that it has waited for the ferry until then, in a port
 }
 
 // Turn takes a vehicle off its way at a stop of a leg: right at the road, or where it
@@ -163,6 +165,8 @@ type Turn struct {
 	Stop   int   // counted from 1 in the stops of the leg. 0 for the end of the leg.
 	AtOnce bool  // the trip is over when the vehicle gets there. Otherwise the driver first takes a break or rest that is due.
 	Then   []Leg // in place of the rest of the trip. Without any, it is over.
+
+	Before time.Duration // that it has waited for the ferry until then, in a port
 }
 
 // Pump is a stop right at the road of a leg where the driver wants to fill up. It is
@@ -446,6 +450,7 @@ func (p *planner) drive(l Leg) *Turn {
 		isInPort := isMain && l.Sea != nil && p.driven == l.Sea.At
 		isThere := isMain && p.driven >= l.Drive || isInPort
 		if isMain && p.driven == turn && l.Turn.AtOnce && p.isDone(l, hold) {
+			p.waitInPort(l, l.Turn.Before)
 			return l.Turn
 		}
 
@@ -497,12 +502,14 @@ func (p *planner) drive(l Leg) *Turn {
 			parked++
 		}
 		if parked < len(l.Parks) && l.Stops[l.Parks[parked].Stop-1].At == p.driven {
+			p.waitInPort(l, l.Parks[parked].Before)
 			p.at.Stop = l.Parks[parked].Stop
 			p.park(l.Parks[parked].For)
 			p.at, parked = Segment{}, parked+1
 			continue // and then look again what is there now
 		}
 		if p.driven == turn {
+			p.waitInPort(l, l.Turn.Before)
 			return l.Turn
 		}
 		if isInPort {
@@ -573,14 +580,27 @@ func (p *planner) goal(l Leg) time.Duration {
 // cross waits for the next ferry and goes with it.
 func (p *planner) cross(l Leg) {
 	came := p.now
-	if leaves := l.Sea.Leaves(p.now); leaves > p.now {
-		p.at.Stop = l.Sea.Stop
-		p.add(Harbour, leaves-p.now)
-		p.at = Segment{}
-	}
+	p.inPort(l, l.Sea.Leaves(p.now)-p.now)
 	p.add(AtSea, l.Sea.Takes)
 	p.toDrive -= Landed
 	p.stood(p.now - came)
+}
+
+func (p *planner) inPort(l Leg, d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	p.at.Stop = l.Sea.Stop
+	p.add(Harbour, d)
+	p.at = Segment{}
+}
+
+// waitInPort is for a vehicle that has waited there for a ferry, and then the player wanted something else.
+func (p *planner) waitInPort(l Leg, d time.Duration) {
+	if d > 0 && l.Sea != nil && p.driven == l.Sea.At {
+		p.inPort(l, d)
+		p.stood(d)
+	}
 }
 
 // wayTo is the driving time from here to a point of the leg.
