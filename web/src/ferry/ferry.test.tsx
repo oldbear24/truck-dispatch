@@ -201,7 +201,7 @@ describe('a ferry in other places', () => {
     expect(isSameRules({ ...rules, overSea: true }, { ...rules, overSea: false })).toBe(false);
   });
   it('has a picture while one rides along', () => {
-    const html = renderToStaticMarkup(<AtSea stage={segments[3]!} sea={leg.sea} vehicle={{ model: 'bozena', name: 'Božena' } as never} hasTrailer name="Božena" state="At sea" now={now + 100 * min} hour={23} onClose={() => {}} />);
+    const html = renderToStaticMarkup(<AtSea stage={segments[3]!} sea={leg.sea} vehicle={{ model: 'bozena', name: 'Božena' } as never} trailer={null} day={3} outside={{ season: 'summer', kind: 'clear' }} course={50} name="Božena" state="At sea" now={now + 100 * min} hour={23} onClose={() => {}} />);
     expect(text(html)).toMatch(/Božena is at sea .*5 h until it lands, at 18:40 Travemünde Helsinki The driver rests on board/);
     expect(html).not.toContain('NaN');
   });

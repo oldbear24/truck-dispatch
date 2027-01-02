@@ -19,6 +19,12 @@
 .at-sea-way { position: relative; display: flex; justify-content: space-between; margin: 0.5rem 0 0.25rem; padding-top: 0.875rem; font-size: 0.875rem; color: var(--haze); }
 .at-sea-way::before { position: absolute; top: 0.25rem; right: 0; left: 0; height: 4px; content: ''; background: var(--line); border-radius: 2px; }
 .at-sea-way i { position: absolute; top: 0; width: 0.75rem; height: 0.75rem; margin-left: -0.375rem; background: var(--amber); border: 2px solid var(--asphalt); border-radius: 50%; }
+/* In 3D */
+.sea-view { position: absolute; inset: 0; opacity: 0; cursor: grab; touch-action: none; transition: opacity 500ms; }
+.is-3d > .sea-view { opacity: 1; }
+.sea-view:active { cursor: grabbing; }
+.sea-view:focus-visible { outline: 3px solid var(--headlight); outline-offset: -3px; }
+.sea-view > canvas { display: block; }
 @media (prefers-reduced-motion: no-preference) {
   .sea-wave { animation: sea-moves 7s linear infinite; }
   .sea-wave.is-far { animation-duration: 15s; }
