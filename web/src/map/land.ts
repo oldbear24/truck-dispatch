@@ -86,7 +86,7 @@ export interface LandOnMap {
 /** A place to load or a stop that gets a model of its own. */
 export interface SpotOnLand { id: string; kind: SpotKind | BerthKind; at: LngLat; /** The line from here on, for a terminal or a quay. */ along?: readonly LngLat[]; /** The place to which it belongs. */ near?: LngLat }
 /** The hour of the game, the season and the weather at a place. */
-export interface Air { hour: number; outside: Outside }
+export interface Air { hour: number; outside: Outside; /** Of the game, for the wind. */ day?: number }
 export interface Land {
   /** Whether one sees the land now, and not the flat map. */
   readonly isSeen: boolean;
@@ -133,6 +133,20 @@ function onYardsPlaced(map: MapLibre, then: () => void): () => void {
 export function usePlaced(map: MapLibre): void {
   const [, placed] = useReducer((n: number) => n + 1, 0);
   useEffect(() => onYardsPlaced(map, placed), [map]);
+}
+const renewed = new WeakMap<MapLibre, Set<() => void>>();
+/** The land begins again from nothing, because something in it is broken. */
+export const renewLand = (map: MapLibre): void => renewed.get(map)?.forEach((then) => then());
+/** A number that is another one after that. */
+export function useRenewed(map: MapLibre | null): number {
+  const [count, more] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!map) return;
+    const all = renewed.get(map) ?? new Set();
+    renewed.set(map, all.add(more));
+    return () => { all.delete(more); };
+  }, [map]);
+  return count;
 }
 export const yardsPlaced = (map: MapLibre): void => waiting.get(map)?.forEach((then) => then());
 

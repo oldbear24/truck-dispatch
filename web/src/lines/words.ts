@@ -25,6 +25,10 @@ export const stages: readonly { state: LineLoad['state']; name: string }[] = [
 ];
 /** A line by its two cities, such as "Prague to Hamburg". */
 export const laneOf = ({ stops }: Pick<Line, 'stops'>, names: { city: (id: string) => string }): string => `${names.city(stops[0].city)} to ${names.city(stops[1].city)}`;
+/** The lines with one heading for each kind, in the order in which they are. Where a kind has more than one line, each name says which one it is. */
+export function byKind<T extends Pick<Line, 'kind'>>(lines: readonly T[]): { kind: Line['kind']; lines: T[]; hasMore: boolean }[] {
+  return [...new Set(lines.map((l) => l.kind))].map((kind) => { const all = lines.filter((l) => l.kind === kind); return { kind, lines: all, hasMore: all.length > 1 }; });
+}
 /** Its own name, or "Train 1". */
 export const nameOf = (kind: Line['kind'], { name, number }: Pick<Carrier, 'name' | 'number'>): string => name ?? `${kindOf[kind].name} ${number}`;
 /** The same in the middle of a sentence. */

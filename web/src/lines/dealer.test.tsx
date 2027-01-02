@@ -20,7 +20,8 @@ const nobody = () => {};
 
 describe('a model at the dealer', () => {
   it('says for whom it is good, for each that is for sale, and the great finds are not', () => {
-    const sentences = Object.entries(carrierModels).flatMap(([type, ids]) => ids.filter((id) => !id.endsWith('_old')).map((id) => aboutCarrier({ id, type: type as Line['kind'] })));
+    // Nobody sells the sea ship yet, so it has no words either.
+    const sentences = Object.entries(carrierModels).flatMap(([type, ids]) => ids.filter((id) => !id.endsWith('_old') && !id.startsWith('sea_')).map((id) => aboutCarrier({ id, type: type as Line['kind'] })));
     expect([sentences.length, new Set(sentences).size, sentences.every((s) => s.startsWith('For '))]).toEqual([9, 9, true]);
   });
 

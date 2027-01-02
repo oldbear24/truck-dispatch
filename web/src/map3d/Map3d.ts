@@ -20,9 +20,14 @@ import { isCalm } from '../motion';
 import { Showers } from '../ride/scene/showers';
 import type { Place } from './tile';
 import { Traffic } from './traffic';
+import { Heaven } from '../ride/scene/heaven';
+import { airOf, duskAt, isSunUp, lightOn } from '../ride/weather';
+import { luckOf, type Sky, skyOf } from '../sky/sky';
+import { Clouds, deckOf, isAbove } from './clouds';
 import { OwnTrains } from './ownTrains';
 import { Trains } from './trains';
 import { Berths } from './berths';
+import { Helpers } from './helpers';
 import { freeSide, type Seat, viewFrom } from './seat';
 import { roadsideAt } from './roadside';
 import { Spots } from './spots';
@@ -37,6 +42,10 @@ import { tileMetres } from './plans';
 
 /** Where the land begins to appear, and where it is all there. */
 export const [begins, whole] = [10.9, 11.6];
+/** A piece of land that failed is asked for again after so many milliseconds. */
+const asksAgain = 5000;
+/** Whoever rides along gets a seat after so many milliseconds, also if nobody knows yet how high the land is there. */
+const seatAfter = 12_000;
 /** So many pieces of land can be made before somebody gets there. */
 const mostAhead = 90;
 /** The map tilts from the first to the second one, up to so many degrees. */
@@ -84,7 +93,9 @@ export class Map3d {
   private open = { value: 1 };
   private empty = new Set<string>();
   private orders = new Map<string, number>();
-  private workers: Worker[];
+  private workers: Helpers;
+  /** What could not be made, and when. */
+  private failed = new Map<string, number>();
   /** What the workers have made, and what is not on the screen yet. */
   private come: Answer[] = [];
   private sun = new DirectionalLight();
@@ -151,15 +162,12 @@ export class Map3d {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
-    this.workers = Array.from({ length: Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) >> 2)) }, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
-    for (const worker of this.workers) {
-      worker.onmessage = ({ data }: MessageEvent<Answer>) => { this.come.push(data); };
-      worker.postMessage({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no '), season } satisfies Order);
-    }
+    this.workers = new Helpers(Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) >> 2)), () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), (answer) => { this.come.push(answer); }, () => this.orders.clear());
+    this.workers.tellAll({ do: 'begin', ...urls, size, isByCard: !this.card.startsWith('no '), season });
     // What never changes comes first, so that a new yard moves nothing else.
     const own = [...yards].sort((a, b) => a.id - b.id).map(({ id, at, size: s }): Spot => ({ id: yardId(id), kind: `yard-${s}`, at }));
     for (const { id, kind, size: s, along, near } of [...lands].sort((a, b) => (a.id < b.id ? -1 : 1))) own.push({ id, kind: `${kind}-land-${s}`, at: along[0]!, along, ...(near && { near }) });
-    const send = (list: readonly SpotOnLand[]) => { for (const worker of this.workers) worker.postMessage({ do: 'spots', spots: [...list, ...own] } satisfies Order); };
+    const send = (list: readonly SpotOnLand[]) => this.workers.tellAll({ do: 'spots', spots: [...list, ...own] });
     Promise.resolve(spots).then(send, () => send([]));
     this.sun.castShadow = true;
     const points = this.isSmall ? 1024 : this.card.startsWith('no ') ? 2048 : 4096;
@@ -192,10 +200,31 @@ export class Map3d {
     return (/ANGLE \([^,]*, ([^,]*?)(?: \(0x| Direct3D| OpenGL|,)/.exec(name)?.[1] ?? name).slice(0, 60);
   }
 
-  /** The light for an hour of the game, the season and the weather. */
-  shine(hour: number, outside: Outside): void {
+  /** The light for an hour of the game, the season and the weather. `day` decides about the wind. */
+  shine(hour: number, outside: Outside, day = 0): void {
+    this.today = { hour, outside, day };
+    this.light();
+  }
+  private today: { hour: number; outside: Outside; day: number } = { hour: 12, outside: {}, day: 0 };
+  /** A plane above the clouds is in the sun, whatever the weather is below. */
+  private isOver = false;
+  private heaven: Heaven | null = null;
+  private clouds: Clouds | null = null;
+  private sky: Sky = skyOf({}, 12);
+
+  private light(): void {
+    const { hour, day } = this.today;
+    const { rain: _, snowfall: __, fog: ___, kind, ...rest } = this.today.outside;
+    const outside: Outside = this.isOver ? { ...rest, kind: 'clear' } : this.today.outside;
     const light: Light = lightFor(hour, outside);
     const weather = weatherOf(outside);
+    this.sky = skyOf({ ...(kind && { kind }), ...(rest.season && { season: rest.season }), ...(rest.next && { next: rest.next }), luck: luckOf(day, rest.airLuck) }, hour);
+    if (this.heaven) {
+      const air = airOf(outside, hour);
+      // A plane has the low clouds around itself, and only the others in its sky.
+      const layers = this.seat?.kind === 'plane' ? this.sky.layers.filter((l) => l.kind === 'cirrus' || l.kind === 'cumulonimbus') : this.sky.layers;
+      this.heaven.paint({ light: lightOn(hour, outside, air), air, dusk: duskAt(hour, outside, air), isSun: isSunUp(hour, outside), night: light.lamps, phase: 1, sky: { ...this.sky, layers } });
+    }
     const before = this.from.clone();
     this.sun.color.setRGB(...light.sun, SRGBColorSpace);
     this.sun.intensity = light.sunPower * 0.9;
@@ -304,6 +333,47 @@ export class Map3d {
   }
   private told = { height: 0, at: 0 };
 
+  /** Who sits in a train, a plane or a boat has a real sky, and a plane flies through its clouds. The map itself stays without any, so that one sees the land. */
+  private showSky(): void {
+    const { camera, seat } = this;
+    const isPlane = seat?.kind === 'plane';
+    // With a sky, the simple land comes after it, or far away one would see the sky below the horizon.
+    this.plain.renderOrder = seat && this.lines.place ? -20 : -100;
+    if (!seat || !this.lines.place) {
+      if (this.heaven) this.heaven.group.visible = false;
+      if (this.clouds) this.clouds.group.visible = false;
+      if (this.skyFor) { this.isOver = false; this.skyFor = null; this.light(); } // that also gives the air its own colour again
+      return;
+    }
+    if (!this.heaven) {
+      this.heaven = new Heaven(this.isSmall);
+      this.clouds = new Clouds(this.isSmall);
+      this.scene.add(this.heaven.group, this.clouds.group);
+      this.skyFor = null;
+    }
+    const [heaven, clouds] = [this.heaven, this.clouds!];
+    const level = this.level ?? 0;
+    const isOver = isPlane && isAbove(deckOf(this.sky), camera.position.y - level);
+    if (isOver !== this.isOver || this.skyFor !== seat.kind) { this.isOver = isOver; this.skyFor = seat.kind; this.light(); }
+    const at = { x: this.base.x + camera.position.x, z: this.base.z + camera.position.z };
+    heaven.group.visible = true;
+    heaven.move(camera.position, at.x, at.z, isCalm() ? 3 : performance.now() / 1000);
+    heaven.resize(this.canvas.height, 1);
+    clouds.group.visible = isPlane;
+    // Far away, the land has the colour of the sky above it, or there would be a strip between both.
+    const fog = this.scene.fog as Fog;
+    fog.color.copy(heaven.colours.air);
+    if (!isPlane) return;
+    const mist = clouds.step(this.sky, camera.position, at, level, heaven.gone, heaven.colours);
+    if (!mist) return;
+    const { white, grey } = heaven.colours;
+    fog.color.copy(grey).lerp(white, 0.55);
+    fog.near += (4 - fog.near) * mist;
+    fog.far += (320 - fog.far) * mist ** 0.35;
+    heaven.hide(mist, fog.color);
+  }
+  private skyFor: string | null = null;
+
   /** Rain and snow are in a box around the camera. The higher it is, the larger the box, so that they always look the same. */
   private fall(seconds: number): void {
     const { camera, base, drift, showers } = this;
@@ -369,6 +439,7 @@ export class Map3d {
     this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean, this.camera.position);
     this.showGame(now, seconds);
     this.fall(seconds);
+    this.showSky();
     // It is drawn a little before one sees it, so that the land goes to the graphics card bit by bit and not all at once.
     under(this.outdoors, () => this.renderer.render(this.scene, this.camera));
     this.times.push(performance.now() - start);
@@ -380,7 +451,7 @@ export class Map3d {
   }
 
   private showLines(seconds: number): void {
-    this.trains.own = this.lines.show(this.ownTrains, { toLand: this.toLand, heightAt: this.heightAt, deckAt: (x, z) => this.trains.deckAt(x, z), base: this.base, middle: this.middle, high: this.camera.position.y - (this.level ?? 0), eye: this.camera.position, lamps: lamps.value, berthAt: (id) => this.berths.siteOf(id), seconds });
+    this.trains.own = this.lines.show(this.ownTrains, { toLand: this.toLand, heightAt: this.heightAt, deckAt: (x, z) => this.trains.deckAt(x, z), base: this.base, middle: this.middle, unknown: this.seat && performance.now() - this.satDown > seatAfter ? this.level ?? 0 : null, high: this.camera.position.y - (this.level ?? 0), eye: this.camera.position, lamps: lamps.value, berthAt: (id) => this.berths.siteOf(id), seconds });
   }
 
   private seat: Seat | null = null;
@@ -570,7 +641,7 @@ export class Map3d {
       const sharp = (size * perMetre) / Math.max(1500, away - size * 0.6);
       // While the camera moves, a simple picture comes at once, and the fine one with every roof when it stands still.
       const pixels = !shown && !isCalm ? 512 : sharp > 480 && !this.isSmall ? 2048 : sharp > 230 ? 1024 : 512;
-      if (this.empty.has(key) || this.orders.has(key) || this.orders.size >= this.workers.length * 2) continue;
+      if (this.rests(key, now) || this.orders.size >= this.workers.length * 2) continue;
       if (!shown || (isCalm && pixels > shown.pixels)) this.tell({ do: 'far', key, x, y, pixels });
     }
     const most = this.isSmall ? 60 : 190;
@@ -679,7 +750,7 @@ export class Map3d {
         shown.ground.castShadow = false;
         shown.houses.castShadow = away < far + 2200;
       }
-      if (this.empty.has(key) || this.orders.has(key) || this.orders.size >= most) continue;
+      if (this.rests(key, now) || this.orders.size >= most) continue;
       const x = Math.floor(column / perTile);
       const y = Math.floor(row / perTile);
       const place = { key, x: x + frame.left, y: y + frame.top, column: column - x * perTile, row: row - y * perTile, pixels };
@@ -722,7 +793,7 @@ export class Map3d {
     }
     for (const { column, row, key } of next.slice(0, mostAhead)) {
       keep.add(key);
-      if (this.blocks.has(key) || this.empty.has(key) || this.orders.has(key) || this.orders.size >= most) continue;
+      if (this.blocks.has(key) || this.rests(key, performance.now()) || this.orders.size >= most) continue;
       const [x, y] = [Math.floor(column / perTile), Math.floor(row / perTile)];
       this.tell({ do: 'block', key, x: x + frame.left, y: y + frame.top, column: column - x * perTile, row: row - y * perTile, pixels: 256, isNear: false });
     }
@@ -754,10 +825,13 @@ export class Map3d {
     for (const shown of [...this.blocks.values()].slice(0, 6)) this.forget(shown);
   }
 
+  /** There is nothing to ask for: it does not exist, somebody makes it already, or it has just failed. */
+  private rests(key: string, now: number): boolean { return this.empty.has(key) || this.orders.has(key) || now - (this.failed.get(key) ?? -Infinity) < asksAgain; }
+
   private tell(order: Exclude<Order, { do: 'begin' | 'spots' }>): void {
     this.orders.set(order.key, performance.now());
     // A tile always goes to the same worker, which already knows it.
-    this.workers[(order.x + (order.y % 2)) % this.workers.length]!.postMessage(order);
+    this.workers.tell(order.x + (order.y % 2), order);
   }
 
   private take(answer: Answer): void {
@@ -782,6 +856,7 @@ const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) 
     this.orders.delete(answer.key);
     if (answer.did === 'planned') return;
     if (answer.did === 'nothing') return void this.empty.add(answer.key);
+    if (answer.did === 'failed') return void this.failed.set(answer.key, performance.now());
     const { key, picture, pixels } = answer;
     if (answer.did === 'paint') {
       const shown = this.blocks.get(key);
@@ -898,7 +973,9 @@ const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) 
 
   dispose(): void {
     cancelAnimationFrame(this.request);
-    for (const worker of this.workers) worker.terminate();
+    this.heaven?.dispose();
+    this.clouds?.dispose();
+    this.workers.dispose();
     for (const shown of [...this.blocks.values()]) this.forget(shown);
     for (const far of [...this.fars.values()]) this.forgetFar(far);
     this.fleet.dispose();

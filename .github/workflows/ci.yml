@@ -12,6 +12,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  POSTGRES_DOWNLOAD: "yes" # without that, no test loads anything, see pgarchive
+
 jobs:
   # The server tests in parts that run side by side. Those with a database take most of
   # the time, and the package of the game has the most of them. So its tests are dealt

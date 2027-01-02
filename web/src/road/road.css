@@ -25,6 +25,9 @@
 .stuck { position: absolute; top: -0.5rem; right: -0.5rem; display: grid; place-items: center; width: 1.125rem; height: 1.125rem; color: #0d141b; background: var(--warn); border: 1.5px solid #0d141b; border-radius: 50%; }
 .stuck .icon { width: 0.75rem; height: 0.75rem; stroke-width: 2.75; }
 .truck-pin { position: relative; }
+/* How many vehicles one sign stands for, as the number of the loads beside a city. Those of others say it more quietly. */
+.how-many { position: absolute; top: -0.5rem; right: -0.5rem; min-width: 1.125rem; padding: 0.125rem 0.25rem; font: 700 0.75rem/1 var(--plate); text-align: center; color: #fff; background: var(--sign); border: 1.5px solid #0d141b; border-radius: 0.3125rem; }
+.is-foreign + .how-many { color: var(--headlight); background: #4d5f70; }
 .stop-popup { z-index: 5; pointer-events: none; }
 .stop-card { display: grid; padding: 0.4375rem 0.75rem; }
 .stop-card b { font: 700 1rem/1.25 var(--plate); }

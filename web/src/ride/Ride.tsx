@@ -5,6 +5,7 @@ import { useNames } from '../cities';
 import { stick } from '../collections/foundOnTheWay';
 import { recallLevel } from '../garage/view/device';
 import { AtSea } from '../ferry/AtSea';
+import { courseOf } from '../ferry/words';
 import { Broken, Guard } from '../Guard';
 import { useRoads } from '../hooks/useRoads';
 import { useSwitch } from '../hooks/useSwitch';
@@ -15,7 +16,7 @@ import { hourOf } from '../yard/light';
 import { northOf } from '../yard/north';
 import type { Season } from '../yard/outside';
 import { useTrailers } from '../trailers/trailers';
-import { canRideAlong, driverOf, helpOf, isSameWay, leavesOf, pulledAt, weatherAt, withHelp } from './company';
+import { canRideAlong, driverOf, expectedAt, helpOf, isSameWay, leavesOf, pulledAt, weatherAt, withHelp } from './company';
 import { lostText, Looking } from './Looking';
 import { RideMap } from './RideMap';
 import { planOf } from './stages';
@@ -99,9 +100,14 @@ export function Ride({ truck, isMine, isPhone = false, crew, helpers = [], yards
   const trailer = pulledAt(truck, vehicle, leaves, tick);
   const [hasMap, showMap] = useSwitch('truck-dispatch-ride-map', !isPhone);
   const place = trip && isLoaded ? positionAt(trip, roads, tick) : undefined;
+  // A minute further, the ship is far enough to see where she goes.
+  const ahead = isAtSea && isLoaded ? positionAt(trip!, roads, Math.min(stage.endsAt - 1, tick + 60_000)) : undefined;
+  const course = place && ahead ? courseOf(place, ahead) : 50;
   const weather = weatherAt(almanac, cities, place);
   const { lat } = northOf(place?.[1]);
-  const outside = useMemo(() => ({ season, ...weather, ...northOf(lat) }), [season, weather, lat]);
+  const next = expectedAt(almanac, cities, place);
+  const airLuck = almanac?.airLuck?.[0];
+  const outside = useMemo(() => ({ season, ...weather, ...northOf(lat), ...(next && { next }), ...(airLuck && { airLuck }) }), [season, weather, lat, next, airLuck]);
   const borders = useBorders();
   const opened = useMemo(() => borders.flatMap(({ line, sign, cities: behind }) => {
     const there = cities.filter((c) => behind.includes(c.id));
@@ -120,7 +126,7 @@ export function Ride({ truck, isMine, isPhone = false, crew, helpers = [], yards
   if (isAtSea) {
     return (
       <div className="ride-along">
-        <AtSea stage={stage} sea={trip!.legs[stage.leg]?.sea} vehicle={vehicle} hasTrailer={trailer !== null} name={name} state={truckState(truck, tick, names)} now={tick} hour={hourOf(gameTimeAt(tick))} onClose={onClose} />
+        <AtSea stage={stage} sea={trip!.legs[stage.leg]?.sea} vehicle={vehicle} trailer={trailer} name={name} state={truckState(truck, tick, names)} now={tick} hour={hourOf(gameTimeAt(tick))} day={Math.floor(gameTimeAt(tick) / 86_400_000)} outside={outside} course={course} onClose={onClose} />
       </div>
     );
   }

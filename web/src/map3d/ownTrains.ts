@@ -50,6 +50,11 @@ export interface Rails {
   deckAt: (x: number, z: number) => number | null;
   base: { x: number; z: number };
   middle: { x: number; z: number };
+  /**
+   * The height of the land below the one that is ridden, as long as nobody knows it. Null while it is worth waiting for it.
+   * The land is ordered around the seat, and the seat needs the height of the land. So something that is quicker than its land would never get one.
+   */
+  unknown?: number | null;
   /** How high the camera is over the land. A plane always flies well below it, or nobody would see it. */
   high: number;
   /** The camera, seen from `base`. */
@@ -121,7 +126,7 @@ export class OwnTrains {
   }
 
   /** Puts them on their rails, and says where they are, so that barriers close and no other train drives there. The first spots are ahead of a train that moves. */
-  show(trains: readonly TrainOnLand[], { toLand, heightAt, deckAt, base, middle, high, eye, lamps, berthAt, seconds }: Rails): { x: number; z: number }[] {
+  show(trains: readonly TrainOnLand[], { toLand, heightAt, deckAt, base, middle, unknown = null, high, eye, lamps, berthAt, seconds }: Rails): { x: number; z: number }[] {
     const counts = Object.fromEntries(Object.keys(shapes).map((kind) => [kind, 0])) as Record<keyof typeof shapes, number>;
     this.isBusy = false;
     this.others.begin();
@@ -148,7 +153,7 @@ export class OwnTrains {
     const groundOf = (id: string, high: number | null): number | null => {
       if (id !== this.ridden) return high;
       if (high !== null) this.known = { of: id, high };
-      return high ?? (this.known?.of === id ? this.known.high : null);
+      return high ?? (this.known?.of === id ? this.known.high : unknown);
     };
     let shades = 0;
     const rows = new Map<string, number>();

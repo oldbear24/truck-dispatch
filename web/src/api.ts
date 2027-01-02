@@ -780,6 +780,8 @@ export interface Almanac {
   wanted: string[];
   regions: Region[];
   events: Disaster[];
+  /** For today and the two days after it: where the wind comes from, and how strong it is for the weather. Both from 0 to 1. Older servers do not send it. */
+  airLuck?: [number, number][];
 }
 
 /** Take freight where it goes, or drive empty to a city. Then the truck can take another trailer along. Without `fuel`, the plan decides where to fill up, and without `service`, whether there is time for one. */

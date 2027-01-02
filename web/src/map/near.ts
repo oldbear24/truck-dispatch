@@ -1,13 +1,32 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import { useEffect, useState } from 'react';
 import type { City, Place, Site } from '../api';
+import { isCalm } from '../motion';
 import { type Label, flat, labelsThatFit } from '../drawing';
+import { type Level, levelAt } from './rows';
 import type { LngLat, Room } from './style';
 
 /** From this zoom on, the map shows the places of a city. Further out they would lie on top of each other. */
 const nearFrom = 9;
 
 export const isNear = (map: MapLibre) => map.getZoom() >= nearFrom;
+
+/** Changes only when the map comes near or goes far away, and not with each step between. */
+export function useLevel(map: MapLibre): Level {
+  const [level, setLevel] = useState(() => levelAt(map.getZoom()));
+  useEffect(() => {
+    const look = () => setLevel(levelAt(map.getZoom()));
+    look();
+    map.on('zoom', look);
+    return () => { map.off('zoom', look); };
+  }, [map]);
+  return level;
+}
+
+/** Goes so near to a city or to a stop that everybody there has a sign of their own. */
+export function lookInto(map: MapLibre, center: LngLat): void {
+  map.easeTo({ center, zoom: 9.4, duration: 700, animate: !isCalm() });
+}
 
 /** What the player sees from near by. */
 export interface Near {
