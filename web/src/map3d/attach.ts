@@ -63,7 +63,7 @@ export function attach(map: MapLibre, known: ReadonlySet<string>, season: Season
     standAt: (id: number) => land.standAt(id),
     isAtHome: (id: number) => land.isAtHome(id),
     homeOf: (id: number) => land.homeOf(id),
-    shine: ({ hour, outside }: Air) => land.shine(hour, outside),
+    shine: ({ hour, outside, day }: Air) => land.shine(hour, outside, day),
     dispose: () => {
       names.dispose();
       map.off('zoomend', straighten);

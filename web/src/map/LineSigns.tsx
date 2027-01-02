@@ -11,9 +11,12 @@ import { type Colours, firstLook } from '../lines/look';
 import { nearestTo, type Other, otherName } from '../lines/others';
 import { isThere, type Movement, otherOnLand, spotOfOther } from '../lines/traffic';
 import { placeAt, type Way, wayOf } from '../lines/way';
+import { kindOf, nameOf } from '../lines/words';
 import '../lines/lines.css';
 import { landOf, type TrainOnLand } from './land';
+import { lookInto, useLevel } from './near';
 import { Pin } from './Pin';
+import { groupText, standsOf } from './rows';
 import { drawOthers, drawRoads } from './style';
 
 interface Props {
@@ -25,6 +28,8 @@ interface Props {
   /** The same once a second. */
   tick: number;
   onSelect?: (line: Line['id'], carrier: number) => void;
+  /** The own one that the player looks at. */
+  selected?: number | undefined;
   /** The traffic of others, see `useTraffic`. */
   traffic: ReadonlyMap<Line['id'], readonly Movement[]>;
   /** One of them that is chosen. It gets a sign, and stays for who rides along until the end. */
@@ -34,6 +39,7 @@ interface Props {
   ships?: () => readonly TrainOnLand[];
 }
 
+const labelled = (text: string) => ({ 'aria-label': text, title: text });
 const icons = { train: 'rail', boat: 'port', plane: 'plane' } as const;
 
 /** Which way it is on now, and how far. A plane can also circle, fly to another airport, or stand there. */
@@ -48,11 +54,16 @@ export function spotOf(c: Carrier, line: Line, way: Way, now: number): { way: Wa
   const stand = c.stand ? taxiOf(c.stand) : null;
   return stand ? { way: stand, meters: stand.push ? 0 : stand.meters, isBack: false } : { way, meters, isBack };
 }
+/** So far apart are the signs of two that stand at one stop, in pixels. */
+const apart = 56;
+/** Whether it stands at its stop, and not on its way. A plane rolls to the runway before it departs. */
+export const isStanding = ({ stop, trip }: Pick<Carrier, 'stop' | 'trip'>, now: number): boolean => stop !== null && !(trip && now >= Math.min(trip.departsAt, trip.parts.find((p) => p.fromMeters !== p.toMeters || p.ground)?.startsAt ?? Infinity));
+
 /** Side tracks and places at the bank where it waits on this trip. */
 const withStays = ({ trip }: Carrier, way: Way): Way => (trip ? wayWith(way, trip.parts.flatMap((p) => p.ground?.way ?? [])) : way);
 
 /** The lines with own trains, and the trains on them. The server only sends times, so the page moves them. */
-export function LineSigns({ map, isShown, lines, company, now, tick, onSelect, traffic: others, other, onOther, ships }: Props) {
+export function LineSigns({ map, isShown, lines, company, now, tick, onSelect, selected, traffic: others, other, onOther, ships }: Props) {
   const pins = useRef(new Map<string, Marker>());
   const used = useMemo(() => lines.filter((l) => l.carriers.length > 0), [lines]);
   const { name, main, second } = company;
@@ -111,6 +122,11 @@ export function LineSigns({ map, isShown, lines, company, now, tick, onSelect, t
     map.on('mousemove', move);
     return () => { map.off('click', click); map.off('mousemove', move); };
   }, [map, isShown, used, ways, others, now]);
+  // All that stand at one stop lie on each other, also those of two lines. So they stand side by side, or share one sign, as the vehicles in a city do.
+  const level = useLevel(map);
+  const stands = standsOf(used.flatMap((line) => line.carriers.map((c) => ({ id: c.id, companyId: 0, cityId: isStanding(c, tick) ? c.stop : null, placeId: null, name: nameOf(line.kind, c) }))), 0, level, selected);
+  // Planes stand beside each other on the airport, and from so near one sees that.
+  const isClose = map.getZoom() > 13;
   const spot = other && ways.has(other.line.id) ? spotOfOther(other.movement, ways.get(other.line.id)!, tick) : null;
   const sign = spot && other && (
     <Pin key="other" map={map} at={placeAt(spot.way, spot.meters)} layer={6} onReady={(m) => { otherPin.current = m; }}>
@@ -121,9 +137,19 @@ export function LineSigns({ map, isShown, lines, company, now, tick, onSelect, t
     const spot = spotOf(c, line, ways.get(line.id)!, tick);
     const text = signText(line, c, tick);
     const key = `${line.id} ${c.id}`;
+    const stand = stands.get(c.id);
+    if (!stand && isStanding(c, tick)) return null; // another sign shows it
+    const at = placeAt(spot.way, spot.meters);
+    if (stand?.group) return (
+      <Pin key={key} map={map} at={at} layer={5}>
+        <button type="button" className="carrier-pin is-group" style={{ '--paint': company.main } as React.CSSProperties} {...labelled(groupText(stand.group, true, `${kindOf[line.kind].low}s`))} onClick={() => lookInto(map, at)}>
+          <Icon name={icons[line.kind]} /><b className="how-many">{stand.group.length}</b>
+        </button>
+      </Pin>
+    );
     return (
-      <Pin key={key} map={map} at={placeAt(spot.way, spot.meters)} layer={5} onReady={(m) => { if (m) pins.current.set(key, m); else pins.current.delete(key); }}>
-        <button type="button" className={`carrier-pin${c.trip?.emergency && !c.trip.emergency.goesOnAt ? ' is-trouble' : ''}`} style={{ '--paint': company.main } as React.CSSProperties} aria-label={text} title={text} onClick={() => onSelect?.(line.id, c.id)}>
+      <Pin key={key} map={map} at={at} layer={5} onReady={(m) => { if (m) pins.current.set(key, m); else pins.current.delete(key); }}>
+        <button type="button" className={`carrier-pin${c.trip?.emergency && !c.trip.emergency.goesOnAt ? ' is-trouble' : ''}`} style={{ '--paint': company.main, ...(stand?.row && !(c.stand && isClose) && { translate: `${stand.row * apart}px` }) } as React.CSSProperties} {...labelled(text)} onClick={() => onSelect?.(line.id, c.id)}>
           <Icon name={icons[line.kind]} /><b>{c.number}</b>
         </button>
       </Pin>

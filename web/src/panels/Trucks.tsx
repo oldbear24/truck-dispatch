@@ -22,7 +22,7 @@ import { CarrierPanel, isWhole } from '../lines/CarrierPanel';
 import { CarrierListRow as CarrierRow } from '../lines/CarrierRow';
 import { LineLinks } from '../lines/LineLinks';
 import type { Colours } from '../lines/look';
-import { carrierIn, kindOf, laneOf, nameOf } from '../lines/words';
+import { byKind, carrierIn, kindOf, nameOf } from '../lines/words';
 import { Link } from '../Link';
 import { RoadMap } from '../map/RoadMap';
 import { isFetching, isGivenUp, mainMeters } from '../legs';
@@ -189,10 +189,10 @@ function Fleet({ fleet, lines, company, onSay, greatRoads, finds, market, addres
         </Fragment>
       ))}
       {ownCar?.car && <><h3 className="fleet-kind">Your own car</h3><ul className="fleet"><CarRow car={ownCar.car} now={now} isChosen={address.isCar} /></ul></>}
-      {kinds.map((line) => (
-        <Fragment key={line.id}>
-          <h3 className="fleet-kind">{kindOf[line.kind].name}s{kinds.some((l) => l !== line && l.kind === line.kind) && <small>{laneOf(line, names)}</small>}</h3>
-          <ul className="fleet">{line.carriers.map((c) => <CarrierRow key={c.id} line={line} carrier={c} now={now} isChosen={c.id === address.carrier} />)}</ul>
+      {byKind(kinds).map(({ kind, lines: all, hasMore }) => (
+        <Fragment key={kind}>
+          <h3 className="fleet-kind">{kindOf[kind].name}s</h3>
+          <ul className="fleet">{all.flatMap((line) => line.carriers.map((c) => <CarrierRow key={c.id} line={line} carrier={c} now={now} isChosen={c.id === address.carrier} hasLane={hasMore} />))}</ul>
         </Fragment>
       ))}
       {(fleet.some((t) => t.own?.care) || kinds.some((l) => l.carriers.some((c) => c.parts))) && <Link to={{ panel: 'trucks', isCare: true }} className="care-all" data-choice="care-all" aria-current={address.isCare || undefined}><Icon name="wrench" />Care for all vehicles{needing > 0 && <b>{needing}</b>}</Link>}

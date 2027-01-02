@@ -20,6 +20,10 @@ import { isCalm } from '../motion';
 import { Showers } from '../ride/scene/showers';
 import type { Place } from './tile';
 import { Traffic } from './traffic';
+import { Heaven } from '../ride/scene/heaven';
+import { airOf, duskAt, isSunUp, lightOn } from '../ride/weather';
+import { luckOf, type Sky, skyOf } from '../sky/sky';
+import { Clouds, deckOf, isAbove } from './clouds';
 import { OwnTrains } from './ownTrains';
 import { Trains } from './trains';
 import { Berths } from './berths';
@@ -196,10 +200,31 @@ export class Map3d {
     return (/ANGLE \([^,]*, ([^,]*?)(?: \(0x| Direct3D| OpenGL|,)/.exec(name)?.[1] ?? name).slice(0, 60);
   }
 
-  /** The light for an hour of the game, the season and the weather. */
-  shine(hour: number, outside: Outside): void {
+  /** The light for an hour of the game, the season and the weather. `day` decides about the wind. */
+  shine(hour: number, outside: Outside, day = 0): void {
+    this.today = { hour, outside, day };
+    this.light();
+  }
+  private today: { hour: number; outside: Outside; day: number } = { hour: 12, outside: {}, day: 0 };
+  /** A plane above the clouds is in the sun, whatever the weather is below. */
+  private isOver = false;
+  private heaven: Heaven | null = null;
+  private clouds: Clouds | null = null;
+  private sky: Sky = skyOf({}, 12);
+
+  private light(): void {
+    const { hour, day } = this.today;
+    const { rain: _, snowfall: __, fog: ___, kind, ...rest } = this.today.outside;
+    const outside: Outside = this.isOver ? { ...rest, kind: 'clear' } : this.today.outside;
     const light: Light = lightFor(hour, outside);
     const weather = weatherOf(outside);
+    this.sky = skyOf({ ...(kind && { kind }), ...(rest.season && { season: rest.season }), ...(rest.next && { next: rest.next }), luck: luckOf(day, rest.airLuck) }, hour);
+    if (this.heaven) {
+      const air = airOf(outside, hour);
+      // A plane has the low clouds around itself, and only the others in its sky.
+      const layers = this.seat?.kind === 'plane' ? this.sky.layers.filter((l) => l.kind === 'cirrus' || l.kind === 'cumulonimbus') : this.sky.layers;
+      this.heaven.paint({ light: lightOn(hour, outside, air), air, dusk: duskAt(hour, outside, air), isSun: isSunUp(hour, outside), night: light.lamps, phase: 1, sky: { ...this.sky, layers } });
+    }
     const before = this.from.clone();
     this.sun.color.setRGB(...light.sun, SRGBColorSpace);
     this.sun.intensity = light.sunPower * 0.9;
@@ -308,6 +333,47 @@ export class Map3d {
   }
   private told = { height: 0, at: 0 };
 
+  /** Who sits in a train, a plane or a boat has a real sky, and a plane flies through its clouds. The map itself stays without any, so that one sees the land. */
+  private showSky(): void {
+    const { camera, seat } = this;
+    const isPlane = seat?.kind === 'plane';
+    // With a sky, the simple land comes after it, or far away one would see the sky below the horizon.
+    this.plain.renderOrder = seat && this.lines.place ? -20 : -100;
+    if (!seat || !this.lines.place) {
+      if (this.heaven) this.heaven.group.visible = false;
+      if (this.clouds) this.clouds.group.visible = false;
+      if (this.skyFor) { this.isOver = false; this.skyFor = null; this.light(); } // that also gives the air its own colour again
+      return;
+    }
+    if (!this.heaven) {
+      this.heaven = new Heaven(this.isSmall);
+      this.clouds = new Clouds(this.isSmall);
+      this.scene.add(this.heaven.group, this.clouds.group);
+      this.skyFor = null;
+    }
+    const [heaven, clouds] = [this.heaven, this.clouds!];
+    const level = this.level ?? 0;
+    const isOver = isPlane && isAbove(deckOf(this.sky), camera.position.y - level);
+    if (isOver !== this.isOver || this.skyFor !== seat.kind) { this.isOver = isOver; this.skyFor = seat.kind; this.light(); }
+    const at = { x: this.base.x + camera.position.x, z: this.base.z + camera.position.z };
+    heaven.group.visible = true;
+    heaven.move(camera.position, at.x, at.z, isCalm() ? 3 : performance.now() / 1000);
+    heaven.resize(this.canvas.height, 1);
+    clouds.group.visible = isPlane;
+    // Far away, the land has the colour of the sky above it, or there would be a strip between both.
+    const fog = this.scene.fog as Fog;
+    fog.color.copy(heaven.colours.air);
+    if (!isPlane) return;
+    const mist = clouds.step(this.sky, camera.position, at, level, heaven.gone, heaven.colours);
+    if (!mist) return;
+    const { white, grey } = heaven.colours;
+    fog.color.copy(grey).lerp(white, 0.55);
+    fog.near += (4 - fog.near) * mist;
+    fog.far += (320 - fog.far) * mist ** 0.35;
+    heaven.hide(mist, fog.color);
+  }
+  private skyFor: string | null = null;
+
   /** Rain and snow are in a box around the camera. The higher it is, the larger the box, so that they always look the same. */
   private fall(seconds: number): void {
     const { camera, base, drift, showers } = this;
@@ -373,6 +439,7 @@ export class Map3d {
     this.planes.step(seconds, this.traffic.quick, this.middle, this.horizon * 0.6, this.heightAt, this.base, this.bright, this.lean, this.camera.position);
     this.showGame(now, seconds);
     this.fall(seconds);
+    this.showSky();
     // It is drawn a little before one sees it, so that the land goes to the graphics card bit by bit and not all at once.
     under(this.outdoors, () => this.renderer.render(this.scene, this.camera));
     this.times.push(performance.now() - start);
@@ -906,6 +973,8 @@ const sites = answer.sites.map((y) => ({ ...y, x: y.x + (answer.x - frame.left) 
 
   dispose(): void {
     cancelAnimationFrame(this.request);
+    this.heaven?.dispose();
+    this.clouds?.dispose();
     this.workers.dispose();
     for (const shown of [...this.blocks.values()]) this.forget(shown);
     for (const far of [...this.fars.values()]) this.forgetFar(far);

@@ -94,11 +94,11 @@ describe('something that is quicker than its land', () => {
     expect(own.place).toBeNull();
     own.show([boat(3)], rails({ unknown: 40 }));
     expect(own.place?.elements[13]).toBeGreaterThan(38);
-    for (let i = 0; i < 400; i++) own.show([boat(3)], rails({ unknown: 40, heightAt: () => 55 }));
+    for (let i = 0; i < 60; i++) own.show([boat(3)], rails({ unknown: 40, heightAt: () => 55, seconds: 1 }));
     expect(own.place?.elements[13]).toBeGreaterThan(53);
     // Only who is ridden. All others wait for their land.
     own.ridden = 'boat 4';
     own.show([boat(3)], rails({ unknown: 40 }));
     expect(own.place).toBeNull();
-  });
+  }, 30_000); // it builds a whole boat
 });

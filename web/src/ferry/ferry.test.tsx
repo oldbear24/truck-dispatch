@@ -5,6 +5,7 @@ import type { City, Leg, RoutePoint, Segment, Truck } from '../api';
 import { blocksOf } from '../board/blocks';
 import { isSameRules } from '../board/words';
 import { carState } from '../car/words';
+import { Cities } from '../cities';
 import { costLines, payPerKm, warnings } from '../freight';
 import { optionText } from '../mail/words';
 import { placesAround, placesOfOpen } from '../map/start';
@@ -14,7 +15,7 @@ import { marksOf } from '../road/marks';
 import { stopLines } from '../road/stops';
 import { stageText, truckState } from '../text';
 import { AtSea } from './AtSea';
-import { endsOf, type Ferry, type FerryTrip, knowFerries, metresBetween, placeOfShip, pointAlong, shipsAt } from './ferries';
+import { endsOf, type Ferry, type FerryTrip, knowFerries, knowHome, metresBetween, placeOfShip, pointAlong, shipsAt } from './ferries';
 import { FerryPart } from './FerryPart';
 import { shipsOnLand } from './onLand';
 import { onBoard, timetable } from './ships';
@@ -79,6 +80,9 @@ describe('a vehicle on a way over the sea', () => {
     const truck = { id: 1, driver: { name: 'Eva' }, own: {}, trip: { ...trip, departedAt: now - 60 * min, arrivesAt: now + 440 * min, from: 'luebeck', to: 'tampere', cargo: 'bread', tonnes: 1, dueAt: null, reward: 1, income: 1 } } as unknown as Truck;
     expect(truckState(truck, now - 10 * min, names)).toBe('Waits in the port for the ferry to Helsinki, which leaves at 12:00, then to Tampere');
     expect(truckState(truck, now + 10 * min, names)).toBe('At sea on the ferry to Helsinki, which lands at 18:40, then to Tampere');
+    const stopped = (choice: 'later' | 'giveUp') => ({ ...truck, trip: { ...truck.trip!, stopsAt: { choice, stop: { ...port, name: 'Vuosaari Harbour' }, city: null, at: now + 400 * min } } }) as Truck;
+    expect(truckState(stopped('later'), now + 10 * min, names)).toBe('At sea on the ferry to Helsinki, and stops at Vuosaari Harbour after it has landed at 18:40');
+    expect(truckState(stopped('giveUp'), now + 10 * min, names)).toBe('At sea on the ferry to Helsinki, and brings its load to Tampere after it has landed at 18:40');
     expect(stageText(segments, 2, [leg], () => null)).toBe('Waiting for the ferry to Helsinki');
     expect(stageText(segments, 3, [{ ...leg, sea: null }], () => null)).toBe('At sea on the ferry');
     expect(blocksOf(truck)[0]!.parts.map((p) => p.look)).toEqual(['work', 'drive', 'rest', 'sea', 'trouble', 'drive', 'work']);
@@ -121,6 +125,7 @@ describe('the danger of missing a ferry', () => {
     expect(part(crossing({ inHandMs: 3 * min }), { now: now + 1.5 * hour })).toBe('Ferry from Travemünde to Helsinki It leaves at 14:00 and lands at 22:00, after 8 h at sea. It is in the port already, and waits for it.');
     expect(part(crossing(), { now: now + 3 * hour })).toBe('Ferry from Travemünde to Helsinki It is at sea until 22:00, for 7 h more.');
     expect(part(crossing(), { now: now + 11 * hour })).toContain('It was at sea for 8 h, until 22:00.');
+    expect(part(crossing({ planned: now - hour }), { now: now + 3 * hour })).toContain('It missed the ferry at 11:00, and took the next one.');
     expect(part(crossing({ planned: now - hour }), { isOver: true })).toContain('It missed the ferry at 11:00, and took the next one.');
     expect(part(crossing({ planned: now + hour }))).toContain('It misses the ferry at 13:00, and takes the next one.');
   });
@@ -130,6 +135,24 @@ describe('the danger of missing a ferry', () => {
     expect(part(beside, { isPlan: true })).not.toContain('already');
     expect(renderToStaticMarkup(<FerryPart ferries={[beside]} income={300_000} profit={60_000} hasLoad isPlan now={now} />)).toContain('is-high');
     expect(part(beside)).toContain('It is in the port already, and waits for it.');
+  });
+  it('tells who goes away with a special trailer that few loads come back', () => {
+    const country = { luebeck: 'DE', helsinki: 'FI' } as Record<string, string>;
+    const cities = new Map(Object.entries(country).map(([id, c]) => [id, { id, country: c } as City]));
+    const quote = (from: 0 | 1, trailer: 'tipper' | 'curtain' | null, isPlan = true) => text(renderToStaticMarkup(<Cities value={cities}><FerryPart ferries={[crossing({ from })]} income={1} hasLoad isPlan={isPlan} trailer={trailer} now={now} /></Cities>));
+    const words = 'Only few loads come back over the sea for a tipper, and the next one can be in another city. It may have to wait, or come home empty and pay the ferry again.';
+    knowHome({ country: 'CZ', lon: 14.4, lat: 50.1 });
+    expect(quote(0, 'tipper')).toContain(words);
+    // On the way home it does not matter, and neither does it after the start.
+    expect(quote(1, 'tipper')).not.toContain('tipper');
+    expect(quote(0, 'tipper', false)).not.toContain('tipper');
+    for (const other of ['curtain', null] as const) expect(quote(0, other)).not.toContain('Only few loads');
+    knowHome({ country: 'FI', lon: 25, lat: 65 });
+    expect([quote(0, 'tipper').includes(words), quote(1, 'tipper').includes(words)]).toEqual([false, true]);
+    // Half way between both ports, nobody knows, so it is said in any case.
+    knowHome({ country: 'PL', lon: 22.5, lat: 53.8 });
+    expect([quote(0, 'tipper').includes(words), quote(1, 'tipper').includes(words)]).toEqual([true, true]);
+    knowHome(null);
   });
   it('is not known for the trips of others, and a new ferry has no name here', () => {
     expect(part(crossing({ inHandMs: null, price: null, missed: undefined }), { income: null })).toBe('Ferry from Travemünde to Helsinki It leaves at 14:00 and lands at 22:00, after 8 h at sea.');
@@ -201,7 +224,7 @@ describe('a ferry in other places', () => {
     expect(isSameRules({ ...rules, overSea: true }, { ...rules, overSea: false })).toBe(false);
   });
   it('has a picture while one rides along', () => {
-    const html = renderToStaticMarkup(<AtSea stage={segments[3]!} sea={leg.sea} vehicle={{ model: 'bozena', name: 'Božena' } as never} hasTrailer name="Božena" state="At sea" now={now + 100 * min} hour={23} onClose={() => {}} />);
+    const html = renderToStaticMarkup(<AtSea stage={segments[3]!} sea={leg.sea} vehicle={{ model: 'bozena', name: 'Božena' } as never} trailer={null} day={3} outside={{ season: 'summer', kind: 'clear' }} course={50} name="Božena" state="At sea" now={now + 100 * min} hour={23} onClose={() => {}} />);
     expect(text(html)).toMatch(/Božena is at sea .*5 h until it lands, at 18:40 Travemünde Helsinki The driver rests on board/);
     expect(html).not.toContain('NaN');
   });
