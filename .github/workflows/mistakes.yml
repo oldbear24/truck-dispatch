@@ -19,6 +19,9 @@ concurrency:
   group: mistakes-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  POSTGRES_DOWNLOAD: "yes" # without that, no test loads anything, see pgarchive
+
 jobs:
   mistakes:
     name: mistakes (part ${{ matrix.part }})
