@@ -282,21 +282,26 @@ func TestLoadsOverTheSea(t *testing.T) {
 	if !slices.Equal(others, []string{"hamburg"}) || len(back) < 2 || loads != sim.SeaLoads {
 		t.Fatalf("from Prague over the sea: %v, and from Hamburg %v", others, back)
 	}
-	for _, city := range []string{"prague", "hamburg"} {
+	for city := range w.atlas {
 		others, _ := w.overSeaFrom(city)
 		for _, other := range others {
-			for _, x := range w.waysTo(city, other, usualGoods(w.atlas[city].sends)) {
+			for _, x := range w.waysTo(city, other, w.seaGoods(city)) {
 				_, err := w.road(t.Context(), x)
 				must(t, err)
 			}
 		}
 	}
 	w.exec(`DELETE FROM freight`)
-	late := 0
-	for range 30 {
+	late, looks, special := 0, 30, map[string]int{}
+	for range looks {
 		w.passGame(2 * time.Hour)
+		var kinds []string
+		w.scan(&kinds, `SELECT coalesce(array_agg(DISTINCT CASE WHEN from_city = 'hamburg' THEN 'from' ELSE 'to' END || ' Hamburg: ' || trailer), '{}') FROM freight WHERE over_sea AND trailer <> 'curtain' AND company_id IS NULL AND expires_at > $1`, w.clock.now())
+		for _, k := range kinds {
+			special[k]++
+		}
 		for _, city := range []string{"prague", "hamburg"} {
-			if n := w.count(`SELECT count(*) FROM freight WHERE over_sea AND from_city = '` + city + `' AND company_id IS NULL AND expires_at > '` + w.clock.now().Format(time.RFC3339Nano) + `'`); n < 1 || n > sim.SeaLoads {
+			if n := w.count(`SELECT count(*) FROM freight WHERE over_sea AND trailer = 'curtain' AND from_city = '` + city + `' AND company_id IS NULL AND expires_at > '` + w.clock.now().Format(time.RFC3339Nano) + `'`); n < 1 || n > sim.SeaLoads {
 				t.Errorf("%s has %d loads over the sea", city, n)
 			}
 		}
@@ -309,7 +314,7 @@ func TestLoadsOverTheSea(t *testing.T) {
 	must(t, err)
 	seen := 0
 	for _, f := range list {
-		if f.Ferry == nil {
+		if f.Ferry == nil || f.Trailer != nil && *f.Trailer != sim.Curtain {
 			continue
 		}
 		seen++
@@ -323,6 +328,16 @@ func TestLoadsOverTheSea(t *testing.T) {
 	}
 	if seen == 0 || late > 0 {
 		t.Errorf("%d loads over the sea, %d of them late after a missed ferry", seen, late)
+	}
+	// Somebody with a special trailer nearly always finds one, too, and never many.
+	t.Log("looks with a load for a special trailer:", special)
+	for _, t2 := range sim.Trailers[1:] {
+		if n := special["to Hamburg: "+string(t2.Kind)]; n < looks*3/4 {
+			t.Errorf("only %d of %d times, somebody sends a %s to Hamburg", n, looks, t2.Kind)
+		}
+	}
+	if n := w.count(`SELECT count(*) FROM freight WHERE over_sea AND trailer <> 'curtain' AND company_id IS NULL AND expires_at > '` + w.clock.now().Format(time.RFC3339Nano) + `'`); n > 2*len(sim.Trailers) {
+		t.Errorf("%d special loads wait on both sides", n)
 	}
 }
 
@@ -470,4 +485,19 @@ func TestTheCarInThePorts(t *testing.T) {
 	goTo(4, here.Lon, here.Lat, 1)
 	goTo(5, w.atlas["helsinki"].lon, w.atlas["helsinki"].lat, 1)
 	w.wantBooksInOrder()
+}
+
+// knowSeaRoads does the same as knowRoads for the ways over the sea that the plan wants.
+func (w *world) knowSeaRoads() (n int) {
+	w.t.Helper()
+	var from, to []string
+	for _, r := range w.plan().missing() {
+		if w.atlas[w.atlas.cityOf(r.from)].land != w.atlas[w.atlas.cityOf(r.to)].land {
+			from, to = append(from, r.from), append(to, r.to)
+		}
+	}
+	w.exec(`INSERT INTO route_cache (from_city, to_city, from_place, to_place, vehicle_class, meters, drive_ms, points, sea)
+		SELECT a.city_id, b.city_id, a.id, b.id, 'artic40', 650000, $3::bigint, '[]', jsonb_build_object('ferry', $4::text, 'from', CASE WHEN c.country = 'FI' THEN 1 ELSE 0 END, 'atMs', $3::bigint / 2)
+		FROM unnest($1::text[], $2::text[]) x (a, b) JOIN place a ON a.id = x.a JOIN place b ON b.id = x.b JOIN city c ON c.id = a.city_id`, from, to, drive.Milliseconds(), sim.Ferries[0].ID)
+	return len(from)
 }
