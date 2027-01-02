@@ -156,6 +156,9 @@ var windOf = map[Sky]float64{Clear: 30, Clouds: 45, Rain: 60, Storm: 100, Heat: 
 // The wind turns to the right on the way up. These are degrees from the one in the middle.
 const atTheGround, highUp = -28, 22
 
+// UsualWind is the one in the middle on most days, for a time that is not for a certain day.
+var UsualWind = middleWind(Clouds, AirLuck{0.5, 0.5})
+
 // middleWind mostly comes from the west.
 func middleWind(kind Sky, luck AirLuck) Wind {
 	return Wind{270 + 120*(luck[0]-0.5), windOf[kind] * (0.7 + 0.6*luck[1])}
