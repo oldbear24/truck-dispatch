@@ -35,6 +35,8 @@ type Route struct {
 	Drive  time.Duration
 	Points []Point
 	Sea    *Sea // nil for nearly all
+
+	HasFerry bool // the routing engine has taken a real one. Nobody stores that.
 }
 
 // Sea says where a road leads over the sea: with which ferry, from which of its two ports, and after how much driving

@@ -61,6 +61,17 @@ for city in prague wroclaw erfurt kosice innsbruck warsaw helsinki; do
   done <<<"$there"
 done
 
+# Trucks, vans and the small car must get away from each port of a ferry, and not by a real ship back over the sea.
+ports=$(tr -d '\r' <server/internal/sim/ferries.go | sed -nE 's/^.*\{ID: "(ferry-[a-z-]+)", .*City: "([a-z]+)", .*Lon: ([0-9.]+), Lat: ([0-9.]+)\}.*/\1,\2,\3,\4/p')
+[ "$(wc -l <<<"$ports")" -ge 2 ] || { echo "FAILED: ports of the ferries not found"; exit 1; }
+while IFS=, read -r id city lon lat; do
+  IFS=, read -r start _ _ _ lon0 lat0 < <(grep -E "^$city-[a-z-]+,$city,(industrial|warehouse)," <<<"$places")
+  for vehicle in "$truck" "$van"; do
+    check "$start" "$lon0" "$lat0" "$id" "$lon" "$lat" "$vehicle"
+    check "$id" "$lon" "$lat" "$start" "$lon0" "$lat0" "$vehicle"
+  done
+done <<<"$ports"
+
 sights=$(tr -d '\r' <server/internal/places/sights.go | sed -nE 's/^\t\{"([a-z-]+)", "([a-z]+)", "[^"]+", ([0-9.]+), ([0-9.]+), .*/\1,\2,\3,\4/p')
 [ "$(wc -l <<<"$sights")" = 11 ] || { echo "FAILED: beautiful places not found"; exit 1; }
 while IFS=, read -r id city lon lat; do
