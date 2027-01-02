@@ -124,7 +124,7 @@ type LastTrip struct {
 	From   string  `json:"from"`
 	To     string  `json:"to"`
 	EndsAt string  `json:"endsAt"` // where it has landed, or from where it never left
-	Why    *string `json:"why"`    // it has not come to its goal: fog, storm, engineFire, stormAtStart or lowWaterAtStart
+	Why    *string `json:"why"`    // it has not come to its goal: fog, storm, snow, broken, engineFire, stormAtStart or lowWaterAtStart
 	At     int64   `json:"at"`
 }
 

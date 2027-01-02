@@ -199,12 +199,18 @@ func TestAWaitOverALonelyRunway(t *testing.T) {
 				}
 				w.waitUntil(w.clock.now().Add(time.Minute).UnixMilli())
 			}
-			want := "rovaniemi-airport"
-			if tc.more == 0 {
-				want = "oulu-airport"
+			want, holds := "rovaniemi-airport", tc.kind
+			if tc.more == 0 { // it cannot wait for a minute, so it turns to Oulu at once
+				want, holds = "oulu-airport", ""
 			}
-			if held != tc.kind || last.Stop == nil || *last.Stop != want {
-				t.Errorf("it was held by %q and stands at %v, want %s", held, last.Stop, want)
+			if last.Stop == nil || held != holds {
+				t.Fatalf("it was held by %q, want %q: %s", held, holds, asJSON(last))
+			}
+			if *last.Stop != want {
+				t.Errorf("it stands at %s, want %s", *last.Stop, want)
+			}
+			if why := last.Last.Why; tc.more == 0 && (why == nil || *why != tc.kind) {
+				t.Errorf("nobody says why it is in Oulu: %s", asJSON(last.Last))
 			}
 		})
 	}
