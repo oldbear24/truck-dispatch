@@ -18,6 +18,9 @@ import (
 // drivesCar lets the car go to a place and waits until it is there.
 func (w *world) drivesCar(to CarPlace, k int) {
 	w.t.Helper()
+	if c := w.car(); c.At != nil && asTheCrowFlies(c.At.position(), to.position()) < carThere {
+		return // the luck has chosen the place where it stands already
+	}
 	ctx := w.t.Context()
 	q, err := w.QuoteCar(ctx, w.ours, to.Lon, to.Lat)
 	w.ok(err)
