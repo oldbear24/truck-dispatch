@@ -1,3 +1,4 @@
+import { type Ferry, knowFerries } from '../ferry/ferries';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Address } from '../address';
@@ -106,6 +107,16 @@ describe('the dispatcher', () => {
     expect(html.match(/role="switch"/g)).toHaveLength(1);
     expect(textOf(html)).toMatch(/Lowest pay €1\.10\/km .*Longest empty drive to a load 100 km/);
     expect(textOf(html)).toContain('Vans are always planned by you.');
+  });
+
+  it('asks whether he may send a truck over the sea, but only where there is a ferry', () => {
+    const rules = { ...data.rules, overSea: false };
+    expect(textOf(part({ person: jana, rules }))).not.toContain('over the sea');
+    knowFerries([{ id: 'a-b', name: 'A – B' } as Ferry]);
+    expect(textOf(part({ person: jana, rules }))).toContain('Also loads over the sea Jana never sends a vehicle on a ferry.');
+    expect(part({ person: jana, rules: { ...rules, overSea: true } })).toMatch(/role="switch" aria-checked="true"[^>]*><b>Also loads over the sea/);
+    expect(textOf(part({ person: jana }))).not.toContain('over the sea');
+    knowFerries([]);
   });
 
   it('says why nothing is planned', () => {

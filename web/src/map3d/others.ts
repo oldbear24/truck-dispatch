@@ -44,9 +44,16 @@ const shapes = {
     [box(47, 0.9, 7.4, 4, 1.7), '#7c868e'], ...[-14, -2, 10, 22].map((x): [BufferGeometry, string] => [box(11.4, 0.5, 7.6, x, 2.5), '#a9b2b9']),
     [box(9, 2.6, 7, -28, 1.7), '#eef1f3'], [box(5, 2.3, 5.4, -27, 4.3), '#eef1f3'], [box(5.1, 0.9, 5.5, -26.9, 5.1), '#25303a'], [box(5.6, 0.3, 6, -27, 6.6), '#c4ccd2'], [box(0.3, 3.4, 0.3, 35, 1.6), '#5a6066'],
   ]),
+  // A ferry for trucks, 218 m long, with her open deck at the stern.
+  ferry: () => join([
+    [box(196, 9, 30, -8, -1), '#1f4f7c'], [box(14, 9, 22, 96, -1), '#1f4f7c'], [box(9, 8, 12, 106, 0), '#1f4f7c'], [box(197, 1.2, 30.2, -8, 8), '#d9a441'],
+    [box(196, 5, 29.6, -8, 9.2), '#f4f6f6'], [box(12, 5, 21, 95, 9.2), '#f4f6f6'], [box(92, 10, 28, 38, 14.2), '#f4f6f6'], [box(92.3, 1.3, 28.2, 38, 17), '#25303a'], [box(92.3, 1.3, 28.2, 38, 21), '#25303a'],
+    [box(60, 7, 24, 46, 24.2), '#eef1f3'], [box(16, 4, 31, 72, 27), '#eef1f3'], [box(0.4, 2, 29, 80.2, 28.4), '#25303a'], [box(11, 12, 8, 10, 24.2), '#1f4f7c'], [box(11.2, 2, 8.2, 10, 31), '#d9a441'],
+    ...[-96, -80, -64, -48, -32].flatMap((x, i) => [-9, 0, 9].map((z, k): [BufferGeometry, string] => [box(13, 3.4, 2.6, x, 14.2, z), ['#e9ecee', '#b5452c', '#3f8f5a', '#2f6fb0', '#d8b23a'][(i * 3 + k) % 5]!])),
+  ]),
 };
 type Shape = keyof typeof shapes;
-const most: Record<Shape, number> = { jet: 24, tail: 24, loco: 12, coach: 64, wagon: 120, barge: 12 };
+const most: Record<Shape, number> = { jet: 24, tail: 24, loco: 12, coach: 64, wagon: 120, barge: 12, ferry: 6 };
 
 /** The colours of companies that are not in the game. */
 const paints = ['#2f6fb0', '#c9402f', '#3f8f5a', '#e08a2c', '#1f3f73', '#7a4b8c', '#2a9aa0', '#d8b23a'] as const;

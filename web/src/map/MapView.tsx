@@ -11,6 +11,7 @@ import { getLines } from '../lines/api';
 import { berthsOf } from '../lines/berths';
 import { type Air, type SpotOnLand, type LandOnMap, type YardOnLand, chooseLand, landOf, setLand, wantsLand } from './land';
 import { isNear } from './near';
+import { placesOfOpen } from './start';
 import { type LngLat, addRoads, drawnOn, styleFor } from './style';
 
 setWorkerUrl(workerUrl);
@@ -20,7 +21,7 @@ addProtocol('pmtiles', new Protocol().tile);
 export interface View { left: number; top: number; right: number; bottom: number }
 
 export interface Camera {
-  /** Shows all cities, unless the player has chosen another part of the map. */
+  /** Shows the part around the own company, unless the player has chosen another part of the map. */
   settle: () => void;
   /** Shows a road, or a single place, if a part of it is out of sight. A short road is also too small from far away. */
   reveal: (road: LngLat[], isShort?: boolean) => void;
@@ -37,6 +38,8 @@ export interface Camera {
 interface Props {
   ref?: Ref<Camera>;
   cities: City[];
+  /** What it shows at first. Without it, all cities where one can drive. */
+  start?: LngLat[];
   /** The part that nothing covers. */
   free: View;
   className?: string;
@@ -62,17 +65,17 @@ export function MapView(props: Props) {
   return hasTiles === undefined ? <div className="map-area" /> : <Surface key={String(hasTiles)} hasTiles={hasTiles} {...props} />;
 }
 
-function Surface({ hasTiles, ref, cities, free, className = '', onMoved, airAt, yards = noYards, lands = noLands, needsLand = false, tools, children }: Props & { hasTiles: boolean }) {
+function Surface({ hasTiles, ref, cities, start, free, className = '', onMoved, airAt, yards = noYards, lands = noLands, needsLand = false, tools, children }: Props & { hasTiles: boolean }) {
   const box = useRef<HTMLDivElement>(null);
-  const latest = useRef({ free, onMoved });
-  latest.current = { free, onMoved };
+  const latest = useRef({ free, onMoved, start });
+  latest.current = { free, onMoved, start };
   const [map, setMap] = useState<MapLibre | null>(null);
   /** So far out that all names would not fit. */
   const [isFar, setIsFar] = useState(false);
 
   useEffect(() => {
     const m = new MapLibre({
-      container: box.current!, bounds: boundsOf(cities.map((c) => [c.lon, c.lat])), fitBoundsOptions: { padding: around(box.current!, latest.current.free) },
+      container: box.current!, bounds: boundsOf(latest.current.start ?? placesOfOpen(cities)), fitBoundsOptions: { padding: around(box.current!, latest.current.free) },
       minZoom: 3.5, maxZoom: 16, dragRotate: false, style: styleFor(hasTiles, cities), attributionControl: { compact: true },
     });
     m.touchZoomRotate.disableRotation();
@@ -95,7 +98,7 @@ function Surface({ hasTiles, ref, cities, free, className = '', onMoved, airAt, 
   }, [cities, hasTiles]);
 
   const [hasLand, showLand] = useLand(hasTiles ? map : null, cities, airAt, yards, lands, needsLand);
-  const camera = useMemo(() => map && cameraOf(map, cities, () => latest.current.free), [map, cities]);
+  const camera = useMemo(() => map && cameraOf(map, cities, () => latest.current.free, () => latest.current.start), [map, cities]);
   useImperativeHandle(ref, () => camera ?? { settle() {}, reveal() {}, goTo() {}, goClose() {}, showAll() {}, isNear: () => false }, [camera]);
 
   return (
@@ -166,7 +169,7 @@ const noYards: readonly YardOnLand[] = [];
 const noLands: readonly LandOnMap[] = [];
 const centreOf = (map: MapLibre): LngLat => { const { lng, lat } = map.getCenter(); return [lng, lat]; };
 
-function cameraOf(map: MapLibre, cities: City[], free: () => View): Camera & { home: () => void } {
+function cameraOf(map: MapLibre, cities: City[], free: () => View, start: () => LngLat[] | undefined): Camera & { home: () => void } {
   const box = map.getContainer();
   let isTouched = false;
   map.on('movestart', (e) => { isTouched ||= Boolean(e.originalEvent); });
@@ -174,7 +177,7 @@ function cameraOf(map: MapLibre, cities: City[], free: () => View): Camera & { h
     map.fitBounds(boundsOf(points), { padding, maxZoom, animate: !isCalm(), duration: 700, linear: true });
   const home = () => {
     isTouched = false;
-    fit(cities.map((c) => [c.lon, c.lat]), 9);
+    fit(placesOfOpen(cities), 9);
   };
   const show = (road: LngLat[], maxZoom: number) => {
     const { left, right } = free();
@@ -189,7 +192,7 @@ function cameraOf(map: MapLibre, cities: City[], free: () => View): Camera & { h
   };
   return {
     home,
-    settle: () => { if (!isTouched) home(); },
+    settle: () => { if (!isTouched) fit(start() ?? placesOfOpen(cities), 9); },
     reveal: (road, isShort = false) => {
       const { left, top, right, bottom } = free();
       const isSeen = road.every((p) => {

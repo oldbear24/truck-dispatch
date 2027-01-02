@@ -1,4 +1,5 @@
 import { type Leg, request, type Segment } from '../api';
+import type { FerryTrip } from '../ferry/ferries';
 import type { CarModelId } from '../garage/cars/look';
 import type { Plate } from '../plates/plate';
 
@@ -8,7 +9,7 @@ import type { Plate } from '../plates/plate';
 export interface CarPlace { lon: number; lat: number; name: string }
 export interface CarColours { main: string; second: string }
 export interface CarTrip {
-  id: number; from: CarPlace; to: CarPlace; legs: Leg[]; segments: Segment[]; meters: number; departedAt: number; arrivesAt: number; cost: number;
+  id: number; from: CarPlace; to: CarPlace; legs: Leg[]; segments: Segment[]; meters: number; departedAt: number; arrivesAt: number; cost: number; ferries?: FerryTrip[] | null;
   /** It has turned around, and `to` is where it came from. */
   isBack: boolean;
 }
@@ -49,7 +50,7 @@ export type SightKind = 'castle' | 'lake' | 'mountain' | 'racetrack' | 'city' | 
 export interface Sighting { id: string; name: string; kind: SightKind; lon: number; lat: number; /** When the owner was there. Null before that. */ at: number | null }
 export interface CarQuote {
   id: string; to: CarPlace; meters: number; /** If it leaves now. */ arrivesAt: number; legs: Leg[]; segments: Segment[];
-  cost: { fuel: number; wear: number; sum: number }; litres: number;
+  cost: { fuel: number; wear: number; /** Missing without one. */ ferry?: number; sum: number }; litres: number; ferries?: FerryTrip[] | null;
   /** What one sees there for the first time. */
   seen: Sighting[];
   /** Why it cannot go there. */

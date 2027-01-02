@@ -7,6 +7,7 @@ import { hereStation, ownStation, placeText } from './fuel/words';
 import { type Drive, isFetching, isGivenUp } from './legs';
 import { isOutside, type Names, listText, standsAt, tripEnds } from './names';
 import { isWithoutDriver } from './people/crew';
+import { toward } from './ferry/words';
 import { stageAt } from './progress';
 import { brokenText, waitsText } from './road/causes';
 import { type Spot, spotAt, stopText, wayOf } from './road/stops';
@@ -19,7 +20,7 @@ export const panelName: Record<PanelId, string> = {
   home: 'Home', freight: 'Freight', board: 'Board', trucks: 'Vehicles', map: 'Map', people: 'People', trips: 'Trips', bank: 'Bank', notebook: 'Notebook', admin: 'Admin',
 };
 
-export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading', wait: 'Waiting', repair: 'Broken down', swap: 'Changing the trailer', check: 'Weight check', unload_rest: 'Waiting', refuel: 'Filling up', service: 'Service', park: 'Waiting', workshop: 'New parts' };
+export const stageName: Record<StageKind, string> = { load: 'Loading', drive: 'Driving', break: 'Break', rest: 'Daily rest', unload: 'Unloading', wait: 'Waiting', repair: 'Broken down', swap: 'Changing the trailer', check: 'Weight check', unload_rest: 'Waiting', refuel: 'Filling up', service: 'Service', park: 'Waiting', workshop: 'New parts', harbour: 'Waiting for the ferry', ferry: 'At sea' };
 
 /** What a vehicle carries. Empty trips have no cargo. */
 export const loadText = (t: { cargo: string | null; tonnes: number | null }) => (t.cargo === null ? 'Empty' : goodsText(t.cargo, t.tonnes ?? 0));
@@ -40,6 +41,8 @@ export function stageText(segments: Segment[], i: number, legs: Drive[], placeNa
     case 'swap': return stageName.swap;
     case 'park': return `Waiting for you${stop ? ` at ${stopText(stop)}` : ''}`;
     case 'refuel': return `${stageName.refuel} at ${stop ? stopText(stop) : fuel?.stop?.at === 'yard' ? ownStation : fuel?.stop?.at === 'here' ? hereStation : 'the station in the city'}`;
+    case 'harbour': return `Waiting for ${toward(legs[leg]?.sea)}`;
+    case 'ferry': return `At sea on ${toward(legs[leg]?.sea)}`;
     case 'service': return `${stageName.service} in the workshop`;
     case 'workshop': return `${stageName.workshop} in the workshop`;
     case 'check': return stageName.check + (stop ? ` at ${stopText(stop)}` : '');
@@ -73,9 +76,12 @@ function standText({ id, trip, own }: Truck, now: number, names: Names): string 
   const s = trip!.segments[i];
   if (!s) return null;
   const { kind, cause } = s;
+  const sea = trip!.legs[s.leg]?.sea;
   const near = names.near?.(id, cause ?? '') ?? s.stop?.near;
   switch (kind) {
     case 'swap': return 'Changes the trailer';
+    case 'harbour': return `Waits in the port for ${toward(sea)}, which leaves at ${clock(s.endsAt)}`;
+    case 'ferry': return `At sea on ${toward(sea)}, which lands at ${clock(s.endsAt)}`;
     case 'park': return `Waits${s.stop ? ` at ${stopText(s.stop)}` : ' on the road'} because you stopped it`;
     case 'workshop': return 'Gets new parts in a workshop';
     case 'service': return `Gets a service in ${own ? 'your' : 'its own'} workshop`;
