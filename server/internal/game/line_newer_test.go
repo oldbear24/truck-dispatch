@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -150,22 +151,21 @@ func newLinesDisturbNobody(t *testing.T, older, newer, airports []string, buys [
 	if len(with) == 0 || len(without) == 0 {
 		t.Fatal("somebody has not played to the end")
 	}
-	has := map[string]int{}
-	for _, r := range without {
-		has[r]++
+	onlyWith, onlyWithout := notInBoth(with, without)
+	if len(onlyWith)+len(onlyWithout) == 0 {
+		t.Logf("all %d rows and answers are the same", len(with))
+		return
 	}
-	var onlyWith, onlyWithout []string
-	for _, r := range with {
-		if has[r]--; has[r] < 0 {
-			onlyWith = append(onlyWith, r)
+	t.Errorf("%d and %d of %d rows and answers are different", len(onlyWith), len(onlyWithout), len(with))
+	// The log alone has to say what is different. Another number of an order is an error, too, but it says nothing
+	// about the world. So all that is left without these numbers comes in full length.
+	for _, rows := range [][]string{onlyWith, onlyWithout} {
+		for i, r := range rows {
+			rows[i] = orderNumber.ReplaceAllString(r, "N")
 		}
 	}
-	for _, r := range without {
-		if has[r] > 0 {
-			has[r]--
-			onlyWithout = append(onlyWithout, r)
-		}
-	}
+	onlyWith, onlyWithout = notInBoth(onlyWith, onlyWithout)
+	t.Logf("%d and %d of them have more than another number of an order", len(onlyWith), len(onlyWithout))
 	for i := range max(len(onlyWith), len(onlyWithout)) {
 		a, b := "nothing", "nothing"
 		if i < len(onlyWith) {
@@ -174,14 +174,32 @@ func newLinesDisturbNobody(t *testing.T, older, newer, airports []string, buys [
 		if i < len(onlyWithout) {
 			b = onlyWithout[i]
 		}
-		if n := 0; i < 12 {
-			for n < min(len(a), len(b)) && a[n] == b[n] {
-				n++
-			}
-			t.Errorf("%.40s: ...%.260s and without the newer lines ...%.260s", a, a[max(0, min(n-80, len(a))):], b[max(0, min(n-80, len(b))):])
+		n := 0
+		for n < min(len(a), len(b)) && a[n] == b[n] {
+			n++
 		}
+		t.Logf("%d, the same up to letter %d\n with the newer lines: %s\n without them: %s", i+1, n, a, b)
 	}
-	t.Logf("%d and %d of %d rows and answers are different", len(onlyWith), len(onlyWithout), len(with))
+}
+
+// orderNumber is a number that only orders and loads, or roads, get in newLinesDisturbNobody.
+var orderNumber = regexp.MustCompile(`\b[12]00\d{4}\b`)
+
+// notInBoth returns what only one of two lists has, each in its order.
+func notInBoth(a, b []string) (onlyA, onlyB []string) {
+	rest := func(a, b []string) (only []string) {
+		has := map[string]int{}
+		for _, r := range b {
+			has[r]++
+		}
+		for _, r := range a {
+			if has[r]--; has[r] < 0 {
+				only = append(only, r)
+			}
+		}
+		return only
+	}
+	return rest(a, b), rest(b, a)
 }
 
 // A whole trip on each of the newer lines, with all others around: the boat goes through its seven locks, and the
