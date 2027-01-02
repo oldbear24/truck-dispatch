@@ -44,8 +44,9 @@ func TestFerryIsNoTrapAndNoGoldMine(t *testing.T) {
 		slices.SortFunc(near, func(a, b game.StartCity) int {
 			return int(roadKm(a.Lon, a.Lat, f.Ports[0].Lon, f.Ports[0].Lat) - roadKm(b.Lon, b.Lat, f.Ports[0].Lon, f.Ports[0].Lat))
 		})
+		far := slices.DeleteFunc(slices.Clone(near), func(c game.StartCity) bool { return !slices.Contains(f.Far[0], c.ID) })
 		near = near[:f.Near[0]]
-		var land, sea, planned sum
+		var land, sea, planned, farther sum
 		for range 20_000 {
 			a, b := game.StartCities[rng.IntN(len(game.StartCities))], game.StartCities[rng.IntN(len(game.StartCities))]
 			if km := roadKm(a.Lon, a.Lat, b.Lon, b.Lat); km > 600 && km < 1_400 {
@@ -53,6 +54,10 @@ func TestFerryIsNoTrapAndNoGoldMine(t *testing.T) {
 				land.profit, land.hours, land.trips = land.profit+profit, land.hours+hours, land.trips+1
 			}
 			from, to := near[rng.IntN(len(near))], finnish[rng.IntN(f.Near[1])]
+			isFar := rng.IntN(3) == 0
+			if isFar {
+				from = far[rng.IntN(len(far))]
+			}
 			one, two := roadKm(from.Lon, from.Lat, f.Ports[0].Lon, f.Ports[0].Lat), roadKm(to.Lon, to.Lat, f.Ports[1].Lon, f.Ports[1].Lat)
 			side := rng.IntN(2)
 			if side == 1 {
@@ -67,6 +72,10 @@ func TestFerryIsNoTrapAndNoGoldMine(t *testing.T) {
 			if isLate {
 				t.Fatalf("a load over the sea is late without any trouble")
 			}
+			if isFar {
+				farther.profit, farther.hours, farther.trips = farther.profit+profit, farther.hours+hours, farther.trips+1
+				continue
+			}
 			sea.profit, sea.hours, sea.trips = sea.profit+profit, sea.hours+hours, sea.trips+1
 			// Somebody who takes another load first, or comes later, so that he waits only two hours in the port.
 			segments, _ := sim.PlanTrip(sim.EURules, sim.DriverHours{ExtensionsLeft: 2}, over(departs))
@@ -77,11 +86,14 @@ func TestFerryIsNoTrapAndNoGoldMine(t *testing.T) {
 			}
 			planned.profit, planned.hours, planned.trips = planned.profit+profit, planned.hours+hours, planned.trips+1
 		}
-		for name, s := range map[string]sum{"600 to 1,400 km on land": land, "over the sea, at any time": sea, "over the sea, by the timetable": planned} {
-			t.Logf("%s: %-32s %4.0f EUR in %3.0f h, %.1f EUR an hour", f.Name, name, s.profit/s.trips, s.hours/s.trips, s.profit/s.hours)
-		}
-		if got := sea.profit / sea.hours / (land.profit / land.hours); got < 0.85 || got > 1.15 {
-			t.Errorf("%s brings %.0f%% of what long trips on land bring in an hour, want about as much", f.Name, 100*got)
+		for _, x := range []struct {
+			name string
+			sum
+		}{{"600 to 1,400 km on land", land}, {"from near the port, at any time", sea}, {"the same, by the timetable", planned}, {"from far away, at any time", farther}} {
+			t.Logf("%s: %-32s %4.0f EUR in %3.0f h, %.1f EUR an hour", f.Name, x.name, x.profit/x.trips, x.hours/x.trips, x.profit/x.hours)
+			if got := x.profit / x.hours / (land.profit / land.hours); got < 0.85 || got > 1.15 {
+				t.Errorf("%s, %s: an hour brings %.0f%% of an hour of long trips on land, want about as much", f.Name, x.name, 100*got)
+			}
 		}
 	}
 }
