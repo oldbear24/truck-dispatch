@@ -63,6 +63,10 @@ export function bytesOf(value: unknown, seen = new Set<unknown>()): number {
 const done = <T>(request: IDBRequest<T>): Promise<T> => new Promise((yes, no) => { request.onsuccess = () => yes(request.result); request.onerror = () => no(request.error ?? new Error('The store of the land does not answer.')); });
 const ended = (t: IDBTransaction): Promise<void> => new Promise((yes, no) => { t.oncomplete = () => yes(); t.onerror = t.onabort = () => no(t.error ?? new Error('The store of the land is full.')); });
 
+/** The disk is only quicker than planning again. So nobody waits long for it, also if the browser never answers. */
+export const within = <T>(promise: Promise<T>, most: number): Promise<T> => new Promise((yes, no) => { const timer = setTimeout(() => no(new Error('The store of the land does not answer.')), most); promise.then(yes, no).finally(() => clearTimeout(timer)); });
+const patience = 4000;
+
 /** Keeps plans on the disk. Whatever goes wrong there, the land is simply planned again. */
 export class Plans {
   private db: Promise<IDBDatabase | null>;
@@ -71,7 +75,7 @@ export class Plans {
   private isTidy = false;
 
   constructor(private version: Promise<string>, private most = mostBytes) {
-    this.db = this.open().catch(() => null);
+    this.db = within(this.open(), patience).catch(() => null);
   }
 
   private async open(): Promise<IDBDatabase | null> {
@@ -89,7 +93,8 @@ export class Plans {
 
   private async keyOf(tile: string): Promise<string> { return `${await this.version} ${tile}`; }
 
-  async get(tile: string): Promise<Plan | null> {
+  async get(tile: string): Promise<Plan | null> { return within(this.find(tile), patience).catch(() => null); }
+  private async find(tile: string): Promise<Plan | null> {
     try {
       const db = await this.db;
       if (!db) return null;

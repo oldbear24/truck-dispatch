@@ -134,6 +134,20 @@ export function usePlaced(map: MapLibre): void {
   const [, placed] = useReducer((n: number) => n + 1, 0);
   useEffect(() => onYardsPlaced(map, placed), [map]);
 }
+const renewed = new WeakMap<MapLibre, Set<() => void>>();
+/** The land begins again from nothing, because something in it is broken. */
+export const renewLand = (map: MapLibre): void => renewed.get(map)?.forEach((then) => then());
+/** A number that is another one after that. */
+export function useRenewed(map: MapLibre | null): number {
+  const [count, more] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!map) return;
+    const all = renewed.get(map) ?? new Set();
+    renewed.set(map, all.add(more));
+    return () => { all.delete(more); };
+  }, [map]);
+  return count;
+}
 export const yardsPlaced = (map: MapLibre): void => waiting.get(map)?.forEach((then) => then());
 
 const lands = new WeakMap<MapLibre, Land>();

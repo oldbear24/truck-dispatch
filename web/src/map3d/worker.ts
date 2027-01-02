@@ -1,4 +1,4 @@
-import { PMTiles } from 'pmtiles';
+import { heightsFrom, type MapFile, mapFile, notForEver } from '../ride/mapFile';
 import { tileOf as placeInTiles, zoom } from '../ride/path';
 import { placeOnMap, Relief } from '../ride/relief';
 import type { Season } from '../yard/outside';
@@ -18,10 +18,10 @@ import { decode, type Place, type Tile, type WayKind } from './tile';
 export interface Spot { id: string; kind: FootKind; at: readonly [lon: number, lat: number]; along?: readonly (readonly [lon: number, lat: number])[]; near?: readonly [lon: number, lat: number] }
 export type Order = { do: 'far'; key: string; x: number; y: number; pixels: number } | { do: 'begin'; map: string; heights: string; size: number; isByCard: boolean; season: Season } | { do: 'spots'; spots: readonly Spot[] } | { do: 'block'; key: string; x: number; y: number; column: number; row: number; pixels: number; isNear: boolean } | { do: 'plan'; key: string; x: number; y: number } | { do: 'paint'; key: string; x: number; y: number; column: number; row: number; pixels: number };
 export interface Lane { kind: WayKind; points: Float32Array; decks: Float32Array | null; isOneWay: boolean; gates: { id: string; from: number; to: number }[] }
-export type Answer = { did: 'far'; key: string; x: number; y: number; far: Far; pixels: number; places: Place[] } | { did: 'block'; key: string; block: Block; picture: ImageBitmap; pixels: number; isNear: boolean; ms: number; paintMs: number } | { did: 'paint'; key: string; picture: ImageBitmap; pixels: number } | { did: 'tile'; x: number; y: number; places: Place[]; lanes: Lane[]; tracks: Track[]; gates: GateAt[]; sites: Site[] } | { did: 'planned'; key: string } | { did: 'nothing'; key: string };
+export type Answer = { did: 'far'; key: string; x: number; y: number; far: Far; pixels: number; places: Place[] } | { did: 'block'; key: string; block: Block; picture: ImageBitmap; pixels: number; isNear: boolean; ms: number; paintMs: number } | { did: 'paint'; key: string; picture: ImageBitmap; pixels: number } | { did: 'tile'; x: number; y: number; places: Place[]; lanes: Lane[]; tracks: Track[]; gates: GateAt[]; sites: Site[] } | { did: 'planned'; key: string } | { did: 'nothing'; key: string } | /** It can be there later, as after a failed request. */ { did: 'failed'; key: string };
 
 const page = self as unknown as { onmessage: (e: MessageEvent<Order>) => void; postMessage: (answer: Answer, transfer?: Transferable[]) => void };
-let [map, relief, size]: [PMTiles | null, FineRelief | null, number] = [null, null, 0];
+let [map, relief, size]: [MapFile | null, FineRelief | null, number] = [null, null, 0];
 let isByCard = false;
 let plans: Plans | null = null;
 /** All places of the game. The first land waits for them, but not for ever, because it leaves room for them. */
@@ -29,13 +29,6 @@ let spots: readonly Spot[] = [];
 let haveSpots = (): void => {};
 const spotsAreThere = new Promise<void>((done) => { haveSpots = done; });
 const makers = new Map<string, Promise<TileMaker | null>>();
-
-const heightsFrom = (folder: string) => async (name: string): Promise<ArrayBuffer | null> => {
-  const answer = await fetch(`${folder}/${name}.bin`);
-  if (answer.ok) return answer.arrayBuffer();
-  if (answer.status === 404) return null;
-  throw new Error(`The heights of ${name} are missing: ${answer.status}`);
-};
 
 const heightsOf = (x: number, y: number) => relief!.ready([[0, 0], [size, 0], [0, size], [size, size]].map(([a, b]) => placeOnMap({ left: x, top: y, size }, a!, b!)));
 const tiles = new Map<string, Promise<Tile | null>>();
@@ -55,7 +48,7 @@ function tileOf(x: number, y: number): Promise<Tile | null> {
 
 /** The same map and the same version of the game. The name of this file is another one as soon as anything in it changes. */
 const versionOf = async (url: string): Promise<string> => {
-  const answer = await fetch(url, { headers: { Range: 'bytes=0-0' } });
+  const answer = await fetch(url, { headers: { Range: 'bytes=0-0' }, signal: notForEver() });
   void answer.body?.cancel();
   return [self.location.pathname, answer.headers.get('Last-Modified'), answer.headers.get('Content-Range')].join(' ');
 };
@@ -108,7 +101,7 @@ function makerOf(x: number, y: number): Promise<TileMaker | null> {
 
 page.onmessage = async ({ data: order }) => {
   if (order.do === 'begin') {
-    [map, relief, size] = [new PMTiles(order.map), new FineRelief(new Relief(heightsFrom(order.heights)), heightsFrom(order.heights.replace(/heights$/, 'fine'))), order.size];
+    [map, relief, size] = [mapFile(order.map), new FineRelief(new Relief(heightsFrom(order.heights)), heightsFrom(order.heights.replace(/heights$/, 'fine'))), order.size];
     isByCard = order.isByCard;
     plans = new Plans(versionOf(order.map));
     setSeason(order.season);
@@ -150,6 +143,7 @@ page.onmessage = async ({ data: order }) => {
     page.postMessage({ did: 'block', key, block, picture, pixels, isNear: order.isNear, ms: performance.now() - start, paintMs: performance.now() - middle }, [picture, heights.buffer, solid.position.buffer, solid.normal.buffer, solid.colour.buffer, solid.uv.buffer, solid.index.buffer, trees.fir.places.buffer, trees.fir.tones.buffer, trees.leafy.places.buffer, trees.leafy.tones.buffer]);
   } catch (e) {
     console.warn('A block is missing.', e);
-    page.postMessage({ did: 'nothing', key: order.key });
+    // There is land, only not now. The map asks again.
+    page.postMessage({ did: 'failed', key: order.key });
   }
 };
