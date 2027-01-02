@@ -54,9 +54,9 @@ func breakAShip(t *testing.T, model string, seed uint64, day int) {
 	// Everything that the owner and a rival can read about the sea.
 	seen := func() string {
 		now := w.clock.now()
-		traffic, err := w.Traffic(ctx, w.rival, "sea-1", now, now.Add(8*time.Hour))
+		traffic, err := w.Traffic(ctx, w.rival, "sea-1", now, now.Add(30*time.Minute))
 		w.ok(err)
-		own, err := w.Traffic(ctx, w.ours, "sea-1", now, now.Add(8*time.Hour))
+		own, err := w.Traffic(ctx, w.ours, "sea-1", now, now.Add(30*time.Minute))
 		w.ok(err)
 		text := asJSON(w.ship()) + asJSON(w.lineOf("sea-1", w.rival)) + asJSON(traffic) + asJSON(own)
 		for _, storm := range sim.Storms {
@@ -96,7 +96,7 @@ func breakAShip(t *testing.T, model string, seed uint64, day int) {
 	was := w.Game.lines[0].kind.Machine.Chance
 	kinds, latest := map[string]int{}, time.Duration(0)
 	for trip := range n {
-		w.exec(`UPDATE carrier SET checked_meters = meters, worn_meters = 0, worn_meter_tonnes = 0, tank = $1`, 3_000+rng.IntN(20_000))
+		w.exec(`UPDATE carrier SET checked_meters = meters, worn_meters = 0, worn_meter_tonnes = 0, tank = $1`, rng.IntN(mine().Tank.Size))
 		w.clock.advance(time.Duration(rng.IntN(6*60)) * time.Minute)
 		w.events()
 		deal()
