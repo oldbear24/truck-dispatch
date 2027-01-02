@@ -159,7 +159,7 @@ var BerlinMunich = Route{
 	},
 	Elsewhere: "elsewhere",
 	Tanks:     map[string]int{"air_0": 900, "air_old": 1_700},
-	Pays:      1.2, // it is a longer flight, with more fuel and fewer loads
+	Pays:      1.15, // it is a longer flight, with more fuel and fewer loads. So each plane earns within 15% of what it does on the first line
 }.fromMap("air-2")
 
 // LinzBratislava is the way of the boats on the Danube, through seven locks. They take time, but the water is always deep
@@ -185,7 +185,7 @@ var LeipzigBratislava = Route{
 	},
 	Elsewhere: "elsewhere",
 	Tanks:     map[string]int{"air_0": 900, "air_old": 1_700},
-	Pays:      1.2, // a first number, as on the line to Munich. It is measured together with the winds.
+	Pays:      1.14, // as on the line to Munich
 }.fromMap("air-3")
 
 // MagdeburgHamburg is the way of the boats on the Elbe below the first line, with one lock that is always there. Its water
