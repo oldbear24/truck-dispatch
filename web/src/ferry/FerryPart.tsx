@@ -9,18 +9,20 @@ interface Props {
   profit?: number;
   /** An empty trip cannot be late. */
   hasLoad: boolean;
+  /** Nobody has left yet: a quote, or a next step. */
+  isPlan?: boolean;
   /** The trip has ended. */
   isOver?: boolean;
   now?: number;
 }
 
 /** Which ferry a trip takes, how much time it has in hand, and what happens if it misses it. Most trips take none. */
-export function FerryPart({ ferries, income, profit = 0, hasLoad, isOver = false, now = Date.now() }: Props) {
+export function FerryPart({ ferries, income, profit = 0, hasLoad, isPlan = false, isOver = false, now = Date.now() }: Props) {
   return ferries?.map((f) => {
     const ends = endsOf(f);
     const isBefore = !isOver && phaseOf(f, now) === 'before';
-    const risk = isBefore && now < f.inPortAt ? riskOf(f, income ?? 0, profit) : 'none';
-    const [planned, hand, missed] = [plannedText(f, isOver), isBefore && handText(f, now), isBefore && missedText(f, income ?? 0, profit, hasLoad)];
+    const risk = isBefore && (isPlan || now < f.inPortAt) ? riskOf(f, income ?? 0, profit) : 'none';
+    const [planned, hand, missed] = [plannedText(f, isOver), isBefore && handText(f, now, isPlan), isBefore && missedText(f, income ?? 0, profit, hasLoad)];
     return (
       <div key={`${f.leg} ${f.leavesAt}`} className={`ferry-part is-${risk}`}>
         <Icon name="ferry" />
