@@ -1,6 +1,7 @@
 package game
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -363,5 +364,31 @@ func TestTheCarOverTheSea(t *testing.T) {
 			}
 			w.wantBooksInOrder()
 		})
+	}
+}
+
+// realShips is a route planner that finds no way out of a port but by a real ship, over the sea and back.
+type realShips struct{ fakeRouter }
+
+func (r realShips) Route(ctx context.Context, from, to routing.LonLat, class string) (routing.Route, error) {
+	found, err := r.fakeRouter.Route(ctx, from, to, class)
+	for _, p := range sim.Ferries[0].Ports {
+		found.HasFerry = found.HasFerry || from == portAt(p) || to == portAt(p)
+	}
+	return found, err
+}
+
+// In the real map, a port was right at the line of the ferry, and a truck went back to Travemünde first: 2,430 km.
+func TestNoWayOutOfAPortByAShip(t *testing.T) {
+	w := overTheSea(t)
+	from, to := w.atlas["hamburg"].places[0].position(), w.atlas["prague"].places[0].position()
+	w.halves.Clear()
+	if _, err := w.overSea(t.Context(), from, to, w.atlas["hamburg"].land, w.atlas["prague"].land, routing.Artic40); err != nil {
+		t.Errorf("a way over the sea: %v", err)
+	}
+	w.halves.Clear()
+	w.router = realShips{fakeRouter{drive: drive}}
+	if _, err := w.overSea(t.Context(), from, to, w.atlas["hamburg"].land, w.atlas["prague"].land, routing.Artic40); !errors.Is(err, routing.ErrNoRoute) {
+		t.Errorf("a way with a real ship in it: %v, want ErrNoRoute", err)
 	}
 }

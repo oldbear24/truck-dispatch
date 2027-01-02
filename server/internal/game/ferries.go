@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"math"
 	"slices"
 	"time"
@@ -86,6 +87,10 @@ func (g *Game) toPort(ctx context.Context, h half) (routing.Route, error) {
 	}
 	r, err := g.ask(ctx, h.from, h.to, h.class)
 	if err == nil && (len(r.Points) < 2 || r.Drive <= 0) {
+		err = routing.ErrNoRoute
+	}
+	if err == nil && r.HasFerry { // a real ship, over the sea and back, because no road leads away from this point
+		slog.Warn("no road leads to or from a port, so nobody can use its ferry", "from", h.from, "to", h.to, "vehicle", h.class, "km", r.Meters/1000)
 		err = routing.ErrNoRoute
 	}
 	if err == nil {
