@@ -842,6 +842,11 @@ func oldWorldStaysTheSame(t *testing.T, first, then LinesMode) {
 		}
 		t.Errorf("the players have done something else, %d of %d answers are different:\n%s", len(different), len(old), strings.Join(different, "\n"))
 	}
+	// One question more changes all later answers, but perhaps none that the players of these days notice: only 3 are
+	// about worn parts. Version 0.20.1 itself says how many there are, with the same test.
+	if asked, want := w.asked(), [5]int{31_098, 42, 3, 117, 43}; asked != want {
+		t.Errorf("this version has asked its luck %v times, and not %v", asked, want)
+	}
 	in := "('" + strings.Join(later, "', '") + "')"
 	got := w.inTables(o.After2, map[string]string{
 		"city": "id NOT IN " + in, "place": "city_id NOT IN " + in + " AND kind <> 'airport'", "route_cache": "id < 1000000", "city_character": "city_id NOT IN " + in,

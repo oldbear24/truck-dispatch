@@ -628,6 +628,7 @@ func TestSecondDispatcher(t *testing.T) {
 // In a large office, a load costs less. What was booked before stays as it was.
 func TestLargeOfficeSavesMoney(t *testing.T) {
 	w := newWorld(t)
+	w.quiet() // or the dispatcher may choose another load, and the truck never comes back to Prague
 	w.hire(1)
 	w.rules(0, 0)
 	w.offer("prague", "hamburg", 1_500*sim.Euro, 9*day, 19*day)
