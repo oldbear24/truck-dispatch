@@ -30,6 +30,8 @@ export const laneOf = ({ stops }: Pick<Line, 'stops'>, names: { city: (id: strin
 export function byKind<T extends Pick<Line, 'kind'>>(lines: readonly T[]): { kind: Line['kind']; lines: T[]; hasMore: boolean }[] {
   return [...new Set(lines.map((l) => l.kind))].map((kind) => { const all = lines.filter((l) => l.kind === kind); return { kind, lines: all, hasMore: all.length > 1 }; });
 }
+/** What goes on these lines, such as "Trains, planes and boats". A world without ships never hears of them. */
+export const kindsText = (lines: readonly Pick<Line, 'kind'>[]): string => listText(byKind(lines).map(({ kind }, i) => `${i ? kindOf[kind].low : kindOf[kind].name}s`));
 const countryOf: Record<string, string> = { finland: 'Finland' };
 /** For a line on which nothing goes yet. The city behind the border has no name on an old page, so it has its own. */
 export const closedText = ({ kind, stops, opensWith }: ClosedLine, names: { city: (id: string) => string }): string =>

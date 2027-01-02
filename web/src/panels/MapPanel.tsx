@@ -7,6 +7,7 @@ import { RiverPanel } from '../lines/RiverPanel';
 import { useRiver } from '../lines/useRiver';
 import { eachOnce, isThere, spotOfOther, useTraffic } from '../lines/traffic';
 import { lineFor, wayOfLine } from '../lines/carrier';
+import { kindsText } from '../lines/words';
 import { placeAt } from '../lines/way';
 import { LandSigns } from '../map/LandSigns';
 import type { Line } from '../lines/api';
@@ -342,7 +343,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
             {hasFuel && <button type="button" className="tool map-switch" aria-label="Fuel prices" aria-pressed={hasPrices}
               title={`Fuel prices from near by: ${hasPrices ? 'shown' : 'hidden'}`} onClick={() => showPrices(!hasPrices)}><Icon name={hasPrices ? 'fuel' : 'noFuel'} /></button>}
             {busy.length > 0 && <button type="button" className="tool map-switch" aria-label="Others on the lines" aria-pressed={wantsOther}
-              title="Trains, planes and boats of others" onClick={() => (wantsOther ? leave({ panel: 'map' }) : go({ panel: 'map', isOthers: true }))}><Icon name="rail" /></button>}
+              title={`${kindsText(busy)} of others`} onClick={() => (wantsOther ? leave({ panel: 'map' }) : go({ panel: 'map', isOthers: true }))}><Icon name="rail" /></button>}
             <button type="button" className="tool map-switch" aria-label="Vehicles of other companies" aria-pressed={hasRivals}
               title={`Vehicles of other companies: ${hasRivals ? 'shown' : 'hidden'}`} onClick={toggleRivals}><Icon name={hasRivals ? 'trucks' : 'noRivals'} /></button>
           </>)}>

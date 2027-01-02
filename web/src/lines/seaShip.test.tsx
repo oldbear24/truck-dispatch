@@ -15,7 +15,7 @@ import type { SeaDay, StormOption } from './seaApi';
 import { highest, iceText, inStormOrder, isStormFor, optionText, seaRisks, seaText, skyOf, stormText, weatherAt, windText } from './seaWords';
 import { whyItStands } from './stayWords';
 import { spotOfOther } from './traffic';
-import { choiceText, emergencyTitle } from './words';
+import { choiceText, emergencyTitle, kindsText } from './words';
 
 // A ship on the Baltic Sea: a fourth kind, with two ways, storms and ice. The forms are those of section 13 of its contract.
 
@@ -38,6 +38,10 @@ describe('a fourth kind', () => {
     expect([kindOfLine('sea-1'), wordOfLine('sea-1'), lineOfWord('ship1')]).toEqual(['ship', 'ship1', 'sea-1']);
     const at = { panel: 'trucks', line: 'sea-1', carrier: 7, isLoad: true } as const;
     expect(parseAddress(formatAddress(at))).toMatchObject({ panel: 'trucks', carrier: 7, isLoad: true });
+  });
+  it('is only named where there is one', () => {
+    const of = (...kinds: string[]) => kindsText(kinds.map((kind) => ({ kind }) as Line));
+    expect([of('train', 'plane', 'boat'), of('train', 'train', 'plane', 'boat', 'ship'), of('ship')]).toEqual(['Trains, planes and boats', 'Trains, planes, boats and ships', 'Ships']);
   });
   it('has a name for everybody on board, and a place in the list of people', () => {
     for (const role of roles) expect(roleName[role], role).toBeTruthy();

@@ -9,7 +9,7 @@ import { leftText, onLine, type Other, otherFacts, otherIn, otherName, otherWay,
 import type { Movement } from './traffic';
 import './ride.css';
 import { useNames } from '../cities';
-import { byKind, kindOf, laneOf } from './words';
+import { byKind, kindOf, kindsText, laneOf } from './words';
 
 interface Props {
   /** The lines whose traffic is known. */
@@ -29,7 +29,7 @@ export function OthersPanel({ lines, traffic, other, isGone, quick, now }: Props
     <aside className="beside details car-drive others-panel" aria-label={other ? otherName(other.movement) : 'Others on the lines'} tabIndex={-1}>
       <header>
         <p>{other ? wayText(otherWay(other.movement, other.line)) : 'On the lines now'}</p>
-        <h2>{other ? otherName(other.movement) : 'Trains, planes and boats of others'}</h2>
+        <h2>{other ? otherName(other.movement) : `${kindsText(lines)} of others`}</h2>
         <button type="button" className="quiet" title="Close (Escape)" onClick={() => leave({ panel: 'map' })}><Icon name="close" /><span className="sr-only">Close</span></button>
       </header>
       <div className="scroll">

@@ -52,4 +52,4 @@ export type HomeLook = Partial<Record<HomeSlot, ThingId>>;
 /** What stands there when nobody has bought anything. */
 export const firstLook: HomeLook = { floor: 'floor-lino', 'walls-living': 'walls-white', 'walls-bedroom': 'walls-white', lamp: 'lamp-bulb', kitchen: 'kitchen-plate', table: 'table-crate', sofa: 'sofa-chair', bed: 'bed-pallets', wardrobe: 'wardrobe-rack' };
 /** Memories come from the game and cost nothing. */
-export interface Memories { /** Letters of grandfather on the desk, or on the table without one. */ letters: number; postcards: number; /** The paint of small models, in the order in which the company had them. */ models: readonly { kind: 'truck' | 'van' | 'train' | 'plane' | 'boat' | 'car'; main: string }[] }
+export interface Memories { /** Letters of grandfather on the desk, or on the table without one. */ letters: number; postcards: number; /** The paint of small models, in the order in which the company had them. */ models: readonly { kind: 'truck' | 'van' | 'train' | 'plane' | 'boat' | 'ship' | 'car'; main: string }[] }

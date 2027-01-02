@@ -117,7 +117,7 @@ export function ShipPlan({ line, carrier, paint, now, onPlanned }: Props) {
         </div>
         <div className="sky river-words" aria-live="polite">
           <h3>On the way</h3>
-          {quote?.sea && <p>{quote.sea.waves > 0 ? `${seaText(quote.sea.waves)} on its way, up to ${metres(quote.sea.waves)}.` : 'The sea is calm on its way.'}{quote.sea.pilot > 0 && ` The pilot behind the islands costs ${money(quote.sea.pilot)}, and that is in the price.`}</p>}
+          {quote?.sea && <p>{quote.sea.waves >= 0.5 ? `The waves on its way are up to ${metres(quote.sea.waves)} high.` : 'The sea is calm on its way.'}{quote.sea.pilot > 0 && ` The pilot behind the islands costs ${money(quote.sea.pilot)}, and that is in the price.`}</p>}
           {ice && <p>{ice}</p>}
           {seaRisks(quote?.risks).map((r) => <p key={r.text} className={r.isBad ? 'is-bad' : undefined}>{r.text}</p>)}
         </div>
