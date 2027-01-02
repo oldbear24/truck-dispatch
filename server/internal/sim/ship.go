@@ -28,7 +28,7 @@ var Ship = LineKind{
 
 var shipRules = LineWay{
 	HasOthers: true,
-	Modes:     []WayMode{{ID: "slow", Speed: 0.88, Energy: 0.86}, {ID: UsualMode, Speed: 1, Energy: 1}, {ID: "fast", Speed: 1.2, Energy: 1.75}},
+	Modes:     []WayMode{{ID: "slow", Speed: 0.88, Energy: 0.83}, {ID: UsualMode, Speed: 1, Energy: 1}, {ID: "fast", Speed: 1.2, Energy: 1.75}},
 }
 
 var shipLook = LookRules{Usual: CarrierLook{"#8a3b2c", "#e9ecee", "plain", []string{}}, Paint: 3_600 * Euro, Extras: boatLook.Extras}

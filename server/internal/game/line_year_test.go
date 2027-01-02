@@ -28,6 +28,9 @@ import (
 //   - splits: as the sensible one, and if there is room left, he takes one more order, loads what fits, and brings
 //     the rest with the next trip from here, as long as that is in time. He takes those orders first that pay best for
 //     what runs out, which is mostly the weight, and if it is a bit too heavy then, he leaves a load here
+//
+// Ships only come along with LINE_ONLY=sea. LINE_DAY says how often somebody looks in: once, in the evening, or twice, in
+// the morning, too. LINE_MODE is the speed, and LINE_COUNT how many of them the company has.
 func TestAYearOnTheLines(t *testing.T) {
 	if os.Getenv("LINE_YEAR") == "" {
 		t.Skip("only if somebody asks for it: LINE_YEAR=sensible")
@@ -118,6 +121,9 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 	w.realRoads()
 	ctx := t.Context()
 	w.gift(w.ours, 1_500_000*sim.Euro)
+	if os.Getenv("LINE_ONLY") == "sea" {
+		w.gift(w.ours, 2_500_000*sim.Euro) // for three large ones
+	}
 	w.exec(`DELETE FROM line_order`) // from before the real roads
 	w.exec(`UPDATE game_event SET run_at = $1 WHERE kind = 'line_offers' AND done_at IS NULL`, w.clock.now())
 	w.events()
@@ -132,13 +138,25 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 	default:
 		lineIDs, start = []string{"rail-2", "air-2", "river-2"}, map[string]string{"river": "linz-stadthafen", "rail": "nuremberg-hafen", "air": "berlin-airport"}
 	}
-	for i, kind := range []string{"river", "rail", "air"} {
-		in := CarrierPurchase{Model: kind + "_" + size, How: "buy", Stop: start[kind], Line: lineIDs[(i+2)%3]}
+	kinds := []string{"river", "rail", "air"}
+	if os.Getenv("LINE_ONLY") == "sea" {
+		kinds, lineIDs, start = []string{"sea"}, []string{"sea-1"}, map[string]string{"sea": skandinavienkai}
+	}
+	count, _ := strconv.Atoi(os.Getenv("LINE_COUNT"))
+	for i, kind := range kinds {
+		in := CarrierPurchase{Model: kind + "_" + size, How: "buy", Stop: start[kind], Line: lineIDs[(i+2)%len(lineIDs)]}
 		if !strings.HasPrefix(in.Model, os.Getenv("LINE_ONLY")) { // such as river, for a question about one of them
 			continue
 		}
-		_, err := w.AcquireCarrier(ctx, w.ours, in, w.offerOf(in.Model).Price, next())
-		w.ok(err)
+		for n := range max(count, 1) { // every second one begins at the other end
+			if l, err := w.line(in.Line); err == nil && n%2 == 1 {
+				in.Stop = l.other(start[kind])
+			} else {
+				in.Stop = start[kind]
+			}
+			_, err := w.AcquireCarrier(ctx, w.ours, in, w.offerOf(in.Model).Price, next())
+			w.ok(err)
+		}
 	}
 	if who == "wagons" {
 		for kind, n := range map[sim.WagonKind]int{sim.ClosedWagon: 12, sim.OpenWagon: 10, sim.ContainerWagon: 4, sim.CooledWagon: 4} {
@@ -179,6 +197,12 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 	}
 	// At 7:00, 12:30, 17:00, 20:00 and 22:30.
 	looks := []time.Duration{330 * time.Minute, 270 * time.Minute, 180 * time.Minute, 150 * time.Minute, 510 * time.Minute}
+	switch os.Getenv("LINE_DAY") {
+	case "once":
+		looks = []time.Duration{24 * time.Hour}
+	case "twice": // at 7:00 and 20:00
+		looks = []time.Duration{13 * time.Hour, 11 * time.Hour}
+	}
 	w.clock.advance(time.Duration(31-w.clock.now().UTC().Hour()) % 24 * time.Hour)
 	w.events()
 	steps := int(sim.GameYear/(sim.DefaultSpeed*24*time.Hour)) * len(looks)
@@ -213,6 +237,9 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 				}
 			}
 			for _, c := range v.Carriers {
+				if count > 1 { // the one before it has taken some orders and loads
+					v = w.lineOf(v.ID, w.ours)
+				}
 				if x := c.Last; x != nil && last[c.ID] != x.At {
 					last[c.ID] = x.At
 					if x.Why != nil {
@@ -372,7 +399,7 @@ func yearOnTheLines(t *testing.T, seed uint64, seen ...func(w *world, step int))
 						loads, tonnes = append(loads, waiting...), tonnes+float64(len(waiting))*(o.Tonnes+m.EmptyTonnes)
 					}
 				}
-				order := CarrierOrder{Loads: loads}
+				order := CarrierOrder{Loads: loads, Mode: os.Getenv("LINE_MODE")}
 				if v.Alternate != nil && *c.Stop == v.Alternate.ID {
 					order.To = v.Stops[1].ID
 				}
