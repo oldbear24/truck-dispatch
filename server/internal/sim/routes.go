@@ -213,6 +213,7 @@ var MagdeburgHamburg = Route{
 // HelsinkiOulu is the way of the trains through Finland, over Tampere and the ridge of Suomenselkä, where the snow lies.
 // There are only few customers in Oulu, and no other terminal near them. So containers also come from a warehouse there.
 var HelsinkiOulu = Route{
+	Pays:      0.935, // trucks drive less than half as far for a load as on the first line, so more of its pay would stay here
 	TakeTurns: true,
 	GaugeMm:   1_524,
 	AlsoFrom:  map[string][]PlaceKind{"containers": {Warehouse, Industrial}},
