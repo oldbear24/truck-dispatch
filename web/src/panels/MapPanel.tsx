@@ -20,6 +20,7 @@ import { type ComponentProps, type CSSProperties, memo, useContext, useEffect, u
 import type { Address } from '../address';
 import { CityWeather } from '../almanac/AlmanacCards';
 import { disasterIn } from '../almanac/almanac';
+import { WeatherMap } from '../map/WeatherMap';
 import type { Almanac, City, Closure, Driver, GreatRoad, Heard, Trouble, Truck, Yard, YardOnMap } from '../api';
 import { CbRadio } from '../cb/CbRadio';
 import { Cities, Places } from '../cities';
@@ -198,6 +199,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const hasFuel = useFuel() !== null;
   const [hasPrices, showPrices] = useSwitch(`truck-dispatch-fuel-prices-${companyId}`);
   const [hasDriven, showDriven] = useSwitch(`truck-dispatch-driven-roads-${companyId}`, false);
+  const [hasWeather, showWeather] = useSwitch(`truck-dispatch-weather-map-${companyId}`, false);
   useEffect(() => { if (isShown && address.isRoads) showDriven(true); }, [isShown, address.isRoads]);
   const [followed, setFollowed] = useState<number | null>(null);
   const [isWithCar, setIsWithCar] = useState(false);
@@ -340,6 +342,8 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
               title={`My roads: ${hasDriven ? 'shown' : 'hidden'}`} onClick={() => showDriven(!hasDriven)}><Icon name="roads" /></button>
             {hasFuel && <button type="button" className="tool map-switch" aria-label="Fuel prices" aria-pressed={hasPrices}
               title={`Fuel prices from near by: ${hasPrices ? 'shown' : 'hidden'}`} onClick={() => showPrices(!hasPrices)}><Icon name={hasPrices ? 'fuel' : 'noFuel'} /></button>}
+            {almanac && <button type="button" className="tool map-switch" aria-label="Weather" aria-pressed={hasWeather}
+              title={`Weather and wind: ${hasWeather ? 'shown' : 'hidden'}`} onClick={() => showWeather(!hasWeather)}><Icon name="clouds" /></button>}
             {busy.length > 0 && <button type="button" className="tool map-switch" aria-label="Others on the lines" aria-pressed={wantsOther}
               title="Trains, planes and boats of others" onClick={() => (wantsOther ? leave({ panel: 'map' }) : go({ panel: 'map', isOthers: true }))}><Icon name="rail" /></button>}
             <button type="button" className="tool map-switch" aria-label="Vehicles of other companies" aria-pressed={hasRivals}
@@ -349,6 +353,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
             <>
               <Signs map={map} cities={cities} marks={marks} trailers={standing} own={own} dry={dry} offers={market.usable} lit={pointed} chosen={city?.id} isBare={wish !== null} onSelect={(id) => { if (!wish) go({ panel: 'map', city: id }); }} />
               <YardSigns map={map} cities={cities} list={everyYard} companyId={companyId} chosen={shownYard?.id} onSelect={wish ? null : openYard} />
+              {isShown && hasWeather && almanac && !wish && !isRide && <WeatherMap map={map} almanac={almanac} cities={cities} hour={hourOf(gameTimeAt(now()))} />}
               {home && !wish && <HomeSign map={map} at={home} isChosen={isHomeShown} />}
               {wish && land.sites && <SiteSigns map={map} sites={land.sites} chosen={siteId} left={free.left} onSelect={pick} />}
               {/* Whoever looks for a place sees only what matters for it. */}
