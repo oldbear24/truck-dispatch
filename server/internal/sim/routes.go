@@ -185,7 +185,7 @@ var LeipzigBratislava = Route{
 	},
 	Elsewhere: "elsewhere",
 	Tanks:     map[string]int{"air_0": 900, "air_old": 1_700},
-	Pays:      1.13, // as on the line to Munich
+	Pays:      1.14, // as on the line to Munich
 }.fromMap("air-3")
 
 // MagdeburgHamburg is the way of the boats on the Elbe below the first line, with one lock that is always there. Its water
