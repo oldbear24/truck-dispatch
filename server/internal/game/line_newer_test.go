@@ -243,8 +243,10 @@ func TestATripOnEachNewerLine(t *testing.T) {
 				t.Errorf("it can land at %v", p.Elsewhere)
 			}
 			// The page says how long the first of two trips takes, with the locks and something in reserve.
+			// It counts on a full train. An easy order of four loads makes it light and fast, and on the longest line, the
+			// loading at both ends counts least. So the trip from Rostock to Brno can take only 67% of that.
 			said, trip := v.Trips[tc.from].First, p.ArrivesAt-p.DepartsAt+w.Game.clock.Real(w.kindOf(tc.id).Closes).Milliseconds()
-			if most := said * 11 / 10; trip > most || trip < said*7/10 || tc.id == "river-2" && trip > said { // a flight is short, and some minutes in a queue are a large part of it
+			if most := said * 11 / 10; trip > most || trip < said*65/100 || tc.id == "river-2" && trip > said { // a flight is short, and some minutes in a queue are a large part of it
 				t.Errorf("the trip takes %d minutes, and the page hears %d: wind %v, stays %+v", trip/60_000, said/60_000, asJSON(p.Way.Wind), p.Way.Stays)
 			}
 			if shallow := map[string]string{"river-2": "Petronell", "river-3": "Hitzacker"}[tc.id]; p.Water != nil && (float64(p.Water.Start.Cm) < w.kindOf(tc.id).Water.LeastCm || v.Water.Shallow.Name != shallow) {
