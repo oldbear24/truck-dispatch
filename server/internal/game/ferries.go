@@ -198,25 +198,60 @@ func (g *Game) offerOverSea(ctx context.Context, tx pgx.Tx, city string, now tim
 	if most == 0 {
 		return nil
 	}
-	var open int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE over_sea AND from_city = $1 AND company_id IS NULL AND expires_at > $2`, city, now).Scan(&open); err != nil {
+	l, err := g.lanesOver(ctx, tx, city, true)
+	if err != nil || len(l.roads) == 0 {
 		return err
 	}
-	n := sim.RestockSea(g.seas, open, most)
-	if n == 0 {
-		return nil
-	}
-	l, err := g.lanesOver(ctx, tx, city, true)
-	if err != nil {
+	var open int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM freight WHERE over_sea AND trailer = $3 AND from_city = $1 AND company_id IS NULL AND expires_at > $2`, city, now, sim.Curtain).Scan(&open); err != nil {
 		return err
 	}
 	var offers []invention
-	for range n {
+	for range sim.RestockSea(g.seas, open, most) {
 		if o, ok := l.invent(g.seas, sim.NewOffer); ok { // never too heavy
 			offers = append(offers, o)
 		}
 	}
+	near := g.besidePorts(city)
+	for _, t := range sim.Trailers {
+		if len(near) == 0 || t.Kind == sim.Curtain {
+			continue
+		}
+		x := l
+		x.cities, x.goods = l.buyers, slices.DeleteFunc(slices.Clone(l.special), func(c sim.Good) bool { return c.Trailer != t.Kind })
+		var has bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM freight WHERE over_sea AND trailer = $3 AND from_city = ANY ($1) AND company_id IS NULL AND expires_at > $2)`, near, now, t.Kind).Scan(&has); err != nil {
+			return err
+		}
+		if has || g.seas.Float64() >= sim.SpecialSeaChance {
+			continue
+		}
+		if o, ok := x.invent(g.seas, sim.NewOffer); ok {
+			offers = append(offers, o)
+		}
+	}
 	return g.publish(ctx, tx, city, now, offers)
+}
+
+// besidePorts returns all cities next to the same ports as this one. Together, they have a load for each special trailer.
+func (g *Game) besidePorts(city string) (list []string) {
+	for _, f := range sim.Ferries {
+		for i, p := range f.Ports {
+			if near := g.nextTo(p, f.Near[i]); g.sails(f) && slices.Contains(near, city) {
+				list = append(list, near...)
+			}
+		}
+	}
+	return list
+}
+
+// seaGoods are what a city can send over the sea. Only those next to a port have some for special trailers.
+func (g *Game) seaGoods(city string) []goods {
+	t := g.atlas[city]
+	if len(g.besidePorts(city)) == 0 {
+		return usualGoods(t.sends)
+	}
+	return usualGoods(slices.Concat(t.sends, t.more))
 }
 
 // crossing is the sea of a leg for a vehicle that departs at some moment, or nil for a leg on land.
