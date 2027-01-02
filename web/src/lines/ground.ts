@@ -41,11 +41,17 @@ export const loadGround = (): Promise<void> => (asked ??= import('./places.json'
 }));
 /** Until they are there, everything stays on its line. */
 export const placeOf = (id: string): Place | undefined => places.get(id);
-/** The runways of an airport. Empty until the ground is loaded. */
-export const runwaysOf = (stop: string): Place[] => [...places.values()].filter((p) => p.kind === 'runway' && p.stop === stop);
+/** Two lines can share an airport, and each has its own ways there. Those of the line count, or of the first one that has the stop. */
+function waysAt(stop: string, kind: Place['kind'], line: string | undefined): Place[] {
+  const all = [...places.values()].filter((p) => p.kind === kind && p.stop === stop);
+  const own = all.filter((p) => p.line === line);
+  return own.length ? own : all.filter((p) => p.line === all[0]!.line);
+}
+/** The runways of an airport, as one line uses them. Empty until the ground is loaded. */
+export const runwaysOf = (stop: string, line?: string): Place[] => waysAt(stop, 'runway', line);
 /** The way from the first stand of an airport to its runway, which all planes there use. */
-export function wayOutOf(stop: string): Way | null {
-  const first = [...places.values()].find((p) => p.kind === 'out' && p.stop === stop && p.points);
+export function wayOutOf(stop: string, line?: string): Way | null {
+  const first = waysAt(stop, 'out', line).find((p) => p.points);
   return first ? wayOf(first.points!, first.meters) : null;
 }
 

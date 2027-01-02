@@ -139,7 +139,7 @@ export interface Water {
   /** Since the day before, in centimetres. */
   change?: number;
   /** Where it has rained or snow has melted on the day before. */
-  regions?: ('bohemia' | 'saxony')[];
+  regions?: string[];
   /** When this day begins, in real time. */
   startsAt?: number;
 }

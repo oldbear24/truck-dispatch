@@ -43,6 +43,18 @@ export function otherOnLand(movement: Movement, line: Way, now: number, id?: Lin
   return { id: id ? `${id}.${movement.id}` : movement.id, kind: movement.kind, ...(id && { line: id }), way, head, isBack, look: plainLook[movement.kind], loads: [], other: { model: movement.model, look: movement.look } };
 }
 
+/**
+ * Two lines can share an airport, and both tell about the same planes of others there. Each of them is only once in all lists, on the first line that has it.
+ * Trains and boats have such names, too, but those of two lines are never the same ones, even with the same name.
+ */
+export function eachOnce(all: ReadonlyMap<Line['id'], readonly Movement[]>, order: readonly Line['id'][]): ReadonlyMap<Line['id'], readonly Movement[]> {
+  const seen = new Set<string>();
+  return new Map(order.flatMap((line): [Line['id'], readonly Movement[]][] => {
+    const list = all.get(line);
+    return list ? [[line, list.filter((m) => { if (m.kind !== 'plane' || m.isPlayer) return true; if (seen.has(m.id)) return false; seen.add(m.id); return true; })]] : [];
+  }));
+}
+
 /** The server tells so much at once, in hours of the game. */
 const window = 2;
 /** At most so often, and after a failure. In real milliseconds. */

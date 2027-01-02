@@ -49,7 +49,8 @@ export interface LandCatalogue {
   land: { price: number; percentBack: number };
 }
 
-export const getLandCatalogue = (stop: string) => request<LandCatalogue>(`/api/line-lands/catalogue?stop=${encodeURIComponent(stop)}`);
+/** Two lines can share a stop, and land belongs to one of them. */
+export const getLandCatalogue = (stop: string, line: Line['id']) => request<LandCatalogue>(`/api/line-lands/catalogue?stop=${encodeURIComponent(stop)}&line=${encodeURIComponent(line)}`);
 /** With everything here that costs money, the price is the one that the player has seen. If it is another one by now, the server refuses, see Outdated. */
 export const buyLand = (line: Line['id'], stop: string, price: number, key: string) => request<{ id: number }>('/api/line-lands', { line, stop, price, key });
 export const growLand = (land: number, price: number, key: string) => request<unknown>(`/api/line-lands/${land}/grow`, { price, key });
@@ -64,6 +65,8 @@ export const orderEnergy = (land: number, amount: number, price: number, key: st
 export interface PublicLand {
   id: number;
   stop: string;
+  /** Missing as long as the server does not say it. Then it is the first line with this stop. */
+  line?: Line['id'];
   companyId: number;
   /** Of the company. */
   name: string;

@@ -18,6 +18,8 @@ export interface OnAir {
   /** The airports where it takes off and lands, for the names of their runways. */
   from?: string;
   to?: string;
+  /** The line whose runways it uses, if two of them share an airport. */
+  line?: string;
   /** False for a train with people, which needs no crane. */
   hasFreight?: boolean;
   hold?: { kind: string; since: number } | null;
@@ -40,9 +42,10 @@ const upper = (text: string): string => text.slice(0, 1).toUpperCase() + text.sl
 interface Call { at: number; topic: Topic; with?: Record<string, string | undefined>; /** It is said even if somebody has just spoken. */ isUrgent?: boolean }
 
 /** The calls of a trip, in their order. */
-function callsOf({ kind, parts, start, goal, from, to, hasFreight = true, hold, emergency }: OnAir): Call[] {
+function callsOf({ kind, parts, start, goal, from, to, line, hasFreight = true, hold, emergency }: OnAir): Call[] {
   const calls: Call[] = [];
-  const nameOfRunway = (stop: string | undefined, id?: string) => (id ? placeOf(id)?.name : stop && runwaysOf(stop).find((r) => r.isUsual)?.name);
+  const nameOfRunway = (stop: string | undefined, id?: string) => (id ? placeOf(id)?.name : stop && runwaysOf(stop, line).find((r) => r.isUsual)?.name);
+  const usualOf = (stop: string | undefined) => (stop ? runwaysOf(stop, line).find((r) => r.isUsual)?.id : undefined);
   // Which runway it uses stands at the parts in the air, before or after the ground.
   const outBy = parts.find((p) => (p.phase === 'takeOff' || p.phase === 'climb') && p.off?.runway)?.off?.runway;
   const inBy = parts.findLast((p) => (p.phase === 'landing' || p.phase === 'approach') && p.off?.runway)?.off?.runway;
@@ -95,7 +98,6 @@ function callsOf({ kind, parts, start, goal, from, to, hasFreight = true, hold, 
   if (emergency && (emergency.kind === 'engineFire' || emergency.kind === 'locomotive' || emergency.kind === 'engineTrouble')) calls.push({ at: emergency.at, topic: emergency.kind, isUrgent: true });
   return calls.sort((a, b) => a.at - b.at);
 }
-const usualOf = (stop: string | undefined): string | undefined => (stop ? runwaysOf(stop).find((r) => r.isUsual)?.id : undefined);
 
 /** The words without a gap: one that needs a name that nobody knows is not used. */
 function wordsOf(all: readonly string[], known: Record<string, string | undefined>, luck: number): string | undefined {
