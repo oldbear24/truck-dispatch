@@ -53,6 +53,7 @@ import { type Camera, MapView, type View } from '../map/MapView';
 import { useNear } from '../map/near';
 import { PlaceSigns } from '../map/PlaceSigns';
 import { RadioSigns } from '../map/RadioSigns';
+import type { Air } from '../map/land';
 import type { LngLat } from '../map/style';
 import { Traffic, standOf } from '../map/Traffic';
 import { ServiceSigns } from '../map/ServiceSigns';
@@ -332,11 +333,12 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
   const [held, hold] = useHeld(market.byCity);
   const start = useMemo(() => placesAround(cities, [homeCity, ...(yards ?? []).map((y) => y.city)]), [cities, homeCity, (yards ?? []).map((y) => y.city).join()]);
 
+  const airAt = (place: LngLat): Air => ({ hour: hourOf(gameTimeAt(now())), day: Math.floor(gameTimeAt(now()) / 86_400_000), outside: { season, ...weatherAt(almanac, cities, place), ...northOf(place[1]), next: expectedAt(almanac, cities, place), ...(almanac?.airLuck?.[0] && { airLuck: almanac.airLuck[0] }) } });
   return (
     <section ref={panel} className={isShown ? 'panel map-panel' : 'panel map-panel is-resting'} aria-label="Map" data-panel="map" tabIndex={-1}
       style={{ '--free-left': `${free.left}px`, '--free-bottom': `${(size?.height ?? 0) - free.bottom}px` } as CSSProperties}>
       {size && (
-        <MapView ref={setCamera} cities={cities} free={free} airAt={(place) => ({ hour: hourOf(gameTimeAt(now())), day: Math.floor(gameTimeAt(now()) / 86_400_000), outside: { season, ...weatherAt(almanac, cities, place), ...northOf(place[1]), next: expectedAt(almanac, cities, place), ...(almanac?.airLuck?.[0] && { airLuck: almanac.airLuck[0] }) } })} yards={onLand} lands={landsThere} needsLand={ownRide !== undefined || otherRide !== undefined} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
+        <MapView ref={setCamera} cities={cities} free={free} airAt={airAt} yards={onLand} lands={landsThere} needsLand={ownRide !== undefined || otherRide !== undefined} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
           start={start} tools={(<>
             <button type="button" className="tool map-switch" aria-label="My roads" aria-pressed={hasDriven}
               title={`My roads: ${hasDriven ? 'shown' : 'hidden'}`} onClick={() => showDriven(!hasDriven)}><Icon name="roads" /></button>
@@ -365,14 +367,14 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
               <RadioSigns map={map} list={warnings} selected={heard} now={tick} onSelect={(id) => (id === address.radio ? leave() : go({ panel: 'map', radio: id }))} onClose={() => leave()} />
               <ServiceSigns map={map} isShown={isShown && !isRide} service={service} companyId={companyId} everybody={trucks} roads={roads} call={call} truck={helper} speed={speed} now={now} tick={tick}
                 onCall={(id) => (id === address.call ? leave() : go({ panel: 'map', call: id }))} onTruck={(id) => (id === address.service ? leave() : go({ panel: 'map', service: id }))} onClose={() => leave()} />
-              {lineOfRide && ownRide && <CarrierRide key={ownRide.id} map={map} line={lineOfRide} carrier={ownRide} quick={speed} now={now} tick={tick} onClose={() => go({ panel: 'trucks', line: lineOfRide.id, carrier: ownRide.id })} />}
+              {lineOfRide && ownRide && <CarrierRide key={ownRide.id} airAt={airAt} company={company} map={map} line={lineOfRide} carrier={ownRide} quick={speed} now={now} tick={tick} onClose={() => go({ panel: 'trucks', line: lineOfRide.id, carrier: ownRide.id })} />}
               {ownCar?.car && !isRide && <CarOnMap map={map} camera={camera} car={ownCar.car} isShown={isShown} isChoosing={isDriving} to={carGoal} quote={carWay.quote} sights={sightsToSee.data ?? null} now={now} tick={tick} isFollowing={isWithCar && isDriving} free={free}
                 onOpen={() => go({ panel: 'map', isCar: true })} onPick={([lon, lat]) => go({ panel: 'map', isCar: true, to: inAddress({ lon, lat }) })} />}
               <FerrySigns map={map} isShown={isShown && !isRide} fleet={fleet} selected={isShown ? address.ship : undefined} speed={speed} gameTimeAt={gameTimeAt} now={now} tick={tick}
                 onSelect={(id) => (id === address.ship ? leave() : go({ panel: 'map', ship: id }))} onClose={() => leave()} />
               {lines && !isRide && !wish && <LandSigns map={map} lines={lines.lines} company={company} />}
               {riverLine && water.river && water.needsCm !== null && <RiverOnMap map={map} line={riverLine} river={water.river} day={water.day} needsCm={water.needsCm} />}
-              {otherRide && <OtherRide key={address.other} map={map} other={otherRide} quick={speed} now={now} tick={tick} next={nextOther(busy.flatMap((line) => (traffic.get(line.id) ?? []).map((movement) => ({ line, movement }))), tick, otherRide)}
+              {otherRide && <OtherRide key={address.other} airAt={airAt} map={map} other={otherRide} quick={speed} now={now} tick={tick} next={nextOther(busy.flatMap((line) => (traffic.get(line.id) ?? []).map((movement) => ({ line, movement }))), tick, otherRide)}
                 onNext={({ line, movement }) => go({ panel: 'map', other: otherIn(line.id, movement.id), isRide: true })} onClose={() => go({ panel: 'map', ...(isOtherHere ? { other: address.other } : { isOthers: true }) })} />}
               {lines && <LineSigns map={map} isShown={isShown && !isRide} selected={address.carrier} lines={lines.lines} company={company} now={now} tick={tick} ships={() => shipsOnLand(gameTimeAt, now())} traffic={traffic} other={isOtherHere || otherRide ? other : undefined} onOther={wish || isDriving ? undefined : (line, id) => go({ panel: 'map', other: otherIn(line, id) })} onSelect={(line, carrier) => go({ panel: 'trucks', line, carrier })} />}
               <Traffic map={map} isShown={isShown && !isRide} trucks={onMap} companyId={companyId} roads={roads} lit={pointed?.routeId ?? helpRoad} selected={truck?.id ?? null}

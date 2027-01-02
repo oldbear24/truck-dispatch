@@ -40,7 +40,7 @@ export class Sea {
     this.mesh = new Mesh(shape, new ShaderMaterial({
       uniforms: {
         uAt: { value: new Vector3() }, uWaves: { value: Array.from({ length: 6 }, () => new Vector4()) }, uTurns: { value: new Float32Array(6) }, uHigh: { value: 1 },
-        uDeep: { value: new Color('#173f58') }, uShallow: { value: new Color('#2f7486') }, uSky: { value: new Color('#9fc4de') }, uAir: { value: new Color('#dbe9f3') }, uLit: { value: new Color('#fff4dc') }, uFrom: { value: new Vector3(0, 1, 0) }, uShine: { value: 1 }, uIce: { value: 0 }, uShip: { value: new Vector4(0, 0, 1, 0) }, uHull: { value: new Vector3() }, uWind: { value: new Vector2(1, 0) },
+        uDeep: { value: new Color('#173f58') }, uShallow: { value: new Color('#2f7486') }, uSky: { value: new Color('#9fc4de') }, uAir: { value: new Color('#dbe9f3') }, uLit: { value: new Color('#fff4dc') }, uFrom: { value: new Vector3(0, 1, 0) }, uShine: { value: 1 }, uIce: { value: 0 }, uEdge: { value: 0 }, uShip: { value: new Vector4(0, 0, 1, 0) }, uHull: { value: new Vector3() }, uWind: { value: new Vector2(1, 0) },
       },
       vertexShader: /* glsl */ `
         uniform vec3 uAt;
@@ -81,6 +81,7 @@ export class Sea {
         uniform vec3 uFrom;
         uniform float uShine;
         uniform float uIce;
+        uniform float uEdge; // so far ahead of the ship the ice begins, or 0 if it is everywhere
         uniform vec4 uShip; // its middle, and where its bow looks
         uniform vec3 uHull; // half of its length and of its width, and how fast it is: 0 for no ship
         uniform vec2 uWind;
@@ -140,6 +141,7 @@ export class Sea {
               float pieces = smoothstep(0.66, 0.72, soft(p * 0.42 + 3.0)) * step(uHull.y * 1.05, side + step(uHull.x, abs(along)) * uHull.y * 2.0) * 0.8;
               ice *= 1.0 - open * (1.0 - pieces);
             }
+            if (uEdge > 0.0) ice *= smoothstep(uEdge - 25.0, uEdge + 25.0, dot(p - uShip.xy, uShip.zw) + 70.0 * (soft(p * 0.012) - 0.5));
             colour = mix(colour, mix(uAir, vec3(0.94, 0.97, 1.0), 0.7) * (0.9 + 0.1 * soft(p * 0.6)), ice);
           }
           gl_FragColor = vec4(mix(colour, uAir, smoothstep(1800.0, 13000.0, far)), 1.0);
@@ -153,7 +155,7 @@ export class Sea {
    * `eye` is the camera in the scene, `at` its place in the whole world, and `level` how high the calm sea is in the scene. `bright` goes from 0 at
    * night to 1 by day. The `speed` of the ship goes from 0 to 1.
    */
-  move(waves: readonly Wave[], high: number, eye: Vector3, at: { x: number; z: number }, level: number, seconds: number, light: { sky: Color; air: Color; lit: Color; from: Vector3; bright: number; shine: number }, ice = 0, ship: { x: number; z: number; ahead: readonly [x: number, z: number]; long: number; wide: number; speed: number } | null = null): void {
+  move(waves: readonly Wave[], high: number, eye: Vector3, at: { x: number; z: number }, level: number, seconds: number, light: { sky: Color; air: Color; lit: Color; from: Vector3; bright: number; shine: number }, ice = 0, ship: { x: number; z: number; ahead: readonly [x: number, z: number]; long: number; wide: number; speed: number } | null = null, edge = 0): void {
     const { mesh, step } = this;
     const u = mesh.material.uniforms;
     // The grid jumps by whole steps, so its points stay where they are in the world.
@@ -176,6 +178,7 @@ export class Sea {
     (u.uFrom!.value as Vector3).copy(light.from);
     u.uShine!.value = light.shine;
     u.uIce!.value = ice;
+    u.uEdge!.value = edge;
     (u.uWind!.value as Vector2).set(waves[0]!.x, waves[0]!.z);
     (u.uHull!.value as Vector3).set((ship?.long ?? 0) / 2, (ship?.wide ?? 0) / 2, ship ? Math.min(1, ship.speed) : 0);
     if (ship) (u.uShip!.value as Vector4).set(ship.x - (x - (x % 100_000)), ship.z - (z - (z % 100_000)), ...ship.ahead);

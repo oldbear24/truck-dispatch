@@ -10,3 +10,10 @@
 .ship-plan .storm-ways .is-off { opacity: 0.62; cursor: default; }
 .ship-picture .sea-front { opacity: 0.85; }
 @media (max-width: 48rem) { .departures.sea-days, .ship-plan .storm-ways { grid-template-columns: minmax(0, 1fr); } }
+/* Riding along on the open sea. The land and the sea change behind a short dark moment. */
+.ship-sea { position: absolute; inset: 0; overflow: hidden; background: #17303f; }
+.ship-still { position: absolute; inset: 0; display: grid; place-items: center; }
+.ship-still .boat-picture { width: min(100%, 75rem); }
+.ride-veil { position: absolute; inset: 0; background: var(--asphalt); opacity: 0; pointer-events: none; transition: opacity 420ms; }
+.ride-veil.is-dark { opacity: 1; }
+.is-below-sea { visibility: hidden; }

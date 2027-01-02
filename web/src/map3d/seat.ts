@@ -25,6 +25,8 @@ const eyes: Record<string, readonly [x: number, y: number, z: number]> = {
   air_0: [2.75, 2.35, -0.3], air_1: [7.3, 3.1, -0.42], air_2: [13.2, 3.75, -0.5],
   river_0: [-14.3, 3.05, 0], river_1: [-30.4, 5.36, 0.2], river_2: [-43.7, 6.2, 0], sea_0: [-22.9, 10.9, 0.5], sea_1: [-43.3, 21.05, 0.3], sea_2: [47.6, 23.1, 0.4],
 };
+/** Where the eyes of whoever steers are in a model. */
+export const eyesIn = (model: string): readonly [x: number, y: number, z: number] | undefined => eyes[model];
 /** How far away one stands outside, how high over the middle one looks, and from where at first. */
 const outside: Record<CarrierKind, { far: number; up: number; turn: number; tilt: number }> = {
   train: { far: 46, up: 3, turn: 28, tilt: 13 }, plane: { far: 48, up: 3, turn: 24, tilt: 12 }, boat: { far: 92, up: 4, turn: 30, tilt: 16 }, ship: { far: 170, up: 8, turn: 30, tilt: 14 },

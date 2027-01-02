@@ -13,6 +13,8 @@ interface Props {
   /** It is too slow, or the browser cannot do it. */
   onLevel: (level: 'light' | 'still') => void;
   onReady: () => void;
+  /** From the bridge of an own ship. A ferry has no such seat. */
+  isInside?: boolean;
 }
 
 const steps: Record<string, (look: SeaLook) => SeaLook> = {
@@ -21,22 +23,22 @@ const steps: Record<string, (look: SeaLook) => SeaLook> = {
 };
 
 /** The ship on the open sea in 3D. One goes round it with the mouse, a finger or the arrow keys, and comes near to the own vehicle with the wheel. */
-export function SeaView({ picture, level, since, onLevel, onReady }: Props) {
+export function SeaView({ picture, level, since, onLevel, onReady, isInside = false }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const size = useSize(host);
-  const scene = useRef<{ made: SeaScene; limit: (look: SeaLook) => SeaLook } | null>(null);
+  const scene = useRef<{ made: SeaScene; limit: (look: SeaLook) => SeaLook; first: (isInside: boolean) => SeaLook } | null>(null);
   const look = useRef<SeaLook | null>(null);
   const [isThere, setIsThere] = useState(false);
   /** Without movement, a new picture comes only when something has changed. */
   const isNew = useRef(true);
-  const latest = useRef({ picture, since, onLevel, onReady });
-  latest.current = { picture, since, onLevel, onReady };
+  const latest = useRef({ picture, since, onLevel, onReady, isInside });
+  latest.current = { picture, since, onLevel, onReady, isInside };
 
   useEffect(() => {
     let isGone = false;
     let made: SeaScene | null = null;
     const giveUp = (why: unknown) => { if (isGone) return; console.warn('The sea is shown as a drawing.', why); latest.current.onLevel('still'); };
-    import('./SeaScene').then(async ({ SeaScene, firstLook, limitLook }) => {
+    import('./SeaScene').then(async ({ SeaScene, firstLook, limitLook, shipLook }) => {
       // The names on the ship have the font of the page.
       await document.fonts.load('700 20px "Sofia Sans Semi Condensed Variable"', 'Až').catch(() => {});
       if (isGone) return;
@@ -44,14 +46,22 @@ export function SeaView({ picture, level, since, onLevel, onReady }: Props) {
       made.load(latest.current.picture);
       made.paint(latest.current.picture);
       host.current!.append(made.canvas);
-      look.current ??= firstLook;
-      scene.current = { made, limit: limitLook };
+      const first = (inside: boolean) => (latest.current.picture.ship ? shipLook(inside, made!.long) : firstLook);
+      look.current ??= first(latest.current.isInside);
+      scene.current = { made, limit: limitLook, first };
       setIsThere(true);
     }).catch(giveUp);
     return () => { isGone = true; scene.current = null; setIsThere(false); made?.dispose(); };
   }, [level]);
 
-  const who = JSON.stringify([picture.vehicle, picture.trailer, picture.crossing, picture.line]);
+  const seat = useRef(isInside);
+  useEffect(() => {
+    if (!isThere || seat.current === isInside) return;
+    seat.current = isInside;
+    look.current = scene.current!.first(isInside);
+    isNew.current = true;
+  }, [isThere, isInside]);
+  const who = JSON.stringify([picture.vehicle, picture.trailer, picture.crossing, picture.line, picture.ship?.look]);
   const known = useRef(who);
   useEffect(() => {
     if (!isThere || known.current === who) return;
@@ -61,7 +71,7 @@ export function SeaView({ picture, level, since, onLevel, onReady }: Props) {
     isNew.current = true;
   }, [isThere, who]);
   // The sky changes slowly, so four minutes of the game are one step.
-  const sky = JSON.stringify([picture.outside, Math.round(picture.hour * 15), picture.day, Math.round(picture.course / 3)]);
+  const sky = JSON.stringify([picture.outside, Math.round(picture.hour * 15), picture.day, Math.round(picture.course / 3), picture.ship?.now]);
   useEffect(() => { if (isThere) { scene.current?.made.paint(latest.current.picture); isNew.current = true; } }, [isThere, sky]);
 
   useEffect(() => {
@@ -103,7 +113,9 @@ export function SeaView({ picture, level, since, onLevel, onReady }: Props) {
     const now = { x: e.clientX, y: e.clientY };
     fingers.current.set(e.pointerId, now);
     if (other) { const far = (p: { x: number; y: number }) => Math.max(10, Math.hypot(p.x - other.x, p.y - other.y)); return move((l) => ({ ...l, far: (l.far * far(before)) / far(now) })); }
-    move((l) => ({ ...l, around: l.around + (now.x - before.x) * 0.25, above: l.above + (now.y - before.y) * 0.16 }));
+    // From inside, one pulls the picture along, and from outside one goes round.
+    const turn = look.current?.isInside ? -0.14 : 0.25;
+    move((l) => ({ ...l, around: l.around + (now.x - before.x) * turn, above: l.above + (now.y - before.y) * 0.16 }));
   };
   const onUp = (e: PointerEvent) => { fingers.current.delete(e.pointerId); };
   const onKey = (e: KeyboardEvent) => { const step = steps[e.key]; if (step && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); move(step); } };
