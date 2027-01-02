@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oldbear24/truck-dispatch/server/internal/game"
 	"github.com/oldbear24/truck-dispatch/server/internal/places"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 	"github.com/oldbear24/truck-dispatch/server/internal/stops"
@@ -23,7 +22,7 @@ type closings struct{ known, later []sim.Shut }
 
 var allStops = func() (n struct{ stops, withFuel int }) {
 	for _, s := range stops.All() {
-		if s.Trucks {
+		if s.Trucks && (s.Country == "FI") == (landRates.TollPerKm == 0) {
 			if n.stops++; s.Fuel {
 				n.withFuel++
 			}
@@ -303,7 +302,7 @@ func passedOn(j journey, begins time.Duration) passed {
 
 var placeByID = func() func(string) places.Place {
 	all := map[string]places.Place{}
-	for _, p := range places.All() {
+	for _, p := range placesOnLand {
 		all[p.ID] = p
 	}
 	return func(id string) places.Place { return all[id] }
@@ -374,7 +373,7 @@ func TestHowOftenTheRadioWarns(t *testing.T) {
 		var all [][]passed
 		for seed := range uint64(2) {
 			var history []passed
-			for _, f := range (crowd{game.StartCities, tc.companies, lookingAhead}).play(seed, func(f *firm) { f.radio = &radio{keepsAll: true} }) {
+			for _, f := range (crowd{onLand, tc.companies, lookingAhead}).play(seed, func(f *firm) { f.radio = &radio{keepsAll: true} }) {
 				history = append(history, f.radio.history...)
 			}
 			all = append(all, history)

@@ -226,6 +226,33 @@ var StartCities = []StartCity{
 	{City{"olsztyn", "Olsztyn", "PL", 20.5000, 53.7800}, sim.Flavour{
 		Sends: []string{"furniture", "car_parts", "timber"}, Needs: []string{"machinery", "beverages", "parcels", "steel"}}, []string{"cooled_food", "heating_material"},
 		sim.Flavour{Sends: []string{"dairy", "frozen_food"}, Needs: []string{"coal", "sand"}}},
+	{City{"helsinki", "Helsinki", "FI", 25.1000, 60.2300}, sim.Flavour{
+		Sends: []string{"parcels", "food", "machinery"}, Needs: []string{"beverages", "furniture", "paper", "timber"}}, []string{"plants", "cooled_food"},
+		sim.Flavour{Sends: []string{"sea_goods", "frozen_food"}, Needs: []string{"containers", "fish", "dairy"}}},
+	{City{"turku", "Turku", "FI", 22.2600, 60.4700}, sim.Flavour{
+		Sends: []string{"machinery", "food", "pallets"}, Needs: []string{"steel", "furniture", "parcels", "beverages"}}, []string{"building_material", "cooled_food"},
+		sim.Flavour{Sends: []string{"fish", "sea_goods"}, Needs: []string{"grain", "frozen_food"}}},
+	{City{"tampere", "Tampere", "FI", 23.7300, 61.4700}, sim.Flavour{
+		Sends: []string{"machinery", "paper", "parcels"}, Needs: []string{"food", "steel", "beverages", "car_parts"}}, []string{"building_material", "plants"},
+		sim.Flavour{Sends: []string{"containers"}, Needs: []string{"sea_goods", "fish", "dairy"}}},
+	{City{"lahti", "Lahti", "FI", 25.6600, 60.9700}, sim.Flavour{
+		Sends: []string{"furniture", "beverages", "timber"}, Needs: []string{"machinery", "paper", "parcels", "steel"}}, []string{"potatoes", "heating_material"},
+		sim.Flavour{Sends: []string{"grain", "sand"}, Needs: []string{"frozen_food"}}},
+	{City{"jyvaskyla", "Jyväskylä", "FI", 25.7500, 62.2600}, sim.Flavour{
+		Sends: []string{"paper", "machinery", "timber"}, Needs: []string{"food", "beverages", "furniture", "car_parts"}}, []string{"heating_material", "building_material"},
+		sim.Flavour{Sends: []string{"sand"}, Needs: []string{"dairy", "grain"}}},
+	{City{"kuopio", "Kuopio", "FI", 27.6700, 62.8700}, sim.Flavour{
+		Sends: []string{"timber", "food", "pallets"}, Needs: []string{"machinery", "beverages", "steel", "parcels"}}, []string{"heating_material", "cooled_food"},
+		sim.Flavour{Sends: []string{"dairy"}, Needs: []string{"fish", "sand"}}},
+	{City{"vaasa", "Vaasa", "FI", 21.6700, 63.0800}, sim.Flavour{
+		Sends: []string{"machinery", "car_parts", "pallets"}, Needs: []string{"steel", "food", "furniture", "timber"}}, []string{"potatoes", "salt"},
+		sim.Flavour{Sends: []string{"grain"}, Needs: []string{"frozen_food", "sea_goods"}}},
+	{City{"oulu", "Oulu", "FI", 25.4700, 65.0000}, sim.Flavour{
+		Sends: []string{"paper", "steel", "machinery"}, Needs: []string{"food", "parcels", "beverages", "furniture"}}, []string{"salt", "building_material"},
+		sim.Flavour{Sends: []string{"fish"}, Needs: []string{"containers", "dairy"}}},
+	{City{"rovaniemi", "Rovaniemi", "FI", 25.7100, 66.4900}, sim.Flavour{
+		Sends: []string{"timber", "parcels", "furniture"}, Needs: []string{"food", "beverages", "machinery", "pallets"}}, []string{"heating_material", "plants"},
+		sim.Flavour{Sends: []string{"sand"}, Needs: []string{"frozen_food", "grain"}}},
 }
 
 // createWorld fills an empty database. On an existing one it only adds what is

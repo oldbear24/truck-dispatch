@@ -20,7 +20,7 @@ import (
 // of them. Add new ones here, and never take one away, because somebody may have it.
 var Stickers = []string{
 	"cow", "hay", "church", "castle", "windmill", "stork", "deer", "tractor", "bus", "ice-cream-van", "police-car", "balloon", "train", "other-truck",
-	"plate-at", "plate-cz", "plate-de", "plate-pl", "plate-sk",
+	"plate-at", "plate-cz", "plate-de", "plate-fi", "plate-pl", "plate-sk",
 	"northern-hare", "wedding-car", "circus-truck", // rare ones
 }
 

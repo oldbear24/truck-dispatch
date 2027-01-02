@@ -57,7 +57,11 @@ func TestOutsideAnswer(t *testing.T) {
 		`{"id":"greaterpoland","name":"Greater Poland and Kuyavia","cities":["bydgoszcz","poznan","torun"],`+region+`,`+
 		`{"id":"mazovia","name":"Mazovia and Łódź","cities":["lodz","warsaw"],`+region+`,`+
 		`{"id":"masuria","name":"Masuria and Podlachia","cities":["bialystok","olsztyn"],`+region+`,`+
-		`{"id":"southeast","name":"South-eastern Poland","cities":["krakow","lublin","rzeszow"],`+region+`],"events":[]}`+"\n",
+		`{"id":"southeast","name":"South-eastern Poland","cities":["krakow","lublin","rzeszow"],`+region+`,`+
+		`{"id":"southfinland","name":"Southern Finland","cities":["helsinki","lahti","turku"],`+region+`,`+
+		`{"id":"lakeland","name":"Finnish Lakeland","cities":["jyvaskyla","kuopio","tampere"],`+region+`,`+
+		`{"id":"ostrobothnia","name":"Ostrobothnia","cities":["oulu","vaasa"],`+region+`,`+
+		`{"id":"lapland","name":"Lapland","cities":["rovaniemi"],`+region+`],"events":[]}`+"\n",
 		p.game.Now().Add(gameDay).UnixMilli(), p.game.Now().Add(26*gameDay).UnixMilli())
 	if text != want {
 		t.Errorf("got\n%s\nwant\n%s", text, want)

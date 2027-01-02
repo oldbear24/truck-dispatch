@@ -6,7 +6,7 @@ import type { Frame } from './path';
 
 export type Ground = 'field' | 'meadow' | 'park' | 'scrub' | 'forest' | 'town' | 'works' | 'sand' | 'paved' | 'water';
 export type LineKind = 'motorway' | 'dual' | 'road' | 'street' | 'ramp' | 'track' | 'rail' | 'river' | 'stream';
-export const countriesOnSigns = ['AT', 'CZ', 'DE', 'PL', 'SK'] as const;
+export const countriesOnSigns = ['AT', 'CZ', 'DE', 'FI', 'PL', 'SK'] as const;
 export type Country = (typeof countriesOnSigns)[number];
 
 /** One after the other: x, z, x, z ... */

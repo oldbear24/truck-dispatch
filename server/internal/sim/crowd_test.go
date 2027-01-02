@@ -128,9 +128,9 @@ func TestCompaniesShareTheWorld(t *testing.T) {
 	const enough = 20 // companies that a world must have room for
 	lease := *sim.ModelByID("regional").Terms
 	perDay := lease.Payment * sim.DefaultSpeed / sim.Money(lease.Days)
-	for _, cities := range [][]game.StartCity{game.StartCities[:12], game.StartCities} {
+	for _, cities := range [][]game.StartCity{onLand[:12], onLand} {
 		sizes := []int{1, 5, enough, 60, 150}
-		if len(cities) < len(game.StartCities) {
+		if len(cities) < len(onLand) {
 			sizes = []int{1, enough, 60} // to compare
 		}
 		for _, companies := range sizes {
@@ -142,7 +142,7 @@ func TestCompaniesShareTheWorld(t *testing.T) {
 			if least < 2*perDay || lowest < 0 {
 				t.Errorf("a truck earns only %d EUR, but to lease one costs %d EUR in a real day", least/sim.Euro, perDay/sim.Euro)
 			}
-			if companies <= enough && len(cities) == len(game.StartCities) && gain < 8 {
+			if companies <= enough && len(cities) == len(onLand) && gain < 8 {
 				t.Errorf("with %d companies, looking ahead earns only %.1f%% more", companies, gain)
 			}
 		}

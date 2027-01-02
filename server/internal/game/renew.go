@@ -106,6 +106,7 @@ var growths = []growth{
 		{Lon: 21.43, Lat: 49.41}, {Lon: 21.63, Lat: 49.45}, {Lon: 21.78, Lat: 49.36}, {Lon: 21.84, Lat: 49.39}, {Lon: 21.96, Lat: 49.35}, {Lon: 22.06, Lat: 49.21},
 		{Lon: 22.57, Lat: 49.09},
 	}, ""},
+	{"finland", []string{"helsinki", "turku", "tampere", "lahti", "jyvaskyla", "kuopio", "vaasa", "oulu", "rovaniemi"}, [2]string{"helsinki-savio", "tampere-sarankulma"}, nil, "finland"},
 }
 
 const (
@@ -416,11 +417,8 @@ func isClosedWith(level int, city string) bool {
 // city. One place without a road does not count.
 func (g *Game) isOnMap(ctx context.Context, t *town) (bool, error) {
 	places := t.placesFor(sim.Truck)
-	for _, a := range places {
-		for _, b := range places {
-			if a.ID == b.ID {
-				continue
-			}
+	for i, a := range places {
+		for _, b := range places[i+1:] {
 			if _, err := g.ask(ctx, a.position(), b.position(), routing.Artic40); !errors.Is(err, routing.ErrNoRoute) {
 				return err == nil, err
 			}

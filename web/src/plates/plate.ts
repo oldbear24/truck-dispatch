@@ -1,12 +1,12 @@
 import { countryOf } from '../country';
 
-// Number plates of the five countries, as plain shapes. The garage, the ride and the cards draw the same ones. The letters are strokes,
+// Number plates of the six countries, as plain shapes. The garage, the ride and the cards draw the same ones. The letters are strokes,
 // because a plate has letters of its own, and no file of a font has to be loaded for them. All sizes are millimetres of a real plate.
 
 export interface Plate {
   /** The code of the server, such as DE. Without one, the plate belongs to a vehicle at the dealer. */
   country: string;
-  /** With a gap between its groups, such as "M TD 2041". An own text has none. */
+  /** With a gap between its groups, such as "M TD 2041", or with a line as in "ABC-123" from Finland. An own text has none. */
   text: string;
 }
 
@@ -26,6 +26,8 @@ interface Style {
   dots: number; dot: number;
   /** Thin red lines above and below, as in Austria. */
   hasLines?: boolean;
+  /** A short line stands between the groups, and no seal, as in Finland. */
+  hasDash?: boolean;
 }
 
 const usual: Style = { high: 75, letter: 45, number: 43, thick: 10.5, round: 0.8, gap: 11, group: 28, seal: 50, dots: 1, dot: 13 };
@@ -35,6 +37,7 @@ const styles: Record<string, Style> = {
   PL: { ...usual, high: 80, letter: 44, number: 42, thick: 11, round: 0.5, gap: 13, seal: 46, dot: 7 },
   SK: { ...usual, letter: 44, number: 42, thick: 10, round: 0.9, gap: 12, seal: 58, dot: 17 },
   AT: { ...usual, high: 67, letter: 42, number: 40, thick: 10, round: 1, gap: 12, group: 26, seal: 60, dot: 17, hasLines: true },
+  FI: { ...usual, high: 79, letter: 46, number: 42, thick: 10.5, round: 0.72, gap: 13, seal: 54, dots: 0, hasDash: true },
 };
 
 /**
@@ -103,7 +106,7 @@ export function plateShapes({ country, text }: Plate): readonly PlateShape[] {
   if (country) {
     for (let i = 0; i < 12; i++) shapes.push({ path: disc(Number((23.5 + 12.5 * Math.sin((i * Math.PI) / 6)).toFixed(1)), Number((33 - 12.5 * Math.cos((i * Math.PI) / 6)).toFixed(1)), 2), fill: '#ffd83d' });
     const { sign } = countryOf(country);
-    const wide = sign.length > 1 ? 15 : 22;
+    const wide = [22, 15, 9][sign.length - 1] ?? 9;
     [...plainOf(sign)].forEach((c, i) => {
       const left = 23.5 - (sign.length * wide + (sign.length - 1) * 4) / 2 + i * (wide + 4);
       for (const line of (letters[c] ?? []).slice(1) as string[]) shapes.push({ path: lineOf(line, left, 62, wide, 30, 5, style.round), line: '#ffffff', width: 5 });
@@ -112,7 +115,7 @@ export function plateShapes({ country, text }: Plate): readonly PlateShape[] {
   if (style.hasLines) for (const y of [2.2, 8, height - 11, height - 5.2]) shapes.push({ path: `M${strip} ${y}H${width - 3}V${y + 3}H${strip}Z`, fill: '#c8312b' });
 
   // First the width of everything as it should be. When there is not enough room, all of it gets narrower, but the lines stay as thick.
-  const groups = plainOf(text).split(' ').filter(Boolean);
+  const groups = plainOf(text.replace('-', ' ')).split(' ').filter(Boolean);
   const wideOf = (c: string) => (letters[dotted[c] ?? c]?.[0] ?? 1) * (c >= '0' && c <= '9' ? style.number : style.letter);
   const between = groups.slice(1).map((_, i) => (i ? style.group : style.seal));
   const total = groups.reduce((sum, g) => sum + [...g].reduce((w, c) => w + wideOf(c), 0) + (g.length - 1) * style.gap, 0) + between.reduce((a, b) => a + b, 0);
@@ -132,7 +135,10 @@ export function plateShapes({ country, text }: Plate): readonly PlateShape[] {
     });
     const space = between[g];
     if (space === undefined) return;
-    if (g === 0) {
+    if (g === 0 && style.hasDash) {
+      const y = height / 2;
+      shapes.push({ path: `M${Number((x + space * fit * 0.3).toFixed(1))} ${y}H${Number((x + space * fit * 0.7).toFixed(1))}`, line: ink, width: thick });
+    } else if (g === 0) {
       const radius = Math.min(style.dot, (space * fit) / 2 - 3);
       const middle = Number((x + (space * fit) / 2).toFixed(1));
       for (let i = 0; i < style.dots; i++) {
@@ -192,6 +198,10 @@ export function inventedPlate(country: string, seed: number): Plate {
   const some = (from: string, count: number) => Array.from({ length: count }, () => from[next(from.length)]).join('');
   const list = places[country] ?? places.DE!;
   const place = list[next(list.length)]!;
+  while (country === 'FI') { // its letters say nothing about the place
+    const text = `${some(signs, 3)}-${1 + next(9)}${some('0123456789', 2)}`;
+    if (!refused.test(text) && !/SEX|HIV|KKK|JUD|NAZ/.test(text)) return { country, text };
+  }
   for (;;) {
     const digits = (count: number) => `${1 + next(9)}${some('0123456789', count - 1)}`;
     const rest = { CZ: some('0123456789', 4), PL: some('0123456789', 5), SK: `${some('0123456789', 3)}${some(signs, 2)}`, AT: `${digits(3 + next(3))} ${some(signs, 1 + next(2))}` }[country] ?? `${some(signs, 1 + next(2))} ${digits(2 + next(3))}`;

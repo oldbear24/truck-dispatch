@@ -41,7 +41,7 @@ type Plate struct {
 	Text    string `json:"text"`    // "HH TD 2041"
 }
 
-// registration is how the plates of a city begin.
+// registration is how the plates of a city begin. Those of Finland do not show where a vehicle is from.
 var registration = map[string]string{
 	"prague": "A", "brno": "B", "budejovice": "C", "hradec": "H", "jihlava": "J", "liberec": "L", "olomouc": "M", "plzen": "P", "ostrava": "T", "usti": "U",
 	"berlin": "B", "hamburg": "HH", "bremen": "HB", "hanover": "H", "kiel": "KI", "luebeck": "HL", "rostock": "HRO", "stralsund": "HST", "braunschweig": "BS", "goettingen": "GÖ",
@@ -95,6 +95,9 @@ func usualPlate(rng *rand.Rand, country, city string) Plate {
 			letters = some(plateLetters, 1+rng.IntN(2))
 			numbers = number(5 - len(letters))
 			text = begin + " " + numbers + " " + letters
+		case "FI": // the letters say nothing about the place
+			letters, numbers = some(plateLetters, 3), number(3)
+			text = letters + "-" + numbers
 		default:
 			letters = some(plateLetters, 1+rng.IntN(2))
 			numbers = number(2 + rng.IntN(min(3, 7-len([]rune(begin))-len(letters))))
@@ -102,7 +105,7 @@ func usualPlate(rng *rand.Rand, country, city string) Plate {
 		}
 		// The numbers are looked at in the whole text, because "1A8 8123" has an 88, too.
 		all := plain(text)
-		if !containsAny(begin[len(begin)-1:]+letters, refusedPairs) && !containsAny(all, refusedNumbers) && !containsAny(likeLetters.Replace(all), refusedWords) {
+		if !containsAny(begin[max(len(begin)-1, 0):]+letters, refusedPairs) && !containsAny(all, refusedNumbers) && !containsAny(likeLetters.Replace(all), refusedWords) {
 			return Plate{country, text}
 		}
 	}
@@ -188,7 +191,7 @@ func (g *Game) countryOf(city string) string {
 	return ""
 }
 
-func plain(text string) string { return strings.ReplaceAll(text, " ", "") }
+func plain(text string) string { return strings.NewReplacer(" ", "", "-", "").Replace(text) }
 
 // givePlate gives a vehicle that has none its usual plate.
 func (g *Game) givePlate(ctx context.Context, tx pgx.Tx, kind PlateOf, id int64, city string) error {

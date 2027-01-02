@@ -122,7 +122,7 @@ func (g *Game) bringOwnLoads(ctx context.Context, tx pgx.Tx, p ownLoadsPayload) 
 			}
 			l := legs[road]
 			o := sim.NewOffer(g.own, sim.EURules, cargo, g.freightPay()*sim.OwnLoadPay, l.Meters, l.work(&freightOrder{handling: sim.Truck.Handling}))
-			offers = append(offers, invention{Offer: o, to: roads[road].City, road: l, vehicle: sim.Truck.ID, handling: sim.Truck.Handling, trailer: cargo.Trailer, ownFor: &companyID})
+			offers = append(offers, invention{Offer: g.onRoad(o, y.city, roads[road].City, l.Meters), to: roads[road].City, road: l, vehicle: sim.Truck.ID, handling: sim.Truck.Handling, trailer: cargo.Trailer, ownFor: &companyID})
 		}
 		if err := g.publish(ctx, tx, y.city, now, offers); err != nil {
 			return 0, err

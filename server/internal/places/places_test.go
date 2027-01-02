@@ -15,8 +15,8 @@ func TestEveryCityHasPlacesForAllCargo(t *testing.T) {
 	for _, p := range All() {
 		byCity[p.City] = append(byCity[p.City], p)
 	}
-	if len(byCity) != 62 {
-		t.Errorf("%d cities have places, want 62", len(byCity))
+	if len(byCity) != 71 {
+		t.Errorf("%d cities have places, want 71", len(byCity))
 	}
 	for city, list := range byCity {
 		of := map[sim.PlaceKind]int{}

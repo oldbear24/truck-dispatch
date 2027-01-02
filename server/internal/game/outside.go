@@ -44,6 +44,10 @@ var Regions = []Region{
 	{"mazovia", "Mazovia and Łódź", []string{"lodz", "warsaw"}, sim.Climate{Warmth: 0, Swing: 1.15, Wind: 0.9}},
 	{"masuria", "Masuria and Podlachia", []string{"bialystok", "olsztyn"}, sim.Climate{Warmth: -1, Swing: 1.2, Wind: 0.9}},
 	{"southeast", "South-eastern Poland", []string{"krakow", "lublin", "rzeszow"}, sim.Climate{Warmth: 0, Swing: 1.2, Wind: 0.7}},
+	{"southfinland", "Southern Finland", []string{"helsinki", "lahti", "turku"}, sim.Climate{Warmth: -3, Swing: 1, Wind: 1.3}},
+	{"lakeland", "Finnish Lakeland", []string{"jyvaskyla", "kuopio", "tampere"}, sim.Climate{Warmth: -4, Swing: 1.1, Wind: 0.8}},
+	{"ostrobothnia", "Ostrobothnia", []string{"oulu", "vaasa"}, sim.Climate{Warmth: -4.5, Swing: 1.05, Wind: 1.3}},
+	{"lapland", "Lapland", []string{"rovaniemi"}, sim.Climate{Warmth: -6.5, Swing: 1.15, Wind: 0.8}},
 }
 
 const (

@@ -63,7 +63,7 @@ func (k LineKind) Sign(rng *rand.Rand, country string) string {
 	return k.OwnSign(some("0123456789", 3), country)
 }
 
-var planeCountries = map[string]string{"CZ": "OK", "AT": "OE", "DE": "D", "PL": "SP", "SK": "OM"}
+var planeCountries = map[string]string{"CZ": "OK", "AT": "OE", "DE": "D", "PL": "SP", "SK": "OM", "FI": "OH"}
 
 // OwnSign is one with a text that somebody has chosen.
 func (k LineKind) OwnSign(text, country string) string {

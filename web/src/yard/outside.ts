@@ -1,5 +1,6 @@
 import type { WeatherKind } from '../api';
 import { type Light, lightAt, type Rgb } from './light';
+import { inNorth, isNorth, northernLight } from './north';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
@@ -15,6 +16,8 @@ export interface Outside {
   fog?: number;
   /** What people call it. It decides about the clouds on the way. */
   kind?: WeatherKind;
+  /** How far north it is, in degrees. It only matters where the sun does not rise or set on some days. */
+  lat?: number;
 }
 
 export interface Weather { snow: number; snowfall: number; rain: number; fog: number }
@@ -69,6 +72,10 @@ export function likeInSpring(hour: number, season: Season = 'spring'): number {
   return from + ((hour - a) / (b - a)) * (to - from);
 }
 
+/** Something that depends on the hour of a spring day, at an hour of this season and at this place. */
+export const overDay = (hour: number, { season = 'spring', lat }: Outside = {}, value: (like: number) => number): number =>
+  (isNorth(lat) ? inNorth(hour, season, lat, value) : value(likeInSpring(hour, season)));
+
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const blend = (a: Rgb, b: Rgb, t: number): Rgb => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 /** The same brightness, but as grey as clouds. */
@@ -79,7 +86,7 @@ const cloudy = ([r, g, b]: Rgb): Rgb => {
 
 /** The light in the yard for an hour of the game day, a season and the weather. */
 export function lightFor(hour: number, outside: Outside = {}): Light {
-  const light = lightAt(likeInSpring(hour, outside.season));
+  const light = isNorth(outside.lat) ? northernLight(hour, outside.season ?? 'spring', outside.lat) : lightAt(likeInSpring(hour, outside.season));
   const { snowfall, rain, fog } = weatherOf(outside);
   const clouds = Math.max(rain, snowfall * 0.85, fog * 0.8);
   if (!clouds) return light;

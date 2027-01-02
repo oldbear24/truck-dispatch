@@ -28,7 +28,7 @@ jobs:
       - uses: docker/setup-buildx-action@v4
       - run: df -h / && free -h
       - run: bash tools/mapdata/build-images.sh
-      - run: bash .github/check-routes.sh ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-6-routes
+      - run: bash .github/check-routes.sh ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-7-routes
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -51,7 +51,7 @@ jobs:
         part: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
-      - run: docker run -d --name routes -p 8002:8002 ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-6-routes valhalla_service /routes/valhalla.json 4
+      - run: docker run -d --name routes -p 8002:8002 ghcr.io/oldbear24/truck-dispatch-mapdata:central-europe-7-routes valhalla_service /routes/valhalla.json 4
       - run: for _ in $(seq 60); do curl -fsS -o /dev/null http://localhost:8002/status && break; sleep 1; done
       - run: python3 .github/survey-routes.py http://localhost:8002 ${{ matrix.part }} 4
       - uses: actions/upload-artifact@v7
@@ -68,9 +68,9 @@ jobs:
       contents: read
     env:
       VERSION: ci
-      MAP_REGION: central-europe-6
-      OLD_REGION: central-europe-5
-      NEW_CITIES: warsaw lodz poznan gdansk krakow bydgoszcz torun lublin rzeszow bialystok olsztyn
+      MAP_REGION: central-europe-7
+      OLD_REGION: central-europe-6
+      NEW_CITIES: helsinki turku tampere lahti jyvaskyla kuopio vaasa oulu rovaniemi
       POSTGRES_PASSWORD: ci-only
     steps:
       - uses: actions/checkout@v7

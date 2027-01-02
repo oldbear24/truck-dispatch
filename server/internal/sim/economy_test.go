@@ -75,3 +75,11 @@ func TestOffersAreFairAndProfitable(t *testing.T) {
 		t.Errorf("%d of %d offers lose money when loaded", losses, n)
 	}
 }
+
+func TestOfferWithoutTolls(t *testing.T) {
+	for reward, want := range map[Money]Money{1_000 * Euro: 900 * Euro, 502 * Euro: 400 * Euro, 50 * Euro: 5 * Euro} {
+		if got := (Offer{Reward: reward}).WithoutTolls(500_000).Reward; got != want {
+			t.Errorf("%d becomes %d, want %d", reward, got, want)
+		}
+	}
+}

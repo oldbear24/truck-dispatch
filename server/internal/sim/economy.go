@@ -188,6 +188,14 @@ func SafeOffer(rng *rand.Rand, r HoursRules, now Rates, c Cargo, pay float64, me
 	return o
 }
 
+// WithoutTolls is the same offer on a road without tolls for trucks. The pay of the market has the
+// usual tolls in it, so this one pays less, and the work is worth as much as elsewhere.
+func (o Offer) WithoutTolls(meters int64) Offer {
+	tolls := Money(meters) * StandardRates.TollPerKm / 1000
+	o.Reward = max((o.Reward-tolls+payStep/2)/payStep, 1) * payStep
+	return o
+}
+
 // Payment returns what the customer pays for a delivery that is late by the
 // given game time. Zero or less means on time.
 func Payment(reward Money, late time.Duration) Money {

@@ -19,13 +19,19 @@ export const isClosed = ({ state }: Pick<Border, 'state'>): boolean => state !==
 /** The closed border in front of a city. */
 export const borderOf = (borders: readonly Border[], city: string): Border | undefined => borders.find((b) => isClosed(b) && b.cities.includes(city));
 
+/** What one calls it: a road has a barrier, and a ferry has a ramp. */
+export const wordsFor = ({ name, isSea }: Pick<Border, 'name' | 'isSea'>) => (isSea
+  ? { title: `The ferry to ${name}`, closed: `The quay of the ferry to ${name}, which does not sail yet`, sign: `The sign at the quay of the ferry to ${name}`, shut: 'The ramp is still up.' }
+  : { title: `The border to ${name}`, closed: `The closed border to ${name}`, sign: `The sign at the border to ${name}`, shut: 'The barrier is still down.' });
+
 /** Why nobody can drive to some cities, in one sentence. */
 export function useClosedText(): (cities: readonly { id: string; name: string }[]) => string {
   const borders = useBorders();
   return useCallback((cities) => {
     const names = cities.map((c) => c.name);
-    if (!cities.every((c) => borderOf(borders, c.id))) return notOpenText(names);
-    return `${listText(names)} ${names.length === 1 ? 'is' : 'are'} not open yet, because the border is still closed.`;
+    const closed = cities.map((c) => borderOf(borders, c.id));
+    if (!closed.every((b) => b)) return notOpenText(names);
+    return `${listText(names)} ${names.length === 1 ? 'is' : 'are'} not open yet, because the ${closed.every((b) => b!.isSea) ? 'ferry does not sail yet' : 'border is still closed'}.`;
   }, [borders]);
 }
 

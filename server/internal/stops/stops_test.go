@@ -9,7 +9,11 @@ import (
 func TestTheListMakesSense(t *testing.T) {
 	ids, kinds, trucks := map[string]bool{}, map[string]int{}, 0
 	for _, s := range All() {
-		if ids[s.ID] || s.ID == "" || s.Lon < 5 || s.Lon > 24.2 || s.Lat < 46 || s.Lat > 56 {
+		isOnMap := s.Lon > 5 && s.Lon < 24.2 && s.Lat > 46 && s.Lat < 56
+		if s.Country == "FI" {
+			isOnMap = s.Lon > 19 && s.Lon < 31.7 && s.Lat > 59.5 && s.Lat < 70.2
+		}
+		if ids[s.ID] || s.ID == "" || !isOnMap {
 			t.Errorf("%+v needs an id of its own and a position on the map", s)
 		}
 		ids[s.ID] = true
@@ -35,7 +39,7 @@ func TestCountryOfAStop(t *testing.T) {
 	for _, s := range All() {
 		count[s.Country]++
 	}
-	if count["DE"] < 6_000 || count["CZ"] < 3_000 || count["PL"] < 8_000 || count["SK"] < 1_000 || count["AT"] < 2_500 || count["DE"]+count["CZ"]+count["PL"]+count["SK"]+count["AT"] < len(All())-20 {
+	if count["DE"] < 6_000 || count["CZ"] < 3_000 || count["PL"] < 8_000 || count["SK"] < 1_000 || count["AT"] < 2_500 || count["FI"] < 1_000 || count["DE"]+count["CZ"]+count["PL"]+count["SK"]+count["AT"]+count["FI"] < len(All())-20 {
 		t.Errorf("stops by country: %v", count)
 	}
 	for id, want := range map[string]string{

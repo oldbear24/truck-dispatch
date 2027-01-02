@@ -192,7 +192,7 @@ func (y *ownYard) offers(city int, now time.Duration) []offer {
 			}
 			at, end := y.roads[city][i].From.ID, y.roads[city][i].To.ID
 			r := between[[2]string{at, end}]
-			o := sim.NewOffer(y.own, sim.EURules, c, sim.OwnLoadPay, r.meters, r.work)
+			o := here(sim.NewOffer(y.own, sim.EURules, c, sim.OwnLoadPay, r.meters, r.work), r.meters)
 			to := slices.IndexFunc(y.cities, func(c cityOf) bool { return c.ID == y.roads[city][i].City })
 			y.loads = append(y.loads, offer{Offer: o, trailer: sim.Curtain, to: to, at: at, end: end, road: r, perKm: float64(o.Reward) / float64(r.meters) * 1000, expires: now + o.OpenFor, deadline: now + o.DueIn})
 		}
