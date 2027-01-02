@@ -4,6 +4,8 @@ import { createCarrier, createWagon } from '../garage/carriers/build';
 import { extrasOf } from '../garage/carriers/extras';
 import { Builder } from '../yard/models/kit';
 import type { WeatherKind } from '../api';
+import { Sea } from '../map3d/sea';
+import { swingOf, waveHeight, wavesFor } from '../sky/waves';
 import type { HomeLook } from '../home/decor/catalogue';
 import { createFlat, flat } from '../home/models/flat';
 import { createCar } from '../garage/cars/build';
@@ -150,15 +152,30 @@ if (weather) {
   ground.rotation.x = -Math.PI / 2; ground.position.y = -3;
   const sun = new DirectionalLight(new Color(...light.sun), light.sunPower); sun.position.set(...light.from);
   sky.fog = new Fog(new Color().setRGB(...light.horizon, SRGBColorSpace), 200, 2200);
+  // &ship=60 puts the sea ship with so many containers on the open sea, and &wind=70 is the wind in km/h. &ice=0.6 for the winter.
+  const windy = { from: number('windfrom', 250), kmh: number('wind', 40) };
+  const [waves, water] = [wavesFor(windy), query.has('ship') ? new Sea(query.has('small')) : null];
+  const ship = water && createCarrier({ ...plainLook.boat, model: 'sea_1', name: 'Racek', loads: Array.from({ length: number('ship', 60) }, (_, i) => ['#b3402f', '#7d8488', '#c99a2e', '#4d7f3a', '#35699c'][i % 5]!) });
+  if (water && ship) { ground.visible = false; sky.add(water.mesh, ship.group); }
   sky.add(heaven.group, ground, sun, new HemisphereLight(new Color(...light.above), new Color(...light.below), light.softPower));
   heaven.paint({ light, air, dusk: duskAt(at, outside, air), isSun: isSunUp(at, outside), night: light.lamps, phase: 1, sky: skyOf({ kind: outside.kind, season, ...(query.get('next') && { next: query.get('next') as WeatherKind }), luck: [number('luck', 0.5), 0.5] }, at) });
   const eye = new PerspectiveCamera(number('wide', 55), innerWidth / innerHeight, 0.5, 6000);
   renderer.setSize(innerWidth, innerHeight);
   heaven.resize(innerHeight, 1);
   const show = (seconds: number) => {
+    if (water && ship) {
+      const [a, b] = [(number('around', 35) * Math.PI) / 180, (number('above', 9) * Math.PI) / 180];
+      const far = number('far', 190);
+      eye.position.set(Math.cos(a) * Math.cos(b) * far, 9 + Math.sin(b) * far, Math.sin(a) * Math.cos(b) * far);
+      const { up, pitch, roll } = swingOf(waves, { x: 0, z: 0 }, [1, 0], { long: 118, wide: 18 }, seconds, 0.6);
+      ship.group.position.y = up;
+      ship.group.rotation.set(roll, 0, pitch, 'YZX');
+      const c = heaven.colours;
+      water.move(waves, waveHeight(windy.kmh), eye.position, { x: eye.position.x, z: eye.position.z }, 0, seconds, { sky: new Color().setRGB(...light.sky, SRGBColorSpace).lerp(c.air, 0.35), air: c.air, lit: new Color().setRGB(...light.sun, SRGBColorSpace), from: c.from, bright: Math.min(1, light.sunPower / 2.4), shine: Math.max(0, 1 - Math.max(0, air.cover - 0.45) * 2) }, number('ice', 0), { x: 0, z: 0, ahead: [1, 0], long: 118, wide: 18, speed: number('speed', 1) });
+    }
     heaven.move(eye.position, 0, 0, seconds);
     const [a, b] = [(round * Math.PI) / 180, (above * Math.PI) / 180];
-    eye.lookAt(Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b));
+    if (ship) eye.lookAt(0, 11, 0); else eye.lookAt(Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b));
     renderer.render(sky, eye);
   };
   show(number('at', 100));
