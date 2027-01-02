@@ -24,6 +24,15 @@ import (
 
 const eastern = "eastern-poland"
 
+// sinceEastern are the cities of that part and of all parts after it.
+func sinceEastern() (cities []string) {
+	from := slices.IndexFunc(growths, func(gr growth) bool { return gr.id == eastern })
+	for _, gr := range growths[from:] {
+		cities = append(cities, gr.cities...)
+	}
+	return cities
+}
+
 // lateMap is a route planner that gets the new part of the map only later.
 type lateMap struct {
 	fakeRouter
@@ -36,7 +45,7 @@ func (r lateMap) Route(ctx context.Context, from, to routing.LonLat, class strin
 	r.mu.Lock()
 	hasAll := *r.hasAll
 	r.mu.Unlock()
-	for _, city := range growths[len(growths)-1].cities {
+	for _, city := range sinceEastern() {
 		if r.atlas[city] == nil {
 			continue
 		}
@@ -55,10 +64,10 @@ func (r lateMap) Route(ctx context.Context, from, to routing.LonLat, class strin
 func atBorder(t *testing.T) (w *world, newMap func()) {
 	t.Helper()
 	w = begin(t, []string{"prague", "ostrava", "katowice", "wroclaw", "opole", "poprad", "kosice", "erfurt", "jena", "munich", "salzburg", "hamburg", "warsaw", "lublin", "krakow", "gdansk", "bydgoszcz"})
-	later := growths[len(growths)-1].cities
+	later := sinceEastern()
 	w.exec(`DELETE FROM game_event WHERE kind = 'market_tick' AND payload->>'city' = ANY ($1)`, later)
-	w.exec(`DELETE FROM weather WHERE region IN ('greaterpoland', 'mazovia', 'masuria', 'southeast')`)
-	w.exec(`INSERT INTO border (region) VALUES ($1)`, eastern)
+	w.exec(`DELETE FROM weather WHERE region IN ('greaterpoland', 'mazovia', 'masuria', 'southeast', 'southfinland', 'lakeland', 'ostrobothnia', 'lapland')`)
+	w.exec(`INSERT INTO border (region) VALUES ($1), ('finland')`, eastern) // all parts that came later, see 035 and 060
 	w.start(w.db)
 	var old []string
 	for city := range w.atlas {
@@ -84,10 +93,16 @@ func (w *world) border(company int64) BorderView {
 	w.t.Helper()
 	list, err := w.Borders(w.t.Context(), company)
 	must(w.t, err)
-	if len(list) != 1 || list[0].Region != eastern {
+	i := slices.IndexFunc(list, func(b BorderView) bool { return b.Region == eastern })
+	if i < 0 {
 		w.t.Fatalf("borders = %+v", list)
 	}
-	return list[0]
+	for _, later := range list[i+1:] { // in a world of an older version
+		if later.State != borderWaits {
+			w.t.Errorf("the border after it is not closed: %+v", later)
+		}
+	}
+	return list[i]
 }
 
 func (w *world) newsNow() (texts []string) {
@@ -139,7 +154,7 @@ func (w *world) material(company, truck int64, tonnes float64, k int) {
 		to = "opole"
 	}
 	id := w.offerAt(w.atlas.suitable(from, "steel")[0].ID, w.atlas.suitable(to, "steel")[0].ID, 900*sim.Euro, day, 3*day)
-	w.exec(`UPDATE freight SET tonnes = $2, event_id = (SELECT event_id FROM border) WHERE id = $1`, id, tonnes)
+	w.exec(`UPDATE freight SET tonnes = $2, event_id = (SELECT event_id FROM border WHERE region = 'eastern-poland') WHERE id = $1`, id, tonnes)
 	must(w.t, w.Dispatch(w.t.Context(), company, Order{TruckID: truck, FreightID: id}, key(k)))
 }
 
@@ -167,7 +182,7 @@ func TestABorderWaitsForItsMap(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if s := w.MapState(); !*s.IsOld || len(s.NotOpen) != 11 {
+	if s := w.MapState(); !*s.IsOld || len(s.NotOpen) != len(sinceEastern()) {
 		t.Errorf("map = %+v, and the server has to say that it is old", s)
 	}
 	newMap()
@@ -188,7 +203,7 @@ func TestNobodyGetsBehindAClosedBorder(t *testing.T) {
 	newMap()
 	must(t, w.followMap(t.Context()))
 	ctx := t.Context()
-	later := growths[len(growths)-1].cities
+	later := sinceEastern()
 	for _, id := range w.openCities() {
 		if slices.Contains(later, id) {
 			t.Errorf("%s is open", id)
@@ -232,7 +247,7 @@ func TestNobodyGetsBehindAClosedBorder(t *testing.T) {
 	if _, ok := fuel.Cities["warsaw"]; ok || w.price("fuelPoland").Value != sim.FuelInPolandBefore || w.betweenBreakdowns() != sim.BetweenBreakdownsBefore || w.lookAfterNow() != time.Hour {
 		t.Errorf("an old world has the new numbers already: %+v", w.price("fuelPoland"))
 	}
-	if n := len(w.stopsForTrucks()); n != len(forTrucks())-1604 {
+	if n := len(w.stopsForTrucks()); n != len(forTrucks())-1604-826 { // in Poland and in Finland
 		t.Errorf("chance can close %d stops", n)
 	}
 	for id := range fuel.Stations {
@@ -326,7 +341,7 @@ func TestCompaniesOpenABorderTogether(t *testing.T) {
 	cash := w.cash()
 	w.clock.advance(time.UnixMilli(w.vehicle(third).Trip.ArrivesAt).Sub(w.clock.now()))
 	w.due()
-	if b = w.border(w.ours); b.Tonnes != 87 || w.cash() <= cash || w.count(`SELECT count(*) FROM border WHERE opened_at IS NULL`) != 0 {
+	if b = w.border(w.ours); b.Tonnes != 87 || w.cash() <= cash || w.count(`SELECT count(*) FROM border WHERE region = 'eastern-poland' AND opened_at IS NULL`) != 0 {
 		t.Errorf("after the last load: %+v", b)
 	}
 	w.wantBooksInOrder()
@@ -340,7 +355,7 @@ func (w *world) wantOpened() {
 	must(w.t, w.followMap(ctx)) // also if another server has opened it
 	w.clock.advance(marketInterval)
 	w.due()
-	if n := len(w.openCities()); n != len(w.atlas) || len(w.citiesBehind()) != 0 || !slices.Contains(w.riverPorts(), "warsaw") {
+	if n := len(w.openCities()); n != len(w.atlas) || slices.ContainsFunc(w.citiesBehind(), func(id string) bool { return landOf(id) == "" }) || !slices.Contains(w.riverPorts(), "warsaw") {
 		w.t.Errorf("%d cities are open", n)
 	}
 	for _, city := range []string{"warsaw", "lublin", "krakow", "gdansk", "bydgoszcz"} {
@@ -582,7 +597,7 @@ func fromVersion0201(t *testing.T) *world {
 	w.start(o.upgraded(t))
 	w.router = &detourRouter{fakeRouter: fakeRouter{drive: drive}}
 	var old []string
-	w.scan(&old, `SELECT array_agg(id ORDER BY id) FROM city WHERE id <> ALL ($1)`, growths[len(growths)-1].cities)
+	w.scan(&old, `SELECT array_agg(id ORDER BY id) FROM city WHERE id <> ALL ($1)`, sinceEastern())
 	w.allRoads(old)
 	return w
 }
@@ -807,7 +822,7 @@ func oldWorldStaysTheSame(t *testing.T, first, then LinesMode) {
 	w.exec(`ALTER TABLE route_cache ALTER COLUMN id SET GENERATED BY DEFAULT`)
 	w.exec(`CREATE TRIGGER a BEFORE INSERT ON route_cache FOR EACH ROW WHEN (NEW.from_place LIKE '%-airport' OR NEW.to_place LIKE '%-airport') EXECUTE FUNCTION no_number()`)
 	w.hasLines(first, then)
-	later := growths[len(growths)-1].cities
+	later := sinceEastern()
 	must(t, w.followMap(t.Context()))
 	must(t, w.StartBorder(t.Context(), eastern, func(pgx.Tx, BorderForAdmin, BorderForAdmin) error { return nil }))
 	w.sameLuck()

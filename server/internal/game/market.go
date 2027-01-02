@@ -218,6 +218,8 @@ type lanes struct {
 	roads []sim.Road // that are known already
 	legs  []leg      // the same
 	pay   float64    // see freightPay
+
+	onRoad func(o sim.Offer, road leg) sim.Offer // see Game.onRoad
 }
 
 func (g *Game) lanesFrom(ctx context.Context, q querier, city string) (l lanes, err error) {
@@ -227,6 +229,7 @@ func (g *Game) lanesFrom(ctx context.Context, q querier, city string) (l lanes, 
 // lanesOver only has the roads over the sea, or only all others.
 func (g *Game) lanesOver(ctx context.Context, q querier, city string, sea bool) (l lanes, err error) {
 	l.pay = g.freightPay()
+	l.onRoad = func(o sim.Offer, road leg) sim.Offer { return g.onRoad(o, city, road) }
 	if l.from, err = characterOf(ctx, q, city); err != nil {
 		return l, err
 	}
@@ -287,7 +290,8 @@ func (l lanes) invent(rng *rand.Rand, offer inventor) (invention, bool) {
 	}
 	road := l.legs[c.Road]
 	work := road.work(&freightOrder{handling: sim.Truck.Handling})
-	return invention{offer(rng, sim.EURules, c.Cargo, l.pay*sim.PayFactor(l.from, c.To.Character), road.Meters, work), c.To.ID, road, sim.Truck.ID, sim.Truck.Handling, nil, c.Cargo.Trailer, nil}, true
+	o := offer(rng, sim.EURules, c.Cargo, l.pay*sim.PayFactor(l.from, c.To.Character), road.Meters, work)
+	return invention{l.onRoad(o, road), c.To.ID, road, sim.Truck.ID, sim.Truck.Handling, nil, c.Cargo.Trailer, nil}, true
 }
 
 // only keeps a single road.

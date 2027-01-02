@@ -12,7 +12,7 @@ func TestBordersInThePage(t *testing.T) {
 	newBrowser(t, p.anna.site, "10.0.0.8").want(401, "sign in first", "GET", "/api/borders", nil)
 	p.exec(`INSERT INTO border (region) VALUES ('eastern-poland')`)
 	const waiting = `[{"region":"eastern-poland","name":"middle and eastern Poland","state":"waiting","cities":["warsaw",*],"towns":["wroclaw","katowice","poprad","opole","szczecin","zielonagora","zilina","kosice"],
-		"line":[[16.7,54.57],*],"startsAt":null,"opensAt":null,"openedAt":null,"goalTonnes":0,"tonnes":0,"ownTonnes":0,"helpers":[],"sign":null}]`
+		"line":[[16.7,54.57],*],"isSea":false,"startsAt":null,"opensAt":null,"openedAt":null,"goalTonnes":0,"tonnes":0,"ownTonnes":0,"helpers":[],"sign":null}]`
 	p.anna.wantText("GET", "/api/borders", nil, waiting)
 	p.david.wantText("GET", "/api/admin/borders", nil, waiting)
 	p.anna.want(404, "", "GET", "/api/admin/borders", nil)

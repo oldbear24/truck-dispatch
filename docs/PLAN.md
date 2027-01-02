@@ -137,7 +137,7 @@ bank and never loses everything.
   - Without a word of the player, the plan fills up only when the tank is not enough for the trip and a small reserve, and
     then takes the cheapest place. The player can choose another place, none at all, and between a full tank and only what
     the trip needs. The price is fixed when the trip begins.
-  - The usual price is 1.50 EUR. Germany is at 113% of that, Austria at 108%, Slovakia at 98%, Czechia at 97% and Poland at 92%. Services at
+  - The usual price is 1.50 EUR. Germany is at 113% of that, Finland at 112%, Austria at 108%, Slovakia at 98%, Czechia at 97% and Poland at 92%. Services at
     a motorway cost more, every station is a little above or below others, and every country goes slowly up and down. All of
     it follows from a secret number of the world, and nobody can work out the prices of tomorrow.
   - In the simulation, somebody who never looks at fuel earns as much as before there were tanks, and somebody who plans it
@@ -445,6 +445,11 @@ Leasing should make the second truck reachable within the first two days.
   about 200 MB more for each further worker. The rest are pages of the file that the system can drop again. So the time for the
   roads is the limit, and not the memory. That was measured on a PC. On a server with 4 GB, fewer pages stay in the memory, and
   a road can take longer.
+- **A land behind the sea** is a part of the map of its own (`land` in `growths`). The nine cities of Finland have roads to each other
+  and none to the mainland, so nobody asks the route planner for one. They add few roads, and no old road becomes shorter. Trucks
+  pay no tolls there. The pay of a load has the usual tolls in it, so it is lower by them, and the work is worth as much as elsewhere.
+- **The sun of the far north** follows from the latitude (`north.ts`): in Rovaniemi it does not set in summer and does not rise in
+  winter. South of 57 degrees, each season has one time at which it rises.
 - **All roads of a new world** (13,540 with 51 cities) take 56 minutes if the route planner needs half a second for each. The
   server asks for two at the same time, and only for one after an error or a slow answer. A question of a player always comes
   first: while one waits, no road in the background begins. With about 75 cities, even that takes longer than 75 minutes. Then

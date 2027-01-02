@@ -174,7 +174,7 @@ func (m *market) drive(t tour) (segments []sim.Segment, after sim.DriverHours, c
 	}
 	if m.noTanks {
 		segments, after = plan(nil)
-		return segments, after, t.CostOf(sim.StandardRates, meters, segments), t.tank, f
+		return segments, after, t.CostOf(landRates, meters, segments), t.tank, f
 	}
 	fuel := sim.Fuel{Tank: t.tank, Size: t.Model.Type.Tank, Usual: sim.StandardRates.FuelPerLitre, Burns: t.Burns(sim.StandardRates, meters)}
 	reserve := t.Model.Type.Reserve
@@ -185,7 +185,7 @@ func (m *market) drive(t tour) (segments []sim.Segment, after sim.DriverHours, c
 		f = fillAt(fuel, list[t.wish.at], t.wish.needed, reserve)
 	} else if i := fuel.Choose(reserve, list, func(i int) (sim.Money, bool) {
 		segments, _ := plan(&list[i])
-		costs := t.CostOf(sim.StandardRates, meters, segments)
+		costs := t.CostOf(landRates, meters, segments)
 		income, isLate := t.pays(segments[len(segments)-1].End)
 		return costs.Total() - costs.Fuel - income, isLate
 	}); i >= 0 {
@@ -198,7 +198,7 @@ func (m *market) drive(t tour) (segments []sim.Segment, after sim.DriverHours, c
 		segments, after, f = m.movePumps(t, f, fuel, segments, after)
 	}
 	fuel.Fill = f.fill
-	costs = t.CostOf(sim.StandardRates, meters, segments)
+	costs = t.CostOf(landRates, meters, segments)
 	used := fuel.Result()
 	costs.Fuel = used.Costs
 	return segments, after, costs, used.After, f

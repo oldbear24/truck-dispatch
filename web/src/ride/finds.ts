@@ -8,7 +8,7 @@ import type { Air } from './weather';
 /** The same names as in album.go on the server. Only add, never take one away. */
 export const stickers = [
   'cow', 'hay', 'church', 'castle', 'windmill', 'stork', 'deer', 'tractor', 'bus', 'ice-cream-van', 'police-car', 'balloon', 'train', 'other-truck',
-  'plate-at', 'plate-cz', 'plate-de', 'plate-pl', 'plate-sk', 'northern-hare', 'wedding-car', 'circus-truck',
+  'plate-at', 'plate-cz', 'plate-de', 'plate-fi', 'plate-pl', 'plate-sk', 'northern-hare', 'wedding-car', 'circus-truck',
 ] as const;
 export type Sticker = (typeof stickers)[number];
 

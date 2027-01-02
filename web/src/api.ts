@@ -722,6 +722,8 @@ export interface Border {
   /** Those that send for material. */
   towns: string[];
   line: [lon: number, lat: number][];
+  /** A ferry goes there, and the line is its quay. */
+  isSea?: boolean;
   startsAt: number | null;
   /** By itself. */
   opensAt: number | null;

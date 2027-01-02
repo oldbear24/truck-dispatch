@@ -30,12 +30,23 @@ const (
 
 // borderRules are what the game has to know about a border besides the map, see growths.
 type borderRules struct {
-	name  string   // as a player reads it
-	towns []string // old cities near it, which send for what it needs. The first ones are in the news.
+	name  string       // as a player reads it
+	towns []string     // old cities near it, which send for what it needs. The first ones are in the news.
+	quay  [][2]float64 // instead of a border, where the first ferry waits for its ramp, as [lon, lat]
 }
 
 var bordersOf = map[string]borderRules{
-	"eastern-poland": {"middle and eastern Poland", []string{"wroclaw", "katowice", "poprad", "opole", "szczecin", "zielonagora", "zilina", "kosice"}},
+	"eastern-poland": {"middle and eastern Poland", []string{"wroclaw", "katowice", "poprad", "opole", "szczecin", "zielonagora", "zilina", "kosice"}, nil},
+	"finland":        {"Finland", []string{"luebeck", "hamburg", "kiel", "rostock", "stralsund", "szczecin", "bremen", "hanover"}, [][2]float64{{10.846, 53.934}, {10.862, 53.946}}}, // Travemünde
+}
+
+// wordsOf returns what one reads while a part of the map opens: a barrier goes up, or the ramp of a
+// ferry goes down.
+func wordsOf(region string) *story.Opening {
+	if slices.ContainsFunc(growths, func(gr growth) bool { return gr.id == region && gr.land != "" }) {
+		return &story.Sea
+	}
+	return &story.Border
 }
 
 const townsInTheNews = 3
@@ -226,7 +237,7 @@ func (g *Game) beginBorder(ctx context.Context, tx pgx.Tx, region string, warnin
 		if err := g.tell(ctx, tx, story.PartsOfTheMap[region].Before, now, ends); err != nil {
 			return err
 		}
-		if err := g.tell(ctx, tx, g.atBorder(story.Border.Soon, region), now, starts); err != nil {
+		if err := g.tell(ctx, tx, g.atBorder(wordsOf(region).Soon, region), now, starts); err != nil {
 			return err
 		}
 	}
@@ -279,10 +290,10 @@ func (g *Game) stepAtBorder(ctx context.Context, tx pgx.Tx, p borderStepPayload)
 		if e.starts.UnixMilli() != p.At || !now.Before(e.ends) {
 			return false, nil
 		}
-		if err := untell(ctx, tx, g.atBorder(story.Border.Soon, p.Region)); err != nil { // an admin can begin earlier
+		if err := untell(ctx, tx, g.atBorder(wordsOf(p.Region).Soon, p.Region)); err != nil { // an admin can begin earlier
 			return false, err
 		}
-		if err := g.tell(ctx, tx, g.atBorder(story.Border.Begins, p.Region), now, e.ends); err != nil {
+		if err := g.tell(ctx, tx, g.atBorder(wordsOf(p.Region).Begins, p.Region), now, e.ends); err != nil {
 			return false, err
 		}
 		return false, g.loadsAtOnce(ctx, tx, now)
@@ -297,11 +308,11 @@ func (g *Game) stepAtBorder(ctx context.Context, tx pgx.Tx, p borderStepPayload)
 	if err != nil {
 		return false, err
 	}
-	text := story.Border.Opened
+	text := wordsOf(p.Region).Opened
 	if len(help) == 0 {
-		text = story.Border.OpenedAlone
+		text = wordsOf(p.Region).OpenedAlone
 	}
-	if err := untell(ctx, tx, g.atBorder(story.Border.Soon, p.Region), g.atBorder(story.Border.Begins, p.Region), story.PartsOfTheMap[p.Region].Before); err != nil {
+	if err := untell(ctx, tx, g.atBorder(wordsOf(p.Region).Soon, p.Region), g.atBorder(wordsOf(p.Region).Begins, p.Region), story.PartsOfTheMap[p.Region].Before); err != nil {
 		return false, err
 	}
 	until := g.gameDays(now, openedNewsLast)
@@ -417,6 +428,7 @@ type BorderView struct {
 	Cities []string     `json:"cities"` // behind it
 	Towns  []string     `json:"towns"`  // that send for material
 	Line   [][2]float64 `json:"line"`   // where it is, as [lon, lat]
+	IsSea  bool         `json:"isSea"`  // a ferry goes there, and the line is its quay
 
 	StartsAt   *int64   `json:"startsAt"`   // when the first loads come, null while the server waits for the map
 	OpensAt    *int64   `json:"opensAt"`    // by itself, if nobody helps. Null before it begins and after it has opened.
@@ -458,7 +470,7 @@ func (g *Game) Borders(ctx context.Context, companyID int64) ([]BorderView, erro
 			continue
 		}
 		b := bordersOf[gr.id]
-		v := BorderView{Region: gr.id, Name: b.name, State: borderWaits, Cities: slices.Clone(gr.cities), Towns: slices.Clone(b.towns), OpenedAt: milli(stored[i].OpenedAt), Helpers: []Helper{}}
+		v := BorderView{Region: gr.id, Name: b.name, State: borderWaits, Cities: slices.Clone(gr.cities), Towns: slices.Clone(b.towns), Line: slices.Clone(b.quay), IsSea: gr.land != "", OpenedAt: milli(stored[i].OpenedAt), Helpers: []Helper{}}
 		for _, p := range gr.border {
 			v.Line = append(v.Line, [2]float64{p.Lon, p.Lat})
 		}
@@ -494,9 +506,10 @@ func (g *Game) addEvent(ctx context.Context, v *BorderView, event, companyID int
 		v.State = borderSoon
 	}
 	if v.OpenedAt != nil {
-		s := BorderSign{story.AtBorder(story.Border.SignTitle, v.Name, nil), story.Border.Sign, []string{}}
+		words := wordsOf(v.Region)
+		s := BorderSign{story.AtBorder(words.SignTitle, v.Name, nil), words.Sign, []string{}}
 		if len(help) == 0 {
-			s.Text = story.Border.SignAlone
+			s.Text = words.SignAlone
 		}
 		for _, h := range help {
 			s.Companies = append(s.Companies, h.name)

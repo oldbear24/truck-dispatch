@@ -44,14 +44,14 @@ func (l yardLevels) of(k sim.BuildingKind, level int) sim.BuildingLevel {
 }
 
 // fuelLevels say what fuel costs in each country, in percent of the usual price.
-type fuelLevels struct{ germany, czechia, poland, slovakia, austria int64 }
+type fuelLevels struct{ germany, czechia, poland, slovakia, austria, finland int64 }
 
 func (l fuelLevels) byCountry() map[string]int64 {
-	return map[string]int64{"DE": l.germany, "CZ": l.czechia, "PL": l.poland, "SK": l.slovakia, "AT": l.austria}
+	return map[string]int64{"DE": l.germany, "CZ": l.czechia, "PL": l.poland, "SK": l.slovakia, "AT": l.austria, "FI": l.finland}
 }
 
 var standardPrices = prices{rates: sim.StandardRates, freightPay: 100,
-	fuel:  fuelLevels{sim.FuelCountries["DE"], sim.FuelCountries["CZ"], sim.FuelCountries["PL"], sim.FuelCountries["SK"], sim.FuelCountries["AT"]},
+	fuel:  fuelLevels{sim.FuelCountries["DE"], sim.FuelCountries["CZ"], sim.FuelCountries["PL"], sim.FuelCountries["SK"], sim.FuelCountries["AT"], sim.FuelCountries["FI"]},
 	yards: yardLevels{prices: 100, costs: 100, earnings: 100, calls: 100}}
 
 type priceRule struct {
@@ -72,6 +72,7 @@ var priceRules = []priceRule{
 	{"fuelPoland", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.poland }},
 	{"fuelSlovakia", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.slovakia }},
 	{"fuelAustria", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.austria }},
+	{"fuelFinland", "percent", 70, 140, func(p *prices) *int64 { return &p.fuel.finland }},
 	{"yardPrices", "percent", 25, 400, func(p *prices) *int64 { return &p.yards.prices }},
 	{"yardCosts", "percent", 0, 400, func(p *prices) *int64 { return &p.yards.costs }},
 	{"yardEarnings", "percent", 0, 400, func(p *prices) *int64 { return &p.yards.earnings }},
@@ -127,6 +128,49 @@ func (g *Game) freightPay() float64 { return float64(g.prices.now.Load().freight
 // safeOffer is sim.SafeOffer with the costs of now.
 func (g *Game) safeOffer(rng *rand.Rand, r sim.HoursRules, c sim.Cargo, pay float64, meters int64, w sim.Leg) sim.Offer {
 	return sim.SafeOffer(rng, r, *g.rates(), c, pay, meters, w)
+}
+
+// tollFree are the lands in which trucks pay no tolls, see growth.
+var tollFree = []string{"finland"}
+
+func (g *Game) isTollFree(city string) bool {
+	t := g.atlas[city]
+	return t != nil && slices.Contains(tollFree, t.land)
+}
+
+// withoutTolls is how many metres of a trip cost no tolls. Like the fuel, they count evenly on each leg.
+func (g *Game) withoutTolls(p plan) (sum int64) {
+	isFree, all := g.isTollFree(p.from), true
+	for i, l := range p.legs {
+		until := l.DriveMs
+		if p.turn != nil && p.turn.Leg == i && p.turn.UntilMs >= 0 {
+			until = p.turn.UntilMs
+		}
+		from := int64(0)
+		if all = all && isFree; l.Sea != nil && until > l.Sea.AtMs { // it gets to the other side
+			if from = l.metersTo(l.Sea.AtMs); isFree {
+				sum += from
+			}
+			f, ok := sim.FerryByID(l.Sea.Ferry)
+			isFree = ok && slices.Contains(tollFree, f.Ports[1-l.Sea.From].Land)
+			all = all && isFree
+		}
+		if isFree {
+			sum += l.metersTo(until) - from
+		}
+	}
+	if all {
+		return p.meters() // with every detour
+	}
+	return sum
+}
+
+// onRoad is an offer for a big truck as it is worth on a road that begins in a city.
+func (g *Game) onRoad(o sim.Offer, from string, road leg) sim.Offer {
+	if free := g.withoutTolls(plan{from: from, legs: []leg{road}}); free > 0 {
+		return o.WithoutTolls(free)
+	}
+	return o
 }
 
 // Price is a value that an admin can change.

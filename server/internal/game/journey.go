@@ -235,6 +235,9 @@ func (g *Game) calculate(p plan) plan {
 	p.extra += p.cut()
 	p.firstOf = first
 	p.costs = p.towing().CostOf(*p.rates, p.meters(), p.segments)
+	if free := g.withoutTolls(p); free > 0 {
+		p.costs.Tolls = p.towing().CostOf(*p.rates, max(p.meters()-free, 0), nil).Tolls
+	}
 	p.costs.Ferry = fares(p.segments, work)
 	if p.care != nil {
 		p.costs.Upkeep = p.care.Price // of the parts, and nothing for the kilometres

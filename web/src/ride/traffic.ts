@@ -60,7 +60,7 @@ export function tailsAhead(at: number, seconds: number, kindAt: (at: number) => 
 }
 
 /** Where cars come from. */
-export const nations: readonly string[] = ['DE', 'CZ', 'PL', 'SK', 'AT'];
+export const nations: readonly string[] = ['DE', 'CZ', 'PL', 'SK', 'AT', 'FI'];
 /** So many different plates of each country are enough. */
 export const numbersPerNation = 11;
 

@@ -18,6 +18,8 @@ test('the bar is there only as long as the cities need help', () => {
   expect(html).toContain('<b>75\u00a0t</b> of 300\u00a0t delivered. You brought 25\u00a0t.');
   expect(html).toContain('Anna Trans');
   expect(html).toContain('It opens by itself');
+  expect(html).toContain('The border to middle');
+  expect(drawn([{ ...border, name: 'Finland', isSea: true }], BorderCards)).toContain('The ferry to Finland');
   for (const state of ['waiting', 'soon', 'open'] as const) expect(drawn([{ ...border, state }], BorderCards)).toBe('');
 });
 
@@ -27,6 +29,7 @@ test('a grey city tells why nobody can drive there', () => {
   expect(text([border], 'lodz')).toBe('Łódź is not open yet, because the border is still closed.');
   expect(text([border], 'gdansk')).toContain('waits for its part of the map');
   expect(borderOf([{ ...border, state: 'open' }], 'lodz')).toBeUndefined();
+  expect(text([{ ...border, isSea: true }], 'lodz')).toBe('Łódź is not open yet, because the ferry does not sail yet.');
 });
 
 test('the sign has the words of the server and all names', () => {

@@ -67,8 +67,8 @@ describe('badges and flags', () => {
 
   it('exist for all distances and all countries of the server', () => {
     for (const km of [10_000, 50_000, 100_000, 250_000, 500_000, 1_000_000]) expect(renderToStaticMarkup(<Badge km={km} />)).toMatch(/is-(bronze|silver|gold)/);
-    const flags = ['DE', 'AT', 'CZ', 'HU', 'PL', 'SK'].map((country) => renderToStaticMarkup(<Flag country={country} />));
-    expect(new Set(flags).size).toBe(6);
+    const flags = ['DE', 'AT', 'CZ', 'FI', 'HU', 'PL', 'SK'].map((country) => renderToStaticMarkup(<Flag country={country} />));
+    expect(new Set(flags).size).toBe(7);
     for (const flag of flags) expect(flag).not.toContain('<text');
     expect(renderToStaticMarkup(<Flag country="XX" />)).toContain('XX');
   });

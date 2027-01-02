@@ -10,6 +10,7 @@ import { useSwitch } from '../hooks/useSwitch';
 import { positionAt, roadIdsOf } from '../progress';
 import { vehicleOf } from '../shop/vehicle';
 import { truckState } from '../text';
+import { northOf } from '../yard/north';
 import type { Season } from '../yard/outside';
 import { useTrailers } from '../trailers/trailers';
 import { canRideAlong, driverOf, helpOf, isSameWay, leavesOf, pulledAt, weatherAt, withHelp } from './company';
@@ -94,7 +95,8 @@ export function Ride({ truck, isMine, isPhone = false, crew, helpers = [], yards
   const [hasMap, showMap] = useSwitch('truck-dispatch-ride-map', !isPhone);
   const place = trip && isLoaded ? positionAt(trip, roads, tick) : undefined;
   const weather = weatherAt(almanac, cities, place);
-  const outside = useMemo(() => ({ season, ...weather }), [season, weather]);
+  const { lat } = northOf(place?.[1]);
+  const outside = useMemo(() => ({ season, ...weather, ...northOf(lat) }), [season, weather, lat]);
   const borders = useBorders();
   const opened = useMemo(() => borders.flatMap(({ line, sign, cities: behind }) => {
     const there = cities.filter((c) => behind.includes(c.id));

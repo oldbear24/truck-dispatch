@@ -23,6 +23,7 @@ if len(places) < 300:
     sys.exit("FAILED: list of places not found")
 for p in places:
     p["at"] = float(p["lon"]), float(p["lat"])
+    p["land"] = p["at"][1] > 58  # Finland lies behind the sea
 
 
 def straight(a, b):
@@ -52,6 +53,8 @@ def ask(pair):
 pairs = []
 for i, a in enumerate(places):
     for b in places[i + 1:]:
+        if a["land"] != b["land"]:
+            continue
         is_town = "town" in (a["kind"], b["kind"])
         if is_town and ("customer" in (a["kind"], b["kind"]) or straight(a, b) > near_van):
             continue
