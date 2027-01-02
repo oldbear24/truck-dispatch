@@ -1,6 +1,9 @@
 package sim
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 const (
 	// NextLoads is how many loads a vehicle can have besides the one that it is
@@ -53,6 +56,8 @@ const (
 type DispatchRules struct {
 	MinPerKm   Money `json:"minPerKm"`   // that a customer pays, for all km of the trip
 	MaxEmptyKm int64 `json:"maxEmptyKm"` // to a load in another city
+
+	OverSea bool `json:"overSea"` // also takes loads over the sea, but never drives there empty
 }
 
 // UsualRules are those of a new dispatcher.
@@ -71,9 +76,15 @@ type Candidate struct {
 	Costs  Money
 	Meters int64 // of all roads
 	Empty  int64 // meters to the load, or 0 if it waits in the same city
+
+	Hours   float64 // of the whole trip, in game time
+	SeaPays Money   // the part of the income that is for the ferry and the time on it, 0 on land
 }
 
-func (c Candidate) perKm() float64 { return float64(c.Income) / float64(c.Meters) * 1000 }
+// perKm does not count what a customer pays for the sea, or any load would be a good one there.
+func (c Candidate) perKm() float64 { return float64(c.Income-c.SeaPays) / float64(c.Meters) * 1000 }
+
+func (c Candidate) perHour() float64 { return float64(c.Income-c.Costs) / max(c.Hours, 1) }
 
 func (r DispatchRules) allows(c Candidate) bool {
 	return c.Empty <= r.MaxEmptyKm*1000 && c.perKm() >= float64(r.MinPerKm) && c.Income > c.Costs
@@ -81,11 +92,16 @@ func (r DispatchRules) allows(c Candidate) bool {
 
 // Choose returns the index of the trip that a dispatcher books, or -1 if none
 // fits the rules. It is the one with the best pay per km. Where the truck ends
-// up is something that only a player thinks about.
+// up is something that only a player thinks about. If some of them lead over the sea, he looks at
+// what is left for each hour, because days on a ferry are no kilometres.
 func (r DispatchRules) Choose(list []Candidate) int {
+	worth := Candidate.perKm
+	if slices.ContainsFunc(list, func(c Candidate) bool { return c.SeaPays > 0 && r.allows(c) }) {
+		worth = Candidate.perHour
+	}
 	best := -1
 	for i, c := range list {
-		if r.allows(c) && (best < 0 || c.perKm() > list[best].perKm()) {
+		if r.allows(c) && (best < 0 || worth(c) > worth(list[best])) {
 			best = i
 		}
 	}

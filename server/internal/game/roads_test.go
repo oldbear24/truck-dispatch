@@ -186,8 +186,12 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM route_cache r JOIN place p ON p.id IN (r.from_place, r.to_place) WHERE p.kind = 'town' AND r.vehicle_class = 'artic40'`); n != 0 {
 		t.Errorf("%d roads for trucks lead to a town", n)
 	}
-	if n := w.count(`SELECT count(DISTINCT (from_city, to_city)) FROM route_cache WHERE from_city <> to_city`); n != len(StartCities)*(len(StartCities)-1) {
-		t.Errorf("%d pairs of cities have a road, want all", n)
+	pairs := 0
+	for _, c := range StartCities {
+		pairs += len(w.othersOf(c.ID)) // of the same land
+	}
+	if n := w.count(`SELECT count(DISTINCT (from_city, to_city)) FROM route_cache WHERE from_city <> to_city AND sea IS NULL`); n != pairs || pairs != 62*61+9*8 {
+		t.Errorf("%d pairs of cities have a road, want all %d", n, pairs)
 	}
 	for _, c := range StartCities { // whatever a city sends can go everywhere, and trucks can reach it
 		l, err := w.lanesFrom(t.Context(), w.db, c.ID)
@@ -204,7 +208,7 @@ func TestFirstLoadsComeSoon(t *testing.T) {
 					}
 				}
 			}
-			if len(reached) != len(StartCities)-1 {
+			if len(reached) != len(w.othersOf(c.ID)) || len(reached) != 8 && len(reached) != 61 {
 				t.Errorf("%s from %s can go to %d cities", id, c.Name, len(reached))
 			}
 		}
@@ -236,7 +240,7 @@ func TestFarCitiesGetFewRoads(t *testing.T) {
 		}
 	}
 	for city, c := range w.atlas {
-		for i, other := range c.others {
+		for i, other := range w.othersOf(city) {
 			ways, all := planned[[2]string{city, other}], 0
 			for _, from := range c.places {
 				for _, to := range w.atlas[other].places {
@@ -431,6 +435,7 @@ func TestBrokenRoadDoesNotStopThePlan(t *testing.T) {
 // away from the others.
 func TestBrokenRoadsLeaveTimeForOthers(t *testing.T) {
 	w := newWholeWorld(t)
+	w.knowSeaRoads()
 	w.knowVanRoads()
 	w.exec(`DELETE FROM route_cache WHERE from_place = 'prague-malesice' AND to_place = 'usti-predlice' OR from_place = 'usti-predlice' AND to_place = 'prague-malesice'`)
 	w.router = mapRouter{routing.ErrUnavailable}

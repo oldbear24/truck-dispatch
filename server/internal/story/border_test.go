@@ -15,16 +15,21 @@ func TestBorderIsWordForWord(t *testing.T) {
 	}
 	_, text, _ := strings.Cut(string(document), "## Opening a border")
 	text = regexp.MustCompile(`\s*\n(> )?\s*`).ReplaceAllString(text, " ") // lines are broken anywhere
-	for _, want := range []string{Border.Soon, Border.Begins, Border.Opened, Border.OpenedAlone, Border.SignTitle, Border.Sign, Border.SignAlone} {
-		if want == "" || !strings.Contains(text, " "+want+" ") {
-			t.Errorf("not in docs/STORY.md: %s", want)
+	for _, o := range []Opening{Border, Sea} {
+		for _, want := range []string{o.Soon, o.Begins, o.Opened, o.OpenedAlone, o.SignTitle, o.Sign, o.SignAlone} {
+			if want == "" || !strings.Contains(text, " "+want+" ") {
+				t.Errorf("not in docs/STORY.md: %s", want)
+			}
 		}
 	}
-	_, text, _ = strings.Cut(string(document), "## The rest of Poland")
-	text = regexp.MustCompile(`\s*\n(> )?\s*`).ReplaceAllString(text, " ")
-	p := PartsOfTheMap["eastern-poland"]
-	if want := " Some days before: " + p.Before + " On the day: " + p.OnTheDay + " # "; len(PartsOfTheMap) != 1 || p.Before == "" || !strings.HasPrefix(text, want) {
-		t.Errorf("not in docs/STORY.md: %s", want)
+	titles := map[string]string{"eastern-poland": "The rest of Poland", "finland": "Finland"}
+	for part, p := range PartsOfTheMap {
+		_, text, _ = strings.Cut(string(document), "## "+titles[part]+"\n")
+		text = regexp.MustCompile(`\s*\n(> )?\s*`).ReplaceAllString(text, " ")
+		text = strings.TrimPrefix(text, " **The owner has not read these texts yet.**")
+		if want := "Some days before: " + p.Before + " On the day: " + p.OnTheDay + " #"; titles[part] == "" || p.Before == "" || !strings.HasPrefix(strings.TrimSpace(text), want) {
+			t.Errorf("not in docs/STORY.md: %s", want)
+		}
 	}
 	if got := AtBorder("{towns} to {region}", "the moon", []string{"A", "B", "C"}); got != "A, B and C to the moon" {
 		t.Errorf("got %q", got)

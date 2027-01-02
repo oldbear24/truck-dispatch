@@ -4,7 +4,7 @@ import { type Planned, stepsOf } from '../fleet';
 import { delayTexts } from '../road/delays';
 
 /** What a part of a trip looks like. An empty drive earns nothing, so it does not look like a drive with a load. */
-export type PartLook = 'drive' | 'empty' | 'work' | 'break' | 'rest' | 'trouble';
+export type PartLook = 'drive' | 'empty' | 'work' | 'break' | 'rest' | 'sea' | 'trouble';
 export interface Part { look: PartLook; startsAt: number; endsAt: number }
 
 interface Shared {
@@ -26,7 +26,8 @@ export type Block = Shared & ({ id: 'now'; load: Trip } | { id: Exclude<BlockId,
 function lookOf({ kind, leg }: Segment, legs: Leg[]): PartLook {
   if (kind === 'drive') return legs[leg]?.loaded ? 'drive' : 'empty';
   if (kind === 'break' || kind === 'rest') return kind;
-  if (kind === 'park') return 'rest';
+  if (kind === 'park' || kind === 'harbour') return 'rest';
+  if (kind === 'ferry') return 'sea';
   return kind === 'load' || kind === 'unload' || kind === 'swap' || kind === 'refuel' || kind === 'service' || kind === 'workshop' ? 'work' : 'trouble';
 }
 

@@ -288,7 +288,7 @@ func (g *Game) pumps(p plan, at time.Time) []pump {
 	list := []pump{{sim.Station{Price: prices.in(city)}, inTheCity, city}}
 	if p.fromStop != nil {
 		list = nil
-		if x, ok := stops.ByID(p.fromStop.ID); ok && x.Fuel && !g.hasNoFuel(x.ID, p.departs) {
+		if x, ok := stopByID(p.fromStop.ID); ok && x.Fuel && !g.hasNoFuel(x.ID, p.departs) {
 			list = []pump{{sim.Station{Price: prices.at(x)}, whereItIs, ""}}
 		}
 	}
@@ -298,7 +298,7 @@ func (g *Game) pumps(p plan, at time.Time) []pump {
 	before := int64(0) // metres
 	for i, l := range p.legs {
 		for n, s := range l.Stops {
-			x, ok := stops.ByID(s.ID)
+			x, ok := stopByID(s.ID)
 			if !ok || !x.Fuel || s.In != 0 || s.At <= 0 || s.At >= l.DriveMs || slices.ContainsFunc(list, func(p pump) bool { return p.at == s.ID }) {
 				continue
 			}

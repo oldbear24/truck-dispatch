@@ -453,6 +453,7 @@ on top of each other, and roads beside each other touch. Side roads are only fla
 - [ ] Denmark and the south of Sweden with ferries, about 98 cities: Copenhagen, Aarhus, Odense, Esbjerg, Malmö, Gothenburg and Helsingborg
 - [ ] The Netherlands, Belgium and Luxembourg, about 107 cities: Rotterdam, Amsterdam, Eindhoven, Groningen, Antwerp, Brussels, Ghent, Liège and Luxembourg
 - [ ] The north, in the order of the owner from 31 December 2026: the Baltic states, Finland, Sweden and Denmark, Norway. It waits until the owner asks for new regions again
+  - [ ] Finland first, in the order of the owner from 2 January 2027, nine cities: Helsinki, Turku, Tampere, Lahti, Jyväskylä, Kuopio, Vaasa, Oulu and Rovaniemi, with a ferry from Travemünde
 - [ ] Later, in an order that nobody has decided: Romania and Bulgaria, France in two or three parts, Great Britain, Spain and Portugal
 - Ukraine, Belarus and Russia stay closed because of the war
 
@@ -480,7 +481,7 @@ The owner said yes to this order on 29 December 2026. The cities are first ideas
 - [ ] Learning roads: the number grows faster than the number of cities. A new world must not need hours, so the server learns first what is needed first
 - [ ] The build on GitHub needs 61 minutes with Bavaria and Austria, and may take 6 hours at most. The network has about as many bytes as the raw maps, so with all of these it is about 15 GB on
   the disk of the server, and about 8 GB to download with the background map (estimates)
-- [ ] The background map is a rectangle, so it grows with countries that have no roads yet
+- [x] The background map was a rectangle, so it grew with countries that have no roads yet. Now it has several boxes: the mainland, the Baltic Sea and Finland
 - [ ] More cities with the same number of players: enough freight and life everywhere
 - [ ] Customs and other rules at the borders of the European Union
 

@@ -213,6 +213,22 @@ On the day:
 > Olsztyn. Some old roads can be shorter from today. Nobody has written down yet which city gives a lot. You know the
 > pencil that we mean.
 
+## Finland
+
+**The owner has not read these texts yet.**
+
+Some days before:
+
+> In the ports, people talk about a ship that sails north for a night and a day. Behind the sea is a land with more
+> lakes than anybody has counted, where the elk has the right of way because nobody argues with it. Soon you can take
+> your truck there. Pack a second thermos.
+
+On the day:
+
+> Nine cities behind the sea are open: Helsinki, Turku, Tampere, Lahti, Jyväskylä, Kuopio, Vaasa, Oulu and Rovaniemi.
+> Trucks pay no tolls there, and the sun keeps its own hours in the far north. Nobody has written down yet which city
+> gives a lot.
+
 # News for other updates
 
 They follow the same rules: at most 300 characters each, and no secrets.
@@ -343,6 +359,38 @@ The sign that stays at the border has a title, a line, and the names of all comp
 Or, if nobody has helped:
 
 > Nobody knows who opened this barrier. One morning, it was up.
+
+### Behind the sea
+
+**The owner has not read these texts yet.** A part of the map behind the sea opens in the same way, but a ramp goes down instead of a barrier going up.
+
+> The first ferry to {region} sails soon. The quay is almost ready, but the ramp is still up. In a few hours, the cities
+> near the sea send for building material.
+
+As long as they need help:
+
+> {towns} send for building material for the ferry to {region}. Every load helps. When enough has arrived, the ramp goes
+> down for everybody.
+
+When it opens, and somebody has helped:
+
+> The ramp is down! The ferry to {region} takes everybody from now on. Thank you to all who have brought something. The
+> first loads from there come in the next minutes.
+
+When it opens by itself:
+
+> The ramp is down. The ferry to {region} takes everybody from now on. The first loads from there come in the next
+> minutes.
+
+The sign at the quay:
+
+> Welcome to {region}
+
+> This quay was finished by:
+
+Or, if nobody has helped:
+
+> Nobody knows who finished this quay. One morning, the ramp was down.
 
 # Job interviews and drivers
 

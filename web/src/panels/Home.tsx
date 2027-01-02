@@ -1,13 +1,13 @@
 import { CarRow } from '../car/CarPage';
 import { useCar } from '../car/useCar';
-import { Activity, memo, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, memo, type RefObject, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountCard, CodeHint } from '../account/NewCode';
 import { DisasterCards, WeatherCard } from '../almanac/AlmanacCards';
 import { regionOf } from '../almanac/almanac';
 import type { Season } from '../almanac/calendar';
 import { type Almanac, type DriverMessage, type Letter, type Me, type Truck, type Yard, getTrips, getYardsOf } from '../api';
 import { BorderCards } from '../border/BorderCard';
-import { useCityName, useNames } from '../cities';
+import { Cities, useCityName, useNames } from '../cities';
 import { trailerLike } from '../garage/catalogue/trailers';
 import { modelOf } from '../garage/catalogue/vehicles';
 import { cityOf, onlyDriving, stepsOf } from '../fleet';
@@ -56,6 +56,7 @@ import { TruckSign, VehicleName } from '../TruckSign';
 import type { Free } from '../yard/framing';
 import type { BuildingLevel, PlotView } from '../yard/plots';
 import { hourOf } from '../yard/light';
+import { northOf } from '../yard/north';
 import { lightFor } from '../yard/outside';
 import { ground, YardView } from '../yard/YardView';
 import { type DecorSlot, decorSlots, type YardLook } from '../yard/decor/catalogue';
@@ -170,7 +171,8 @@ export const Home = memo(function Home({ isShown, isPhone, gameTime, season, add
   const openSpot = (!isDecor && own?.land.places.find((p) => p.place === last.current.spot)) || null;
   const [trySpot, setTrySpot] = useState<{ kind: string; level: BuildingLevel; site: null } | null>(null);
   const city = visited?.city ?? own?.stop.city ?? yard?.city ?? homeCity;
-  const outside = useMemo(() => ({ season, ...regionOf(almanac, city)?.today }), [season, almanac, city]);
+  const lat = useContext(Cities).get(city)?.lat;
+  const outside = useMemo(() => ({ season, ...regionOf(almanac, city)?.today, ...northOf(lat) }), [season, almanac, city, lat]);
 
   const trailersHere = useTrailers();
   // The picture changes only with what one sees, and not with every answer of the server.

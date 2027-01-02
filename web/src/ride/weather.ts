@@ -1,6 +1,7 @@
 import type { WeatherKind } from '../api';
 import { type Light, type Rgb, sunrise, sunset } from '../yard/light';
-import { lightFor, likeInSpring, type Outside, weatherOf } from '../yard/outside';
+import { isNorth, isNorthernSunUp, northernMoon } from '../yard/north';
+import { lightFor, likeInSpring, type Outside, overDay, weatherOf } from '../yard/outside';
 import { chance } from './path';
 
 // The sky and the weather on the way, as plain numbers from 0 to 1. The game decides about the weather, and here it only gets a look.
@@ -28,19 +29,22 @@ export function airOf(outside: Outside | undefined, hour: number): Air {
   const kind = outside?.kind;
   const cover = Math.max(kind ? covers[kind] : 0.3, rain > 0 ? 0.7 + 0.2 * rain : 0, snowfall > 0 ? 0.7 + 0.15 * snowfall : 0);
   // The night cools the valleys, and the sun takes the fog away again.
-  const like = likeInSpring(hour, outside?.season);
-  const early = smooth(3, 5.5, like) * (1 - smooth(7.5, 10, like));
+  const early = overDay(hour, outside, (like) => smooth(3, 5.5, like) * (1 - smooth(7.5, 10, like)));
   return { cover, rain, snowfall, snow, fog, mist: Math.min(1, early * (1 - 0.7 * Math.max(rain, snowfall)) * (kind === 'heat' ? 0.25 : 0.55) + 0.8 * fog), isStormy: kind === 'storm' };
 }
 
 /** Whether the sun is up, and not the moon. */
-export const isSunUp = (hour: number, outside?: Outside) => { const like = likeInSpring(hour, outside?.season); return like > sunrise && like < sunset; };
+export const isSunUp = (hour: number, outside?: Outside) => {
+  if (isNorth(outside?.lat)) return isNorthernSunUp(hour, outside.season ?? 'spring', outside.lat);
+  const like = likeInSpring(hour, outside?.season);
+  return like > sunrise && like < sunset;
+};
 
 /** The light on the way. Unlike in the yard, the moon goes over the sky, and clouds take a little of the sun. */
 export function lightOn(hour: number, outside: Outside | undefined, { cover, rain, snowfall, isStormy }: Air): Light {
   const light = lightFor(hour, outside);
   const dull = rain || snowfall ? 0 : 0.4 * smooth(0.35, 0.8, cover);
-  const from = isSunUp(hour, outside) ? light.from : moonAt(likeInSpring(hour, outside?.season));
+  const from = isSunUp(hour, outside) ? light.from : isNorth(outside?.lat) ? northernMoon(hour) : moonAt(likeInSpring(hour, outside?.season));
   // Under dark clouds, everything is darker and more even.
   const dark = Math.max(rain * 0.3, snowfall * 0.12, isStormy ? 0.42 : 0);
   const dim = (c: Rgb, share: number): Rgb => c.map((v) => v * (1 - dark * share)) as Rgb;
@@ -64,9 +68,8 @@ export function discOf([x, y, z]: Light['from'], isSun: boolean): Light['from'] 
 
 /** How much the sky glows in the morning and in the evening. */
 export function duskAt(hour: number, outside: Outside | undefined, { cover, fog }: Air): number {
-  const like = likeInSpring(hour, outside?.season);
-  const near = (at: number) => 1 - smooth(0.25, 1.9, Math.abs(like - at));
-  return Math.max(near(sunrise + 0.35), near(sunset - 0.35)) * (1 - 0.75 * smooth(0.55, 0.95, cover)) * (1 - 0.7 * fog);
+  const near = (like: number, at: number) => 1 - smooth(0.25, 1.9, Math.abs(like - at));
+  return overDay(hour, outside, (like) => Math.max(near(like, sunrise + 0.35), near(like, sunset - 0.35))) * (1 - 0.75 * smooth(0.55, 0.95, cover)) * (1 - 0.7 * fog);
 }
 
 /** The share of the windows with light. In the middle of the night, almost everybody sleeps. */

@@ -7,7 +7,7 @@ import { roadIdsOf } from '../progress';
 import { hasRide } from '../ride/company';
 import { WarmRide } from '../ride/Ride';
 import { endOf, nextLoads, placeOf, type Planned, stepsOf, trailerAfter, waitsForStep } from '../fleet';
-import { clock, duration, exactMoney, kilometres, money } from '../format';
+import { clock, duration, exactMoney, roadText, money } from '../format';
 import { NextFuel } from '../fuel/FuelPart';
 import { ServicePart } from '../yards/ServicePart';
 import { TankPart } from '../fuel/Tank';
@@ -74,6 +74,7 @@ import { CancelStep, loadOf, RestBefore } from '../plan/steps';
 import { Due, resultName } from './Money';
 import { Approach, Ends } from './Places';
 import { Split } from './Split';
+import { Far } from '../ferry/Far';
 import { Tachograph } from './Tachograph';
 
 export function Progress({ trip, now }: { trip: Trip; now: number }) {
@@ -364,7 +365,7 @@ function Running({ trip, speed, now }: { trip: Trip; speed: number; now: number 
     <section className="running">
       <div className="sign">
         <h3>{isGivenUp(trip) ? cityName(trip.to) : ends.to.name}</h3>
-        <p className="distance">{kilometres(isGivenUp(trip) ? trip.legs.at(-1)!.meters : mainMeters(trip.legs))}</p>
+        <Far meters={isGivenUp(trip) ? trip.legs.at(-1)!.meters : mainMeters(trip.legs)} hasFerry={!!trip.ferries?.length} />
         <p className="detail">from {trip.fromStop ? stopText(trip.fromStop) : ends.from.name}, {trip.cargo === null ? 'without a load' : loadText(trip)}</p>
       </div>
       <Progress trip={trip} now={now} />
@@ -402,7 +403,7 @@ function Next({ truck, load, speed, isFirst, onCancelled }: { truck: Truck; load
     <section className="next" aria-label={freight ? `Next load to ${to.name}` : `Then empty to ${to.name}`}>
       <h3>{isFirst ? 'Next' : 'After that'}: {from.name} to {to.name}</h3>
       {load.byDispatcher && <ByDispatcher />}
-      <p>{loadText(load)}, {kilometres(mainMeters(load.legs))}</p>
+      <p>{loadText(load)}, {roadText(mainMeters(load.legs), !!load.ferries?.length)}</p>
       <Swap trailer={load.trailer} city={null} />
       <Steps quote={{ ...load, segments: load.segments ?? [] }} load={freight} />
       {!load.fetches && <Approach legs={load.legs} />}

@@ -161,7 +161,7 @@ const byId = new Map(vehicleModels.map((m) => [m.id, m]));
 export const modelOf = (id: VehicleId) => byId.get(id)!;
 
 /** The countries of the map that have a flag for the dashboard. */
-export const flagIds = ['CZ', 'DE', 'PL', 'SK', 'AT'] as const;
+export const flagIds = ['CZ', 'DE', 'PL', 'SK', 'AT', 'FI'] as const;
 export type FlagId = (typeof flagIds)[number];
 
 /** One vehicle or trailer of a player, with everything that shows on it. Only `model` is needed. */

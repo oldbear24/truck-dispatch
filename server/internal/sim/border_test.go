@@ -17,7 +17,7 @@ import (
 func crowdAtBorder(seed uint64, trucks []int, bonus float64, hasBorder bool) (tonnes []float64, perTruck float64) {
 	const day, days = 24 * sim.DefaultSpeed * float64(time.Hour), 10
 	const before = 3 // days, so that the trucks are everywhere
-	list := slices.DeleteFunc(slices.Clone(game.StartCities), func(c game.StartCity) bool { return slices.Contains(eastern, c.ID) })
+	list := slices.DeleteFunc(slices.Clone(onLand), func(c game.StartCity) bool { return slices.Contains(eastern, c.ID) })
 	cities := worldOf(list, seed)
 	m := openMarket(cities, seed, calendar{season: wholeYear})
 	points := func(o offer, k knowledge) float64 {

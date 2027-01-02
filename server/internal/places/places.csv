@@ -509,3 +509,76 @@ olsztyn-biskupiec,olsztyn,town,Biskupiec town centre,20.95482,53.86391
 olsztyn-dobre-miasto,olsztyn,town,Dobre Miasto town centre,20.39736,53.98699
 olsztyn-olsztynek,olsztyn,town,Olsztynek town centre,20.28143,53.58263
 olsztyn-novak,olsztyn,customer,Mr. Novák,20.41988,53.72499
+helsinki-vuosaari,helsinki,port,Vuosaari seaport,25.18969,60.22008
+helsinki-roihupelto,helsinki,industrial,Roihupelto industrial area,25.05723,60.20927
+helsinki-savio,helsinki,warehouse,Savio warehouse district,25.10712,60.37205
+helsinki-viinikkala,helsinki,warehouse,Viinikkala warehouse district,24.91448,60.32438
+helsinki-kalasatama,helsinki,market,Kalasatama wholesale market,24.97144,60.19204
+helsinki-jarvenpaa,helsinki,town,Järvenpää town centre,25.08610,60.47096
+helsinki-kirkkonummi,helsinki,town,Kirkkonummi town centre,24.44228,60.12179
+helsinki-sipoo,helsinki,town,Sipoo town centre,25.26845,60.37679
+helsinki-novak,helsinki,customer,Mr. Novák,25.09545,60.38361
+turku-lansisatama,turku,port,Länsisatama seaport,22.22273,60.44410
+turku-oriketo,turku,industrial,Oriketo industrial area,22.31562,60.48169
+turku-artukainen,turku,industrial,Artukainen industrial area,22.17991,60.45820
+turku-avanti,turku,warehouse,Avanti warehouse district,22.38214,60.47037
+turku-naantali,turku,town,Naantali town centre,22.02764,60.46877
+turku-paimio,turku,town,Paimio town centre,22.68659,60.45704
+turku-pargas,turku,town,Pargas town centre,22.30237,60.30000
+turku-novak,turku,customer,Mr. Novák,22.38188,60.47809
+tampere-viinikka,tampere,rail,Viinikka rail terminal,23.76859,61.47420
+tampere-sarankulma,tampere,industrial,Sarankulma industrial area,23.73321,61.45780
+tampere-hankkio,tampere,industrial,Hankkio industrial area,23.89600,61.47939
+tampere-huovi,tampere,warehouse,Huovi warehouse district,23.62753,61.45343
+tampere-kangasala,tampere,town,Kangasala town centre,24.07385,61.46343
+tampere-nokia,tampere,town,Nokia town centre,23.50981,61.47817
+tampere-valkeakoski,tampere,town,Valkeakoski town centre,24.03041,61.26559
+tampere-novak,tampere,customer,Mr. Novák,23.87765,61.47661
+lahti-asemantausta,lahti,rail,Asemantausta rail terminal,25.64930,60.97505
+lahti-holma,lahti,industrial,Holma industrial area,25.67001,61.00603
+lahti-pennala,lahti,industrial,Pennala industrial area,25.67849,60.89149
+lahti-karpanen,lahti,warehouse,Kärpänen warehouse district,25.59837,60.96850
+lahti-heinola,lahti,town,Heinola town centre,26.03069,61.20285
+lahti-hollola,lahti,town,Hollola town centre,25.51650,60.98761
+lahti-orimattila,lahti,town,Orimattila town centre,25.73278,60.80526
+lahti-novak,lahti,customer,Mr. Novák,25.57688,60.97127
+jyvaskyla-vaajakoski,jyvaskyla,rail,Vaajakoski rail terminal,25.87885,62.24646
+jyvaskyla-seppalankangas,jyvaskyla,industrial,Seppälänkangas industrial area,25.79125,62.28303
+jyvaskyla-rautpohja,jyvaskyla,industrial,Rautpohja industrial area,25.71012,62.23430
+jyvaskyla-palokangas,jyvaskyla,warehouse,Palokangas warehouse district,25.80129,62.29588
+jyvaskyla-aanekoski,jyvaskyla,town,Äänekoski town centre,25.72908,62.60301
+jyvaskyla-laukaa,jyvaskyla,town,Laukaa town centre,25.94860,62.41625
+jyvaskyla-muurame,jyvaskyla,town,Muurame town centre,25.67494,62.12918
+jyvaskyla-novak,jyvaskyla,customer,Mr. Novák,25.69480,62.23865
+kuopio-itkonniemi,kuopio,rail,Itkonniemi rail terminal,27.69644,62.89685
+kuopio-sorsasalo,kuopio,industrial,Sorsasalo industrial area,27.70228,62.96115
+kuopio-haapaniemi,kuopio,industrial,Haapaniemi industrial area,27.67480,62.87556
+kuopio-neulamaki,kuopio,warehouse,Neulamäki warehouse district,27.59375,62.84600
+kuopio-siilinjarvi,kuopio,town,Siilinjärvi town centre,27.65695,63.07532
+kuopio-suonenjoki,kuopio,town,Suonenjoki town centre,27.12268,62.62420
+kuopio-karttula,kuopio,town,Karttula town centre,26.97048,62.89516
+kuopio-novak,kuopio,customer,Mr. Novák,27.60317,62.83160
+vaasa-vaskiluoto,vaasa,port,Vaskiluoto seaport,21.56351,63.09193
+vaasa-runsor,vaasa,industrial,Runsor industrial area,21.73686,63.05967
+vaasa-klemettila,vaasa,industrial,Klemettilä industrial area,21.64608,63.09229
+vaasa-vikby,vaasa,warehouse,Vikby warehouse district,21.76418,63.02476
+vaasa-laihia,vaasa,town,Laihia town centre,22.01205,62.97597
+vaasa-malax,vaasa,town,Malax town centre,21.57024,62.93740
+vaasa-vora,vaasa,town,Vörå town centre,22.25080,63.13077
+vaasa-novak,vaasa,customer,Mr. Novák,21.67417,63.09192
+oulu-oritkari,oulu,port,Oritkari seaport,25.42742,64.99025
+oulu-ruskonselka,oulu,industrial,Ruskonselkä industrial area,25.58286,65.05122
+oulu-nuottasaari,oulu,industrial,Nuottasaari industrial area,25.43557,64.99598
+oulu-limingantulli,oulu,warehouse,Limingantulli warehouse district,25.46001,64.99225
+oulu-ii,oulu,town,Ii town centre,25.37163,65.32285
+oulu-liminka,oulu,town,Liminka town centre,25.40810,64.81083
+oulu-kempele,oulu,town,Kempele town centre,25.51089,64.91247
+oulu-novak,oulu,customer,Mr. Novák,25.46279,65.00051
+rovaniemi-etelarinne,rovaniemi,rail,Etelärinne rail terminal,25.69968,66.49662
+rovaniemi-teollisuuskyla,rovaniemi,industrial,Teollisuuskylä industrial area,25.62162,66.48700
+rovaniemi-syvasenvaara,rovaniemi,industrial,Syväsenvaara industrial area,25.78047,66.54087
+rovaniemi-suosiola,rovaniemi,warehouse,Suosiola warehouse district,25.67578,66.49102
+rovaniemi-muurola,rovaniemi,town,Muurola village centre,25.37425,66.37654
+rovaniemi-napapiiri,rovaniemi,town,Napapiiri village centre,25.84423,66.54300
+rovaniemi-sinetta,rovaniemi,town,Sinettä village centre,25.46889,66.64422
+rovaniemi-novak,rovaniemi,customer,Mr. Novák,25.67292,66.48379

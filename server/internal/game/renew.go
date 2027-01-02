@@ -34,8 +34,22 @@ type growth struct {
 	// finds a road between them.
 	inside [2]string
 	// border is the line between the new part and the older map, with an error of at
-	// most borderError.
+	// most borderError. A part behind the sea has none, because no road becomes shorter through it.
 	border []routing.LonLat
+	// land is empty for a part that roads connect with the first map. Parts with another one lie
+	// behind the sea.
+	land string
+}
+
+// landOf returns the land of a city, which is empty on the mainland. Roads only connect cities of
+// the same one. See town.land for the cities of a world.
+func landOf(city string) string {
+	for _, gr := range growths {
+		if slices.Contains(gr.cities, city) {
+			return gr.land
+		}
+	}
+	return ""
 }
 
 // growths are all of them in their order. The level of a map is how many it has.
@@ -50,19 +64,19 @@ var growths = []growth{
 		{Lon: 16.89, Lat: 50.44}, {Lon: 17.18, Lat: 50.39}, {Lon: 17.43, Lat: 50.26}, {Lon: 17.71, Lat: 50.32}, {Lon: 17.76, Lat: 50.21}, {Lon: 17.59, Lat: 50.16},
 		{Lon: 17.77, Lat: 50.02}, {Lon: 17.91, Lat: 49.98}, {Lon: 18.04, Lat: 50.06}, {Lon: 18.31, Lat: 49.92}, {Lon: 18.56, Lat: 49.92}, {Lon: 18.63, Lat: 49.72},
 		{Lon: 18.79, Lat: 49.68}, {Lon: 18.86, Lat: 49.52},
-	}},
+	}, ""},
 	{"thuringia", []string{"erfurt", "jena", "gera"}, [2]string{"erfurt-vieselbach", "jena-loebstedt"}, []routing.LonLat{ // Thuringia, without its borders to parts that are not on the map
 		{Lon: 9.92, Lat: 51.38}, {Lon: 10.29, Lat: 51.49}, {Lon: 10.37, Lat: 51.59}, {Lon: 10.66, Lat: 51.56}, {Lon: 10.68, Lat: 51.65}, {Lon: 10.86, Lat: 51.63},
 		{Lon: 10.99, Lat: 51.42}, {Lon: 11.39, Lat: 51.38}, {Lon: 11.47, Lat: 51.30}, {Lon: 11.36, Lat: 51.22}, {Lon: 11.46, Lat: 51.19}, {Lon: 11.46, Lat: 51.11},
 		{Lon: 11.65, Lat: 51.11}, {Lon: 12.21, Lat: 50.95}, {Lon: 12.35, Lat: 51.10}, {Lon: 12.48, Lat: 51.07}, {Lon: 12.65, Lat: 50.92}, {Lon: 12.24, Lat: 50.81},
 		{Lon: 12.31, Lat: 50.67}, {Lon: 12.07, Lat: 50.55}, {Lon: 11.98, Lat: 50.62}, {Lon: 11.87, Lat: 50.54}, {Lon: 11.95, Lat: 50.48}, {Lon: 11.90, Lat: 50.42},
-	}},
+	}, ""},
 	{"slovakia", []string{"bratislava", "zilina", "kosice", "banskabystrica", "poprad"}, [2]string{"kosice-saca", "kosice-valaliky"}, []routing.LonLat{ // Slovakia, with its borders to Czechia and Silesia
 		{Lon: 16.95, Lat: 48.62}, {Lon: 17.20, Lat: 48.88}, {Lon: 17.36, Lat: 48.81}, {Lon: 17.46, Lat: 48.84}, {Lon: 17.53, Lat: 48.81}, {Lon: 17.78, Lat: 48.93},
 		{Lon: 17.88, Lat: 48.93}, {Lon: 17.93, Lat: 49.02}, {Lon: 18.09, Lat: 49.06}, {Lon: 18.18, Lat: 49.29}, {Lon: 18.37, Lat: 49.32}, {Lon: 18.41, Lat: 49.38},
 		{Lon: 18.37, Lat: 49.41}, {Lon: 18.45, Lat: 49.39}, {Lon: 18.56, Lat: 49.51}, {Lon: 18.94, Lat: 49.52}, {Lon: 18.97, Lat: 49.40}, {Lon: 19.02, Lat: 49.39},
 		{Lon: 19.18, Lat: 49.41}, {Lon: 19.23, Lat: 49.51}, {Lon: 19.36, Lat: 49.54}, {Lon: 19.45, Lat: 49.61}, {Lon: 19.52, Lat: 49.57},
-	}},
+	}, ""},
 	{"bavaria-austria", []string{"munich", "nuremberg", "regensburg", "augsburg", "wuerzburg", "passau", "vienna", "linz", "salzburg", "graz", "innsbruck", "klagenfurt"}, [2]string{"munich-riem", "salzburg-siezenheim"}, []routing.LonLat{ // Bavaria and Austria, with their borders to Thuringia, Saxony, Czechia and Slovakia
 		{Lon: 10.04, Lat: 50.51}, {Lon: 10.20, Lat: 50.55}, {Lon: 10.72, Lat: 50.20}, {Lon: 10.73, Lat: 50.25}, {Lon: 10.85, Lat: 50.25}, {Lon: 10.71, Lat: 50.33},
 		{Lon: 10.83, Lat: 50.39}, {Lon: 11.12, Lat: 50.37}, {Lon: 11.15, Lat: 50.29}, {Lon: 11.25, Lat: 50.27}, {Lon: 11.25, Lat: 50.48}, {Lon: 11.35, Lat: 50.52},
@@ -73,7 +87,7 @@ var growths = []growth{
 		{Lon: 15.16, Lat: 48.99}, {Lon: 15.16, Lat: 48.94}, {Lon: 15.28, Lat: 48.99}, {Lon: 15.69, Lat: 48.86}, {Lon: 15.84, Lat: 48.88}, {Lon: 16.09, Lat: 48.75},
 		{Lon: 16.38, Lat: 48.73}, {Lon: 16.54, Lat: 48.81}, {Lon: 16.68, Lat: 48.73}, {Lon: 16.90, Lat: 48.72}, {Lon: 16.95, Lat: 48.54}, {Lon: 16.84, Lat: 48.35},
 		{Lon: 17.09, Lat: 48.10}, {Lon: 17.07, Lat: 48.03}, {Lon: 17.16, Lat: 48.01},
-	}},
+	}, ""},
 	{"eastern-poland", []string{"warsaw", "lodz", "poznan", "gdansk", "krakow", "bydgoszcz", "torun", "lublin", "rzeszow", "bialystok", "olsztyn"}, [2]string{"warsaw-mlociny", "lublin-tatary"}, []routing.LonLat{ // middle and eastern Poland, with its borders to western Poland and Slovakia
 		{Lon: 16.70, Lat: 54.57}, {Lon: 16.86, Lat: 54.38}, {Lon: 16.87, Lat: 54.26}, {Lon: 16.71, Lat: 54.21}, {Lon: 16.79, Lat: 53.98}, {Lon: 16.98, Lat: 53.88},
 		{Lon: 16.87, Lat: 53.87}, {Lon: 16.95, Lat: 53.81}, {Lon: 16.86, Lat: 53.75}, {Lon: 16.89, Lat: 53.66}, {Lon: 16.76, Lat: 53.62}, {Lon: 16.72, Lat: 53.52},
@@ -91,7 +105,8 @@ var growths = []growth{
 		{Lon: 20.58, Lat: 49.38}, {Lon: 20.74, Lat: 49.42}, {Lon: 20.92, Lat: 49.30}, {Lon: 21.12, Lat: 49.44}, {Lon: 21.19, Lat: 49.40}, {Lon: 21.28, Lat: 49.46},
 		{Lon: 21.43, Lat: 49.41}, {Lon: 21.63, Lat: 49.45}, {Lon: 21.78, Lat: 49.36}, {Lon: 21.84, Lat: 49.39}, {Lon: 21.96, Lat: 49.35}, {Lon: 22.06, Lat: 49.21},
 		{Lon: 22.57, Lat: 49.09},
-	}},
+	}, ""},
+	{"finland", []string{"helsinki", "turku", "tampere", "lahti", "jyvaskyla", "kuopio", "vaasa", "oulu", "rovaniemi"}, [2]string{"helsinki-savio", "tampere-sarankulma"}, nil, "finland"},
 }
 
 const (
@@ -123,6 +138,9 @@ type borderWays struct {
 
 func (gr growth) ways() *borderWays {
 	w := &borderWays{from: map[routing.LonLat][]float64{}}
+	if len(gr.border) == 0 {
+		return w
+	}
 	for i, to := range gr.border[1:] {
 		from := gr.border[i]
 		n := math.Ceil(routing.Distance(from, to) / borderStep)
@@ -219,6 +237,7 @@ func (g *Game) lookAtMap(ctx context.Context) (hasGrown bool, err error) {
 	if hasGrown = int(g.mapLevel.Swap(int32(level))) < level; hasGrown {
 		g.closed.Clear()
 		g.notOpen.Clear()
+		g.halves.Clear()
 	}
 	g.mapSeen.Store(true)
 	return hasGrown, nil
@@ -399,11 +418,8 @@ func isClosedWith(level int, city string) bool {
 // city. One place without a road does not count.
 func (g *Game) isOnMap(ctx context.Context, t *town) (bool, error) {
 	places := t.placesFor(sim.Truck)
-	for _, a := range places {
-		for _, b := range places {
-			if a.ID == b.ID {
-				continue
-			}
+	for i, a := range places {
+		for _, b := range places[i+1:] {
 			if _, err := g.ask(ctx, a.position(), b.position(), routing.Artic40); !errors.Is(err, routing.ErrNoRoute) {
 				return err == nil, err
 			}
@@ -517,7 +533,7 @@ func (r oldRoad) isWorse(than routing.Route) bool {
 func (g *Game) renew(ctx context.Context, r oldRoad, level int) (isShorter bool, err error) {
 	a, _ := g.atlas.place(r.way.from)
 	b, _ := g.atlas.place(r.way.to)
-	found, err := g.ask(ctx, a.position(), b.position(), r.way.class)
+	found, err := g.askWay(ctx, r.way, a.position(), b.position())
 	if err != nil && !errors.Is(err, routing.ErrNoRoute) {
 		return false, err
 	}

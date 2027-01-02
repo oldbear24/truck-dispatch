@@ -613,7 +613,7 @@ func (g *Game) StartClosure(ctx context.Context, reason, city string, hours int,
 			return err
 		}
 		for _, id := range ids {
-			s, ok := stops.ByID(id)
+			s, ok := stopByID(id)
 			if !ok || !s.Trucks || why.OnlyFuel && !s.Fuel || routing.Distance(routing.LonLat{Lon: s.Lon, Lat: s.Lat}, routing.LonLat{Lon: t.lon, Lat: t.lat}) >= nearCity {
 				continue
 			}

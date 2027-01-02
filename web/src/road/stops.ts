@@ -1,9 +1,9 @@
 import type { Leg, Segment, Stop, StopKind } from '../api';
 
 /** Without a name: "a rest area". */
-const kindText: Record<StopKind, string> = { services: 'motorway services', rest_area: 'a rest area', parking: 'a truck park', fuel: 'a fuel station' };
+const kindText: Record<StopKind, string> = { services: 'motorway services', rest_area: 'a rest area', parking: 'a truck park', fuel: 'a fuel station', port: 'a port' };
 
-export const stopKindName: Record<StopKind, string> = { services: 'Services', rest_area: 'Rest area', parking: 'Truck park', fuel: 'Fuel station' };
+export const stopKindName: Record<StopKind, string> = { services: 'Services', rest_area: 'Rest area', parking: 'Truck park', fuel: 'Fuel station', port: 'Port' };
 
 /** "Rasthof Dresdner Tor", or for most of them "a rest area near Nossen". */
 export function stopText({ name, kind, near }: Pick<Stop, 'name' | 'kind' | 'near'>): string {

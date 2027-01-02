@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,17 @@ func TestParseCapsTheSpeed(t *testing.T) {
 	}
 	if r.Meters != 110_000 {
 		t.Errorf("length = %d m", r.Meters)
+	}
+}
+
+// The map knows real ferries, and the game has its own ones.
+func TestParseTellsOfAFerry(t *testing.T) {
+	for _, has := range []bool{true, false} {
+		r, err := parse([]byte(`{"trip":{"summary":{"has_ferry":`+strconv.FormatBool(has)+`},"legs":[{"shape":"_p~iF~ps|U_ulLnnqC_mqNvxq`+"`"+`@","maneuvers":[
+			{"time":3000,"length":100,"begin_shape_index":0,"end_shape_index":2}]}]}}`), 85)
+		if err != nil || r.HasFerry != has {
+			t.Errorf("has a ferry: %v, %v, want %v", r.HasFerry, err, has)
+		}
 	}
 }
 

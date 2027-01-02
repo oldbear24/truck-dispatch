@@ -16,7 +16,6 @@ import (
 
 	"github.com/oldbear24/truck-dispatch/server/internal/routing"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
-	"github.com/oldbear24/truck-dispatch/server/internal/stops"
 	"github.com/oldbear24/truck-dispatch/server/internal/story"
 )
 
@@ -100,7 +99,7 @@ func scanTrouble(row pgx.CollectableRow) (t TroubleView, err error) {
 	t.StartsAt, t.EndsAt, t.delay, t.DelayMinutes = t.starts.UnixMilli(), t.ends.UnixMilli(), ms(delay), int(ms(delay).Minutes())
 	if s.between = ms(between); near != nil {
 		s.near = *near
-	} else if x, ok := stops.ByID(s.stop); ok {
+	} else if x, ok := stopByID(s.stop); ok {
 		s.near = x.Near
 	}
 	t.Lon, t.Lat, t.Near = s.lon, s.lat, s.near
@@ -212,7 +211,7 @@ func (g *Game) beginNextTrouble(ctx context.Context, tx pgx.Tx) error {
 // canHaveTrouble says whether every road that passes a stop knows it. The others
 // are left out where there are many.
 func canHaveTrouble(id string) bool {
-	s, ok := stops.ByID(id)
+	s, ok := stopByID(id)
 	return ok && s.Trucks && (s.Kind == "services" || s.Kind == "rest_area")
 }
 
@@ -378,7 +377,7 @@ func (g *Game) addTrouble(ctx context.Context, tx pgx.Tx, r running, h happening
 }
 
 func nearStop(id string) string {
-	if s, ok := stops.ByID(id); ok && s.Near != "" {
+	if s, ok := stopByID(id); ok && s.Near != "" {
 		return s.Near
 	}
 	return "here"
@@ -753,7 +752,7 @@ func (g *Game) StartTrouble(ctx context.Context, kind, city string, hours, minut
 			return err
 		}
 		i := slices.IndexFunc(ids, func(id string) bool {
-			s, _ := stops.ByID(id)
+			s, _ := stopByID(id)
 			return canHaveTrouble(id) && routing.Distance(routing.LonLat{Lon: s.Lon, Lat: s.Lat}, routing.LonLat{Lon: t.lon, Lat: t.lat}) < 50_000
 		})
 		if i < 0 {

@@ -7,7 +7,7 @@
 # https://www.openstreetmap.org/copyright. This file is a database derived from
 # it and is offered under the same licence. Keep it apart from the game rules.
 #
-# Source: Geofabrik extracts of December 2026. Names are those of streets and areas, not of
+# Source: Geofabrik extracts of January 2027. Names are those of streets and areas, not of
 # companies. The minutes are those of a truck to the next entrance of a motorway.
 id,city,name,lon,lat,motorway_minutes,country
 prague-sazecska,prague,"Sazečská, Malešice",14.51997,50.08183,3,CZ
@@ -1787,3 +1787,257 @@ olsztyn-skladowa,olsztyn,"Składowa, Osiedle Kętrzyńskiego",20.50731,53.78224,
 olsztyn-wojska-polskiego,olsztyn,"Wojska Polskiego, Ruszajny",20.69738,53.84514,12,PL
 olsztyn-sielska,olsztyn,"Sielska, Dajtki",20.44296,53.77125,11,PL
 olsztyn-olsztynska,olsztyn,"Olsztyńska, Barczewo",20.68324,53.82642,10,PL
+helsinki-hakkilankaari,helsinki,Hakkilankaari,25.09358,60.30348,1,FI
+helsinki-merenkulkijankatu,helsinki,"Merenkulkijankatu, Nordsjön kartano",25.17685,60.21164,9,FI
+helsinki-katriinantie,helsinki,"Katriinantie, Viinikanmetsä",24.91417,60.32025,6,FI
+helsinki-hoegbergintie,helsinki,"Högbergintie, Jussla",25.01996,60.34590,2,FI
+helsinki-pakkalantie,helsinki,"Pakkalantie, Muura",24.94131,60.30021,3,FI
+helsinki-ruosilanmutka,helsinki,"Ruosilanmutka, Konala",24.85567,60.24081,4,FI
+helsinki-vanha-kuninkaalantie,helsinki,"Vanha Kuninkaalantie, Väritehdas",25.04812,60.28880,3,FI
+helsinki-veturitie,helsinki,"Veturitie, Pohjois-Pasila",24.93328,60.21517,2,FI
+helsinki-tyynenmerenkatu,helsinki,"Tyynenmerenkatu, Jätkäsaari",24.92018,60.15505,4,FI
+helsinki-harkkoraudantie,helsinki,"Harkkoraudantie, Tattariharju",25.05495,60.24697,5,FI
+helsinki-metrovarikonkuja,helsinki,"Metrovarikonkuja, Roihupelto",25.06566,60.21078,6,FI
+helsinki-tikkurilantie,helsinki,"Tikkurilantie, Kanerva",25.07596,60.28963,3,FI
+helsinki-puusepaentie,helsinki,"Puusepäntie, Mäkiniittu",24.99223,60.34076,1,FI
+helsinki-ilmakehae,helsinki,"Ilmakehä, Aerola",24.98540,60.30171,1,FI
+helsinki-nuolitie,helsinki,"Nuolitie, Viinikkala",24.90690,60.30238,5,FI
+helsinki-vaeinoe-tannerin-tie,helsinki,"Väinö Tannerin tie, Pakkala",24.95866,60.28979,1,FI
+helsinki-betonitie,helsinki,"Betonitie, Lehtovuori",24.83312,60.25180,5,FI
+helsinki-honkanummentie,helsinki,"Honkanummentie, Hakkila",25.09214,60.29372,3,FI
+helsinki-provianttikatu,helsinki,"Provianttikatu, Niinisaari",25.17511,60.22155,9,FI
+helsinki-varpukalliontie,helsinki,"Varpukalliontie, Viinikanmetsä",24.91742,60.32991,8,FI
+helsinki-kelatie,helsinki,"Kelatie, Vierumäki",25.03785,60.35408,4,FI
+helsinki-pukkivuorentie,helsinki,"Pukkivuorentie, Ylästö",24.91648,60.29152,8,FI
+helsinki-paeivaelaeisentie,helsinki,"Päiväläisentie, Marttila",24.86425,60.23148,4,FI
+helsinki-rahtikuja,helsinki,"Rahtikuja, Aviapolis",24.97410,60.30994,2,FI
+helsinki-hakintie,helsinki,"Hakintie, Hakkila",25.08143,60.29774,6,FI
+helsinki-satamakaari,helsinki,"Satamakaari, Niinisaari",25.16528,60.21686,8,FI
+helsinki-vannekuja,helsinki,"Vannekuja, Suojalka",25.04332,60.34698,3,FI
+helsinki-manttaalitie,helsinki,"Manttaalitie, Veromies",24.97716,60.29772,1,FI
+helsinki-puolukkasuontie,helsinki,"Puolukkasuontie, Veromiehenkylä",24.92800,60.30169,5,FI
+helsinki-huurrekuja,helsinki,"Huurrekuja, Jussla",25.02526,60.34118,2,FI
+turku-telakkakatu,turku,"Telakkakatu, Ankkurikylä",22.12847,60.45243,5,FI
+turku-vaijerikatu,turku,"Vaijerikatu, Saramäki",22.31236,60.51792,3,FI
+turku-liekakatu,turku,"Liekakatu, Halinen",22.32895,60.47914,3,FI
+turku-tahviontie,turku,Tahviontie,22.12479,60.48341,5,FI
+turku-ruopankatu,turku,"Ruopankatu, Urusvuori",22.29183,60.49651,1,FI
+turku-laensikaari,turku,"Länsikaari, Perno",22.17350,60.45773,2,FI
+turku-satamatie,turku,"Satamatie, Naantali",22.03616,60.45977,11,FI
+turku-tuontikatu,turku,"Tuontikatu, Patterinhaka",22.21553,60.44636,4,FI
+turku-harjutie,turku,"Harjutie, Suitturi",22.23092,60.51917,6,FI
+turku-markuntie,turku,"Markuntie, Masku",22.10437,60.55947,3,FI
+turku-haerjaenkurkuntie,turku,"Härjänkurkuntie, Miekelä",22.09199,60.51928,5,FI
+turku-juristinkatu,turku,"Juristinkatu, Länsi-Krossi",22.36717,60.41916,3,FI
+turku-pansion-satamatie,turku,"Pansion satamatie, Artukainen",22.18705,60.44484,4,FI
+turku-kuninkaanvaeylae,turku,"Kuninkaanväylä, Leilikallio",22.23644,60.49966,3,FI
+turku-rautakatu,turku,"Rautakatu, Karvetti",22.05508,60.47792,9,FI
+turku-pansiontie,turku,Pansiontie,22.15135,60.44472,5,FI
+turku-valurinkatu,turku,"Valurinkatu, Aurinkolaakso",22.26359,60.49648,3,FI
+turku-merilinja,turku,"Merilinja, Krookila",22.13565,60.46332,3,FI
+turku-vanha-tampereentie,turku,"Vanha Tampereentie, Oriketo",22.31085,60.48357,2,FI
+turku-kaermekallionkatu,turku,"Kärmekallionkatu, Saramäki",22.30257,60.50641,1,FI
+turku-haerkaemaeentie,turku,"Härkämäentie, Pukkila",22.23525,60.45449,2,FI
+turku-linkkikatu,turku,"Linkkikatu, Luolala",22.06945,60.47112,8,FI
+turku-nuorikkalantie,turku,"Nuorikkalantie, Järämäki",22.13951,60.48237,3,FI
+turku-raisiontie,turku,"Raisiontie, Pirilä",22.13317,60.48713,3,FI
+turku-pansiontie-2,turku,"Pansiontie, Paakarla",22.17100,60.44488,4,FI
+turku-kukolantie,turku,"Kukolantie, Viiala",22.02394,60.45418,12,FI
+turku-teollisuuskaari,turku,"Teollisuuskaari, Masku",22.06648,60.55940,4,FI
+turku-kaviokuja,turku,"Kaviokuja, Metsämäki",22.33858,60.49298,3,FI
+turku-rieskalaehteentie,turku,"Rieskalähteentie, Vätti",22.26216,60.47215,5,FI
+turku-tuotekatu,turku,"Tuotekatu, Hauninen",22.19694,60.49346,2,FI
+tampere-vehmaistenkatu,tampere,"Vehmaistenkatu, Vehmainen",23.90577,61.47630,2,FI
+tampere-aunankorvenkatu,tampere,"Aunankorvenkatu, Lahdesjärvi",23.78460,61.45539,1,FI
+tampere-pinotie,tampere,"Pinotie, Julkujärvi",23.54711,61.55527,2,FI
+tampere-patamaeenkatu,tampere,"Patamäenkatu, Sarankulma",23.73174,61.45362,2,FI
+tampere-koukkujaerventie,tampere,"Koukkujärventie, Halimaa",23.50845,61.51422,5,FI
+tampere-rounionkatu,tampere,"Rounionkatu, Kankaantaan pienteollisuusalue",23.53498,61.49513,2,FI
+tampere-metallitie,tampere,"Metallitie, Huovi",23.63307,61.45079,1,FI
+tampere-naperonpolku,tampere,"Naperonpolku, Hulikankulma",23.80825,61.36160,2,FI
+tampere-kuokkamaantie,tampere,"Kuokkamaantie, Viinikka",23.77720,61.48225,1,FI
+tampere-lentolantie,tampere,Lentolantie,23.98816,61.47427,1,FI
+tampere-ristinarkuntie,tampere,"Ristinarkuntie, Messukylä",23.85293,61.48513,2,FI
+tampere-mestarintie,tampere,"Mestarintie, Soppeenmäki",23.56353,61.53093,3,FI
+tampere-pahvitehtaankatu,tampere,"Pahvitehtaankatu, Lielahti",23.67210,61.51886,5,FI
+tampere-niinikuruntie,tampere,"Niinikuruntie, Multisilta",23.75102,61.43023,2,FI
+tampere-hepolamminkatu,tampere,"Hepolamminkatu, Finninmäki",23.86279,61.45997,2,FI
+tampere-kolmihaarankatu,tampere,"Kolmihaarankatu, Kalkku",23.58460,61.50333,1,FI
+tampere-turkkirata,tampere,"Turkkirata, Katajala",23.60951,61.46512,1,FI
+tampere-kalliontie,tampere,"Kalliontie, Lemponen",23.97589,61.48787,2,FI
+tampere-hulikanperae,tampere,"Hulikanperä, Pajala",23.84073,61.36452,3,FI
+tampere-talvitie,tampere,"Talvitie, Lakalaiva",23.75554,61.46459,3,FI
+tampere-linnakalliontie,tampere,"Linnakalliontie, Linnakorpi",23.68772,61.45635,4,FI
+tampere-ruskonkehae,tampere,"Ruskonkehä, Hervantajärvi",23.88018,61.44174,5,FI
+tampere-aittomaeentie,tampere,"Aittomäentie, Sääksjärvi",23.75936,61.41163,2,FI
+tampere-moisiolammentie,tampere,"Moisiolammentie, Lohikallio",23.76624,61.35593,4,FI
+tampere-yrittaejaenkatu,tampere,"Yrittäjänkatu, Hankkio",23.88366,61.47887,1,FI
+tampere-golfkentaentie,tampere,"Golfkentäntie, Takamaa",23.65391,61.44521,1,FI
+tampere-rajamaeentie,tampere,"Rajamäentie, Hulikankulma",23.81704,61.36972,3,FI
+tampere-menotie,tampere,"Menotie, Soppeenmäki",23.56515,61.55159,3,FI
+tampere-karkaisijankuja,tampere,"Karkaisijankuja, Suorama",24.01081,61.46841,2,FI
+tampere-luottamusmiehentie,tampere,"Luottamusmiehentie, Kangasalan asema",23.99392,61.49158,2,FI
+lahti-lahdentie,lahti,"Lahdentie, Pennala",25.69043,60.88695,5,FI
+lahti-hennalankatu,lahti,"Hennalankatu, Kärpänen",25.60661,60.96963,4,FI
+lahti-liimaajankatu,lahti,"Liimaajankatu, Lotila",25.69670,60.96354,1,FI
+lahti-parikankatu,lahti,"Parikankatu, Rekola",25.72872,60.98594,2,FI
+lahti-syvaeojankatu,lahti,Syväojankatu,25.59409,60.93237,3,FI
+lahti-mukkulankatu,lahti,Mukkulankatu,25.66495,61.01019,5,FI
+lahti-televisiotie,lahti,"Televisiotie, Hollola",25.53501,61.00155,5,FI
+lahti-kouvolantie,lahti,"Kouvolantie, Nastonharju",25.93013,60.94162,3,FI
+lahti-erstaantie,lahti,"Erstaantie, Vanhankartanonpelto",25.83933,60.94698,1,FI
+lahti-kotajaerventie,lahti,"Kotajärventie, Kukonkoivu",25.42233,60.99595,2,FI
+lahti-iso-paavolankatu,lahti,"Iso-Paavolankatu, Saksala",25.67534,60.97412,3,FI
+lahti-makasiinikatu,lahti,"Makasiinikatu, Kujala",25.73053,60.96110,3,FI
+lahti-johtotie,lahti,"Johtotie, Pennala",25.67490,60.89639,5,FI
+lahti-pajakatu,lahti,"Pajakatu, Mustapuro",25.73295,60.99484,3,FI
+lahti-hennalankatu-2,lahti,"Hennalankatu, Männistönrinne",25.58716,60.96815,2,FI
+lahti-reissumiehenkatu,lahti,"Reissumiehenkatu, Metsäkangas",25.59466,60.98071,7,FI
+lahti-ahtialantie,lahti,"Ahtialantie, Rekola",25.73942,60.98974,1,FI
+lahti-kasaajankatu,lahti,"Kasaajankatu, Lotila",25.69820,60.96891,2,FI
+lahti-lemminkaeisenkatu,lahti,"Lemminkäisenkatu, Hörölä",25.69636,60.99861,4,FI
+lahti-kolavankatu,lahti,"Kolavankatu, Kujala",25.75747,60.95642,4,FI
+lahti-puurtajantie,lahti,"Puurtajantie, Vanhatalo",25.49203,60.98459,2,FI
+lahti-tehtaantie,lahti,"Tehtaantie, Herrala",25.46939,60.89107,9,FI
+lahti-jyrkaenmaeentie,lahti,"Jyrkänmäentie, Kukonkoivu",25.41319,60.99194,2,FI
+lahti-saermaeaejaenkatu,lahti,"Särmääjänkatu, Saksala",25.68927,60.97232,3,FI
+lahti-tarmontie,lahti,"Tarmontie, Kartano",25.54037,60.98849,3,FI
+lahti-niemenkatu,lahti,"Niemenkatu, Niemi",25.65325,61.00816,8,FI
+lahti-kukonkuja,lahti,"Kukonkuja, Kukonkoivu",25.41409,60.98602,1,FI
+lahti-ratavartijankatu,lahti,"Ratavartijankatu, Tonttila",25.71761,60.98771,2,FI
+lahti-ravitie,lahti,"Ravitie, Hollola",25.53845,60.99483,4,FI
+lahti-veivikatu,lahti,"Veivikatu, Harjumäki",25.71087,60.99901,3,FI
+jyvaskyla-kankitie,jyvaskyla,"Kankitie, Seppälänkangas",25.78025,62.27597,5,FI
+jyvaskyla-laukaantie,jyvaskyla,"Laukaantie, Palokangas",25.81254,62.29414,8,FI
+jyvaskyla-rautpohjankatu,jyvaskyla,"Rautpohjankatu, Mattilanpelto",25.71809,62.23381,3,FI
+jyvaskyla-punasillantie,jyvaskyla,"Punasillantie, Hautalanmäki",25.67621,62.14781,4,FI
+jyvaskyla-saunatie,jyvaskyla,"Saunatie, Säynätsalo",25.77699,62.13975,12,FI
+jyvaskyla-purukuja,jyvaskyla,"Purukuja, Varaslahti",25.86476,62.23781,5,FI
+jyvaskyla-puuppolantie,jyvaskyla,"Puuppolantie, Terttumäki",25.69811,62.30758,1,FI
+jyvaskyla-norolantie,jyvaskyla,"Norolantie, Heinämäki",25.76134,62.28790,4,FI
+jyvaskyla-sulunperaentie,jyvaskyla,Sulunperäntie,25.84358,62.25556,2,FI
+jyvaskyla-kiilatie,jyvaskyla,"Kiilatie, Palokangas",25.79479,62.28592,7,FI
+jyvaskyla-hyttitie,jyvaskyla,"Hyttitie, Palokangas",25.79334,62.29953,12,FI
+jyvaskyla-vesangantie,jyvaskyla,"Vesangantie, Savela",25.70819,62.24273,4,FI
+jyvaskyla-koivupurontie,jyvaskyla,"Koivupurontie, Palokangas",25.82280,62.28605,8,FI
+jyvaskyla-seenintie,jyvaskyla,"Seenintie, Palokangas",25.80091,62.29131,8,FI
+jyvaskyla-palokankaantie,jyvaskyla,"Palokankaantie, Palokangas",25.81096,62.28776,7,FI
+jyvaskyla-keijonkuja,jyvaskyla,"Keijonkuja, Heinämäki",25.75597,62.28258,4,FI
+jyvaskyla-koillisvaeylae,jyvaskyla,"Koillisväylä, Kangaslampi",25.80389,62.28074,6,FI
+jyvaskyla-laukaantie-2,jyvaskyla,"Laukaantie, Seppälänkangas",25.79399,62.27505,5,FI
+jyvaskyla-jyvaeskylaentie,jyvaskyla,"Jyväskyläntie, Pieleslehto",25.83008,62.30580,11,FI
+jyvaskyla-etelaeportintie,jyvaskyla,"Eteläportintie, Eteläportti",25.68155,62.18506,1,FI
+jyvaskyla-metsaeraivio,jyvaskyla,"Metsäraivio, Kuivaniemi",25.77944,62.21637,5,FI
+jyvaskyla-kavioura,jyvaskyla,"Kavioura, Köhniö",25.66436,62.24903,8,FI
+jyvaskyla-kuukanpaeaentie,jyvaskyla,"Kuukanpääntie, Leppävesi",25.84554,62.34495,11,FI
+jyvaskyla-saarenmaantie,jyvaskyla,"Saarenmaantie, Nuutti",25.67486,62.28865,4,FI
+jyvaskyla-asematie,jyvaskyla,"Asematie, Tölskä",25.88301,62.24944,3,FI
+jyvaskyla-elementtitie,jyvaskyla,"Elementtitie, Liinalampi",25.67277,62.38978,2,FI
+jyvaskyla-salvesenintie,jyvaskyla,"Salvesenintie, Väinölä",25.82080,62.23622,2,FI
+jyvaskyla-sohlberginkatu,jyvaskyla,"Sohlberginkatu, Etelä-Keljo",25.70883,62.19378,1,FI
+jyvaskyla-akselikatu,jyvaskyla,"Akselikatu, Pieleslehto",25.82740,62.31312,13,FI
+jyvaskyla-mestarintie,jyvaskyla,"Mestarintie, Pieleslehto",25.83845,62.31054,12,FI
+kuopio-majurikatu,kuopio,"Majurikatu, Pieni Neulamäki",27.59455,62.84960,3,FI
+kuopio-haapaniementie,kuopio,"Haapaniementie, Haapaniemi",27.67055,62.87950,3,FI
+kuopio-selluntie,kuopio,"Selluntie, Sorsasalo",27.71435,62.94529,4,FI
+kuopio-takojantie,kuopio,"Takojantie, Vuorela",27.71125,62.97864,1,FI
+kuopio-poijutie,kuopio,"Poijutie, Tiihotar",27.70452,62.91101,2,FI
+kuopio-mestarinkatu,kuopio,"Mestarinkatu, Särkilahti",27.62350,62.86973,2,FI
+kuopio-sorsasalontie,kuopio,Sorsasalontie,27.69638,62.96260,1,FI
+kuopio-kylmaemaeentie,kuopio,"Kylmämäentie, Kylmämäki",27.59553,62.83516,2,FI
+kuopio-varastopaikantie,kuopio,"Varastopaikantie, Kylmämäki",27.56166,62.83518,4,FI
+kuopio-kivitie,kuopio,"Kivitie, Vuorela",27.70972,62.96930,2,FI
+kuopio-pienen-neulamaeentie,kuopio,"Pienen Neulamäentie, Pieni Neulamäki",27.59804,62.84328,1,FI
+kuopio-tototie,kuopio,"Tototie, Sorsasalo",27.68092,62.96066,1,FI
+kuopio-oppipojankuja,kuopio,"Oppipojankuja, Levänen",27.62288,62.86345,1,FI
+kuopio-paeivaerannantie,kuopio,"Päivärannantie, Kettulanlahti",27.68891,62.92814,2,FI
+kuopio-timpurintie,kuopio,"Timpurintie, Toivala",27.73705,62.98052,3,FI
+kuopio-kelloniementie,kuopio,"Kelloniementie, Kelloniemi",27.71579,62.92189,3,FI
+kuopio-sorsasalo,kuopio,Sorsasalo,27.70433,62.94712,3,FI
+kuopio-karatie,kuopio,"Karatie, Vuorela",27.71005,62.97499,1,FI
+kuopio-yhdysvaeylae,kuopio,"Yhdysväylä, Toivala",27.71353,62.98343,1,FI
+kuopio-nikkarintie,kuopio,"Nikkarintie, Vuorela",27.71409,62.97208,1,FI
+kuopio-ankkuritie,kuopio,"Ankkuritie, Kelloniemi",27.70797,62.91495,2,FI
+kuopio-varikkokatu,kuopio,"Varikkokatu, Särkiniemi",27.65746,62.87793,2,FI
+kuopio-kullervonkatu,kuopio,"Kullervonkatu, Männistö",27.70554,62.89905,3,FI
+kuopio-levaesentie,kuopio,"Leväsentie, Särkiniemi",27.64011,62.88232,1,FI
+vaasa-stormossvaegen,vaasa,"Stormossvägen, Stormossen",21.76309,63.13280,10,FI
+vaasa-dynamotie,vaasa,Dynamotie,21.67381,63.08211,1,FI
+vaasa-kutterikatu,vaasa,"Kutterikatu, Vaskiluoto",21.57356,63.08152,7,FI
+vaasa-pohjolankatu,vaasa,"Pohjolankatu, Vetokannas",21.62810,63.12044,8,FI
+vaasa-bjoernstigen,vaasa,"Björnstigen, Vikby industriområde",21.75834,63.02729,1,FI
+vaasa-foeretagarvaegen,vaasa,"Företagarvägen, Fågelberget",21.73214,63.12797,9,FI
+vaasa-opistokatu,vaasa,"Opistokatu, Klemettilä",21.63797,63.09674,4,FI
+vaasa-liisanlehdontie,vaasa,"Liisanlehdontie, Liisanlehto",21.70961,63.07408,2,FI
+vaasa-kairatie,vaasa,"Kairatie, Suvilahti",21.66864,63.07249,2,FI
+vaasa-huutoniementie,vaasa,"Huutoniementie, Korkeamäki",21.65250,63.08923,2,FI
+vaasa-energivaegen,vaasa,"Energivägen, Stormossen",21.76782,63.12575,12,FI
+vaasa-reparatoersvaegen,vaasa,"Reparatörsvägen, Fågelberget",21.74630,63.12568,11,FI
+vaasa-bolagsgraenden,vaasa,"Bolagsgränden, Stormossen",21.74784,63.13190,9,FI
+vaasa-kojekuja,vaasa,Kojekuja,21.66370,63.08730,3,FI
+vaasa-silmukkatie,vaasa,"Silmukkatie, Asevelikylä",21.65423,63.09543,3,FI
+vaasa-sahakatu,vaasa,"Sahakatu, Vaskiluoto",21.58030,63.08894,6,FI
+vaasa-tyttytie,vaasa,"Tyttytie, Kolkki",21.94062,63.08153,15,FI
+vaasa-haenninensvaegen,vaasa,"Hänninensvägen, Kvevlax",21.80934,63.15231,11,FI
+vaasa-karperoevaegen,vaasa,"Karperövägen, Korsholm",21.70045,63.13141,7,FI
+vaasa-industrivaegen,vaasa,"Industrivägen, Prostön",21.71296,63.11602,8,FI
+vaasa-pitkaekatu,vaasa,"Pitkäkatu, Pohjoinen Vöyrinkaupunki",21.61378,63.10202,5,FI
+vaasa-meijerinkatu,vaasa,"Meijerinkatu, Kotiranta",21.63260,63.10399,4,FI
+vaasa-gerbyntie,vaasa,"Gerbyntie, Vetokannas",21.61751,63.11691,6,FI
+vaasa-kanavasillantie,vaasa,"Kanavasillantie, Liisanlehto",21.69880,63.07119,1,FI
+vaasa-handelsvaegen,vaasa,"Handelsvägen, Fågelberget",21.73783,63.13044,10,FI
+vaasa-hallvaegen,vaasa,"Hallvägen, Fågelberget",21.73640,63.12556,10,FI
+vaasa-fryserivaegen,vaasa,"Fryserivägen, Fågelberget",21.72728,63.12603,9,FI
+vaasa-itaeinen-ratakatu,vaasa,Itäinen Ratakatu,21.66251,63.08260,3,FI
+vaasa-saehkoetie,vaasa,Sähkötie,21.67071,63.08606,2,FI
+vaasa-virtaviiva,vaasa,Virtaviiva,21.65824,63.08579,3,FI
+oulu-lounamaantie,oulu,"Lounamaantie, Laanila",25.51216,65.02860,1,FI
+oulu-rommakkokatu,oulu,"Rommakkokatu, Hollihaka",25.44587,65.00740,6,FI
+oulu-ruskonselaentie,oulu,"Ruskonseläntie, Ruskonniitty",25.53808,65.05580,5,FI
+oulu-oritkarintie,oulu,"Oritkarintie, Äimärautio",25.45661,64.98431,2,FI
+oulu-uneliuksentie,oulu,"Uneliuksentie, Virtaoja",25.51500,64.93430,3,FI
+oulu-kaskihalmeentie,oulu,"Kaskihalmeentie, Kempele",25.51517,64.89364,3,FI
+oulu-yrityspuistontie,oulu,"Yrityspuistontie, Välikylä",25.63696,65.07174,8,FI
+oulu-kangaskontiontie,oulu,"Kangaskontiontie, Maikkula",25.57189,64.98145,4,FI
+oulu-kaapelitie,oulu,"Kaapelitie, Ruskonselkä",25.58021,65.05419,5,FI
+oulu-poikkimaantie,oulu,"Poikkimaantie, Nuottasaari",25.42320,64.99278,5,FI
+oulu-varastokuja,oulu,"Varastokuja, Kempele",25.50880,64.90777,3,FI
+oulu-saelpaetie,oulu,"Sälpätie, Rusko",25.55009,65.04585,4,FI
+oulu-terminaalitie,oulu,"Terminaalitie, Äimärautio",25.44246,64.98668,3,FI
+oulu-lehmimaantie,oulu,"Lehmimaantie, Asemaperä",25.39986,65.11504,2,FI
+oulu-lentokentaentie,oulu,"Lentokentäntie, Oulunsalo",25.44180,64.94074,4,FI
+oulu-laeaeketehtaantie,oulu,"Lääketehtaantie, Sanginsuu",25.67032,64.96378,11,FI
+oulu-bertel-jungin-tie,oulu,"Bertel Jungin tie, Alppila",25.45595,65.03002,3,FI
+oulu-myyntimiehentie,oulu,"Myyntimiehentie, Kiviniemi",25.50632,64.97398,4,FI
+oulu-pyyryvaeismutka,oulu,"Pyyryväismutka, Välikylä",25.62327,65.07817,9,FI
+oulu-haaransuontie,oulu,"Haaransuontie, Iinatti",25.56445,64.97624,4,FI
+oulu-hakamaantie,oulu,"Hakamaantie, Kempele",25.51475,64.92825,3,FI
+oulu-vesuritie,oulu,"Vesuritie, Asemaperä",25.41276,65.11209,2,FI
+oulu-johdintie,oulu,"Johdintie, Ruskonselkä",25.58878,65.05624,5,FI
+oulu-yrityskaarre,oulu,"Yrityskaarre, Välikylä",25.62759,65.07149,8,FI
+oulu-kipsitie,oulu,"Kipsitie, Rusko",25.55916,65.04684,4,FI
+oulu-maikkulantie,oulu,Maikkulantie,25.56226,64.98169,3,FI
+rovaniemi-rekkatie,rovaniemi,"Rekkatie, Syväsenvaara",25.77459,66.53866,79,FI
+rovaniemi-vasaratie,rovaniemi,"Vasaratie, Teollisuuskylä",25.62637,66.48977,73,FI
+rovaniemi-teollisuustie,rovaniemi,"Teollisuustie, Suosiola",25.68444,66.49155,74,FI
+rovaniemi-maentyvaarantie,rovaniemi,"Mäntyvaarantie, Korkalovaara",25.65633,66.50519,77,FI
+rovaniemi-teollisuustie-2,rovaniemi,"Teollisuustie, Teollisuuskylä",25.65516,66.48986,73,FI
+rovaniemi-jaemytie,rovaniemi,"Jämytie, Syväsenvaara",25.78074,66.54409,80,FI
+rovaniemi-ahjotie,rovaniemi,"Ahjotie, Suosiola",25.66836,66.49250,74,FI
+rovaniemi-korkalovaarantie,rovaniemi,"Korkalovaarantie, Santamäki",25.67738,66.50199,75,FI
+rovaniemi-betonitie,rovaniemi,"Betonitie, Teollisuuskylä",25.63898,66.48597,73,FI
+rovaniemi-harjurinteentie,rovaniemi,"Harjurinteentie, Vennivaara",25.64825,66.54435,82,FI
+rovaniemi-ulakatu,rovaniemi,"Ulakatu, Teollisuuskylä",25.66538,66.48632,73,FI
+rovaniemi-tuiskuntie,rovaniemi,"Tuiskuntie, Länsikangas",25.63945,66.50490,76,FI
+rovaniemi-ratavartijankatu,rovaniemi,"Ratavartijankatu, Länsikangas",25.63121,66.49719,74,FI
+rovaniemi-teollisuustie-3,rovaniemi,"Teollisuustie, Paavalniemi",25.62408,66.48024,71,FI
+rovaniemi-teletie,rovaniemi,"Teletie, Teollisuuskylä",25.65337,66.49649,75,FI
+rovaniemi-suopellontie,rovaniemi,"Suopellontie, Jääskeläinen",25.65342,66.50172,77,FI
+rovaniemi-jaeaeskelaeinen,rovaniemi,Jääskeläinen,25.66042,66.50053,76,FI
+rovaniemi-varikkotie,rovaniemi,"Varikkotie, Jääskeläinen",25.66627,66.50353,76,FI
+rovaniemi-teollisuuskylae,rovaniemi,Teollisuuskylä,25.63623,66.48991,73,FI
+rovaniemi-lampelankatu,rovaniemi,"Lampelankatu, Suosiola",25.68135,66.49469,75,FI
+rovaniemi-isoaavantie,rovaniemi,"Isoaavantie, Teollisuuskylä",25.64762,66.49309,73,FI
+rovaniemi-jaenkaetie,rovaniemi,"Jänkätie, Niemelänkangas",25.68303,66.48754,75,FI
+rovaniemi-uppopuuntie,rovaniemi,"Uppopuuntie, Lapinrinne",25.68110,66.52017,79,FI
+rovaniemi-innokaari,rovaniemi,"Innokaari, Mykkälä",25.82349,66.54762,81,FI

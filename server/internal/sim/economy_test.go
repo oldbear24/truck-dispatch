@@ -75,3 +75,14 @@ func TestOffersAreFairAndProfitable(t *testing.T) {
 		t.Errorf("%d of %d offers lose money when loaded", losses, n)
 	}
 }
+
+func TestOfferWithoutTolls(t *testing.T) {
+	for _, tc := range []struct {
+		reward, want Money
+		pay          float64
+	}{{1_000 * Euro, 900 * Euro, 1}, {502 * Euro, 400 * Euro, 1}, {50 * Euro, 5 * Euro, 1}, {2_000 * Euro, 1_800 * Euro, 2}, {500 * Euro, 450 * Euro, 0.5}} {
+		if got := (Offer{Reward: tc.reward}).WithoutTolls(500_000, tc.pay).Reward; got != tc.want {
+			t.Errorf("%+v: %d", tc, got)
+		}
+	}
+}

@@ -54,7 +54,7 @@ func TestACrashAfterAnEvent(t *testing.T) {
 
 // A route service that answers with nonsense is one that does not answer.
 func TestACrashOfAnAnswer(t *testing.T) {
-	q := (&roadPlan{g: &Game{}}).begin(t.Context(), routing.LonLat{}, routing.LonLat{}, routing.Artic40)
+	q := (&roadPlan{g: &Game{}}).begin(t.Context(), way{class: routing.Artic40}, routing.LonLat{}, routing.LonLat{})
 	<-q.done
 	if q.err == nil || !strings.HasPrefix(q.err.Error(), "crashed: ") {
 		t.Errorf("the answer is %v", q.err)

@@ -44,8 +44,10 @@ type Game struct {
 	used    *rand.Rand // and for used vehicles
 	lookout *rand.Rand // and for the beautiful places
 	gates   *rand.Rand // and for the loads for a border
+	seas    *rand.Rand // and for those over the sea
 	cb      cbRadio    // with one of its own, too
 	atlas   atlas
+	halves  sync.Map // roads to and from the ports of ferries, see toPort
 	closed  sync.Map // ways without a road
 	prices  priceList
 	records worldRecords
@@ -107,6 +109,7 @@ type Config struct {
 	Used  *rand.Rand       // and for used vehicles
 	Views *rand.Rand       // and for the beautiful places
 	Gates *rand.Rand       // and for the loads for a border
+	Seas  *rand.Rand       // for loads over the sea
 	Luck  *rand.Rand       // and for the own trains
 
 	// Chances makes that things happen on the road: trouble and breakdowns. Tests
@@ -153,6 +156,9 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 	if cfg.Gates == nil {
 		cfg.Gates = rand.New(globalSource{})
 	}
+	if cfg.Seas == nil {
+		cfg.Seas = rand.New(globalSource{})
+	}
 	if cfg.Luck == nil {
 		cfg.Luck = rand.New(globalSource{})
 	}
@@ -161,7 +167,7 @@ func New(ctx context.Context, db *pgxpool.Pool, router Router, cfg Config) (*Gam
 		return nil, fmt.Errorf("create world: %w", err)
 	}
 	g := &Game{
-		db: db, router: router, clock: clock, borders: make(chan struct{}, 1), regions: cfg.Closed, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, lookout: cfg.Views, gates: cfg.Gates, luck: cfg.Luck, atlas: cities,
+		db: db, router: router, clock: clock, borders: make(chan struct{}, 1), regions: cfg.Closed, rng: cfg.Rand, own: cfg.Own, worn: cfg.Worn, used: cfg.Used, lookout: cfg.Views, gates: cfg.Gates, seas: cfg.Seas, luck: cfg.Luck, atlas: cities,
 		cb: cbRadio{rng: rand.New(globalSource{}), ears: map[int64]*cbEar{}},
 		// Milliseconds everywhere, so browser, server and database agree exactly.
 		now:           func() time.Time { return cfg.Now().Truncate(time.Millisecond) },
@@ -328,6 +334,7 @@ type plan struct {
 	fetch   *fetching     // another one on the way, nil for none
 	turn    *turning      // where the player ends it before its goal, nil for most
 	parks   []parking     // where it has waited because of that
+	sea     []seaFacts    // what it has promised about its ferries when it departed. Nil before that, and for nearly all.
 	care    *careFacts    // nil if the maintenance is paid with every kilometre
 
 	base         *base         // the own yard in the city where it begins, or nil
@@ -348,6 +355,8 @@ type plan struct {
 	detourOf []int // for each stage, -1 on the road of the leg
 	firstOf  []int // happening of each leg
 	extra    int64 // meters of the detours
+
+	comesLater map[int]time.Duration // to the port of a leg, only to see what happens then
 
 	wish *FuelChoice // of the player, nil if there is none
 	fuel *fuelFacts  // decided when the trip begins. Nil for one from before there were tanks.
@@ -780,7 +789,7 @@ func (g *Game) quoteOf(p plan, heard []Heard) Quote {
 		q.Legs = append(q.Legs, l.LegView)
 	}
 	q.Segments, q.Detours, q.Behind = g.views(p), listed(p.detours), p.behind()
-	q.Fuel, q.Service, q.Wear = g.fuelQuote(p), p.serviceQuote(), p.wearQuote()
+	q.Fuel, q.Service, q.Wear, q.Ferries = g.fuelQuote(p), p.serviceQuote(), p.wearQuote(), g.ferriesOfPlan(p)
 	if q.Check != nil {
 		q.Check.Heard = heardOn(heard, p.legs)
 	}
@@ -898,7 +907,7 @@ func (g *Game) canAfford(ctx context.Context, tx pgx.Tx, companyID int64, loss s
 // onTheWay calls a function for each trip on the road, at a stop or planned for later. What they cost and bring is
 // only booked when they are over.
 func (g *Game) onTheWay(ctx context.Context, q querier, companyID int64, each func(costs, income sim.Money)) error {
-	rows, err := q.Query(ctx, `SELECT t.id IS NOT NULL, coalesce(t.fuel + t.tolls + t.wages + t.upkeep + t.dispatcher + t.service + t.fines + t.penalty, 0), coalesce(f.reward, 0), coalesce(f.due_at, t.arrives_at, now()), coalesce(t.arrives_at, now()), `+nextLoads+`
+	rows, err := q.Query(ctx, `SELECT t.id IS NOT NULL, coalesce(t.fuel + t.tolls + t.wages + t.upkeep + t.dispatcher + t.service + t.fines + t.ferry + t.penalty, 0), coalesce(f.reward, 0), coalesce(f.due_at, t.arrives_at, now()), coalesce(t.arrives_at, now()), `+nextLoads+`
 		FROM truck k LEFT JOIN trip t ON t.truck_id = k.id AND t.state IN ($1, 'paused') LEFT JOIN freight f ON f.id = t.freight_id LEFT JOIN driver d ON d.id = k.driver_id
 		WHERE k.company_id = $2 AND (t.id IS NOT NULL OR EXISTS (SELECT FROM booking b WHERE b.truck_id = k.id AND b.state = 'waiting'))`, "active", companyID)
 	if err != nil {
@@ -957,12 +966,13 @@ func (g *Game) depart(ctx context.Context, tx pgx.Tx, truckID int64, p plan, key
 		}
 	}
 	worn := p.strain()
+	p.sea = p.promisesOfSea(g)
 	var tripID int64
 	if err := tx.QueryRow(ctx, `INSERT INTO trip (truck_id, from_city, to_city, to_place, idempotency_key, departed_at, arrives_at, hours_after,
-			freight_id, fuel, tolls, wages, upkeep, driver_id, by_dispatcher, dispatcher, extra_meters, plan, trailer_id, left_trailer, tank, fetches, from_stop, opens_market, market_at, worn_meters, worn_meter_tonnes)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27) RETURNING id`,
+			freight_id, fuel, tolls, wages, upkeep, driver_id, by_dispatcher, dispatcher, extra_meters, plan, trailer_id, left_trailer, tank, fetches, from_stop, opens_market, market_at, worn_meters, worn_meter_tonnes, ferry)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28) RETURNING id`,
 		truckID, p.from, p.to, to, key, p.departs, p.arrives(g.clock), p.hoursAfter, freightID,
-		int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), p.driverID, p.byDispatcher, int64(p.costs.Dispatcher), p.extra, factsOf(p), trailerID, leftID, p.tankUse(), fetchID, p.fromStop, p.marketAt == nil, p.marketAt, worn.Meters, worn.MeterTonnes).Scan(&tripID); err != nil {
+		int64(p.costs.Fuel), int64(p.costs.Tolls), int64(p.costs.Wages), int64(p.costs.Upkeep), p.driverID, p.byDispatcher, int64(p.costs.Dispatcher), p.extra, factsOf(p), trailerID, leftID, p.tankUse(), fetchID, p.fromStop, p.marketAt == nil, p.marketAt, worn.Meters, worn.MeterTonnes, int64(p.costs.Ferry)).Scan(&tripID); err != nil {
 		return err
 	}
 	for i, l := range p.legs {

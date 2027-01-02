@@ -6,15 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oldbear24/truck-dispatch/server/internal/game"
-	"github.com/oldbear24/truck-dispatch/server/internal/places"
 	"github.com/oldbear24/truck-dispatch/server/internal/sim"
 )
 
 // cityAt says in which city a place is.
 var cityAt = func() map[string]string {
 	all := map[string]string{}
-	for _, p := range places.All() {
+	for _, p := range placesOnLand {
 		all[p.ID] = p.City
 	}
 	return all
@@ -106,7 +104,7 @@ func helpedVan(h sim.HomeHelp, real time.Duration, days uint64) (percent, unsure
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	var sum, diff, square, n float64
-	for _, c := range game.StartCities {
+	for _, c := range onLand {
 		wg.Go(inTurn(func() {
 			for day := range days {
 				earns := func(h sim.HomeHelp) float64 {

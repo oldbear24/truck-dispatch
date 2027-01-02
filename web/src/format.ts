@@ -33,6 +33,8 @@ export function duration(ms: number): string {
 }
 
 export const kilometres = (meters: number) => `${whole.format(meters / 1000)} km`;
+/** The way of a ship is not in the kilometres, so 23 km to Helsinki would sound too good. */
+export const roadText = (meters: number, hasFerry: boolean) => `${kilometres(meters)}${hasFerry ? ' and a ferry' : ''}`;
 
 /** Tonnes for reading. Small loads are in kilograms. */
 export const weight = (tonnes: number) => (tonnes < 1 ? `${Math.round(tonnes * 1000)} kg` : `${tonnes} t`);

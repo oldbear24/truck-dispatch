@@ -83,7 +83,7 @@ func (f *firm) driveAbout(a *asset, took time.Duration) {
 	a.stands.free = max(a.stands.free, f.at) + took
 	h := &a.stands.hours
 	h.SinceBreak, h.DrivenToday, h.OnShift = h.SinceBreak+took, h.DrivenToday+took, h.OnShift+took
-	f.cash -= sim.CostOf(sim.StandardRates, meters, []sim.Segment{{Kind: sim.Drive, End: took}}).Total()
+	f.cash -= sim.CostOf(landRates, meters, []sim.Segment{{Kind: sim.Drive, End: took}}).Total()
 	a.meters += meters
 }
 

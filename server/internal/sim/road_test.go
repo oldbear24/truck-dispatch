@@ -92,7 +92,7 @@ func TestStopsAreLikeTheRealOnes(t *testing.T) {
 // last moment from the other end of the city is never late because of them.
 func TestNobodyIsLateOnlyBecauseOfTheStops(t *testing.T) {
 	isForTrucks := map[string]bool{} // no big truck has a load to a town or to Mr. Novák in another city
-	for _, p := range places.All() {
+	for _, p := range placesOnLand {
 		isForTrucks[p.ID] = sim.Truck.Suits(sim.PlaceKind(p.Kind))
 	}
 	rng := rand.New(rand.NewPCG(1, 2))

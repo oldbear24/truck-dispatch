@@ -3,14 +3,14 @@ import { HelpBar } from '../almanac/HelpBar';
 import { clock } from '../format';
 import { Icon } from '../Icon';
 import { Link } from '../Link';
-import { useBorders } from './borders';
+import { useBorders, wordsFor } from './borders';
 import './border.css';
 
 /** What the cities at a border still need. It is on Home only as long as they need help. */
 export function BorderCards() {
   return useBorders().filter((b) => b.state === 'building').map((b) => (
     <section key={b.region} className="card disaster border-card" aria-labelledby={`border-${b.region}`}>
-      <h2 id={`border-${b.region}`}><Icon name="border" /> The border to {b.name}</h2>
+      <h2 id={`border-${b.region}`}><Icon name="border" /> {wordsFor(b).title}</h2>
       <Missing border={b} />
       <p><Link to={{ panel: 'map', border: b.region }}>Show it on the map</Link></p>
     </section>

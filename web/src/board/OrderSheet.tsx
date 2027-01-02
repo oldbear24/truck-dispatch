@@ -3,7 +3,7 @@ import type { Freight, Order, Truck } from '../api';
 import { useNames } from '../cities';
 import { Dialog } from '../Dialog';
 import { type Fit, canFetchFor, canTake, fitOf } from '../fleet';
-import { clock, duration, kilometres, money } from '../format';
+import { clock, duration, kilometres, money, roadText } from '../format';
 import { FuelPart } from '../fuel/FuelPart';
 import { goodsText, warnings } from '../freight';
 import { useOrder } from '../hooks/useOrder';
@@ -83,7 +83,7 @@ function Offer({ load, truck, fit, speed, isSending, onSending, onDone, onRefuse
       {!quote && !error && <p className="hint" role="status">Planning the road…</p>}
       <dl className="load">
         <dt>Cargo</dt><dd>{goodsText(load.cargo, load.tonnes)}<LoadTags load={load} /></dd>
-        <dt>With the load</dt><dd>{kilometres(load.meters)}</dd>
+        <dt>With the load</dt><dd>{roadText(load.meters, !!load.ferry)}</dd>
         {quote && (
           <>
             <dt>Empty</dt><dd>{empty ? kilometres(empty) : 'Nothing'}</dd>

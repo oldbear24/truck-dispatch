@@ -35,6 +35,7 @@ type town struct {
 	isPort   bool     // on a river, so that it sends more during a drought
 	places   []Place  // first the main one, where most freight starts
 	others   []string // the other cities, the nearest first
+	land     string   // see growth, not for players
 }
 
 // atlas holds all cities with their places. It does not change while the server
@@ -116,6 +117,7 @@ func readAtlas(ctx context.Context, q querier) (atlas, error) {
 	var t town
 	if _, err := pgx.ForEachRow(rows, []any{&id, &t.name, &t.country, &t.lon, &t.lat, &t.sends}, func() error {
 		t.seasonal, t.more, t.isPort = seasonal(id), moreOf(id).Sends, slices.Contains(RiverPorts, id)
+		t.land = landOf(id)
 		a[id] = new(t)
 		return nil
 	}); err != nil {

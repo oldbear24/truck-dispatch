@@ -19,6 +19,7 @@ export const about: Record<Sticker, { name: string; hint: string }> = {
   'plate-at': { name: 'Plate from Austria', hint: 'Tap a car that is close' },
   'plate-cz': { name: 'Plate from Czechia', hint: 'Tap a car that is close' },
   'plate-de': { name: 'Plate from Germany', hint: 'Tap a car that is close' },
+  'plate-fi': { name: 'Plate from Finland', hint: 'Tap a car that is close' },
   'plate-pl': { name: 'Plate from Poland', hint: 'Tap a car that is close' },
   'plate-sk': { name: 'Plate from Slovakia', hint: 'Tap a car that is close' },
   'northern-hare': { name: 'Northern hare', hint: 'Rare. White as the snow' },

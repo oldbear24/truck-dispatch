@@ -88,12 +88,13 @@ const colours: Record<Country, [motorway: Colours, other: Colours]> = {
   AT: [{ ground: '#0f4fa0', text: '#ffffff', ref: '#0f4fa0', refText: '#ffffff' }, { ground: '#ffffff', text: '#15181b', ref: '#1556a8', refText: '#ffffff' }],
   CZ: [{ ground: '#0b7a3e', text: '#ffffff', ref: '#c62828', refText: '#ffffff' }, { ground: '#1556a8', text: '#ffffff', ref: '#1556a8', refText: '#ffffff' }],
   DE: [{ ground: '#0f4fa0', text: '#ffffff', ref: '#0f4fa0', refText: '#ffffff' }, { ground: '#f5c400', text: '#15181b', ref: '#f5c400', refText: '#15181b' }],
+  FI: [{ ground: '#0b7a3e', text: '#ffffff', ref: '#c62828', refText: '#ffffff' }, { ground: '#1556a8', text: '#ffffff', ref: '#c62828', refText: '#ffffff' }],
   PL: [{ ground: '#0f4fa0', text: '#ffffff', ref: '#c62828', refText: '#ffffff' }, { ground: '#0b7a3e', text: '#ffffff', ref: '#c62828', refText: '#ffffff' }],
   SK: [{ ground: '#0b7a3e', text: '#ffffff', ref: '#c62828', refText: '#ffffff' }, { ground: '#1556a8', text: '#ffffff', ref: '#1556a8', refText: '#ffffff' }],
 };
 export const coloursOf = ({ country, isMotorway }: Pick<Sign, 'country' | 'isMotorway'>): Colours => colours[country][isMotorway ? 0 : 1];
 
-export const countryNames: Record<Country, string> = { AT: 'Österreich', CZ: 'Česko', DE: 'Deutschland', PL: 'Polska', SK: 'Slovensko' };
+export const countryNames: Record<Country, string> = { AT: 'Österreich', CZ: 'Česko', DE: 'Deutschland', FI: 'Suomi', PL: 'Polska', SK: 'Slovensko' };
 
 /** What the ride has to know about a city of the game. Its places tell where a harbour is. */
 export type GameCity = Pick<City, 'name' | 'lon' | 'lat'> & { id?: string; country?: string; places?: readonly Pick<City['places'][number], 'kind' | 'lon' | 'lat'>[] };

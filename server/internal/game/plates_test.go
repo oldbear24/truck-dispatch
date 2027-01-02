@@ -21,14 +21,18 @@ var plateForms = map[string]*regexp.Regexp{
 	"PL": regexp.MustCompile(`^[A-Z]{2} [0-9]{4}[0-9A-Z]$`),
 	"SK": regexp.MustCompile(`^[A-Z]{2} [0-9]{3}[A-Z]{2}$`),
 	"AT": regexp.MustCompile(`^[A-Z] [1-9][0-9]{2,3} [A-Z]{1,2}$`),
+	"FI": regexp.MustCompile(`^[A-Z]{3}-[1-9][0-9]{2}$`),
 }
 
 func TestUsualPlates(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 1))
 	seen := map[string]bool{}
-	n := 0
+	n, without := 0, 0
 	for _, c := range StartCities {
-		if registration[c.ID] == "" || plateForms[c.Country] == nil {
+		if c.Country == "FI" {
+			without++ // its letters say nothing about the place
+		}
+		if (registration[c.ID] == "") != (c.Country == "FI") || plateForms[c.Country] == nil {
 			t.Errorf("%s in %s has no beginning for its plates", c.ID, c.Country)
 			continue
 		}
@@ -48,8 +52,8 @@ func TestUsualPlates(t *testing.T) {
 			}
 		}
 	}
-	if len(registration) != len(StartCities) || len(seen) < n*9/10 {
-		t.Errorf("%d beginnings for %d cities, and only %d different ones of %d", len(registration), len(StartCities), len(seen), n)
+	if len(registration)+without != len(StartCities) || len(seen) < n*9/10 {
+		t.Errorf("%d beginnings for %d cities, or only %d different ones of %d", len(registration), len(StartCities), len(seen), n)
 	}
 }
 

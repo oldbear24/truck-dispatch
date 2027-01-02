@@ -266,7 +266,7 @@ func (g *Game) pullOut(ctx context.Context, tx pgx.Tx, truckID int64) (TruckMove
 		was.Trip = &EndedTrip{ID: tripID, To: w.city, ToPlace: w.place, ArrivesAt: w.since.UnixMilli()}
 		var freightID *int64
 		var costs int64
-		if err := tx.QueryRow(ctx, `UPDATE trip SET state = 'cancelled', plan = NULL, cover = NULL WHERE id = $1 RETURNING freight_id, fuel + tolls + wages + upkeep + dispatcher + service + fines`,
+		if err := tx.QueryRow(ctx, `UPDATE trip SET state = 'cancelled', plan = NULL, cover = NULL WHERE id = $1 RETURNING freight_id, fuel + tolls + wages + upkeep + dispatcher + service + fines + ferry`,
 			tripID).Scan(&freightID, &costs); err != nil {
 			return was, err
 		}
@@ -462,6 +462,7 @@ func (g *Game) AddOffer(ctx context.Context, in NewFreight, also func(tx pgx.Tx,
 	// The usual pay is that between two ordinary cities. The one that fits these
 	// two would tell their characters.
 	o := sim.NewOffer(g.rng, sim.EURules, cargo, g.freightPay()*sim.PayFactor(sim.Ordinary, sim.Ordinary), road.Meters, road.work(&freightOrder{handling: sim.Truck.Handling}))
+	o = g.onRoad(o, in.From, road)
 	if in.Tonnes != 0 {
 		o = o.With(in.Tonnes)
 	}
