@@ -646,6 +646,16 @@ func (g *Game) isLineOpen(l line) bool {
 	return !slices.ContainsFunc(l.stops[:], func(stop string) bool { return g.isBehind(g.atlas.cityOf(stop)) })
 }
 
+// noticesOpening is for what is due on a line. If this server believes that the line is still closed, it asks once more,
+// because another one may have opened the land a moment ago. Otherwise it would leave out something that nobody does later.
+func (g *Game) noticesOpening(ctx context.Context, id string) error {
+	if !slices.ContainsFunc(g.lines, func(l line) bool { return l.id == id && !g.isLineOpen(l) }) {
+		return nil
+	}
+	_, err := g.closedRegions(ctx)
+	return err
+}
+
 // openNow are the lines that are open now. One with an end behind a closed border begins when that opens.
 func (g *Game) openNow() []line {
 	if !slices.ContainsFunc(g.lines, func(l line) bool { return !g.isLineOpen(l) }) {

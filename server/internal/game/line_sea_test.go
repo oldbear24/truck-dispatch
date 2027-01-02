@@ -273,8 +273,12 @@ func TestTheLineOverTheSeaOpensWithFinland(t *testing.T) {
 	w.again(LinesOn)
 	w.gift(w.ours, 1_000_000*sim.Euro)
 	w.events()
-	other, err := New(ctx, w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities, Lines: LinesOn}) // another server
-	w.ok(err)
+	server := func() *Game {
+		g, err := New(ctx, w.db, fakeRouter{drive: drive}, Config{Now: w.clock.now, Cities: w.cities, Lines: LinesOn})
+		w.ok(err)
+		return g
+	}
+	other, late := server(), server() // two more on the same world
 	isThere := func(g *Game) bool {
 		list, err := g.Lines(ctx, w.ours)
 		w.ok(err)
@@ -301,15 +305,38 @@ func TestTheLineOverTheSeaOpensWithFinland(t *testing.T) {
 	w.exec(`UPDATE border SET opened_at = $1 WHERE region = 'finland'`, w.clock.now())
 	w.ok(w.afterOpening(ctx))
 	w.realRoads()
-	w.events()
-	if _, err := other.closedRegions(ctx); err != nil {
-		t.Fatal(err)
+	// The other server gets the first orders to do, and nobody has told it that Finland is open.
+	if isThere(other) {
+		t.Error("the other server knows it already")
 	}
+	_, err = other.ProcessDue(ctx)
+	w.ok(err)
+	if n := w.count(`SELECT count(*) FROM game_event WHERE kind = 'line_offers' AND payload->>'line' = 'sea-1' AND done_at IS NULL`); n != 2 {
+		t.Errorf("new orders come to %d ports later, want 2", n)
+	}
+	w.events()
 	if !isThere(w.Game) || !isThere(other) || len(w.ClosedLines()) != 0 || len(w.ship().Offers) == 0 {
 		t.Fatalf("the line is there: %t and %t, closed %+v, with %d orders", isThere(w.Game), isThere(other), w.ClosedLines(), len(w.ship().Offers))
 	}
-	_, err = w.AcquireCarrier(ctx, w.ours, buy, sim.Ship.Usual().Price, key(1))
+	id, err := w.AcquireCarrier(ctx, w.ours, buy, sim.Ship.Usual().Price, key(1))
 	w.ok(err)
+	// The same for a ship that leaves while only the third server is there.
+	w.byHand()
+	p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{})
+	if err != nil || p.Why != nil {
+		t.Fatal(err, p.Why)
+	}
+	_, err = w.PlanCarrierTrip(ctx, w.ours, id, CarrierOrder{}, p.Cost, key(10))
+	w.ok(err)
+	w.clock.advance(time.UnixMilli(p.DepartsAt).Sub(w.clock.now()))
+	if isThere(late) {
+		t.Error("the third server knows it already")
+	}
+	_, err = late.ProcessDue(ctx)
+	w.ok(err)
+	if trip := w.ship().Carriers[0].Trip; trip == nil || trip.State != "underway" {
+		t.Errorf("the ship has not left: %+v", trip)
+	}
 	if _, err := w.LandCatalogue(ctx, w.ours, "sea-1", vuosaari); err == nil {
 		t.Error("somebody sells land there")
 	}

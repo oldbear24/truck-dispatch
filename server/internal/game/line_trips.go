@@ -882,6 +882,9 @@ func (g *Game) stepOnLine(ctx context.Context, tx pgx.Tx, p lineStepPayload) (in
 	if err != nil {
 		return 0, err
 	}
+	if err := g.noticesOpening(ctx, t.line); err != nil {
+		return 0, err
+	}
 	l, err := g.lineOn(t)
 	if err != nil {
 		return 0, nil // it goes on when the line is there again, see openLines
