@@ -188,10 +188,12 @@ func TestOneQuayForTwoRivers(t *testing.T) {
 	}
 	var s sim.Slot
 	w.onRiver(w.theLine("river"), func(r *sim.River) {
-		for _, o := range r.On(5) {
-			for _, x := range o.Slots {
-				if space, stop, _ := x.Space(); space == sim.Berth && stop == magdeburg {
-					s = x
+		for day := 31; day < 37 && s.Place == ""; day++ {
+			for _, o := range r.On(day) {
+				for _, x := range o.Slots {
+					if space, stop, _ := x.Space(); space == sim.Berth && stop == magdeburg {
+						s = x
+					}
 				}
 			}
 		}
