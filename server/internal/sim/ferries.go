@@ -71,6 +71,10 @@ const (
 	FarSeaLoads = 1
 )
 
+// SpecialSeaChance is how likely a city next to a port sends a load for a special trailer over the sea, at each look at its
+// market, as long as none of its neighbours has one for that trailer. So there is one somewhere at nearly any time.
+const SpecialSeaChance = 0.5
+
 // RestockSea says how many new ones come to a market in an hour.
 func RestockSea(rng *rand.Rand, open, most int) (n int) {
 	for range most - open {
