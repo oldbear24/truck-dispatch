@@ -11,8 +11,8 @@ const clear = '#00000000';
 const cream = '#f3efe4';
 
 /** What both hulls are made of. `edge` is the deck from the stern over the side to the bow, and `below` the same at the water. */
-interface Hull { edge: readonly Point[]; below: readonly Point[]; deck: number; keel: number; half: number; sheer: (x: number) => number; wall: readonly [stern: number, bow: number] }
-function addHull(b: Kit, look: CarrierLook, { edge, below, deck, keel, half, sheer, wall }: Hull, wood: string): void {
+export interface Hull { edge: readonly Point[]; below: readonly Point[]; deck: number; keel: number; half: number; sheer: (x: number) => number; wall: readonly [stern: number, bow: number] }
+export function addHull(b: Kit, look: CarrierLook, { edge, below, deck, keel, half, sheer, wall }: Hull, wood: string): void {
   b.mirrored(() => {
     for (let i = 1; i < edge.length; i++) {
       const [[ax, az], [bx, bz], [cx, cz], [dx, dz]] = [edge[i - 1]!, edge[i]!, below[i - 1]!, below[i]!];

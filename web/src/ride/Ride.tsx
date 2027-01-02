@@ -15,7 +15,7 @@ import { hourOf } from '../yard/light';
 import { northOf } from '../yard/north';
 import type { Season } from '../yard/outside';
 import { useTrailers } from '../trailers/trailers';
-import { canRideAlong, driverOf, helpOf, isSameWay, leavesOf, pulledAt, weatherAt, withHelp } from './company';
+import { canRideAlong, driverOf, expectedAt, helpOf, isSameWay, leavesOf, pulledAt, weatherAt, withHelp } from './company';
 import { lostText, Looking } from './Looking';
 import { RideMap } from './RideMap';
 import { planOf } from './stages';
@@ -101,7 +101,8 @@ export function Ride({ truck, isMine, isPhone = false, crew, helpers = [], yards
   const place = trip && isLoaded ? positionAt(trip, roads, tick) : undefined;
   const weather = weatherAt(almanac, cities, place);
   const { lat } = northOf(place?.[1]);
-  const outside = useMemo(() => ({ season, ...weather, ...northOf(lat) }), [season, weather, lat]);
+  const next = expectedAt(almanac, cities, place);
+  const outside = useMemo(() => ({ season, ...weather, ...northOf(lat), ...(next && { next }) }), [season, weather, lat, next]);
   const borders = useBorders();
   const opened = useMemo(() => borders.flatMap(({ line, sign, cities: behind }) => {
     const there = cities.filter((c) => behind.includes(c.id));

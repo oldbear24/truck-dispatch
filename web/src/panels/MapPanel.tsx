@@ -15,7 +15,7 @@ import { useLines } from '../lines/useLines';
 import { coloursOfCompany, yardsOnLand } from './landYards';
 import { hourOf } from '../yard/light';
 import { northOf } from '../yard/north';
-import { weatherAt } from '../ride/company';
+import { expectedAt, weatherAt } from '../ride/company';
 import { type ComponentProps, type CSSProperties, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Address } from '../address';
 import { CityWeather } from '../almanac/AlmanacCards';
@@ -331,7 +331,7 @@ export const MapPanel = memo(function MapPanel({ isShown, address, cities, great
     <section ref={panel} className={isShown ? 'panel map-panel' : 'panel map-panel is-resting'} aria-label="Map" data-panel="map" tabIndex={-1}
       style={{ '--free-left': `${free.left}px`, '--free-bottom': `${(size?.height ?? 0) - free.bottom}px` } as CSSProperties}>
       {size && (
-        <MapView ref={setCamera} cities={cities} free={free} airAt={(place) => ({ hour: hourOf(gameTimeAt(now())), outside: { season, ...weatherAt(almanac, cities, place), ...northOf(place[1]) } })} yards={onLand} lands={landsThere} needsLand={ownRide !== undefined || otherRide !== undefined} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
+        <MapView ref={setCamera} cities={cities} free={free} airAt={(place) => ({ hour: hourOf(gameTimeAt(now())), day: Math.floor(gameTimeAt(now()) / 86_400_000), outside: { season, ...weatherAt(almanac, cities, place), ...northOf(place[1]), next: expectedAt(almanac, cities, place) } })} yards={onLand} lands={landsThere} needsLand={ownRide !== undefined || otherRide !== undefined} className={pointed ? 'has-lit-road' : ''} onMoved={() => setFollowed(null)}
           start={start} tools={(<>
             <button type="button" className="tool map-switch" aria-label="My roads" aria-pressed={hasDriven}
               title={`My roads: ${hasDriven ? 'shown' : 'hidden'}`} onClick={() => showDriven(!hasDriven)}><Icon name="roads" /></button>
