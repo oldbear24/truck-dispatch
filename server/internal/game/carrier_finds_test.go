@@ -138,7 +138,7 @@ func TestAGreatFind(t *testing.T) {
 	if slices.ContainsFunc(d.Models, func(o CarrierOffer) bool { return strings.HasSuffix(o.ID, "_old") }) {
 		t.Error("the dealer has an old one")
 	}
-	if _, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{"air_old", "buy", "", "prague-airport"}, 0, key(30)); err == nil {
+	if _, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: "air_old", How: "buy", Name: "", Stop: "prague-airport"}, 0, key(30)); err == nil {
 		t.Error("the dealer sells an old one")
 	}
 	if _, err := w.BuyCarrier(ctx, w.ours, "air", "air_old", "prague-airport", 0, key(31)); err == nil {

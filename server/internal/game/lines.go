@@ -70,6 +70,12 @@ var allLines = []line{
 		{ID: "munich-airport", City: "munich", Kind: string(sim.Airport), Name: "Munich Airport", Lon: 11.77, Lat: 48.35198},
 	}, alternate: &places.Place{ID: "leipzig-airport", City: "leipzig", Name: "Leipzig Airport", Lon: 12.23045, Lat: 51.41282}, nightStop: "berlin-airport", hasLuck: true},
 	{id: "river-2", kind: sim.Boat.On(sim.LinzBratislava), stops: [2]string{"linz-stadthafen", "bratislava-palenisko"}, way: lines.WayOf("river-2"), hasLuck: true},
+	{id: "rail-3", kind: sim.Train.On(sim.RostockBrno), stops: [2]string{"rostock-seehafen", "brno-horni-herspice"}, way: lines.WayOf("rail-3"), hasLuck: true},
+	{id: "air-3", kind: sim.Plane.On(sim.LeipzigBratislava), stops: [2]string{"leipzig-airport", "bratislava-airport"}, way: lines.WayOf("air-3"), own: []places.Place{
+		{ID: "leipzig-airport", City: "leipzig", Kind: string(sim.Airport), Name: "Leipzig Airport", Lon: 12.2423, Lat: 51.4086},
+		{ID: "bratislava-airport", City: "bratislava", Kind: string(sim.Airport), Name: "Bratislava Airport", Lon: 17.1942, Lat: 48.1649},
+	}, alternate: &places.Place{ID: "prague-airport", City: "prague", Name: "Prague Airport", Lon: 14.2424, Lat: 50.10665}, hasLuck: true},
+	{id: "river-3", kind: sim.Boat.On(sim.MagdeburgHamburg), stops: [2]string{"magdeburg-hansehafen", "hamburg-altenwerder"}, way: lines.WayOf("river-3"), hasLuck: true},
 }
 
 // sameKind are the ids of all lines of the same kind, with this one.
@@ -225,6 +231,14 @@ func (g *Game) hasBothEnds(l line) bool {
 	return true
 }
 
+// ready gives the rules of a line its places on the map.
+func (g *Game) ready(l line) line {
+	if l = l.withPlaces(); g.isLineTest && l.kind.Water != nil {
+		l.kind.Way.Quick = quickTestBoats // like the own boats
+	}
+	return l
+}
+
 // openLines finds the lines whose two stops are on the map of this world, and lets everything go on
 // that has waited. Steps that are planned already come twice then, and count once.
 func (g *Game) openLines(ctx context.Context, mode LinesMode, only ...string) error {
@@ -252,10 +266,7 @@ func (g *Game) openLines(ctx context.Context, mode LinesMode, only ...string) er
 			}
 			g.atlas[p.City].places = append(g.atlas[p.City].places, Place{ID: p.ID, Name: p.Name, Kind: sim.PlaceKind(p.Kind), Lon: p.Lon, Lat: p.Lat})
 		}
-		if l = l.withPlaces(); g.isLineTest && l.kind.Water != nil {
-			l.kind.Way.Quick = quickTestBoats // like the own boats
-		}
-		g.lines = append(g.lines, l)
+		g.lines = append(g.lines, g.ready(l))
 	}
 	g.lineNews.Store(g.now().UnixMilli())
 	for _, l := range g.lines {

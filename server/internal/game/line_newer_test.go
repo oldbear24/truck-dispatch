@@ -54,7 +54,7 @@ func TestNewLinesDisturbNobody(t *testing.T) {
 		w.events()
 		k := 20_000
 		next := func() string { k++; return key(k) }
-		for _, in := range []CarrierPurchase{{"river_1", "buy", "", dresden}, {"rail_1", "buy", "", uhrineves}, {"air_1", "buy", "", "prague-airport"}} {
+		for _, in := range []CarrierPurchase{{Model: "river_1", How: "buy", Stop: dresden}, {Model: "rail_1", How: "buy", Stop: uhrineves}, {Model: "air_1", How: "buy", Stop: "prague-airport"}} {
 			_, err := w.AcquireCarrier(ctx, w.ours, in, w.offerOf(in.Model).Price, next())
 			w.ok(err)
 		}
@@ -178,7 +178,7 @@ func TestATripOnEachNewerLine(t *testing.T) {
 			w.gift(w.ours, 1_000_000*sim.Euro)
 			w.exec(`UPDATE weather SET kind = 'clear', early_kind = 'clear', late_kind = 'clear'`)
 			w.events()
-			id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{tc.model, "buy", "", tc.from}, w.offerOf(tc.model).Price, key(1))
+			id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: tc.model, How: "buy", Name: "", Stop: tc.from}, w.offerOf(tc.model).Price, key(1))
 			w.ok(err)
 			w.byHand()
 			w.luck = luckIs(false, 0.5)
@@ -276,7 +276,7 @@ func TestATripOnEachNewerLine(t *testing.T) {
 			}
 			// The second one of the same kind gets the next number, also on another line.
 			first := map[string]string{"rail-2": uhrineves, "air-2": "prague-airport", "river-2": dresden}[tc.id]
-			other, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{tc.model, "buy", "", first}, w.offerOf(tc.model).Price, key(6))
+			other, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: tc.model, How: "buy", Name: "", Stop: first}, w.offerOf(tc.model).Price, key(6))
 			w.ok(err)
 			if n := w.count(fmt.Sprintf(`SELECT number FROM carrier WHERE id = %d`, other)); n != 2 || len(w.lineOf(strings.TrimSuffix(tc.id, "-2"), w.ours).Carriers) != 1 {
 				t.Errorf("the second one has the number %d", n)

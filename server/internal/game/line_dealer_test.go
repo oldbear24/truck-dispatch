@@ -41,19 +41,19 @@ func TestDealerOfTrainsPlanesAndBoats(t *testing.T) {
 		price sim.Money
 		want  string
 	}{
-		{"a model that does not exist", CarrierPurchase{"air_9", "buy", "", "prague-airport"}, 0, "from the list"},
-		{"at a stop of another line", CarrierPurchase{"air_0", "buy", "", dresden}, small.Price, "from the list"},
-		{"for nothing", CarrierPurchase{"air_0", "steal", "", "prague-airport"}, 0, "to buy or to lease"},
-		{"a lease that there is not", CarrierPurchase{"air_0", "lease", "", "prague-airport"}, 0, "only be bought"},
-		{"another price", CarrierPurchase{"air_0", "buy", "", "prague-airport"}, 5, ErrOtherPrice.Error()},
-		{"a name that is too long", CarrierPurchase{"air_0", "buy", strings.Repeat("a", 25), "prague-airport"}, small.Price, "the name needs"},
+		{"a model that does not exist", CarrierPurchase{Model: "air_9", How: "buy", Name: "", Stop: "prague-airport"}, 0, "from the list"},
+		{"at a stop of another line", CarrierPurchase{Model: "air_0", How: "buy", Name: "", Stop: dresden}, small.Price, "from the list"},
+		{"for nothing", CarrierPurchase{Model: "air_0", How: "steal", Name: "", Stop: "prague-airport"}, 0, "to buy or to lease"},
+		{"a lease that there is not", CarrierPurchase{Model: "air_0", How: "lease", Name: "", Stop: "prague-airport"}, 0, "only be bought"},
+		{"another price", CarrierPurchase{Model: "air_0", How: "buy", Name: "", Stop: "prague-airport"}, 5, ErrOtherPrice.Error()},
+		{"a name that is too long", CarrierPurchase{Model: "air_0", How: "buy", Name: strings.Repeat("a", 25), Stop: "prague-airport"}, small.Price, "the name needs"},
 	} {
 		if _, err := w.AcquireCarrier(ctx, w.ours, tc.in, tc.price, key(50)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v", tc.name, err)
 		}
 	}
 	cash := w.cash()
-	buy := CarrierPurchase{"air_0", "buy", "Vrabec", "prague-airport"}
+	buy := CarrierPurchase{Model: "air_0", How: "buy", Name: "Vrabec", Stop: "prague-airport"}
 	id, err := w.AcquireCarrier(ctx, w.ours, buy, small.Price, key(1))
 	w.ok(err)
 	if again, err := w.AcquireCarrier(ctx, w.ours, buy, small.Price, key(1)); err != nil || again != id || w.cash() != cash-small.Price {
@@ -118,7 +118,7 @@ func TestLeaseOfATrain(t *testing.T) {
 	o := w.offerOf("rail_1")
 	due := o.Lease.Deposit + o.Lease.Payment
 	cash := w.cash()
-	id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{"rail_1", "lease", "", "prague-uhrineves"}, due, key(1))
+	id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: "rail_1", How: "lease", Name: "", Stop: "prague-uhrineves"}, due, key(1))
 	w.ok(err)
 	now := func() CarrierView { t.Helper(); return w.rail(w.ours).Carriers[0] }
 	c := now()
@@ -155,7 +155,7 @@ func TestALeaseThatNobodyPays(t *testing.T) {
 	ctx := t.Context()
 	w.luck = luckIs(false, 0.5)
 	o := w.offerOf("river_1")
-	id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{"river_1", "lease", "Labe", dresden}, o.Lease.Deposit+o.Lease.Payment, key(1))
+	id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: "river_1", How: "lease", Name: "Labe", Stop: dresden}, o.Lease.Deposit+o.Lease.Payment, key(1))
 	w.ok(err)
 	w.byHand()
 	order := w.bigOrder(dresden, 20, 24, 2)
@@ -201,7 +201,7 @@ func TestASmallBoatAtLowWater(t *testing.T) {
 	w := newRiver(t, LinesOn)
 	ctx := t.Context()
 	o := w.offerOf("river_0")
-	id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{"river_0", "buy", "", dresden}, o.Price, key(1))
+	id, err := w.AcquireCarrier(ctx, w.ours, CarrierPurchase{Model: "river_0", How: "buy", Name: "", Stop: dresden}, o.Price, key(1))
 	w.ok(err)
 	p, err := w.QuoteCarrier(ctx, w.ours, id, CarrierOrder{})
 	w.ok(err)

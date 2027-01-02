@@ -94,6 +94,7 @@ type CarrierPurchase struct {
 	How   string `json:"how"`  // buy, lease or half
 	Name  string `json:"name"` // empty for none
 	Stop  string `json:"stop"`
+	Line  string `json:"line"` // only for a stop that two lines share. Empty for the first of them.
 }
 
 // AcquireCarrier buys or leases one, which stands at a stop of its line then. The price is what is due at
@@ -110,22 +111,29 @@ func (g *Game) AcquireCarrier(ctx context.Context, companyID int64, in CarrierPu
 	var l line
 	var model *sim.CarrierModel
 	for _, x := range g.lines {
-		if m, ok := x.kind.Sold(in.Model); ok && (model == nil || slices.Contains(x.stops[:], in.Stop)) { // the stop says for which line
-			model, l = &m, x
+		isIt := slices.Contains(x.stops[:], in.Stop) && (in.Line == "" || x.id == in.Line) // the stop says for which line
+		if m, ok := x.kind.Sold(in.Model); ok && (model == nil || isIt) {
+			if model, l = &m, x; isIt {
+				break
+			}
 		}
 	}
 	isLease, isHalf := in.How == "lease", in.How == "half"
 	switch {
 	case !g.HasLines():
 		return 0, ErrNotFound
-	case model == nil || in.Stop != l.stops[0] && in.Stop != l.stops[1]:
+	case model == nil || in.Stop != l.stops[0] && in.Stop != l.stops[1] || in.Line != "" && in.Line != l.id:
 		return 0, Invalid("choose a model and one of the two stops from the list")
 	case in.How != "buy" && !isLease && !isHalf:
 		return 0, Invalid("choose to buy or to lease it, or to pay half of it now")
 	case isLease && model.Terms == nil:
 		return 0, Invalid("this one can only be bought")
 	}
-	return g.onLines(ctx, companyID, key, map[string]any{"do": in.How + " carrier", "model": in.Model, "name": in.Name, "stop": in.Stop, "price": price}, func(tx pgx.Tx) (id int64, err error) {
+	asked := map[string]any{"do": in.How + " carrier", "model": in.Model, "name": in.Name, "stop": in.Stop, "price": price}
+	if in.Line != "" {
+		asked["line"] = in.Line
+	}
+	return g.onLines(ctx, companyID, key, asked, func(tx pgx.Tx) (id int64, err error) {
 		due := model.Price
 		if isLease {
 			due = model.Terms.Deposit + model.Terms.Payment

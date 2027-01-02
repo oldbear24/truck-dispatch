@@ -616,9 +616,10 @@ type LandPriceTerms struct {
 	PercentBack int       `json:"percentBack"`
 }
 
-// LandCatalogue returns what a company can build at a stop, and how long that takes to pay for itself.
-func (g *Game) LandCatalogue(ctx context.Context, companyID int64, stop string) (LandCatalogue, error) {
-	i := slices.IndexFunc(g.lines, func(l line) bool { return slices.Contains(l.stops[:], stop) })
+// LandCatalogue returns what a company can build at a stop, and how long that takes to pay for itself. The line only
+// counts for a stop that two of them share. Without it, it is the first one.
+func (g *Game) LandCatalogue(ctx context.Context, companyID int64, lineID, stop string) (LandCatalogue, error) {
+	i := slices.IndexFunc(g.lines, func(l line) bool { return slices.Contains(l.stops[:], stop) && (lineID == "" || l.id == lineID) })
 	if i < 0 {
 		return LandCatalogue{}, fmt.Errorf("stop: %w", ErrNotFound)
 	}

@@ -160,8 +160,7 @@ func (g *Game) othersBetween(l line, from, to time.Time, slots lineSlots) (list 
 	}
 	switch {
 	case l.kind.Air != nil:
-		airports := append(slices.Clone(l.stops[:]), l.alternate.ID)
-		for _, airport := range airports {
+		for _, airport := range l.allStops() {
 			for hour := int64(a/sim.Moment(time.Hour)) - 2; hour <= int64(b/sim.Moment(time.Hour))+1; hour++ {
 				if hour < 0 {
 					continue
@@ -268,7 +267,7 @@ func (g *Game) partsOfPlane(l line, o sim.Other, airport string, slots lineSlots
 	if s, ok := slots.moved[o.Slots[0]]; ok {
 		goes = s.Starts()
 	}
-	second, isSecond := g.closedNow().uses(airport, g.clock.At(slot), g.clock.At(slot))
+	second, isSecond := g.closedNow().uses(l, airport, g.clock.At(slot), g.clock.At(slot))
 	if isSecond {
 		l.out, l.in = second.ID, second.ID
 	}

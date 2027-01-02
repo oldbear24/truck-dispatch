@@ -292,10 +292,10 @@ func TestLandOnTheMap(t *testing.T) {
 	if n, err := w.YardNews(ctx); err != nil || n <= after {
 		t.Errorf("the works are ready, and nobody asks for the map: %v", err)
 	}
-	if c, err := w.LandCatalogue(ctx, w.ours, uhrineves); err != nil || len(c.Buildings) != 5 || len(c.Buildings[sim.Crane]) != 3 || c.Sizes[sim.SmallYard].Allows[sim.Crane] != (AllowedView{1, 1}) || c.Sizes[sim.LargeYard].Grow != nil || c.Land.Price != sim.LandPrice || c.Buildings[sim.LineOffice][2].Does["trucksPercentOff"] != 3 {
+	if c, err := w.LandCatalogue(ctx, w.ours, "", uhrineves); err != nil || len(c.Buildings) != 5 || len(c.Buildings[sim.Crane]) != 3 || c.Sizes[sim.SmallYard].Allows[sim.Crane] != (AllowedView{1, 1}) || c.Sizes[sim.LargeYard].Grow != nil || c.Land.Price != sim.LandPrice || c.Buildings[sim.LineOffice][2].Does["trucksPercentOff"] != 3 {
 		t.Errorf("catalogue = %+v, %v", c, err)
 	}
-	if _, err := w.LandCatalogue(ctx, w.ours, "brno"); !errors.Is(err, ErrNotFound) {
+	if _, err := w.LandCatalogue(ctx, w.ours, "", "brno"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a stop that is none: %v", err)
 	}
 }
@@ -810,9 +810,9 @@ func TestOwnOffice(t *testing.T) {
 		}
 	}
 	// What the page says about it follows from the same trucks.
-	c, err := w.LandCatalogue(ctx, w.ours, uhrineves)
+	c, err := w.LandCatalogue(ctx, w.ours, "", uhrineves)
 	w.ok(err)
-	other, err := w.LandCatalogue(ctx, w.rival, uhrineves)
+	other, err := w.LandCatalogue(ctx, w.rival, "", uhrineves)
 	w.ok(err)
 	if got, want := c.Buildings[sim.LineOffice][2].Does["saves"], int64(wholeEuros((first+last)/2*3/100)); got != want {
 		t.Errorf("a large office saves %d, want %d", got, want)
@@ -929,7 +929,7 @@ func TestACraneForABoat(t *testing.T) {
 	if _, has := does["percentLess"]; has || does["earns"] != int64(sim.Crane.Level(3).Earns) {
 		t.Errorf("the crane of a boat does %v", does)
 	}
-	if c, err := w.LandCatalogue(ctx, w.ours, dresden); err != nil || c.Buildings[sim.Crane][0].Does["percentLess"] != 0 {
+	if c, err := w.LandCatalogue(ctx, w.ours, "", dresden); err != nil || c.Buildings[sim.Crane][0].Does["percentLess"] != 0 {
 		t.Errorf("the catalogue for a boat says %+v, %v", c.Buildings[sim.Crane], err)
 	}
 }

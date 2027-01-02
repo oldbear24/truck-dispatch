@@ -1,6 +1,10 @@
 package sim
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/lines"
+)
 
 // The stretches of a river have no gaps, and only the one at the shallow place has just the level of the day. So nothing
 // on a map ever says that a boat can go where its plan says that it cannot.
@@ -9,7 +13,7 @@ func TestReachesOfARiver(t *testing.T) {
 		name   string
 		route  Route
 		meters int64
-	}{{"Elbe", DresdenMagdeburg, 275_561}, {"Danube", LinzBratislava, 260_800}} {
+	}{{"Elbe", DresdenMagdeburg, 275_561}, {"Danube", LinzBratislava, 260_800}, {"lower Elbe", MagdeburgHamburg, lines.WayOf("river-3").Meters}} {
 		list := LineWay{Route: tc.route}.Reaches(tc.meters)
 		at, decides := int64(0), 0
 		for _, r := range list {
