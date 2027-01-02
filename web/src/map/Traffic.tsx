@@ -56,8 +56,10 @@ export function standOf({ cityId, placeId, trip, at }: Truck, row: number, isNea
  * Those that rest at the same stop stand in a row, and the map counts them.
  */
 function shiftAt(trip: Trip, now: number, isNear: boolean, resting: Map<string, number>): [x: number, y: number] {
-  const { kind, stop }: Partial<Segment> = trip.segments[stageAt(trip.segments, now)] ?? {};
-  if (stop && (kind === 'break' || kind === 'rest' || kind === 'park' || kind === 'refuel')) return rowAt(stop.id, resting);
+  const { kind, stop, leg, endsAt }: Partial<Segment> = trip.segments[stageAt(trip.segments, now)] ?? {};
+  // On board, all of them stand above the sign of their ship.
+  if (kind === 'ferry') { const [x] = rowAt(`ship ${trip.legs[leg!]?.sea?.ferry} ${trip.legs[leg!]?.sea?.from} ${Math.round(endsAt! / 600_000)}`, resting); return [x, -30]; }
+  if (stop && (kind === 'break' || kind === 'harbour' || kind === 'rest' || kind === 'park' || kind === 'refuel')) return rowAt(stop.id, resting);
   return isNear && (kind === 'load' || kind === 'unload' || kind === 'refuel' || kind === 'service' || kind === 'workshop') ? [0, 31] : [0, 0];
 }
 
@@ -144,7 +146,9 @@ export function Traffic(props: Props) {
         else if (hall && stand) put(pin, hall, ...stand.shift);
         else if (stand) put(pin, stand.at, stand.shift[0], stand.shift[1] - (land?.isSeen && isDriving ? 30 : 0));
         const place = onRoad ?? stand?.at;
-        if (land?.isSeen && place && (onRoad || (hall && !isHome)) && map.getZoom() > 14.5) {
+        // On a ship one sees only the ship.
+        const isOnBoard = truck.trip?.segments[stageAt(truck.trip.segments, t)]?.kind === 'ferry';
+        if (land?.isSeen && place && !isOnBoard && (onRoad || (hall && !isHome)) && map.getZoom() > 14.5) {
           const isMine = truck.companyId === companyId;
           const vehicle = () => vehicleOf(truck);
           const behind = () => pulledAt(truck, vehicle(), leavesOf(truck, trailers, isMine), t);

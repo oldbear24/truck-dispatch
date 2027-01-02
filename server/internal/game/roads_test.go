@@ -435,6 +435,8 @@ func TestBrokenRoadDoesNotStopThePlan(t *testing.T) {
 // away from the others.
 func TestBrokenRoadsLeaveTimeForOthers(t *testing.T) {
 	w := newWholeWorld(t)
+	w.exec(`INSERT INTO border (region) VALUES ('finland')`) // or the roads over the sea would be missing, too
+	w.start(w.db)
 	w.knowVanRoads()
 	w.exec(`DELETE FROM route_cache WHERE from_place = 'prague-malesice' AND to_place = 'usti-predlice' OR from_place = 'usti-predlice' AND to_place = 'prague-malesice'`)
 	w.router = mapRouter{routing.ErrUnavailable}

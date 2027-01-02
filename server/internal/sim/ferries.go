@@ -46,12 +46,14 @@ type Ferry struct {
 	Pays           Money // what a customer adds for a load, for the ferry and for the time
 }
 
-// Ferries are all of them. The ports and the ways of the ships are from OpenStreetMap, © OpenStreetMap contributors, ODbL.
+// Ferries are all of them. A port is a point on a road that a 40 t truck may use, a little away from the ship: right at the
+// quay, the next road for a truck can be the line of the ferry itself, and then the way to the next city leads over the sea
+// and back. .github/check-routes.sh drives to all of them. The ports and the ways of the ships are from OpenStreetMap, © OpenStreetMap contributors, ODbL.
 var Ferries = []Ferry{{
 	ID: "travemuende-helsinki", Name: "Travemünde – Helsinki",
 	Ports: [2]FerryPort{
 		{ID: "ferry-travemuende", Name: "Skandinavienkai", Near: "Travemünde", City: "luebeck", Country: "DE", Lon: 10.8605, Lat: 53.9414},
-		{ID: "ferry-vuosaari", Name: "Vuosaari Harbour", Near: "Vuosaari", City: "helsinki", Country: "FI", Land: "finland", Lon: 25.1966, Lat: 60.2200},
+		{ID: "ferry-vuosaari", Name: "Vuosaari Harbour", Near: "Vuosaari", City: "helsinki", Country: "FI", Land: "finland", Lon: 25.19721, Lat: 60.22144},
 	},
 	// The real one leaves at 2:00 and 15:00. The game has one clock, and it is not that of Finland.
 	Sails:  [2]Sailing{{2 * time.Hour, 31 * time.Hour}, {14 * time.Hour, 31 * time.Hour}},

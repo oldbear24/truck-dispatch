@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type Dispatcher, dismissDispatcher, hireDispatcher, type Rules, sentence, setPlanned, setRules, type Truck } from '../api';
 import { Failed } from '../Failed';
+import { ferries } from '../ferry/ferries';
 import { clock, money, plural } from '../format';
 import { useDecision } from '../hooks/useDecision';
 import type { Office } from '../hooks/useDispatcher';
@@ -179,7 +180,8 @@ function PlanSwitch({ desk, truck, person, now }: { desk: number; truck: Truck; 
   );
 }
 
-const steps: Rules = { minPerKm: 5, maxEmptyKm: 10 };
+const steps = { minPerKm: 5, maxEmptyKm: 10 };
+type Measured = keyof typeof steps;
 
 /** The two rules. They count only after the button, because a slider passes many values that nobody wants. */
 function RulesPart({ desk, data: { rules, limits }, name, office }: { desk: number; data: Dispatcher; name: string; office: Office }) {
@@ -200,7 +202,7 @@ function RulesPart({ desk, data: { rules, limits }, name, office }: { desk: numb
     setSaved(shown);
     office.reload();
   };
-  const slider = (rule: keyof Rules, title: string, about: string) => (
+  const slider = (rule: Measured, title: string, about: string) => (
     <label className="rule">
       <b>{title}</b>
       <output>{ruleText[rule](shown[rule])}</output>
@@ -214,6 +216,14 @@ function RulesPart({ desk, data: { rules, limits }, name, office }: { desk: numb
       <form onSubmit={(e) => { e.preventDefault(); save(); }}>
         {slider('minPerKm', 'Lowest pay', 'Counted over all km, also the empty ones, and after a penalty for a late delivery.')}
         {slider('maxEmptyKm', 'Longest empty drive to a load', 'Only to another city. Short drives within a city do not count.')}
+        {/* Only where there is a ferry, and a server that knows this rule. */}
+        {shown.overSea !== undefined && ferries().length > 0 && (
+          <button type="button" role="switch" aria-checked={shown.overSea} className="plan-switch service-switch" disabled={isBusy} onClick={() => change({ overSea: !shown.overSea })}>
+            <b>Also loads over the sea</b>
+            <span>{shown.overSea ? `${name} counts the price of the ferry and the time at sea.` : `${name} never sends a vehicle on a ferry.`}</span>
+            <i className="lever" aria-hidden="true" />
+          </button>
+        )}
         <Failed failure={failure} />
         <div className="buttons">
           <button type="submit" className={isChanged ? 'action' : 'plain'} aria-disabled={!isChanged || isBusy}>{isBusy ? 'One moment…' : 'Save the rules'}</button>

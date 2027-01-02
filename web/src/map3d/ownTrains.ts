@@ -177,7 +177,8 @@ export class OwnTrains {
           const way1 = isBack !== isPushed ? -1 : 1;
           return Math.atan2((-(b.z - a.z) / long) * way1, ((b.x - a.x) / long) * way1);
         };
-        const ground = groundOf(`${kind} ${id}`, heightAt(here.x, here.z));
+        // Far from the coast, nobody knows the height of the land, because there is none.
+        const ground = groundOf(`${kind} ${id}`, heightAt(here.x, here.z)) ?? (other?.model === 'ferry' ? 0 : null);
         if (ground === null) continue;
         const reach = way.isGround ? 9 : kind === 'boat' ? 60 : 250;
         const turn = dirAt(now, reach);
@@ -201,6 +202,7 @@ export class OwnTrains {
           }
           const place = new Matrix4().compose(new Vector3(pose.x - base.x, ground + floatOf(loads.length), pose.z - base.z), new Quaternion().setFromEuler(new Euler(0, pose.turn, 0)), new Vector3(1, 1, 1));
           if (other && isRidden) stand(`boat ${id}`, lookOfOther('boat', other.model, other.look), false, place);
+          else if (other?.model === 'ferry') this.others.put('ferry', place, '#ffffff');
           else if (other) this.others.put('barge', place, paintOf(other.look));
           else stand(`boat ${id}`, { ...look, loads }, false, place);
         } else {

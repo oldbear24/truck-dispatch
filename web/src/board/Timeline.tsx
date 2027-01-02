@@ -3,6 +3,7 @@ import type { Address } from '../address';
 import type { Dispatcher, Draft, Freight, Truck } from '../api';
 import { useNames } from '../cities';
 import { canFetchFor, canTake, emptyFrom, endOf, fitOf, trailerAfter } from '../fleet';
+import { ferries } from '../ferry/ferries';
 import { clock, duration, plural } from '../format';
 import { useSize } from '../hooks/useSize';
 import { Icon } from '../Icon';
@@ -191,6 +192,7 @@ export const Legend = () => (
     <li><i className="part is-work" />Loading, filling up, service</li>
     <li><i className="part is-break" />Break</li>
     <li><i className="part is-rest" />Daily rest</li>
+    {ferries().length > 0 && <li><i className="part is-sea" />At sea</li>}
     <li><i className="part is-trouble" />Trouble</li>
   </ul>
 );

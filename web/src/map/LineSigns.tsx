@@ -30,6 +30,8 @@ interface Props {
   /** One of them that is chosen. It gets a sign, and stays for who rides along until the end. */
   other?: Other;
   onOther?: (line: Line['id'], id: string) => void;
+  /** Ferries at sea, for the land in 3D. Their signs are not in here. */
+  ships?: () => readonly TrainOnLand[];
 }
 
 const icons = { train: 'rail', boat: 'port', plane: 'plane' } as const;
@@ -50,14 +52,14 @@ export function spotOf(c: Carrier, line: Line, way: Way, now: number): { way: Wa
 const withStays = ({ trip }: Carrier, way: Way): Way => (trip ? wayWith(way, trip.parts.flatMap((p) => p.ground?.way ?? [])) : way);
 
 /** The lines with own trains, and the trains on them. The server only sends times, so the page moves them. */
-export function LineSigns({ map, isShown, lines, company, now, tick, onSelect, traffic: others, other, onOther }: Props) {
+export function LineSigns({ map, isShown, lines, company, now, tick, onSelect, traffic: others, other, onOther, ships }: Props) {
   const pins = useRef(new Map<string, Marker>());
   const used = useMemo(() => lines.filter((l) => l.carriers.length > 0), [lines]);
   const { name, main, second } = company;
   const looks = useMemo(() => new Map(used.flatMap((l) => l.carriers.map((c) => [`${l.id} ${c.id}`, firstLook(l, c, { name, main, second })]))), [used, name, main, second]);
   const ways = useMemo(() => new Map(used.map((l) => [l.id, wayOf(l.points, l.meters)])), [used]);
-  const latest = useRef({ other, onOther });
-  latest.current = { other, onOther };
+  const latest = useRef({ other, onOther, ships });
+  latest.current = { other, onOther, ships };
   const otherPin = useRef<Marker | null>(null);
   const [hasGround, setHasGround] = useState(false);
   const needsGround = used.length > 0;
@@ -87,7 +89,7 @@ export function LineSigns({ map, isShown, lines, company, now, tick, onSelect, t
       const chosen = latest.current.other;
       // Who rides along stays with it after its last part, until he leaves.
       if (chosen && ways.has(chosen.line.id) && !isThere(chosen.movement, t)) there.push(otherOnLand(chosen.movement, ways.get(chosen.line.id)!, chosen.movement.parts.at(-1)!.endsAt - 1, chosen.line.id));
-      landOf(map)?.trains([...onLand, ...inAir, ...there]);
+      landOf(map)?.trains([...onLand, ...inAir, ...there, ...(latest.current.ships?.() ?? [])]);
       if (chosen && ways.has(chosen.line.id)) { const { way, meters } = spotOfOther(chosen.movement, ways.get(chosen.line.id)!, t); otherPin.current?.setLngLat(placeAt(way, meters)); }
       // On the flat map they are dots, and once a second is enough for them.
       if (t - drawnAt > 1000) { drawnAt = t; drawOthers(map, there.map((o) => placeAt(o.way, o.head(0)))); }

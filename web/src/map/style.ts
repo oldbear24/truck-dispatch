@@ -48,7 +48,7 @@ export function drawOthers(map: MapLibre, points: LngLat[]): void {
   map.getSource<GeoJSONSource>('others')?.setData({ type: 'FeatureCollection', features: points.map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates } })) });
 }
 
-type Drawn = 'driven' | 'own' | 'behind' | 'ahead' | 'lit' | 'rail' | 'car' | 'deep' | 'just' | 'shallow';
+type Drawn = 'driven' | 'own' | 'behind' | 'ahead' | 'lit' | 'rail' | 'car' | 'deep' | 'just' | 'shallow' | 'ferry';
 
 /** A part of the map that a sign covers, in pixels. It begins a little beside its point and goes to one side. */
 export interface Room { at: LngLat; side: 'right' | 'left'; width: number; height: number }
@@ -72,7 +72,7 @@ export function keepFree(map: MapLibre, rooms: Room[], of: (typeof roomsOf)[numb
 export function addRoads(map: MapLibre): void {
   const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const layout = { 'line-cap': 'round', 'line-join': 'round' } as const;
-  for (const id of ['driven', 'own', 'behind', 'ahead', 'lit', 'rail', 'car', 'deep', 'just', 'shallow']) map.addSource(id, { type: 'geojson', data: nothing });
+  for (const id of ['driven', 'own', 'behind', 'ahead', 'lit', 'rail', 'car', 'deep', 'just', 'shallow', 'ferry']) map.addSource(id, { type: 'geojson', data: nothing });
   // Over the land with its names, and under everything of today. Far out, the line is thin.
   const visibility = 'none';
   const wide = (by: number): ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], 4, 1.1 * by, 7, 2 * by, 10, 3.5 * by, 14, 6 * by];
@@ -88,6 +88,7 @@ export function addRoads(map: MapLibre): void {
   map.addLayer({ id: 'behind', type: 'line', source: 'behind', layout, paint: { 'line-color': color('--worn'), 'line-width': 4 } });
   map.addLayer({ id: 'ahead', type: 'line', source: 'ahead', layout, paint: { 'line-color': color('--route'), 'line-width': 5 } });
   // The river for a boat. What is too shallow is also broken into pieces, for those who do not see the colours well.
+  map.addLayer({ id: 'ferry', type: 'line', source: 'ferry', layout: { 'line-join': 'round' }, paint: { 'line-color': '#9fd3e4', 'line-width': 2, 'line-opacity': 0.75, 'line-dasharray': [3, 2.5] } });
   map.addLayer({ id: 'deep', type: 'line', source: 'deep', layout, paint: { 'line-color': '#4da3ff', 'line-width': 6 } });
   map.addLayer({ id: 'just', type: 'line', source: 'just', layout, paint: { 'line-color': '#ffc53d', 'line-width': 6 } });
   map.addLayer({ id: 'shallow', type: 'line', source: 'shallow', layout: { 'line-join': 'round' }, paint: { 'line-color': '#ff6b52', 'line-width': 7, 'line-dasharray': [1.5, 0.8] } });
