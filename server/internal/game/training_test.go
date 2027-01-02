@@ -103,9 +103,14 @@ func TestTrainingTripTakesThreeMinutesInEveryCity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// At most 250 km, or as far as the nearest other city, which only Vaasa does not have that near.
+		farthest := int64(250_000)
+		if least := int64(w.count(fmt.Sprintf(`SELECT min(meters) FROM route_cache WHERE vehicle_class = 'artic40' AND from_city = '%s' AND to_city <> '%[1]s'`, c.ID))); least >= farthest {
+			farthest = least + 1
+		}
 		good := 0
 		for _, f := range offersFor(sim.Truck, offers) {
-			if q := w.quote(Order{TruckID: truck, FreightID: f.ID}); f.FromPlace == w.main(c.ID) && len(q.Legs) == 2 && q.Legs[0].Meters < 5_000 && f.Meters < 250_000 && q.Profit > 0 {
+			if q := w.quote(Order{TruckID: truck, FreightID: f.ID}); f.FromPlace == w.main(c.ID) && len(q.Legs) == 2 && q.Legs[0].Meters < 5_000 && f.Meters < farthest && q.Profit > 0 {
 				good++
 			}
 		}
