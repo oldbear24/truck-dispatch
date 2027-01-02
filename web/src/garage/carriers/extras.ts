@@ -63,6 +63,18 @@ const boats: Partial<Record<CarrierModelId, BoatPlaces>> = {
 };
 const boatOf = ({ kind, model }: CarrierLook) => boats[modelIn(kind, model)] ?? boats.river_1!;
 
+/** Boats and ships have the same ones. */
+const afloat: Record<string, (b: Kit, look: CarrierLook) => void> = {
+  'flag-stern': (b, look) => { const { pole, size } = boatOf(look); flag(b, pole, [1.5 * size, 0.95 * size], look); },
+  'lamps-deck': (b, look) => { const { lamps: { xs, y, z } } = boatOf(look); b.mirrored(() => { for (const x of xs) { b.rod(0.035, 1.5, [x, y + 0.75, z - 0.1], 'y', bright, chrome, 8); b.block([0.2, 0.1, 0.3], [x, y + 1.5, z - 0.2], '#dfe5e8', plastic, 0.02); b.box([0.16, 0.02, 0.24], [x, y + 1.48, z - 0.2], bright, white); b.lamp([x, y + 1.44, z - 0.2], 0.9, '#ffe6b0'); } }); },
+  'horn-deep': (b, look) => { const { horn, size } = boatOf(look); horns(b, horn(look), size < 0.8 ? [0.8, 0.6] : [1.25, 1.0, 0.8]); },
+  'sign-bow': (b, look) => { const { sign, size } = boatOf(look); if (sign) b.mirrored(() => b.picture({ kind: 'text', text: look.name || look.company, style: 'plate', colours: ['#f3efe4', '#22313d'] }, [3.5 * size, 0.62 * size], sign, [1, 0.02, -0.1], [0, 1, 0])); },
+  flowers: (b, look) => b.fine(() => {
+    const tones = ['#e0523f', '#f2c14b', '#ffffff', '#d868a8'];
+    const row = ([x, y, z]: Vec, long: number) => { b.block([long, 0.26, 0.4], [x, y, z], '#8a5a34', plastic, 0.03); for (let i = 0; i < long / 0.26 - 1; i++) { b.ball([0.3, 0.24, 0.3], [x - long / 2 + 0.25 + i * 0.26, y + 0.3, z], '#3f7d3a', { gloss: 0.1 }); b.ball([0.19, 0.17, 0.19], [x - long / 2 + 0.25 + i * 0.26, y + 0.44, z + (i % 2 ? 0.07 : -0.07)], tones[i % 4]!, { gloss: 0.2 }); } };
+    for (const [[x, y, z], long] of boatOf(look).flowers) for (const side of [1, -1]) row([x, y, z * side], long);
+  }),
+};
 const extras: Record<CarrierLook['kind'], Record<string, (b: Kit, look: CarrierLook) => void>> = {
   train: {
     'lamps-long': (b, look) => { const { roof: [x, y] } = faceOf(look); b.box([0.07, 0.07, 1.7], [x, y, 0], dark, steel); for (const z of [-0.66, -0.22, 0.22, 0.66]) lampAt(b, [x + 0.12, y + 0.16, z], 0.13, 0.55); },
@@ -80,17 +92,8 @@ const extras: Record<CarrierLook['kind'], Record<string, (b: Kit, look: CarrierL
     'sign-nose': (b, look) => b.mirrored(() => { const { at, wide } = planeOf(look).sign; b.picture({ kind: 'text', text: look.name || look.company, style: 'plate', colours: ['#20303c', '#ffd35a'] }, [wide, wide * 0.22], at, [1, 0, 0.02], [0, 1, 0.34]); }),
     'flag-tail': (b, look) => b.mirrored(() => { const { at: [x, y, z], wide } = planeOf(look).flag; [look.main, '#ffffff', '#20303c'].forEach((colour, i) => b.box([wide, wide * 0.15, 0.012], [x, y - i * wide * 0.15, z], colour, { gloss: 0.5 })); }),
   },
-  boat: {
-    'flag-stern': (b, look) => { const { pole, size } = boatOf(look); flag(b, pole, [1.5 * size, 0.95 * size], look); },
-    'lamps-deck': (b, look) => { const { lamps: { xs, y, z } } = boatOf(look); b.mirrored(() => { for (const x of xs) { b.rod(0.035, 1.5, [x, y + 0.75, z - 0.1], 'y', bright, chrome, 8); b.block([0.2, 0.1, 0.3], [x, y + 1.5, z - 0.2], '#dfe5e8', plastic, 0.02); b.box([0.16, 0.02, 0.24], [x, y + 1.48, z - 0.2], bright, white); b.lamp([x, y + 1.44, z - 0.2], 0.9, '#ffe6b0'); } }); },
-    'horn-deep': (b, look) => { const { horn, size } = boatOf(look); horns(b, horn(look), size < 0.8 ? [0.8, 0.6] : [1.25, 1.0, 0.8]); },
-    'sign-bow': (b, look) => { const { sign, size } = boatOf(look); if (sign) b.mirrored(() => b.picture({ kind: 'text', text: look.name || look.company, style: 'plate', colours: ['#f3efe4', '#22313d'] }, [3.5 * size, 0.62 * size], sign, [1, 0.02, -0.1], [0, 1, 0])); },
-    flowers: (b, look) => b.fine(() => {
-      const tones = ['#e0523f', '#f2c14b', '#ffffff', '#d868a8'];
-      const row = ([x, y, z]: Vec, long: number) => { b.block([long, 0.26, 0.4], [x, y, z], '#8a5a34', plastic, 0.03); for (let i = 0; i < long / 0.26 - 1; i++) { b.ball([0.3, 0.24, 0.3], [x - long / 2 + 0.25 + i * 0.26, y + 0.3, z], '#3f7d3a', { gloss: 0.1 }); b.ball([0.19, 0.17, 0.19], [x - long / 2 + 0.25 + i * 0.26, y + 0.44, z + (i % 2 ? 0.07 : -0.07)], tones[i % 4]!, { gloss: 0.2 }); } };
-      for (const [[x, y, z], long] of boatOf(look).flowers) for (const side of [1, -1]) row([x, y, z * side], long);
-    }),
-  },
+  boat: afloat,
+  ship: afloat,
 };
 
 export const extrasOf = (kind: CarrierLook['kind']): string[] => Object.keys(extras[kind]);

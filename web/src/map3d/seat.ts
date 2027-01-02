@@ -27,7 +27,7 @@ const eyes: Record<string, readonly [x: number, y: number, z: number]> = {
 };
 /** How far away one stands outside, how high over the middle one looks, and from where at first. */
 const outside: Record<CarrierKind, { far: number; up: number; turn: number; tilt: number }> = {
-  train: { far: 46, up: 3, turn: 28, tilt: 13 }, plane: { far: 48, up: 3, turn: 24, tilt: 12 }, boat: { far: 92, up: 4, turn: 30, tilt: 16 },
+  train: { far: 46, up: 3, turn: 28, tilt: 13 }, plane: { far: 48, up: 3, turn: 24, tilt: 12 }, boat: { far: 92, up: 4, turn: 30, tilt: 16 }, ship: { far: 170, up: 8, turn: 30, tilt: 14 },
 };
 export const limits = { inside: { turn: 150, tilt: [-35, 45] }, outside: { tilt: [-4, 80], zoom: [0.35, 4] } } as const;
 
@@ -47,7 +47,7 @@ export function viewFrom(seat: Seat, place: Matrix4, lift: number, groundAt: (x:
     const eye = new Vector3(x, y + lift, z).applyMatrix4(place);
     const right = new Vector3().crossVectors(ahead, up);
     // Who steers looks a little down at the way, and from a boat still a little more.
-    const towards = turned(turned(ahead.clone(), right, seat.tilt - (seat.kind === 'boat' ? 5 : 3)), up, seat.turn);
+    const towards = turned(turned(ahead.clone(), right, seat.tilt - (seat.kind === 'boat' || seat.kind === 'ship' ? 5 : 3)), up, seat.turn);
     return { eye, towards, fov: 58, near: 0.35 };
   }
   const { far, up: over, turn, tilt } = outside[seat.kind];

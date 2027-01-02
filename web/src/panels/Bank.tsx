@@ -30,6 +30,7 @@ const lineKinds: Record<LineKind, Partial<Record<Transaction['kind'], string>>> 
   train: { carrier: 'Locomotive', line_payment: 'Payment for the train', line_trip: 'Train trip', line_trip_back: 'Train trip cancelled', line_emergency: 'Repair or help for the train', hired_truck: 'Hired trucks', line_order: 'Train order', line_fee: 'Train order given back' },
   plane: { carrier: 'Plane', line_payment: 'Payment for the plane', line_trip: 'Flight', line_trip_back: 'Flight cancelled', line_emergency: 'Emergency of the plane', hired_truck: 'Hired vans', line_order: 'Express order', line_fee: 'Express order given back' },
   boat: { carrier: 'Boat', line_payment: 'Payment for the boat', line_trip: 'Boat trip', line_trip_back: 'Boat trip cancelled', line_emergency: 'Help for the boat', hired_truck: 'Hired trucks', line_order: 'Boat order', line_fee: 'Boat order given back' },
+  ship: { carrier: 'Ship', line_payment: 'Payment for the ship', line_trip: 'Ship trip', line_trip_back: 'Ship trip cancelled', line_emergency: 'Help for the ship', hired_truck: 'Hired trucks', line_order: 'Ship order', line_fee: 'Ship order given back' },
 };
 /** What happened on the way. The server only has a word for it. */
 const helpName: Record<string, string> = {

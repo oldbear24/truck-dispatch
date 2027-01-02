@@ -1,9 +1,9 @@
 import type { RestoreStep } from '../garage/catalogue/barn';
 import type { VehicleId } from '../garage/catalogue/vehicles';
 import { restoreSteps } from '../garage/catalogue/barn';
-import { findSteps } from '../garage/carriers/found';
+import { type FindKind, findSteps } from '../garage/carriers/found';
 import type { Address } from '../address';
-import type { Line, Lines } from '../lines/api';
+import type { Lines } from '../lines/api';
 import { kindOf, stopName } from '../lines/words';
 import { type AnyFind, type CarrierFind, isCarrierFind } from './api';
 
@@ -22,7 +22,7 @@ export const firstLook: Partial<Record<VehicleId, { called: string; words: strin
 };
 
 type StepText = (typeof stepText)[RestoreStep];
-const carrierSteps: Record<Line['kind'], Record<string, StepText>> = {
+const carrierSteps: Record<FindKind, Record<string, StepText>> = {
   train: {
     boiler: { name: 'Boiler', does: 'New pipes inside, and new brass outside. Then it bubbles again.', start: 'Repair the boiler' },
     wheels: { name: 'Wheels', does: 'Round again, all of them, with rods that move and brakes that hold.', start: 'Repair the wheels' },
@@ -50,7 +50,7 @@ export const stepsOf = (find: AnyFind): readonly string[] => (isCarrierFind(find
 export const textOf = (find: AnyFind, step: string): StepText => (isCarrierFind(find) ? carrierSteps[find.type][step] : stepText[step as RestoreStep]) ?? { name: step, does: '', start: 'Repair it' };
 
 /** The first words after the cloth is gone, as proposed in docs/STORY.md. */
-const carrierLook: Record<Line['kind'], { called: string; words: string }> = {
+const carrierLook: Record<FindKind, { called: string; words: string }> = {
   train: { called: 'A steam locomotive!', words: 'From the thirties, black, heavy and very patient. Everybody calls it Bublina, because it bubbles for a while before it moves. First its coffee, then the work.' },
   plane: { called: 'An old passenger plane!', words: 'From the fifties, round and friendly. Everybody calls it Beruška. It was never quick, and it still says hello to every village.' },
   boat: { called: 'A steam tug!', words: 'From the twenties, with a chimney that has to bow under each bridge. Everybody calls it Mrož, because it snores in the harbour and only gets up for work.' },
@@ -61,4 +61,4 @@ export const addressOf = (find: AnyFind): Address => ({ panel: 'trucks', find: f
 /** The stop where it is restored, such as "Uhříněves rail terminal". */
 export function stopOf(find: CarrierFind, lines: Lines | null): string { const line = lines?.lines.find((l) => l.id === find.line); return line ? stopName(line, find.stop) : `the ${kindOf[find.type].stop}`; }
 /** Where somebody has seen it. */
-export const foundIn: Record<Line['kind'], string> = { train: 'In a shed near', plane: 'In an old hangar near', boat: 'In an old harbour near' };
+export const foundIn: Record<FindKind, string> = { train: 'In a shed near', plane: 'In an old hangar near', boat: 'In an old harbour near' };

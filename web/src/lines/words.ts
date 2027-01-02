@@ -11,6 +11,7 @@ export const kindOf: Record<Line['kind'], Kind> = {
   train: { name: 'Train', low: 'train', model: 'train', slot: 'wagon', stop: 'terminal', icon: 'rail' },
   plane: { name: 'Plane', low: 'plane', model: 'plane', slot: 'place', stop: 'airport', icon: 'plane' },
   boat: { name: 'Boat', low: 'boat', model: 'boat', slot: 'place', stop: 'port', icon: 'port' },
+  ship: { name: 'Ship', low: 'ship', model: 'ship', slot: 'place', stop: 'port', icon: 'ferry' },
 };
 
 /** The stages of a load on its way, in their order. */

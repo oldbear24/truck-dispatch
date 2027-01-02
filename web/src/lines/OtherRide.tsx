@@ -21,7 +21,7 @@ interface Props {
   onNext: (other: Other) => void;
   onClose: () => void;
 }
-const fastest = { train: 160, plane: 800, boat: 20 } as const;
+const fastest = { train: 160, plane: 800, boat: 20, ship: 30 } as const;
 
 /** A ride with one of others. It has the same views, and when it has arrived, one can go on with the next one. */
 export function OtherRide({ map, other, quick, now, tick, next, onNext, onClose }: Props) {

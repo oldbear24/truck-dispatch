@@ -40,7 +40,7 @@ interface Props {
 }
 
 const labelled = (text: string) => ({ 'aria-label': text, title: text });
-const icons = { train: 'rail', boat: 'port', plane: 'plane' } as const;
+const icons = { train: 'rail', boat: 'port', plane: 'plane', ship: 'ferry' } as const;
 
 /** Which way it is on now, and how far. A plane can also circle, fly to another airport, or stand there. */
 export function spotOf(c: Carrier, line: Line, way: Way, now: number): { way: Way; meters: number; isBack: boolean } {

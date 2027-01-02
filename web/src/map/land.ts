@@ -41,7 +41,7 @@ export interface CarOnLand { at: OnLand['at']; isDriving: boolean; /** Its model
 /** An own train, boat or plane on its line. */
 export interface TrainOnLand {
   id: number | string;
-  kind: 'train' | 'boat' | 'plane';
+  kind: 'train' | 'boat' | 'plane' | 'ship';
   /** The id of its line, which knows on which side the second track is. */
   line?: string;
   way: Way;

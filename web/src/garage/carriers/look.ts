@@ -4,11 +4,11 @@ import type { WagonKind } from './wagons';
 
 // How a locomotive, a plane or a boat looks. Their models are built with the kit of the trucks.
 
-export type CarrierKind = 'train' | 'plane' | 'boat';
+export type CarrierKind = 'train' | 'plane' | 'boat' | 'ship';
 /** The names of the server, from small and old to large and new. */
-export const carrierModels = { train: ['rail_old', 'rail_0', 'rail_1', 'rail_2'], plane: ['air_old', 'air_0', 'air_1', 'air_2'], boat: ['river_old', 'river_0', 'river_1', 'river_2', 'sea_0', 'sea_1', 'sea_2'] } as const satisfies Record<CarrierKind, readonly string[]>;
+export const carrierModels = { train: ['rail_old', 'rail_0', 'rail_1', 'rail_2'], plane: ['air_old', 'air_0', 'air_1', 'air_2'], boat: ['river_old', 'river_0', 'river_1', 'river_2'], ship: ['sea_0', 'sea_1', 'sea_2'] } as const satisfies Record<CarrierKind, readonly string[]>;
 export type CarrierModelId = (typeof carrierModels)[CarrierKind][number];
-export const usualModel = { train: 'rail_1', plane: 'air_1', boat: 'river_1' } as const satisfies Record<CarrierKind, CarrierModelId>;
+export const usualModel = { train: 'rail_1', plane: 'air_1', boat: 'river_1', ship: 'sea_1' } as const satisfies Record<CarrierKind, CarrierModelId>;
 /** A name that this page does not know yet looks like the usual one. */
 export const modelIn = (kind: CarrierKind, model?: string): CarrierModelId => (carrierModels[kind] as readonly string[]).includes(model ?? '') ? (model as CarrierModelId) : usualModel[kind];
 
@@ -24,7 +24,7 @@ export interface CarrierLook {
   company: string;
   /** Such as "193 204", "OK-NVT" or "04812345". */
   registration: string;
-  /** The home port of a boat. */
+  /** The home port of a boat or a ship. */
   home?: string;
   /** What was bought for it, see `extras.ts`. */
   extras?: readonly string[];
@@ -47,6 +47,7 @@ export const carrierParts = {
   train: { motors: 'engine', transformer: 'battery', brakes: 'brakes', wheels: 'tyres-1', collector: 'cooling', couplings: 'suspension' },
   plane: { left: 'engine', right: 'gearbox', propellers: 'cooling', tyres: 'tyres-1', flaps: 'suspension', instruments: 'battery', hull: 'body' },
   boat: { engine: 'engine', gearbox: 'gearbox', screw: 'cooling', rudder: 'suspension', pumps: 'oil', hull: 'body' },
+  ship: { engine: 'engine', gearbox: 'gearbox', screw: 'cooling', rudder: 'suspension', pumps: 'oil', hull: 'body' },
 } as const satisfies Record<CarrierKind, Record<string, CarePart>>;
 
 /** How bright a colour is for the eye, from 0 to 1. */
@@ -82,4 +83,5 @@ export const plainLook: Record<CarrierKind, CarrierLook> = {
   train: { kind: 'train', main: '#5fa23f', second: '#f3e6c3', scheme: 'band', name: 'Klára', company: 'Novák Trans', registration: '193 204' },
   plane: { kind: 'plane', main: '#f4f6f7', second: '#5fa23f', scheme: 'twotone', name: 'Vlaštovka', company: 'Novák Trans', registration: 'OK-NVT' },
   boat: { kind: 'boat', main: '#22384c', second: '#5fa23f', scheme: 'plain', name: 'Labe', company: 'Novák Trans', registration: '04812345', home: 'Dresden' },
+  ship: { kind: 'ship', main: '#22384c', second: '#5fa23f', scheme: 'plain', name: 'Racek', company: 'Novák Trans', registration: '9234567', home: 'Lübeck' },
 };

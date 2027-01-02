@@ -27,6 +27,13 @@ const texts: Record<Kind, { title: string; of: Record<string, { name: string; wh
       fast: { name: 'Fast', what: 'Sooner there, with much more diesel.' },
     },
   },
+  ship: {
+    title: 'How fast it goes', of: {
+      slow: { name: 'Slow', what: 'Needs less diesel. Good if you come back only tomorrow.' },
+      usual: { name: 'Usual', what: 'Neither slow nor in a hurry.' },
+      fast: { name: 'Fast', what: 'Sooner there, with much more diesel.' },
+    },
+  },
 };
 export const modeTitle = (kind: Kind): string => texts[kind].title;
 export const modeText = (kind: Kind, id: string): { name: string; what: string } => texts[kind].of[id] ?? { name: id, what: '' };

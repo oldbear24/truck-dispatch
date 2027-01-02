@@ -19,8 +19,8 @@ interface Props {
 
 /** A barge is so long that one begins at its bridge, and a train with wagons at its locomotive. One sees the rest when one zooms out. */
 const firstOf = ({ kind, model, loads, wagon }: CarrierLook): Aim | undefined =>
-  (wagon ? undefined : model === 'river_old' ? undefined : kind === 'boat' ? { around: 52, above: 15, zoom: 2.5, at: [0.2, 0.55, 0.5] } : kind === 'train' && loads?.length ? { around: 46, above: 12, zoom: 1 + Math.min(shownWagons, loads.length) * 0.55, at: [1 - 9.5 / (19.5 + Math.min(shownWagons, loads.length) * 16.2), 0.45, 0.5] } : undefined);
-const words = { train: 'Locomotive', plane: 'Plane', boat: 'Boat' } as const;
+  (wagon ? undefined : model === 'river_old' ? undefined : kind === 'boat' || kind === 'ship' ? { around: 52, above: 15, zoom: 2.5, at: [0.2, 0.55, 0.5] } : kind === 'train' && loads?.length ? { around: 46, above: 12, zoom: 1 + Math.min(shownWagons, loads.length) * 0.55, at: [1 - 9.5 / (19.5 + Math.min(shownWagons, loads.length) * 16.2), 0.45, 0.5] } : undefined);
+const words = { train: 'Locomotive', plane: 'Plane', boat: 'Boat', ship: 'Ship' } as const;
 
 /**
  * A locomotive, a plane or a boat in 3D that the player can turn and look at closely, as the trucks in `VehicleView`. It fills its parent, which

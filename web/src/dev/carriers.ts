@@ -155,7 +155,7 @@ if (weather) {
   // &ship=60 puts the sea ship with so many containers on the open sea, and &wind=70 is the wind in km/h. &ice=0.6 for the winter.
   const windy = { from: number('windfrom', 250), kmh: number('wind', 40) };
   const [waves, water] = [wavesFor(windy), query.has('ship') ? new Sea(query.has('small')) : null];
-  const ship = water && createCarrier({ ...plainLook.boat, model: 'sea_1', name: 'Racek', loads: Array.from({ length: number('ship', 60) }, (_, i) => ['#b3402f', '#7d8488', '#c99a2e', '#4d7f3a', '#35699c'][i % 5]!) });
+  const ship = water && createCarrier({ ...plainLook.ship, model: 'sea_1', name: 'Racek', loads: Array.from({ length: number('ship', 60) }, (_, i) => ['#b3402f', '#7d8488', '#c99a2e', '#4d7f3a', '#35699c'][i % 5]!) });
   if (water && ship) { ground.visible = false; sky.add(water.mesh, ship.group); }
   sky.add(heaven.group, ground, sun, new HemisphereLight(new Color(...light.above), new Color(...light.below), light.softPower));
   heaven.paint({ light, air, dusk: duskAt(at, outside, air), isSun: isSunUp(at, outside), night: light.lamps, phase: 1, sky: skyOf({ kind: outside.kind, season, ...(query.get('next') && { next: query.get('next') as WeatherKind }), luck: [number('luck', 0.5), 0.5] }, at) });

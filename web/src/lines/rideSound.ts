@@ -47,6 +47,7 @@ export function mixOf(kind: CarrierKind, model: string | undefined, share: numbe
 export function hornOf(kind: CarrierKind, model: string | undefined, isDeep: boolean): readonly number[] {
   if (kind === 'plane') return [];
   const down = isDeep ? 0.62 : 1;
+  if (kind === 'ship') return [87, 110].map((n) => n * down);
   if (kind === 'boat') return [146, 184].map((n) => n * down);
   return (model === 'rail_old' ? [554, 659, 831] : [311, 370, 466]).map((n) => n * down);
 }

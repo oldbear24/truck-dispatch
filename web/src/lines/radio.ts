@@ -33,7 +33,7 @@ export const [answersIn, staysFor, silence] = [3000, 6500, 5000] as const;
 
 const names: Record<Exclude<Voice, 'crew'>, string> = { tower: 'Tower', box: 'Signal box', lock: 'Lock', port: 'Port', skipper: 'Another skipper' };
 /** What the crew says itself is heard by these. */
-const hearsCrew = { plane: 'Tower', train: 'Signal box', boat: 'Port' } as const;
+const hearsCrew = { plane: 'Tower', train: 'Signal box', boat: 'Port', ship: 'Port' } as const;
 const trains: Record<string, string> = { passenger: 'A passenger train', freight: 'A freight train' };
 /** Always the same number for the same words, from 0 up. */
 export const luckOf = (seed: string): number => { let n = 2166136261; for (const c of seed) n = Math.imul(n ^ c.charCodeAt(0), 16777619); return n >>> 0; };

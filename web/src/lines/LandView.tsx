@@ -5,7 +5,7 @@ import { recallLevel } from '../yard/device';
 import { type Free, frameAround, frameForLand, nearness, project, turned, vehicleOutline } from '../yard/framing';
 import { type DecorSlot, decorSlots, type YardLook } from '../yard/decor/catalogue';
 import { landSlotName, landSlots, landViewOf } from '../yard/decor/landSpots';
-import { carrierSize, cornersOfLand, type LandPlaceView, landOrder, type LandPlaces, landYards, roomOf, sitesOf, standsFor } from '../yard/landPlan';
+import { carrierSize, cornersOfLand, landKindOf, type LandPlaceView, landOrder, type LandPlaces, landYards, roomOf, sitesOf, standsFor } from '../yard/landPlan';
 import { hourOf } from '../yard/light';
 import type { Company } from '../yard/models/decor';
 import { lightFor, type Outside, outsideText, weatherOf } from '../yard/outside';
@@ -54,7 +54,8 @@ export function spotText(kind: Line['kind'], s: SpotView): string {
 }
 
 /** The land of a line in 3D, with the light and the weather of a yard. It takes the place of the yard while the land is open. */
-export function LandView({ kind, size: landSize, spots, openSpot, onSelect, standing, onCarrier, company, gameTime, outside, free, isPaused = false, look = nothing, onSelectSlot, openSlot = null }: Props) {
+export function LandView({ kind: lineKind, size: landSize, spots, openSpot, onSelect, standing, onCarrier, company, gameTime, outside, free, isPaused = false, look = nothing, onSelectSlot, openSlot = null }: Props) {
+  const kind = landKindOf(lineKind);
   const box = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const measured = useSize(box);

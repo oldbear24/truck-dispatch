@@ -174,7 +174,7 @@ export class SeaScene {
     if (this.passing && this.passing.of !== of) { this.scene.remove(this.passing.group); this.passing.model.dispose(); this.passing = null; }
     if (!kind || !this.light) return;
     if (!this.passing) {
-      const model = kind === 'light' ? createLighthouse() : createCarrier({ ...plainLook.boat, model: 'sea_1', name: 'Racek', company: '', main: '#8a3b2c', second: '#e9ecee', loads: Array.from({ length: 52 }, (_, i) => ['#b3402f', '#7d8488', '#c99a2e', '#4d7f3a', '#35699c'][i % 5]!) });
+      const model = kind === 'light' ? createLighthouse() : createCarrier({ ...plainLook.ship, model: 'sea_1', name: 'Racek', company: '', main: '#8a3b2c', second: '#e9ecee', loads: Array.from({ length: 52 }, (_, i) => ['#b3402f', '#7d8488', '#c99a2e', '#4d7f3a', '#35699c'][i % 5]!) });
       model.setLamps(this.light.lamps);
       const group = new Group();
       group.add(model.group);
