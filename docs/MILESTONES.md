@@ -25,7 +25,7 @@ this file says **when** they come and what belongs to them.
 | 11 | Bigger warehouses and special freight | Proposed |
 | 12 | The map grows | Goes on beside the others |
 | 13 | Sea ports of Europe | Much later |
-| 14 | Own trains, planes and boats | Two stops for each to try it, asked for on 31 December 2026, on a test server only |
+| 14 | Own trains, planes and boats | Nine lines are built, on test servers only. Winds, the sea ship and two lines in Finland come next |
 | H | The huge update, v0.21.0 | Being built. Nothing is released in between, except urgent repairs |
 | S | Surprises | One or two with every step |
 
@@ -511,27 +511,35 @@ roads, balance, news, memory and size on the server, and the owner's yes before 
 On 31 December 2026 the owner decided to put everything that is ready into one huge update, to stop adding regions after
 Poland for now, and to make the game itself better instead.
 
-**In it already, tested together**
+**Built and tested together** (a box gets its tick with the release)
 
 - [ ] Poland with its border, which opens with loads of building material
+- [ ] Finland with nine cities, behind the sea, and the ferry from Travemünde. It opens with building material, too. Cooled, tipper and container loads over the sea
 - [ ] Sky, clouds and weather in "Ride along", seven new badges, and the album of the road
 - [ ] The big map in 3D from near by: land, houses, roads with bridges and tunnels, traffic, trains with barriers, planes, with a switch for slow devices
 - [ ] On it: light, seasons, snow, fog, rain and falling snow of the game, own yards with their buildings, halls with ramps, stops, and trucks that drive to their ramp
-
-**Still on its way into it**
-
 - [ ] The plan for the day: loads, empty drives and rests of a truck up to a day ahead, as a draft, and booked with one click
 - [ ] Giving loads back costs 50 EUR each, and 75 EUR within 24 hours after another time. One click counts as one time
 - [ ] Workshop level 2 brings 260 EUR for each bill, because the many new cities made it weak
-- [ ] CB radio: short messages of other drivers on the road. The 28 texts are approved
-- [ ] The own small car of the owner: drive anywhere, see sights, do small work
+- [ ] CB radio: short messages of other drivers on the road
+- [ ] The own small car of the owner: drive anywhere, see 107 sights, do small work
+- [ ] The own flat, with things that one buys for it (step 4)
+- [ ] Nine lines of step 14, if the owner wants them in the release. The switch is off
+- [ ] "Ride along" and the flat map come back by themselves after a short break of the server
+
+**Still on its way into it**
+
+- [ ] Clouds at their own heights, the open sea, and "Ride along" on the ferry (built, the speed is not measured everywhere)
+- [ ] Few signs on the map for many vehicles of one city, and one heading for each kind in the list of vehicles (built)
+- [ ] Winds at three heights, and a weather map (built, not looked at everywhere)
 - [ ] The world in real time, as a second kind of world. The worlds of today stay 4 times as fast
 
 **Before it is released**
 
 - [ ] Speed of the 3D map and of the new sky, with a graphics card, without one, and on a phone
 - [ ] Better models for the 3D map: airports and large rail terminals made by hand, vehicles, trains, planes
-- [ ] The map file is a new one: the owner has to change the Compose text, or to set `MAP_REGION`
+- [ ] The map file is a new one, `central-europe-7`, 5.3 GB to download: the owner has to change the Compose text, or to set `MAP_REGION`
+- [ ] The owner has read all new texts
 
 ## Step 14: Own trains, planes and boats
 
@@ -540,17 +548,36 @@ Dispatch, with one small piece in every update. The truck stays the heart and do
 First there are only two stops for each, to find out what is fun. That runs on a test server, and the switch is off in every
 released world.
 
-- [ ] **Train, Prague to Hamburg:** buy a locomotive, take orders, own or hired trucks for the loads, hang on up to 20 wagons, fixed departures, a breakdown with a choice
-- [ ] **Plane, Prague to Vienna:** a flight plan in which loads and fuel share the weight, weather at the goal, circling, landing in Brno, an engine fire with a choice
-- [ ] **Boat, Dresden to Magdeburg:** very much freight, very slow, and the water of the Elbe decides how deep it may be loaded
-- [ ] After trying it: what stays, real balance, own worlds for it or not, and a good word for it in the menu
-- [ ] More stops and lines, more kinds of trains, planes and boats
-- [ ] Emergencies for all of them, such as an engine fire. Nobody who is away loses a vehicle or a lot of money
+**Built, on test servers**
+
+- [ ] **Trains:** Prague to Hamburg, Nuremberg to Vienna, Rostock to Brno. A locomotive, up to 20 wagons, fixed departures, a breakdown with a choice
+- [ ] **Planes:** Prague to Vienna, Berlin to Munich, Leipzig to Bratislava. A flight plan in which loads and fuel share the weight, weather at the goal, circling, landing somewhere else, an engine fire with a choice
+- [ ] **Boats:** Dresden to Magdeburg, Linz to Bratislava, Magdeburg to Hamburg. Very much freight, very slow, and the water of the river decides how deep they may be loaded
+- [ ] Three sizes of each, a dealer, used ones, leasing, great finds, own colours and names, care and repairs, as for trucks
+- [ ] Crews with habits, who send messages from the way
+- [ ] Others on the line: one waits for a free track, a runway, a berth or a lock. Sometimes only one runway is open
+- [ ] Own land beside terminals, airports and ports, with a store, works and an office
+- [ ] Emergencies. Nobody who is away loses a vehicle or a lot of money
+- [ ] "Ride along" on rails, on water and in the air
+
+**Being built**
+
+- [ ] An own ship on the Baltic Sea, Lübeck to Helsinki, in three sizes, with an icebreaker in winter
+- [ ] A train and a plane inside Finland
+- [ ] Winds change how long a plane flies and what it needs
+
+**Later**
+
+- [ ] After trying it: what stays, real balance, own worlds for it or not
+- [ ] Before the game is public: a limit for the orders that one company may take on a line, for example 6 and 4 more for each own vehicle there, so that nobody takes everything and brings nothing
+- [ ] The office works while one is away: it takes orders and prepares the next trip
+- [ ] Airports and large rail terminals made by hand
+- [ ] Own prices for current and kerosene in Finland
+- [ ] A second airport near Helsinki for bad weather
+- [ ] One free berth for each company and port, and a fee for more
 - [ ] Airports as customers for express freight of trucks and vans
 - [ ] A place for a trailer on the trains of others, a place on a cargo flight, own wagons in the trains of others
-- [ ] The full flight plan: route, fuel, runway, weather, weight, crew
-- [ ] An own ship on the Baltic Sea, when the map goes there
-- [ ] Crews, repairs, own colours and plates, and "Ride along" on rails, on water and in the air
+- [ ] More stops and lines
 
 ## S: Surprises
 
