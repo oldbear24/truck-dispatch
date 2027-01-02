@@ -41,7 +41,7 @@ func TestLinesAtRandom(t *testing.T) {
 func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 	cities := testdb.SmallMap
 	if seed%2 == 1 { // with all lines
-		cities = citiesOfAllLines
+		cities = append(slices.Clone(citiesOfAllLines), "luebeck", "helsinki", "lahti")
 	}
 	w := withCompanies(begin(t, cities))
 	w.addStops(25 * time.Minute)
@@ -321,13 +321,18 @@ func linesAtRandom(t *testing.T, seed uint64, rounds int) {
 				}
 			}
 			wish := CarrierOrder{Loads: some(r, loads, 20), AtAnchor: v.Kind == "boat" && r.IntN(2) == 0}
+			if v.Kind == "ship" {
+				wish.Storm = append(sim.Storms, "")[r.IntN(4)]
+			}
 			if v.Kind == "train" {
 				wish.DepartsAt = &v.Departures[r.IntN(3)]
-			} else if v.Kind == "boat" {
+			} else if v.Kind == "boat" || v.Kind == "ship" {
 				if wish.Loads = some(r, loads, 60); r.IntN(2) == 0 {
 					wish.DepartsAt = new(w.clock.now().Add(time.Duration(r.IntN(13*60)) * time.Minute).UnixMilli())
 				}
-				if r.IntN(3) == 0 {
+				if r.IntN(3) == 0 && v.Kind == "ship" {
+					wish.Fuel = new(r.IntN(31_000))
+				} else if v.Kind == "boat" && r.IntN(3) == 0 {
 					wish.Fuel = new(r.IntN(5_200))
 				}
 			} else {
@@ -533,8 +538,11 @@ func (l *locked) Uint64() uint64 { l.mu.Lock(); defer l.mu.Unlock(); return l.sr
 func (w *world) wantLinesFit(ctx context.Context) {
 	w.t.Helper()
 	var rows []string // what each model can do
-	for _, k := range []sim.LineKind{sim.Train, sim.Plane, sim.Boat} {
+	for _, k := range []sim.LineKind{sim.Train, sim.Plane, sim.Boat, sim.Ship} {
 		for _, m := range append(slices.Clone(k.Models), k.Old()) {
+			if m.ID == "" { // there is no old ship
+				continue
+			}
 			x, land := k.With(m.ID), sim.Money(0)
 			if x.Air != nil {
 				land = x.Air.LandElsewhere

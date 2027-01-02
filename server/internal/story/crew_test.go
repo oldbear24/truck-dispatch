@@ -17,7 +17,7 @@ func TestCrewsHaveWordsForEverything(t *testing.T) {
 			t.Errorf("nobody can tell about %s", x.ID)
 		}
 	}
-	kinds := []string{"change", "night", "fog", "storm", "shallow", "arrived", "first", "licence", sim.Train.Emergency.Kind, sim.Plane.Emergency.Kind, sim.Boat.Emergency.Kind}
+	kinds := []string{"change", "night", "fog", "storm", "shallow", "arrived", "first", "licence", sim.Train.Emergency.Kind, sim.Plane.Emergency.Kind, sim.Boat.Emergency.Kind, sim.Ship.Emergency.Kind, sim.StaySeaStorm}
 	for _, k := range kinds {
 		if len(fromTheLine[k]) < 2 {
 			t.Errorf("no words for %s", k)

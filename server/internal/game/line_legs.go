@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -28,6 +29,11 @@ type tripLeg struct {
 	Ends   string  `json:"ends"`             // stop
 	Why    string  `json:"why,omitempty"`    // what has ended the leg before
 	Cut    *legCut `json:"cut,omitempty"`    // it ended early
+
+	// Only for a ship: how the weather lets it go, and how fast it is in a calm sea. All parts of a leg are parts of its
+	// time, and Pace turns them into parts of its way.
+	Pace sim.Pace `json:"pace,omitempty"`
+	Kmh  float64  `json:"kmh,omitempty"`
 }
 
 // legCut is where a leg has ended because something has happened.
@@ -53,7 +59,7 @@ func (x tripLeg) at(l line, part float64) (point [2]float64, meters int64) {
 	if o := x.Off; o != nil {
 		return [2]float64{o.From[0] + (o.To[0]-o.From[0])*part, o.From[1] + (o.To[1]-o.From[1])*part}, x.To
 	}
-	meters = x.From + int64(math.Round(float64(x.To-x.From)*part))
+	meters = x.From + int64(math.Round(float64(x.To-x.From)*x.Pace.WayAt(part)))
 	return l.way.At(float64(meters)), meters
 }
 
@@ -146,18 +152,23 @@ func (x tripLeg) left() time.Duration { return x.moves() - ms(x.Cut.Moved) }
 // goesOnFrom is the leg to the goal after another one was cut, and the places that it needs. Without somebody who
 // knows what is taken, it does not wait for others.
 func (g *Game) goesOnFrom(l line, t carrierTrip, last tripLeg, at time.Time, moves time.Duration, why string, taken sim.Taken) (x tripLeg, slots []sim.Slot) {
+	return g.goesOnWith(l, t, last, at, moves, last.Pace.Rest(last.Cut.Part), nil, why, taken)
+}
+
+// goesOnWith is the same for a ship, for which the weather can have changed.
+func (g *Game) goesOnWith(l line, t carrierTrip, last tripLeg, at time.Time, moves time.Duration, pace sim.Pace, storms []sim.SeaStand, why string, taken sim.Taken) (x tripLeg, slots []sim.Slot) {
 	l = l.on(t)
-	x = tripLeg{At: at.UnixMilli(), From: last.Cut.Meters, To: last.To, Ends: t.to, Why: why, Stays: []tripStay{}}
+	x = tripLeg{Pace: pace, Kmh: last.Kmh, At: at.UnixMilli(), From: last.Cut.Meters, To: last.To, Ends: t.to, Why: why, Stays: []tripStay{}}
 	if last.Off != nil {
 		x.Off = &OffLine{From: last.Cut.Point, To: last.Off.To}
 	}
 	run := g.runOf(l, t.from, t.to, at, g.gameTime(moves), t.unload, t.atAnchor, t.cranes)
-	run.IsUnderway, run.Behind, run.IsFirst = true, run.Part(last.Cut.Meters), l.isFirst(why)
+	run.IsUnderway, run.Behind, run.IsFirst, run.Pace = true, run.Part(last.Cut.Meters), l.isFirst(why), pace
 	if last.Off != nil {
 		run.Behind = last.Cut.Part
 	}
 	// What has nothing to do with others is still there.
-	var fixed fixedStops
+	fixed := fixedStops{river: sim.RiverStops{Storms: storms}}
 	for _, s := range last.Stays {
 		if s.Part <= last.Cut.Part+nearly {
 			continue
@@ -355,6 +366,13 @@ func (g *Game) legTableOn(l line, t carrierTrip) (x lineTime) {
 	x.arrives = lands.Add(t.unloadsAt(last.Ends))
 	x.parts = append(x.parts, g.afterComing(l, last, lands, x.arrives)...)
 
+	if l.kind.Sea != nil {
+		if at, ok := g.nextLook(l, t, r); ok {
+			x.near = at
+		}
+		return x
+	}
+
 	// What a plane sees near its goal, and a boat at the shallow place.
 	switch part, ok := l.nearPart(t, last); {
 	case t.near != nil:
@@ -433,6 +451,15 @@ func (g *Game) legParts(l line, t carrierTrip, leg tripLeg) (parts []LinePart) {
 		phase string // from here on
 	}
 	borders := []border{{0, phaseDrive}}
+	for i, s := range leg.Pace { // a ship
+		b := border{0, cmp.Or(s.Phase, phaseDrive)}
+		if i == 0 {
+			borders = nil
+		} else {
+			b.part = leg.Pace[i-1].Time
+		}
+		borders = append(borders, b)
+	}
 	if l.kind.Air != nil {
 		share := func(d time.Duration) float64 { return float64(g.clock.Real(d)) / max(moves, 1) }
 		near, _ := l.nearPart(t, leg)
@@ -638,7 +665,7 @@ func (g *Game) afterComing(l line, leg tripLeg, from, to time.Time) (parts []Lin
 // firstLeg is a whole trip as it is planned.
 func (g *Game) firstLeg(p CarrierPlan) tripLeg {
 	l := p.line
-	x := tripLeg{At: p.departs.UnixMilli(), To: l.way.Meters, Ms: p.drive.Milliseconds(), Stays: listed(p.stays), Ends: p.to, Starts: l.comesTo(p.slots, p.from), Comes: l.comesTo(p.slots, p.to)}
+	x := tripLeg{At: p.departs.UnixMilli(), To: l.way.Meters, Ms: p.drive.Milliseconds(), Stays: listed(p.stays), Ends: p.to, Pace: p.pace, Kmh: p.shipKmh(), Starts: l.comesTo(p.slots, p.from), Comes: l.comesTo(p.slots, p.to)}
 	if p.from == l.stops[1] {
 		x.From, x.To = x.To, x.From
 	}
@@ -704,7 +731,7 @@ func (g *Game) nextPlace(ctx context.Context, q querier, p CarrierPlan, m sim.Wa
 		list = g.departures(p.line.kind, lineDepartures)
 	} else {
 		step := 10 * time.Minute
-		if p.line.kind.Water != nil {
+		if p.line.kind.Water != nil || p.line.kind.Sea != nil {
 			step = 30 * time.Minute
 		}
 		for at := p.departs.Add(g.clock.Real(step)); !at.After(last); at = at.Add(g.clock.Real(step)) {

@@ -47,9 +47,10 @@ type CarrierOffer struct {
 	MaxTonnes      float64      `json:"maxTonnes"` // of freight, for a plane together with its fuel
 	SlowKmh        int          `json:"slowKmh"`
 	FastKmh        int          `json:"fastKmh"`
-	Tank           *int         `json:"tank"`    // null without one
-	LeastCm        *int         `json:"leastCm"` // the water that a boat needs without any freight, null for all others
-	Stops          []string     `json:"stops"`   // where one can get it
+	Tank           *int         `json:"tank"`                // null without one
+	LeastCm        *int         `json:"leastCm"`             // the water that a boat needs without any freight, null for all others
+	MostWaves      *float64     `json:"mostWaves,omitempty"` // metres. Higher ones are a storm for a ship. Not there for all others.
+	Stops          []string     `json:"stops"`               // where one can get it
 
 	Usual  sim.CarrierLook `json:"usual"`
 	Extras []sim.LookExtra `json:"extras"`
@@ -67,7 +68,7 @@ func (g *Game) CarrierDealer() (CarrierDealer, error) {
 	if !g.HasLines() {
 		return d, ErrNotFound
 	}
-	for _, l := range g.lines {
+	for _, l := range g.openNow() {
 		for _, m := range l.kind.Models {
 			k := l.kind.With(m.ID)
 			o := CarrierOffer{ID: m.ID, Type: k.ID, Price: m.Price, ValueAfterYear: m.Value(m.Price, sim.GameYear, k.YearOfUse()), UpkeepPerKm: float64(k.Machine.PerKm), Half: halfView(m),
@@ -78,6 +79,9 @@ func (g *Game) CarrierDealer() (CarrierDealer, error) {
 			}
 			if k.Machine.Energy.Tank > 0 {
 				o.Tank = &k.Machine.Energy.Tank
+			}
+			if k.Sea != nil {
+				o.MostWaves = &k.Sea.MostWaves
 			}
 			if k.Water != nil {
 				o.LeastCm = new(k.Water.Needs(0))
@@ -110,7 +114,7 @@ func (g *Game) AcquireCarrier(ctx context.Context, companyID int64, in CarrierPu
 	}
 	var l line
 	var model *sim.CarrierModel
-	for _, x := range g.lines {
+	for _, x := range g.openNow() {
 		isIt := slices.Contains(x.stops[:], in.Stop) && (in.Line == "" || x.id == in.Line) // the stop says for which line
 		if m, ok := x.kind.Sold(in.Model); ok && (model == nil || isIt) {
 			if model, l = &m, x; isIt {
@@ -423,7 +427,7 @@ func (l line) nameOf(c carrier) string {
 	if c.Name != nil {
 		return *c.Name
 	}
-	return fmt.Sprintf("%s %d", map[string]string{"train": "Train", "plane": "Plane", "boat": "Boat"}[l.kind.ID], c.Number)
+	return fmt.Sprintf("%s %d", map[string]string{"train": "Train", "plane": "Plane", "boat": "Boat", "ship": "Ship"}[l.kind.ID], c.Number)
 }
 
 // sendCarrierBack lets a leased one go that has arrived somewhere after two missed payments.

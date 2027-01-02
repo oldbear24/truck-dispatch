@@ -104,6 +104,8 @@ func (k LineKind) YearOfUse() int64 {
 		return 80_000_000
 	case k.Water != nil:
 		return 20_000_000
+	case k.Sea != nil:
+		return 32_000_000
 	}
 	return 120_000_000
 }

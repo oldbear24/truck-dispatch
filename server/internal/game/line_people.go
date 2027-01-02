@@ -17,7 +17,7 @@ import (
 
 // lineOf returns the first line on which a job exists. The people work on all lines of that kind.
 func (g *Game) lineOf(role string) (line, error) {
-	for _, l := range g.lines {
+	for _, l := range g.openNow() {
 		if l.kind.Crew().Has(role) {
 			return l, nil
 		}
@@ -91,7 +91,7 @@ func (g *Game) AdvertiseCrew(ctx context.Context, companyID int64, role string, 
 }
 
 // crewThing is what people call their place of work.
-var crewThing = map[string]string{"train": "train", "plane": "plane", "boat": "boat"}
+var crewThing = map[string]string{"train": "train", "plane": "plane", "boat": "boat", "ship": "ship"}
 
 func (g *Game) inviteCrew(ctx context.Context, tx pgx.Tx, l line, companyID int64, r sim.CrewRole) error {
 	rows, err := tx.Query(ctx, `SELECT name FROM crew_member WHERE company_id = $1 AND left_at IS NULL UNION SELECT name FROM crew_applicant WHERE company_id = $1 UNION SELECT name FROM driver WHERE company_id = $1 AND left_at IS NULL ORDER BY name`, companyID)
@@ -112,7 +112,7 @@ func (g *Game) inviteCrew(ctx context.Context, tx pgx.Tx, l line, companyID int6
 		return err
 	}
 	var near []string
-	for _, x := range g.lines {
+	for _, x := range g.openNow() {
 		if x.id != l.id && len(has) == 0 || len(has) > 0 && !slices.Contains(has, x.id) {
 			continue
 		}

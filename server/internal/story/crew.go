@@ -117,7 +117,15 @@ var fromTheLine = map[string][]string{
 		"The engine is {tired|quiet}, near <place>. We lie at anchor and {look at it|it looks at us}. A tug, or do we repair it here?",
 		"No engine, near <place>. {The swans are faster than we are|A man with a fishing rod gives us advice}. What do we do?",
 	},
+	"shipEngine": {
+		"The engine has stopped, out here on the sea. It is {very quiet|so quiet that I hear the gulls}. We are all well. A tug, or do we repair it?",
+		"No engine, and water on all sides. {The engineer talks to it in a friendly voice|The engineer has asked for more light and less advice}. What do we do?",
+	},
 	// Weather and water
+	"seaStorm": {
+		"Nobody has told us about this storm! We stand with the bow into the wind and wait until midnight. {The soup stays in the pot|Everything that can roll, rolls}.",
+		"The sea has become very high. {My coffee has left without me|Even the gulls walk}. We hold the bow into the wind and go on when it gets better.",
+	},
 	"fog": {
 		"I cannot see the runway. {I cannot see my own wing, either|It is somewhere down there}. We fly in circles and wait.",
 		"Fog over the goal. {It looks like milk|Somebody has put a blanket on the airport}. We stay up here for a while.",

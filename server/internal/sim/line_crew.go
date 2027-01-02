@@ -32,6 +32,12 @@ var CrewRoles = []CrewRole{
 	{ID: "firstOfficer", Wage: 1.7, HiredTrip: 80 * Euro, HiredHour: 45 * Euro, Advert: 300 * Euro, Ages: [2]int{23, 48}},
 	{ID: "skipper", Wage: 1.2, HiredTrip: 40 * Euro, HiredHour: 20 * Euro, Advert: 250 * Euro, Ages: [2]int{26, 65}, School: 900 * Euro, SchoolTrips: 2},
 	{ID: "deckhand", Wage: 0.85, HiredTrip: 30 * Euro, HiredHour: 13 * Euro, Advert: 150 * Euro, Ages: [2]int{19, 58}},
+
+	// On a ship. Each job belongs to one kind of line, so these have names of their own.
+	{ID: "master", Wage: 1.8, HiredTrip: 90 * Euro, HiredHour: 28 * Euro, Advert: 400 * Euro, Ages: [2]int{32, 64}},
+	{ID: "mate", Wage: 1.3, HiredTrip: 60 * Euro, HiredHour: 20 * Euro, Advert: 300 * Euro, Ages: [2]int{24, 52}},
+	{ID: "shipEngineer", Wage: 1.3, HiredTrip: 60 * Euro, HiredHour: 20 * Euro, Advert: 300 * Euro, Ages: [2]int{24, 62}},
+	{ID: "sailor", Wage: 0.8, HiredTrip: 35 * Euro, HiredHour: 12 * Euro, Advert: 150 * Euro, Ages: [2]int{19, 58}, School: 700 * Euro, SchoolTrips: 2},
 }
 
 // CrewRoleByID returns a role that exists.
@@ -70,6 +76,9 @@ type CrewRules struct {
 	// How long somebody may work before a rest. Zero for those who live on board: they have their free
 	// time there.
 	Most, Rest time.Duration
+
+	HalfAtSea bool          // everybody works for half of the way, and somebody else does the rest
+	Longest   time.Duration // a trip that takes longer counts as one of this length, 0 for none. The weather is nobody's fault.
 }
 
 // Pupil is the seat of somebody who still learns. It is there on every carrier, and does no work.
@@ -79,6 +88,7 @@ var crews = map[string]CrewRules{
 	"train": {Seats: []CrewSeat{{"driver1", "engineDriver", 0.5}, {"driver2", "engineDriver", 0.5}}, Around: time.Hour, Most: 10 * time.Hour, Rest: 11 * time.Hour},
 	"plane": {Seats: []CrewSeat{{"captain", "captain", 0.6}, {"firstOfficer", "firstOfficer", 0.4}}, Around: 90 * time.Minute, Most: 12 * time.Hour, Rest: 10 * time.Hour},
 	"boat":  {Seats: []CrewSeat{{"skipper", "skipper", 0.35}, {"deckhand", "deckhand", 0.15}, {"skipper2", "skipper", 0.35}, {"deckhand2", "deckhand", 0.15}}},
+	"ship":  {Seats: []CrewSeat{{"master", "master", 0.3}, {"mate", "mate", 0.3}, {"shipEngineer", "shipEngineer", 0.2}, {"sailor", "sailor", 0.1}, {"sailor2", "sailor", 0.1}}, HalfAtSea: true, Longest: 56 * time.Hour},
 }
 
 // Crew are the rules for the people on a kind of line.
@@ -108,10 +118,13 @@ func (s CrewSeat) Works(atAnchor bool) bool { return !atAnchor || !s.isSecond() 
 
 // Hours is how long the person in a seat works on a trip that moves for so long.
 func (c CrewRules) Hours(s CrewSeat, moves time.Duration, atAnchor bool) time.Duration {
+	if c.Longest > 0 {
+		moves = min(moves, c.Longest)
+	}
 	switch {
 	case !s.Works(atAnchor):
 		return 0
-	case s.Role == "engineDriver" || (s.Role == "skipper" || s.Role == "deckhand") && !atAnchor:
+	case c.HalfAtSea || s.Role == "engineDriver" || (s.Role == "skipper" || s.Role == "deckhand") && !atAnchor:
 		moves /= 2 // the other one does the rest
 	}
 	return c.Around + moves

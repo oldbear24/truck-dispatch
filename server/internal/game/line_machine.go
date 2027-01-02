@@ -262,6 +262,9 @@ func (g *Game) noteMachine(ctx context.Context, tx pgx.Tx, l line, t carrierTrip
 	switch {
 	case t.needs != nil:
 		burnt = int(math.Round(float64(*t.needs) * float64(moved) / float64(t.drive-t.stands())))
+		if l.kind.Sea != nil { // nobody pays for weather that came after the plan
+			burnt = *t.needs
+		}
 	case l.kind.Air != nil:
 		burnt = int(moved.Minutes() * g.clock.Speed * l.kind.Air.KgPerMinute)
 	}

@@ -55,6 +55,9 @@ func (g *Game) tripTimesOf(l line, model string, water *LineWater) map[string]Tr
 		case k.Water != nil:
 			return time.Duration(km/k.Water.Speed(water.Today.Cm, !isBack)*float64(time.Hour)) + k.Way.InLocks()
 		}
+		if k.Sea != nil {
+			return time.Duration(km / float64(m.Slow) * float64(time.Hour) * 110 / 100) // with the usual waves, and both ports
+		}
 		return time.Duration(km / m.Speed(m.MaxTonnes) * float64(time.Hour))
 	}
 	store := k.Closes + k.Unload

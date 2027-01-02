@@ -54,6 +54,7 @@ type LineKind struct {
 
 	Air   *AirRules   // nil on the ground
 	Water *WaterRules // nil away from rivers
+	Sea   *SeaRules   // nil away from the open sea
 
 	Emergency LineEmergency
 	Repair    time.Duration // after one, before it can leave again
@@ -191,6 +192,9 @@ type LineOrders struct {
 	PerLineKm Money // for each load
 	PerRoadKm Money // the same on the road
 
+	AlsoFrom map[string][]PlaceKind // where a cargo also comes from and goes to, on this line only
+	Back     []string               // of which there is more on the way back, twice as often
+
 	Share float64 // of all that, on a line where customers pay more or less. 0 is all of it.
 }
 
@@ -215,6 +219,15 @@ func (o LineOrders) tonnes(c Cargo) (least, most float64) {
 func (o LineOrders) IsEasy(c Cargo) bool {
 	least, _ := o.tonnes(c)
 	return least <= o.EasyTonnes
+}
+
+// Carries reports whether a cargo can go from one customer to another one.
+func (o LineOrders) Carries(c Cargo, from, to Place) bool {
+	if also := o.AlsoFrom[c.ID]; len(also) > 0 {
+		suits := func(k PlaceKind) bool { return c.Suits(k) || slices.Contains(also, k) }
+		return suits(from.Kind) && suits(to.Kind)
+	}
+	return c.Carries(from, to)
 }
 
 // New invents an order for a cargo that suits both customers. An easy one is not large and not heavy.

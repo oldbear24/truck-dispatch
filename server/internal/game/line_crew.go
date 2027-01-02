@@ -377,7 +377,7 @@ func (g *Game) writeFromLine(ctx context.Context, tx pgx.Tx, t carrierTrip, p cr
 		kind = "arrived"
 	case lowWater:
 		kind = "shallow"
-	case string(sim.Fog), string(sim.Storm):
+	case string(sim.Fog), string(sim.Storm), sim.StaySeaStorm:
 		kind = "hold"
 	case "change", "night", "arrived":
 	default:
@@ -395,7 +395,7 @@ func (g *Game) crewWrites(ctx context.Context, tx pgx.Tx, l line, t carrierTrip,
 		return err
 	}
 	// The one who is responsible. In the second half of its way, that is the other engine driver.
-	order := []string{"captain", "skipper", "driver1", "firstOfficer", "skipper2", "driver2", "deckhand", "deckhand2"}
+	order := []string{"captain", "skipper", "driver1", "firstOfficer", "skipper2", "driver2", "deckhand", "deckhand2", "master", "mate", "shipEngineer", "sailor", "sailor2"}
 	way := l.behind(g.timeTable(l, t), t, at)
 	if way >= 0.5 && l.kind.ID == sim.Train.ID {
 		order = []string{"driver2", "driver1"}

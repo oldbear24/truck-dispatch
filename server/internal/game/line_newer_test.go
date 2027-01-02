@@ -191,9 +191,15 @@ func TestATripOnEachNewerLine(t *testing.T) {
 		{"air-3", "air_0", "bratislava-airport", "leipzig-airport"},
 		{"river-3", "river_1", magdeburg, "hamburg-altenwerder"},
 		{"river-3", "river_1", "hamburg-altenwerder", magdeburg},
+		{"sea-1", "sea_1", skandinavienkai, vuosaari},
+		{"sea-1", "sea_1", vuosaari, skandinavienkai},
 	} {
 		t.Run(tc.id+" from "+tc.from, func(t *testing.T) {
-			w := withCompanies(begin(t, citiesOfAllLines))
+			cities := citiesOfAllLines
+			if tc.id == "sea-1" {
+				cities = citiesAtSea
+			}
+			w := withCompanies(begin(t, cities))
 			w.quiet()
 			ctx := t.Context()
 			w.ok(w.openLines(ctx, LinesOn))
@@ -297,6 +303,9 @@ func TestATripOnEachNewerLine(t *testing.T) {
 				w.ok(err)
 				w.ok(mayGrow(ctx, w.db, l, w.ours, s.Role))
 				w.exec(fmt.Sprintf(`INSERT INTO crew_member (company_id, role, name, age, face, home_city, wage, traits, city_id, ready_at) SELECT 1, '%s', 'Somebody', 40, 1, 'prague', 100, '{}', 'prague', $1`, s.Role), w.clock.now())
+			}
+			if tc.id == "sea-1" {
+				return // the only one of its kind
 			}
 			// The second one of the same kind gets the next number, also on another line.
 			first := map[string]string{"rail": uhrineves, "air": "prague-airport", "river": dresden}[tc.id[:len(tc.id)-2]]

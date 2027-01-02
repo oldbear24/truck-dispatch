@@ -124,8 +124,10 @@ func (g *Game) inventLineOrder(luck *rand.Rand, l line, stop string, first, last
 		from, to = first[luck.IntN(len(first))], last[luck.IntN(len(last))]
 		var goods []sim.Cargo
 		for _, c := range l.kind.Orders.Goods {
-			if c.Carries(from.place, to.place) && (!isEasy || l.kind.Orders.IsEasy(c)) {
-				goods = append(goods, c)
+			if l.kind.Orders.Carries(c, from.place, to.place) && (!isEasy || l.kind.Orders.IsEasy(c)) {
+				if goods = append(goods, c); stop == l.stops[1] && slices.Contains(l.kind.Orders.Back, c.ID) {
+					goods = append(goods, c)
+				}
 			}
 		}
 		if len(goods) > 0 {

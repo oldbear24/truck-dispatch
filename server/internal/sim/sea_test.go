@@ -1,0 +1,149 @@
+package sim
+
+import (
+	"encoding/json"
+	"math"
+	"math/rand/v2"
+	"os"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/oldbear24/truck-dispatch/server/internal/lines"
+)
+
+func TestWavesAreThoseOfThePage(t *testing.T) {
+	data, err := os.ReadFile("testdata/waves.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list struct{ Waves [][2]float64 }
+	if err := json.Unmarshal(data, &list); err != nil || len(list.Waves) < 5 {
+		t.Fatal(err, len(list.Waves))
+	}
+	for _, x := range list.Waves {
+		if got := WavesOf(Wind{Kmh: x[0]}); math.Abs(got-x[1]) > 0.0005 {
+			t.Errorf("%.2f km/h make %.4f m, want %.4f", x[0], got, x[1])
+		}
+	}
+}
+
+// seaway is a voyage on the real line with any sea.
+func seaway(isBack, isBehind bool, storm string, on func(day int) []SeaNow) Voyage {
+	way := lines.WayOf("sea-1")
+	if isBehind {
+		way = lines.WayOf("sea-1-behind")
+	}
+	return Voyage{Meters: way.Meters, IsBack: isBack, IsBehind: isBehind, At: func(m int64) [2]float64 { return way.At(float64(m)) }, Kmh: 24, Rules: *Ship.Sea, Waters: LuebeckHelsinki.Waters, Storm: storm, On: on}
+}
+
+func sameSea(kmh, from float64) func(int) []SeaNow {
+	n := SeaNow{Sky: Clouds, Wind: Wind{From: from, Kmh: kmh}}
+	n.Waves = WavesOf(n.Wind)
+	return func(int) []SeaNow { return []SeaNow{n, n, n} }
+}
+
+func TestAWatersEndsAreThoseOfTheWays(t *testing.T) {
+	w := LuebeckHelsinki.Waters
+	for i, id := range []string{"sea-1", "sea-1-behind"} {
+		if got := lines.WayOf(id).Meters; w[len(w)-1].Until[i] != got {
+			t.Errorf("%s is %d m long, and its last water ends at %d", id, got, w[len(w)-1].Until[i])
+		}
+	}
+	if f, ok := FerryByID(LuebeckHelsinki.Ferry); !ok || f.ID == "" {
+		t.Error("nobody knows the ferry on this way")
+	}
+}
+
+func TestACalmSeaAndAWindyOne(t *testing.T) {
+	calm := seaway(false, false, StormBehind, sameSea(0, 270)).Sail()
+	pilot := 24.0 / Ship.Sea.PilotKmh
+	want := (1157.037 - 24 + 24*pilot) / 24 / (1 - 0.12*0.035)
+	if got := calm.Moves.Hours(); math.Abs(got-want) > 0.3 || len(calm.Stands)+len(calm.Storms) != 0 {
+		t.Errorf("%.2f h in a calm sea, want %.2f: %+v", got, want, calm)
+	}
+	// The wind from the west helps on the way to Helsinki, and not on the way back.
+	to, back := seaway(false, false, StormBehind, sameSea(55, 242)).Sail(), seaway(true, false, StormBehind, sameSea(55, 242)).Sail()
+	if to.Moves >= back.Moves || back.Moves.Hours() > 1.15*calm.Moves.Hours() || to.Moves < calm.Moves {
+		t.Errorf("there %s, back %s, calm %s", to.Moves, back.Moves, calm.Moves)
+	}
+}
+
+func TestThreeAnswersToAStorm(t *testing.T) {
+	// A storm on the second day only
+	calm, storm := sameSea(30, 250), sameSea(80, 250)
+	on := func(day int) []SeaNow {
+		if day == 1 {
+			return storm(day)
+		}
+		return calm(day)
+	}
+	usual := seaway(false, false, StormSlow, calm).Sail()
+	slow, stands, behind := seaway(false, false, StormSlow, on).Sail(), seaway(false, false, StormWait, on).Sail(), seaway(false, true, StormBehind, on).Sail()
+	if len(slow.Stands) != 0 || slow.Takes() <= usual.Takes() || len(slow.Storms) == 0 {
+		t.Errorf("slowly: %+v", slow)
+	}
+	if len(stands.Stands) != 1 || stands.Stands[0].Takes < 23*time.Hour+59*time.Minute || stands.Stands[0].Takes > 24*time.Hour {
+		t.Errorf("it stands for %+v", stands.Stands)
+	}
+	if len(behind.Stands)+len(behind.Storms) != 0 || behind.Takes() >= stands.Takes() || behind.Takes() <= usual.Takes() {
+		t.Errorf("behind the islands %s, standing %s, usual %s, storms %v", behind.Takes(), stands.Takes(), usual.Takes(), behind.Storms)
+	}
+	// If the storm stays, it goes on slowly after the first midnight.
+	if x := seaway(false, false, StormWait, storm).Sail(); len(x.Stands) != 1 || x.Takes() > 130*time.Hour {
+		t.Errorf("in a storm without an end: %+v", x)
+	}
+}
+
+func TestPaces(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	for range 300 {
+		on := func(day int) []SeaNow {
+			r := rand.New(rand.NewPCG(uint64(day), rng.Uint64N(1)))
+			return sameSea(100*r.Float64(), 360*r.Float64())(day)
+		}
+		v := seaway(rng.IntN(2) == 0, rng.IntN(3) == 0, Storms[rng.IntN(3)], on)
+		v.Starts = Moment(rng.IntN(20*24)) * Moment(time.Hour)
+		s := v.Sail()
+		last := s.Pace[len(s.Pace)-1]
+		if last.Way != 1 || last.Time != 1 || !slices.IsSortedFunc(s.Pace, func(a, b PaceStep) int {
+			if a.Way < b.Way && a.Time < b.Time {
+				return -1
+			}
+			return 1
+		}) {
+			t.Fatalf("pace %+v", s.Pace)
+		}
+		for range 20 {
+			x := rng.Float64()
+			if y := s.Pace.WayAt(s.Pace.TimeAt(x)); math.Abs(x-y) > 1e-6 {
+				t.Fatalf("%f becomes %f", x, y)
+			}
+		}
+		// Whoever looks again at a midnight finds the same rest, if the weather is as expected.
+		gone := time.Duration(0)
+		m := (v.Starts/day + 1) * day
+		for _, x := range s.Stands {
+			if x.Meters == map[bool]int64{true: v.Meters}[v.IsBack] {
+				gone = x.Takes // it has stood at the beginning
+			}
+		}
+		if len(s.Stands) > 0 && gone == 0 {
+			continue
+		}
+		moved := m.Sub(v.Starts) - gone
+		if moved >= s.Moves {
+			continue
+		}
+		part := s.Pace.WayAt(float64(moved) / float64(s.Moves))
+		v2 := v
+		v2.Starts, v2.Behind, v2.HasStood = m, int64(part*float64(v.Meters)), gone > 0
+		rest := v2.Sail()
+		if d := rest.Takes() - (s.Moves - moved); d > 10*time.Minute || d < -10*time.Minute {
+			t.Fatalf("the rest takes %s, and before it was %s", rest.Takes(), s.Moves-moved)
+		}
+		if got := s.Pace.Rest(float64(moved) / float64(s.Moves)); math.Abs(got.WayAt(0.5)-rest.Pace.WayAt(0.5)) > 0.01 {
+			t.Fatalf("half of the rest is at %f and %f", got.WayAt(0.5), rest.Pace.WayAt(0.5))
+		}
+	}
+}

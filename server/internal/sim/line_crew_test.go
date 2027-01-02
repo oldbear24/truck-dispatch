@@ -11,7 +11,7 @@ import (
 )
 
 func TestCrewRulesFitTogether(t *testing.T) {
-	for _, k := range []LineKind{Train, Plane, Boat} {
+	for _, k := range []LineKind{Train, Plane, Boat, Ship} {
 		c, sum := k.Crew(), 0.0
 		if len(c.Seats) == 0 || (c.Most == 0) != (c.Rest == 0) {
 			t.Fatalf("%s: %+v", k.ID, c)
@@ -31,7 +31,9 @@ func TestCrewRulesFitTogether(t *testing.T) {
 		}
 		// The price of a trip has these people in it, with as little as possible on board.
 		moves := 1_640 * time.Minute // 287 km at 10.5 km/h
-		if k.Water == nil {
+		if k.Sea != nil {
+			moves = 56 * time.Hour
+		} else if k.Water == nil {
 			moves = 463 * time.Minute // 695 km at 90 km/h
 		}
 		var hired Money
@@ -39,13 +41,16 @@ func TestCrewRulesFitTogether(t *testing.T) {
 			r, _ := CrewRoleByID(s.Role)
 			hired += r.Hired(c.Hours(s, moves, false))
 		}
-		if meters := map[string]int64{"train": 695_000, "boat": 287_000}[k.ID]; k.Air == nil && hired > k.Cost(meters, 0) {
+		if meters := map[string]int64{"train": 695_000, "boat": 287_000, "ship": 1_157_000}[k.ID]; k.Air == nil && hired > k.Cost(meters, 0) {
 			t.Errorf("%s: the crew costs %d, and the whole trip %d", k.ID, hired, k.Cost(meters, 0))
 		}
 		// The same for each model, with its own speed. Otherwise own people would save more than the whole trip
 		// costs, and a flight of the small plane cost EUR 44 then.
 		for _, m := range append(slices.Clone(k.Models), k.Old()) {
-			own, meters := k.With(m.ID), map[string]int64{"train": 694_523, "plane": 291_047, "boat": 275_561}[k.ID]
+			if m.ID == "" { // nobody finds an old ship
+				continue
+			}
+			own, meters := k.With(m.ID), map[string]int64{"train": 694_523, "plane": 291_047, "boat": 275_561, "ship": 1_157_037}[k.ID]
 			took := time.Duration(float64(meters) / 1000 / float64(m.Fast) * float64(time.Hour))
 			if own.Air != nil {
 				took = own.Air.Flight(float64(meters))

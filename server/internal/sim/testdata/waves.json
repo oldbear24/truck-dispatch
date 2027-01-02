@@ -1,0 +1,4 @@
+{
+  "about": "How high the waves of a wind over the open sea are, in metres. sim.WavesOf has this formula, and so has waveHeight in web/src/sky/waves.ts.",
+  "waves": [[0, 0.12], [10, 0.2416], [22.5, 0.5473], [33.75, 0.921], [45, 1.3711], [60, 2.0741], [75, 2.8816], [97.5, 4.2673], [110, 5.12], [140, 5.12]]
+}
